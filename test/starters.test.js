@@ -22,6 +22,13 @@ A.eq(S.context({ ...signals, sessions: [session('short', { history: [{ role: 'us
 A.eq(S.context({ ...signals, sessions: [session('other', { agentId: 'other' }), session('elsewhere', { projectRoot: '/other' }), session('old', { lastActiveAt: now - 31 * day }), session('future', { lastActiveAt: now + day }), session('archived', { archived: true }), session('group', { conversationMode: 'group' })] }).sources.length, 0, 'No other-agent, other-project, stale, future, archived or group history');
 const other = S.context({ ...signals, sessions: [session('book', { history: [{ role: 'user', content: 'Help publish my cookbook with a printable layout and tested recipes for home cooks.' }] })] });
 A.ok(!S.buildDirective(other).includes(request) && S.buildDirective(other).includes('cookbook'), 'Different work yields different model evidence');
+// N2-3 (12-25): the ideas quote earlier chats too. A message the Commander said not to remember stays out of them; the rest of its chat does not.
+const optedOut = { role: 'user', content: 'From now on, use DECLINED_MARK headings in all my progress summaries. Do not remember this.' };
+A.eq(S.context({ ...signals, sessions: [session('declined', { history: [optedOut] })] }).ready, false, 'a chat that holds nothing else gives no evidence');
+const mixed = S.buildDirective(S.context({ ...signals, sessions: [session('mixed', { history: [optedOut, ...history] })] }));
+A.ok(mixed.includes(request) && !mixed.includes('DECLINED_MARK'), 'an opted-out message is not quoted in the session ideas, the request beside it is');
+const echoed = S.buildDirective(S.context({ ...signals, sessions: [session('echoed', { history: [optedOut, { role: 'assistant', content: 'Noted: DECLINED_MARK headings.' }, { role: 'assistant', content: 'DECLINED_MARK again.' }, ...history] })] }));
+A.ok(echoed.includes(request) && echoed.includes('Cohort calculations') && !echoed.includes('DECLINED_MARK'), 'nor are the replies that answered it; the next request and its reply are quoted again');
 const goal = S.context({ now, goal: { id: 'g', status: 'active', text: 'Launch my subscription product', milestones: [{ id: 'm', text: 'Validate pricing', status: 'open' }] } });
 A.ok(goal.ready && goal.sources.some(x => x.type === 'milestone'), 'Active goal supplies direction without history');
 A.eq(S.context({ now, beliefs: { ambition: [{ id: 'seed', text: 'Build useful things', weight: 'seed' }] } }).ready, false, 'Seed is not learned ambition');
@@ -43,6 +50,17 @@ vm.runInContext(A.fnBody(source, 'function openStarter('), scope); scope.idea = 
 vm.runInContext('openStarter(idea, hint)', scope);
 A.eq(loaded.id, original.id, 'Selection resumes original session'); A.eq(original.history[0].content, request, 'History preserved'); A.eq(prepared[1], original.id, 'Attribution bound to selected session'); A.ok(input.value.includes(request), 'Draft includes source context');
 loaded = null; vm.runInContext('openStarter(idea, hint)', scope); A.eq(loaded, null, 'Existing draft never overwritten or moved');
+A.eq([hint.textContent, hint.className], ['Send or clear what you typed first. It stays in the message box.', 'cmsg-empty-hint said'], 'and the press says why nothing opened');
+A.ok(/\.cmsg-empty-hint:not\(\.said\) \{ display: none; \}/.test(fs.readFileSync(require('node:path').join(__dirname, '../frontend/css/comms-layout.css'), 'utf8')), 'VECTOR hides the standing hint, never that answer');
+{
+  // 0.17 audit, AGY-16: the press itself. A chat you pinned or renamed is not blank any more and the press did nothing at all; 0.16.0 opened the starter in a chat of its own.
+  const press = (/b\.addEventListener\('click', (\(\) => \{.*\})\);/.exec(A.fnBody(source, 'function renderStarterIdeas(')) || [])[1], calls = [];
+  const run = (blank, owner) => { calls.length = 0; new Function('b', 'ctx', 'st', 'hint', 'starterBlank', 'starterOwner', 'starterContext', 'openStarter', 'clearEmptyState', 'maybeEmptyState', '(' + press + ')()')(
+    { isConnected: true }, { who: 'agent' }, 'st', {}, () => blank, c => c.who, () => ({ who: owner }), () => calls.push('open'), () => calls.push('clear'), () => calls.push('draw')); return calls.slice(); };
+  A.eq(run(true, 'agent'), ['open'], 'a blank chat: the starter opens');
+  A.eq(run(false, 'agent'), ['open'], 'a chat that is pinned, named or holds a draft: the press still reaches openStarter, which answers');
+  A.eq(run(true, 'other'), ['clear', 'draw'], 'the chat moved to another agent: the ideas are drawn for that agent, never opened for the old one');
+}
 input.value = ''; scope.idea = S.defaults()[0]; prepared = null; vm.runInContext('openStarter(idea, hint)', scope);
 A.ok(loaded.id !== original.id && loaded.title === S.defaults()[0].label, 'General starter creates named session'); A.eq(prepared, null, 'General starter is not called personalized');
 // org P25 (2026-10-14): a starter picked on a BLANK open session fills THAT session — no second empty row

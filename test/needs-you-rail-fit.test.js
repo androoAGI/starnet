@@ -19,6 +19,7 @@
       ends the line, whole;
    5. an agent's builds are one row whose COUNT is never cut. */
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 require('./helpers/frontend-esc.js').installEsc();   // delegated.js / needsyou.js escape with the production U.esc, as in the page (qw36)
 const fs = require('fs');
 const path = require('path');
@@ -28,7 +29,7 @@ const zlib = require('zlib');
 const ROOT = path.join(__dirname, '..');
 const read = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const glass = read('frontend/css/pipglass.css');
-const appCss = read('frontend/css/app.css');
+const appCss = readAppCss();
 const stationui = read('frontend/app/stationui.js');
 
 /* ---- the font: every VT323 glyph advances the same width (read from the bundled woff2's hmtx, not assumed) ---- */
@@ -130,12 +131,13 @@ const keyWidth = label => label.length * (keyFont * EM + keySpacing) + 2 * keyPx
 for (const label of ['Deny', 'Retry', 'Dismiss', 'Running']) A.ok(keyWidth(label) <= keyCol, 'the column holds "' + label + '" whole (' + keyWidth(label).toFixed(1) + 'px of ' + keyCol + ')');
 
 /* ---- the rails (px, and whether TEXT SIZE's zoom is counter-zoomed out of their width) ---- */
-const [desk] = px(appCss, /grid-template-columns: calc\(var\(--crew-w, (\d+)px\) \* var\(--cz\)\) 1fr/, 'a desktop window keeps its counter-zoomed default rail');
-const [laptop] = px(read('frontend/css/comms-layout.css'), /@media \(min-width: 861px\) and \(max-width: 1440px\), \(min-width: 861px\) and \(max-height: 740px\) \{\s*body #screen-game\.active \{[^}]*grid-template-columns: calc\(var\(--crew-w, (\d+)px\) \* var\(--cz\)\)/, 'a laptop window keeps its counter-zoomed default rail');
+const [desk] = px(appCss, /grid-template-columns: calc\(var\(--crew-w, (\d+)px\) \* var\(--cz\)\) minmax\(0,1fr\)/, 'a desktop window keeps its counter-zoomed default rail');
+const [laptop, laptopWide] = px(read('frontend/css/comms-layout.css'), /@media \(min-width: 861px\) and \(max-width: 1440px\), \(min-width: 861px\) and \(max-height: 740px\) \{\s*body #screen-game\.active \{[^}]*grid-template-columns: calc\(var\(--crew-w, clamp\((\d+)px, [\d.]+vw, (\d+)px\)\) \* var\(--cz\)\)/, 'a laptop window keeps its counter-zoomed default rail');
 const [narrow] = px(appCss, /@media \(max-width: 860px\) \{\s*#screen-game\.active \{[^}]*grid-template-columns: calc\((\d+)px \* var\(--cz\)\) 1fr;/, 'a browser window of 860px or less keeps its counter-zoomed rail (one visual width at every TEXT SIZE, like the SESSIONS / PROJECTS strip in it)');
-const [dragMin, dragMax] = px(read('frontend/app/leftrail.js'), /WMIN = (\d+), WMAX = (\d+),/, 'the rail seam keeps its range');
-const RAILS = [{ px: narrow, cz: true, name: narrow + 'px narrow window' }, { px: laptop, cz: true, name: laptop + 'px laptop' },
-  { px: desk, cz: true, name: desk + 'px desktop' }, { px: dragMin, cz: true, name: dragMin + 'px dragged (narrowest)' }, { px: dragMax, cz: true, name: dragMax + 'px dragged (widest)' }];
+const [dragMin, dragMax, replies, cards] = px(read('frontend/app/leftrail.js'), /WMIN = (\d+), NORMAL = \d+, FREE = (\d+),[\s\S]*?MEDIUM = (\d+), WIDE = \d+, CARDS = (\d+),/, 'the rail seam keeps its range and its stops');
+const RAILS = [{ px: narrow, cz: true, name: narrow + 'px narrow window' }, { px: laptop, cz: true, name: laptop + 'px laptop' }, { px: laptopWide, cz: true, name: laptopWide + 'px laptop (widest default)' },
+  { px: desk, cz: true, name: desk + 'px desktop' }, { px: dragMin, cz: true, name: dragMin + 'px dragged (narrowest)' }, { px: dragMax, cz: true, name: dragMax + 'px dragged (widest names)' },
+  { px: replies, cz: true, name: replies + 'px with last replies' }, { px: cards, cz: true, name: cards + 'px with chat cards' }];
 A.ok(/#left > h3, #chat-panel > h3, \.ws-head \{ zoom: var\(--sn-unzoom, 1\); --cz: 1; \}/.test(appCss) && !/#left[^{]*\.ws-needs[^{]*\{[^}]*zoom:/.test(glass),
   'NEEDS YOU is not counter-zoomed: its text grows with TEXT SIZE inside the rail');
 

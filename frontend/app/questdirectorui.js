@@ -441,7 +441,7 @@
         title: b.dataset.recTitle || '',
         desc: b.dataset.recDesc || '',
         agentId: b.dataset.recAgent || null,
-        kind: b.dataset.recQid ? 'ledger' : 'work'
+        kind: b.dataset.recQid ? 'ledger' : 'goal-step'   // a step of the person's own plan is no build: it counts when they record it in GOALS
       };
       if (openSession && openSession(q)) sfx('click');
       else notify('could not open a session for that quest', 'warn');

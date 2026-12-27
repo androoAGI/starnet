@@ -22,7 +22,7 @@ const { makeArtifactCollector } = require('../sidecar/artifacts.js');
 const ROOT_DIR = path.join(__dirname, '..');
 if (typeof Delivery.fileRows !== 'function' || typeof Kinds.mediaKindOf !== 'function' || typeof Merge.deliverableOf !== 'function' || typeof Kinds.deliverableFields !== 'function') {
   A.ok(false, 'the pure owners exist: TurnDelivery.fileRows, TurnKinds.mediaKindOf / deliverableFields, TurnMerge.deliverableOf');
-  A.report('turn-delivery.files');
+  A.report('turn-delivery.files'); process.exit();
 }
 
 /* ---- mediaKindOf moved byte for byte from chat.js ---- */

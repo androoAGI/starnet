@@ -149,7 +149,8 @@ uninstall();
       } : null
     }
   };
-  vm.runInNewContext(read('propsprites.js') + '\nthis.api = PropSprites;', context);
+  const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+  vm.runInNewContext(readPropSpritesSource() + '\nthis.api = PropSprites;', context);
   const sprites = context.api;
   A.eq(typeof sprites.surfacePlacement, 'function', 'public sprite API exposes the same placement used for lifting');
 

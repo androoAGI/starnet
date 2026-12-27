@@ -514,7 +514,8 @@ for (const c of T.catalog) {
   const RS = require('../frontend/app/roomstyles.js'), LL = require('../frontend/app/linelayout.js'), LE = require('../frontend/app/lineedit.js');
   // the page's catalog is the REMASTERED one (a desk is 3 tiles, not 2): every design runs under both
   const vm = require('node:vm'), remasterCtx = { module: { exports: {} }, IndustrialTextures: { enabled: () => true, ready: { then: fn => fn() } } };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/propsprites.js'), 'utf8'), remasterCtx);
+  const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+  vm.runInNewContext(readPropSpritesSource(), remasterCtx);
   const catalogs = [['classic', Sprites], ['remastered', remasterCtx.module.exports]];
   const denv = S => Object.assign({}, env, { StationTemplates: T, PropSprites: S, EquipmentHelp: require('../frontend/app/equipmenthelp.js'), RoomStyles: RS, LineLayout: LL, LineEdit: LE });
   const inside = (p, r) => p.x >= r.x1 && p.y >= r.y1 && p.x + p.w - 1 <= r.x2 && p.y + p.h - 1 <= r.y2;
@@ -1051,7 +1052,8 @@ for (const c of T.catalog) {
 {
   const RS = require('../frontend/app/roomstyles.js'), LL = require('../frontend/app/linelayout.js'), LE = require('../frontend/app/lineedit.js');
   const vm = require('node:vm'), rctx = { module: { exports: {} }, IndustrialTextures: { enabled: () => true, ready: { then: fn => fn() } } };
-  vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/propsprites.js'), 'utf8'), rctx);
+  const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+  vm.runInNewContext(readPropSpritesSource(), rctx);
   const catalogs = [['classic', Sprites], ['remastered', rctx.module.exports]];
   const envOf = S => Object.assign({}, env, { StationTemplates: T, PropSprites: S, EquipmentHelp: require('../frontend/app/equipmenthelp.js'), RoomStyles: RS, LineLayout: LL, LineEdit: LE });
   const touch = (p, q) => (p.x1 <= q.x2 && q.x1 <= p.x2 && (p.y2 + 1 === q.y1 || q.y2 + 1 === p.y1)) || (p.y1 <= q.y2 && q.y1 <= p.y2 && (p.x2 + 1 === q.x1 || q.x2 + 1 === p.x1));
@@ -1535,7 +1537,7 @@ for (const c of T.catalog) {
       A.ok(grow.ok && SB.apply(st, grow.plan, E).ok && st.rooms().find(x => x.name === 'WRITERS ROOM').rects[0].x2 === 57, 'a room grows where it stands');
       if (grow.ok) A.ok(st.undo().ok);
       const cut = SB.planEdit(st.serialize(), { refit: [{ op: 'resize', room: 'Writers Room', x: 24, y: 0, w: 10, h: 10 }] }, E);
-      A.ok(!cut.ok && /^Edit 1 \(resize\): a .+ would be left off the deck\. Nothing was built/.test(cut.error), 'a shrink that would cut what is on it is refused: ' + cut.error);
+      A.ok(!cut.ok && /^Edit 1 \(resize\): an OUTBOX would be left off the floor\. Nothing was built/.test(cut.error), 'a shrink that would cut what is on it is refused: ' + cut.error);
       A.ok(st.undo().ok); A.eq(snap(st), before, 'one undo takes the whole refit back');
     }
     // refusals name the edit and give Refit mode's own reason; nothing is built
@@ -1566,7 +1568,13 @@ for (const c of T.catalog) {
     A.ok(m.ok, '92 edits of a piece moved about plan (' + (m.error || 'ok') + ')');
     const named = m.ok ? (m.plan.summary.match(/ moved to /g) || []).length : 0;
     A.ok(m.ok && named === 23 + 60 && /… and 7 more edits that change what stands \(7 moves\)/.test(m.plan.summary), 'the card names 83 moves and counts the last 7 (' + named + ' named)');
-    A.ok(m.ok && SB.apply(st, m.plan, E).ok && st.props().some(p => p.t === 'plant' && p.x === 30 && p.y === 8), 'and the design builds as planned');
+    // THE CARD'S WORDS (Andrew 12-08: a 36-edit refit's approval read as one paragraph-long line): the card leads with the edits
+    // counted by kind, most first, and the UNDO; the edits the summary names follow one per line, in a fold
+    A.ok(m.ok && m.plan.headline === '92 edits: 90 moves, 1 new room, 1 piece placed. Heads-up: DEN cannot be walked into from the main room. One UNDO in Build mode takes all of it back.', 'a long refit\'s card line counts its edits by kind, its heads-ups kept on it: ' + (m.ok ? m.plan.headline : m.error));
+    A.ok(m.ok && Array.isArray(m.plan.edits) && m.plan.edits.length === 25 + 60 + 1 && m.plan.edits[0] === '1. a new 30 × 22 HAB room DEN at (24, 0)' && /^… and 7 more edits that change what stands \(7 moves\)$/.test(m.plan.edits[m.plan.edits.length - 1]) && m.plan.edits.every(t => t.indexOf('\n') < 0), 'and its edits are the summary\'s own list, one per line: ' + (m.ok ? m.plan.edits.length + ' lines' : ''));
+    A.ok(r.ok && /^1200 edits: 1200 renames\. One UNDO/.test(r.plan.headline) && r.plan.edits.length === 26, 'a 1200-edit design reads as one counted line, its fold the same 25 + "and more" the summary has: ' + (r.ok ? r.plan.headline : ''));
+    const few = SB.planEdit(st.serialize(), { refit: [{ op: 'rename', room: 'HOME', name: 'HOME BASE' }, { op: 'rename', room: 'HOME BASE', name: 'HOME' }] }, E);
+    A.ok(few.ok && /^2 edits: [^\n]+; [^\n]+\. One UNDO in Build mode takes all of it back\.$/.test(few.plan.headline) && few.plan.edits.length === 0, 'a short refit names its edits on the card line itself, with no fold: ' + (few.ok ? few.plan.headline : few.error));
   }
   // RE-LAY WHAT STANDS (Andrew 10-02, shown a hand-moved station of overlapping corridors: "unacceptable output and
   // unshippable"): { rearrange: 'diamond' } puts every room, with everything in it, on the diamond grid, takes up every old
@@ -1703,6 +1711,32 @@ for (const c of T.catalog) {
     const here = st.props().filter(q => st.roomAt(q.x, q.y) === (talks && talks.id)), chairs = here.filter(q => isSeat(q.t)), tables = here.filter(q => isTable(q.t));
     const atTable = chairs.filter(c => tables.some(t => beside(c, t)));
     A.ok(atTable.length >= 2 && atTable.every(c => tables.some(t => beside(c, t) && toward(c, t) === ((c.r | 0) & 3))), 'every chair at the mirrored table faces it (' + atTable.map(c => c.x + ',' + c.y + ' r' + (c.r | 0)).join(' ') + ')');
+  }
+  // THE COUCH FACES NORTH (it is painted from behind; Andrew 12-10, two lounges an agent laid out with the couch north of its
+  // coffee table, its back to it): toward a table south of it is refused with where to stand, south of the table it is
+  // placed as drawn, the catalog and the room detail say it faces north, and one already standing backwards is seen
+  {
+    const st = fresh(), before = snap(st);
+    const base = SB.planEdit(st.serialize(), { refit: [{ op: 'hall', x: 18, y: 4, w: 6, h: 3 }, { op: 'room', name: 'Den', kind: 'hab', x: 24, y: 0, w: 18, h: 11 }, { op: 'place', t: 'longtable', x: 31, y: 5, as: 'T' }] }, E);
+    A.ok(base.ok && SB.apply(st, base.plan, E).ok, 'a den with a table (' + (base.error || 'ok') + ')');
+    const table = st.props().find(p => p.t === 'longtable');
+    const back = SB.planEdit(st.serialize(), { refit: [{ op: 'place', t: 'couch', x: 31, y: 4, toward: table.id }] }, E);
+    A.ok(!back.ok && /faces only north \(it is drawn from behind\): set it south of what it faces/.test(back.error || ''), 'a couch aimed at a table SOUTH of it is refused, and told where to stand: ' + (back.error || 'it was placed'));
+    const good = SB.planEdit(st.serialize(), { refit: [{ op: 'place', t: 'couch', x: 31, y: 6, toward: table.id }] }, E);
+    A.ok(good.ok && SB.apply(st, good.plan, E).ok, 'a couch south of the table, aimed at it, is placed (' + (good.error || 'ok') + ')');
+    const c = st.props().find(p => p.t === 'couch');
+    A.ok(c && !c.r && !c.m && !/stands as drawn/.test(good.plan.summary), 'as drawn (no r, no flip), and the card does not call it a miss: ' + (good.ok ? good.plan.summary.slice(0, 200) : ''));
+    const cat = SB.mapOf(st.serialize(), E, { catalog: true }), row = cat.ok && (cat.map.pieces || (cat.map.catalog || {}).pieces || []).find(p => p.t === 'couch');
+    A.ok(row && row.faces === 'north', 'the catalog says the couch faces north (' + (row && row.faces) + ')');
+    A.ok(((SB.mapOf(st.serialize(), E, { room: 'Den' }).map || {}).pieces || []).find(p => p.t === 'couch').faces === 'north', 'and so does the room detail');
+    A.ok(!((SB.mapOf(st.serialize(), E, { room: 'Den' }).map || {}).issues || []).some(x => /couch/.test(x)), 'a couch facing its table raises no issue');
+    // one placed north of the table without an aim (as an older plan did) is seen, with where it has to go
+    const plain = SB.planEdit(st.serialize(), { refit: [{ op: 'place', t: 'couch', x: 31, y: 4 }] }, E);
+    A.ok(plain.ok && SB.apply(st, plain.plan, E).ok, 'a couch set north of the table with no aim');
+    const iss = (SB.mapOf(st.serialize(), E, { room: 'Den' }).map || {}).issues || [];
+    A.ok(iss.some(x => /^the couch at \(31, 4\) faces north \(it is drawn from behind\), with its back to the .+ beside it: move it to the south side/.test(x)), 'station.map { room } sees the couch with its back to the table: ' + JSON.stringify(iss));
+    for (let i = 0; i < 20 && snap(st) !== before && st.canUndo(); i++) st.undo();
+    A.eq(snap(st), before, 'undo takes it all back');
   }
   // LEFT AND RIGHT TWINS (a recliner is drawn facing west, recliner_r east; "recliner ‹ left" read as "the one for the left
   // side" put both backwards, in the lounge, cozy and library styles too): toward or a west/east r picks the twin that faces
@@ -2203,7 +2237,7 @@ for (const c of T.catalog) {
     const idx2 = readSidecarSource();
     A.ok(/if \(!job\) return \{ ok: false, error: 'a start needs the job it sends down the line each time' \};\n[\s\S]{0,260}\{ const scan = cronGuard\.scanRoutinePrompt\(job\); if \(!scan\.ok\) return \{ ok: false, error: scan\.error \}; \}\n  if \(s\.kind === 'schedule'\)/.test(idx2), 'every start (folder and webhook too) meets the routine tripwire before anything is saved');
     A.ok(/startLine: spec => startLineFor\(spec\)/.test(idx2) && /async function startLineFor\(spec\)/.test(idx2) && /createCronJobFromSpec\(\{ name: \(name \? name \+ ' — ' : ''\)/.test(idx2) && /extra\.secretHash = mintTriggerSecret\(\)\.hash;   \/\/ the key itself is never kept or handed on/.test(idx2), 'the tool runs the panel\'s own schedule and trigger cores, and drops a webhook key');
-    A.ok(/station\[\._\]test_line\$\/\.test\(String\(call && call\.name \|\| ''\)\)\) return 'the line ' \+/.test(idx2) && /sampleLineJob: \(args, signal\) => \{\s*const before = sampleInFlight;\s*const p = runSampleJob\(async \(\) => args\);/.test(idx2) && /const stopMine = \(\) => \{ if \(sampleInFlight === mine\) stopSampleJob\(\); \};/.test(idx2) && /async function handleRoutingSample\(req, res\) \{\n  const r = await runSampleJob\(/.test(idx2), 'the card names the line and the job, and the tool runs SEND A JOB\'s own core');
+    A.ok(/station\[\._\]test_line\$\/\.test\(String\(call && call\.name \|\| ''\)\)\) return 'the line ' \+/.test(idx2) && idx2.includes('sampleLineJob: (args, signal) => runSampleJob(Object.assign(async () => ({ ...args, requestId: undefined }), { signal }))') && idx2.includes('sampleRuns.begin(sampleInFlight, readArgs.signal, () => stopSampleJob(sampleInFlight))') && /async function handleRoutingSample\(req, res\) \{\n  const r = await runSampleJob\(/.test(idx2), 'the card names the line and the job, and the tool runs SEND A JOB\'s own core');
   }
   {
     const rf = await planT.run({ refit: [{ op: 'place', t: 'tv', x: 2, y: 2 }] }, {});
@@ -2234,6 +2268,14 @@ for (const c of T.catalog) {
   const card = planSummaryFrom(memo, 'plan-t-1');
   A.ok(/^Build \+ test \("SHIP IT"\) in a new room south of HOME/.test(card) && /Step 1 Engineer \(NOVA\): Build what the incoming request asks for\./.test(card) && /Step 2 Tester \(nobody yet\)/.test(card), 'the card shows the plan\'s own summary and every step\'s instructions');
   A.eq(planSummaryFrom(memo, 'plan-forged'), null, 'an unknown plan id has no card text');
+  // A REFIT'S CARD (Andrew 12-08): its counted line first, then its edits one per line; the model gets the plan without them
+  {
+    const rm = new Map(), rcard = { headline: '4 edits: 3 moves, 1 rename. One UNDO in Build mode takes all of it back.', edits: ['1. GYM moved to (2, 2)', '2. LAB moved\nto (9, 2)', '3. DEN moved to (4, 9)', '4. HOME renamed HQ'] };
+    const rt = makeStationTools({ station: { request: async () => ({ ok: true, result: { planId: 'plan-r-1', summary: 'BUILD MODE, 4 edits, in order: 1. GYM moved to (2, 2); …', steps: [], card: rcard } }) }, now: () => 1000, planMemo: rm });
+    const rr = await rt.planTool.run({ refit: [{ op: 'move', room: 'GYM', x: 2, y: 2 }] }, {});
+    A.eq(planSummaryFrom(rm, 'plan-r-1'), '4 edits: 3 moves, 1 rename. One UNDO in Build mode takes all of it back.\n1. GYM moved to (2, 2)\n2. LAB moved to (9, 2)\n3. DEN moved to (4, 9)\n4. HOME renamed HQ', 'a refit\'s card is its counted line, then each edit on its own line (an edit never breaks across two)');
+    A.ok(!/"card"/.test(rr.content) && /"summary":"BUILD MODE, 4 edits, in order: /.test(rr.content), 'the model reads the plan\'s whole summary, never the card\'s words');
+  }
   const bad = await planT.run({ line: 'nope' }, {});
   A.ok(/^REFUSED: There is no line called "nope"/.test(bad.content) && /do not report this action as done/.test(bad.content), 'a page refusal travels back as REFUSED');
   const lay = await planT.run({ layout: { pattern: 'ring', rooms: [{ style: 'lounge' }] } }, {});

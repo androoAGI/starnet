@@ -29,7 +29,7 @@
   const KNOWN_ERROR_KINDS = { billing: 1, managed_credit: 1, managed_credit_empty: 1, managed_credit_link: 1, auth: 1, no_model: 1, oauth: 1, grok_oauth_unavailable: 1,
     claude_cli_missing: 1, claude_cli_signed_out: 1,
     quota_exhausted: 1, model_not_found: 1, context_overflow: 1, content_policy_blocked: 1, capdenied: 1,
-    spotify_not_connected: 1, stale_session: 1, spend_unknown: 1, local_model_memory: 1, local_timeout: 1,
+    spotify_not_connected: 1, stale_session: 1, spend_unknown: 1, limits_unread: 1, local_model_memory: 1, local_timeout: 1,
     // the OLLAMA card points at a server that is not Ollama (GH#111): its message names the CUSTOM card that fixes it
     endpoint_mismatch: 1,
     // the StarNet relay refused one call's price: its message names the two fixes (fresh chat, cheaper model)
@@ -48,7 +48,9 @@
     routine_precheck: 1, routine_skill: 1, agent_deleting: 1, model_unsuitable: 1, image_blocked: 1,
     // the station refused the request and named it (truthful acks, X-StarNet-Code): a route's own refusal leads with its sentence,
     // and a page whose address the gate refused is told the address to use — a resend is refused the same way
-    station_refused: 1, wrong_address: 1 };
+    station_refused: 1, wrong_address: 1,
+    // the outside agent's program is not on this computer: its message names the card that sets it up
+    outside_agent_missing: 1 };
   // …and the retryable kinds whose message names a door that is NOT StarNet's bug: an unanswered StarNet balance check,
   // a provider's outage or rate limit, an agent still busy with its last run. Their own message is the fix; a resend in a
   // moment CAN go through, so the cause must not say it won't (2026-10-08: a refused link / an unanswered balance check
@@ -58,7 +60,8 @@
   // unreachable: nothing answered at the provider's address — once that server is started, a resend goes through (typed-outcomes)
   // concurrency_limit: too many agents were working at once (typed outcomes) — a slot frees up as one finishes
   const RETRY_ERROR_KINDS = { managed_credit_unavailable: 1, managed_credit_held: 1, managed_credit_short: 1, provider_server_error: 1, provider_unreachable: 1, rate_limit: 1, agent_busy: 1, unreachable: 1, concurrency_limit: 1,
-    claude_cli_checking: 1, claude_cli_status_unavailable: 1 };
+    managed_credit_pending: 1, managed_credit_funded: 1,
+    claude_cli_checking: 1, claude_cli_status_unavailable: 1, agy_checking: 1, agy_status_unavailable: 1 };
 
   function clampFrac(n) { n = Number(n); if (!isFinite(n) || n < 0) return 0; return n > 1 ? 1 : n; }
 
@@ -72,7 +75,7 @@
       case 'max_iters':
         return { reason, title: 'looped without finishing',
           cause: 'The agent ran ' + (turns ? 'all ' + turns + ' turns' : 'its full iteration budget') + ' but never closed out the task.',
-          fix: 'Tighten the ask, or give its bay the tool it kept reaching for — a cabinet for files, a console for compute.' };
+          fix: 'Tighten the ask or add the missing tool to the agent’s room — a cabinet for files or a console for compute.' };
       case 'budget':
         // A TOKEN CEILING IS NO $ CAP (2026-11-25, driving the 0.15.5 candidate by hand: three workers stopped at the SIGN-IN
         // TOKEN CEILING and each toast said "Raise PER RUN in SETTINGS › USAGE"). ctx.ceiling names which token
@@ -89,11 +92,12 @@
           return { reason, title: 'hit the token ceiling for a model with no price',
             cause: 'The run reached the token ceiling StarNet puts on a model it has no price for before it delivered.',
             fix: 'Raise UNPRICED MODEL TOKEN CEILING in SETTINGS › APP & BACKUP › Runtime limits (0 = no ceiling), or pick a priced model.' };
-        // PROJECTED (agent.run.end budgetProjected): a run and the workers it started share one PER RUN cap, and this
-        // run stopped BEFORE it — calls still in flight had taken what was left. It hit no cap (d3a76db3)
+        // PROJECTED (agent.run.end budgetProjected): the run stopped BEFORE a call that would pass its PER RUN cap. It hit no cap.
+        // Alone, its loop projected the next call (loop.js stopForSpend, support 12-10); with workers, calls already running
+        // under the same cap had taken what was left (d3a76db3). The cause names both, so it is true for either.
         if (ctx.projected === true)
           return { reason, title: 'stopped before the budget cap',
-            cause: 'The run stopped before its next call: calls already running under the same PER RUN cap (its run and the workers that run started) had taken what was left.',
+            cause: 'The run stopped before its next call, because that call was projected to pass the PER RUN limit (counting any calls its workers already had running under the same limit).',
             fix: ctx.atBalance === true ? 'Add credits under SETTINGS → AI & MODELS to keep going, or split the work into smaller work-items.' : 'Raise PER RUN in SETTINGS › USAGE, or split the work into smaller work-items.' };
         // a StarNet run whose ceiling was the WALLET (agent.run.end budgetCapIsBalance — admission clamped it to the
         // reported balance): raising a budget buys nothing there, and COMMS already says "add credits" for the same stop
@@ -114,6 +118,12 @@
         // fix. "send it again, then report it" is wrong there: a resend hits the same wall and the "bug" is the
         // account (2026-10-07: three Anthropic "credit balance is too low" runs became a quest telling the
         // Commander to report StarNet).
+        // An OUTSIDE AGENT's failed run (Antigravity): it works with its own tools, so "before doing any work" and "no useful work" are
+        // never said of it. Its message is the reason and what had already run, whatever kind the reason was (a spent plan, a sign-in).
+        if (ctx.error && ctx.error.msg && (ctx.error.kind === 'outside_agent' || /\bIt had already done: /.test(ctx.error.msg)))
+          return { reason, title: 'errored out',
+            cause: 'This run on Antigravity did not finish. Anything it had already done stays done.',
+            fix: String(ctx.error.msg) };
         if (ctx.error && ctx.error.msg && KNOWN_ERROR_KINDS[ctx.error.kind])
           return { reason, title: 'errored out',
             // Allocation can fail after earlier turns already ran. Do not claim
@@ -140,7 +150,7 @@
       default:
         return { reason: reason || 'unknown', title: 'unproductive run',
           cause: 'A run ended without a deliverable.',
-          fix: 'Review the run and adjust the task or the bay.' };
+          fix: 'Review the run and adjust the task or the workstation.' };
     }
   }
 

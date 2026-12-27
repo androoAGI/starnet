@@ -1,0 +1,132 @@
+/* LAPTOP — the proportions of the panels at a laptop-sized window.
+   Andrew 2026-12-10: "The UI for starnet is too bulky on laptops. It takes too much space ... try to maintain a minimal
+   frame for maximium space", then, on the first tightening: "this STILL doesnt look proportioned right ... the
+   'Message / commands' chat box on the bottom, its just so big ... same as the top that says nova, and comms above it
+   ... only allows the user to see a small amount of lines of text at a time. we need to fix the proportions of
+   elements in the UI thats the whole point".
+   comms-layout.css already slims the FRAME on this query (the top and dock rails, the gutters). This sheet sets the
+   proportions INSIDE the three panels on the same query, so the transcript, the session list and a window's content
+   get the height:
+   - COMMS: the head and the identity strip (who is on the line) are ONE row when the panel is wide enough to hold
+     both, two slim rows when it is not; the name and its model line share a line; the composer is a one-line well
+     over a slim tools row.
+   - CREW: a short head, a small crew card, slim tabs, finder and session rows.
+   - every window: a short title bar and a tight console rail.
+   Places only: every control is the same element with the same id, nothing here adds, hides or re-words anything, and
+   the words keep their size (TEXT SIZE is textsize.js's; no rule here sets a font-size). A desk-sized window (wider
+   than 1440 AND taller than 880 CSS px) never matches, so the desk look is untouched.
+   vector.css stays the last sheet and keeps the paint. Where a skin also pins a box size, the laptop's number is
+   marked !important (phone.css's rule): on a laptop the geometry is this sheet's, at every skin. Never on a length a
+   script writes (the composer's auto-grow height, a window's dragged size, the rail's dragged width).
+   Boxes that hold words give room by padding and min-height, so the bigger TEXT SIZE steps still fit. The fixed
+   heights are the two panel heads (cabinet type: TEXT SIZE never grows it), the one-line finders, the round keys and
+   the two portrait wells. The phone and the HUD never match (min-width 861px; html:where(:not(.hud-mode))). */
+@media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {
+  /* ---- the two panel heads (CREW, COMMS) ---- */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3 {
+    height: 32px !important; margin-top: 12px !important; margin-bottom: 0 !important;   /* 12px clears the frame: at 9 it covered the capsule's top rim */
+  }
+  /* the CREW head centres its label by a line box as tall as the head (vector.css): it follows the head down */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left > h3 { line-height: 32px !important; }
+
+  /* ---- CREW rail ---- */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left #crew { padding-block: 2px !important; margin-top: 2px !important; margin-bottom: 3px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left #crew .crew-row { padding-block: 3px !important; }
+  /* a portrait is a drawn part (ring, glass, lamp, sprite at a fixed scale): a smaller width only shrinks the well and
+     crops the face tighter, so it shrinks WHOLE with zoom. Two thirds keeps the lens sprite on whole screen pixels */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left #crew .crew-row .crew-portrait { zoom: .6667 !important; margin-right: 5px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left .ws-head { padding-block: 0 2px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left .ws-head .ws-view { padding-block: 2px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left .ws-head .ws-view .ws-tab { height: 24px !important; min-height: 0 !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left #ws-rail-search { padding-block: 2px 3px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left #ws-rail-search #ws-search { height: 28px !important; min-height: 28px !important; padding-block: 3px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) { padding-block: 2px !important; margin-top: 2px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) .ws-row { padding-block: 4px !important; }
+
+  /* ---- COMMS: who is on the line, as one slim strip ---- */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar { padding-block: 3px !important; min-height: 0 !important; gap: 8px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait { zoom: .5 !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar > button { width: 24px !important; height: 24px !important; min-height: 0 !important; padding: 3px !important; }
+  /* the name and its model line share one line: the name keeps its width, the model line gives way with an ellipsis */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-identity { flex-direction: row !important; align-items: center !important; gap: 8px !important; min-width: 0 !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-identity .comms-agent-wrap { flex: 0 1 auto !important; width: auto !important; min-width: 0 !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-identity .comms-agent-wrap .gd-agent-toggle { flex: 0 1 auto !important; width: auto !important; min-width: 0 !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-identity .comms-agent-model { flex: 1 1 0 !important; min-width: 0 !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+
+  /* ---- COMMS: the transcript's edge and the composer ---- */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #chat-log { margin-bottom: 4px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #chat-inputrow { padding-block: 4px 6px !important; gap: 3px !important; margin-bottom: 6px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-editline { padding-block: 1px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-editline #chat-input { padding-block: 3px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-editline #chat-send { margin-block: 2px !important; width: 27px !important; height: 27px !important; min-height: 0 !important; padding: 4px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-tools { padding-block: 0 !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-tools > button:not(#model-dock-toggle) { width: 25px !important; height: 25px !important; min-height: 0 !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #chat-inputrow .chat-tools #model-dock-toggle { min-height: 25px !important; }
+
+  /* ---- every window: the title bar and the console rail ---- */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term:not(.pw) .term-head { padding-top: 6px !important; padding-bottom: 4px !important; min-height: 32px !important; }
+  /* a window at its seat wears the metal frame over its first 11px: its name and keys start below that */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term.gd-sheet:not(.pw) .term-head { padding-top: 12px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-search { padding: 5px 10px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-search .con-search-in { height: auto !important; min-height: 30px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-rail-list { padding-block: 4px !important; gap: 2px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-rail-item:not(.con-toptab) { min-height: 30px !important; padding-block: 4px !important; margin-bottom: 1px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-toptabs { margin-top: 5px !important; margin-bottom: 2px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-toptabs .con-toptab { min-height: 28px !important; height: auto !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-pane { padding: 12px 16px !important; }
+
+  /* ---- the top rail: both wells are 36px in the 50px rail and no longer than what they hold ----
+     Andrew 12-10: "the top right commander level and uplink, it doesnt fit really well, also the starnet logo top left
+     can be condensed ... they are simply too long". The readout well kept its desk height (42px of a 50px rail) and its
+     desk air; the brand well overhung the mark by 18px a side. Here the readout takes vector.css's own 7px margin
+     again (36px, the two commander lines sit closer), its gaps and its level bar (six cells, was eight) give up
+     length, and the brand well overhangs the mark by 10px. Words and the mark keep their size. */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar { padding-left: 28px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar > #logo-anchor::before { left: -10px !important; right: -10px !important; top: -18px !important; height: 36px !important; border-radius: 12px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar > .widget-rail { margin-left: 24px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar .tb-stats { height: 36px !important; margin-block: 7px !important; padding-inline: 8px !important; border-radius: 12px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar #tb-station { column-gap: 8px !important; row-gap: 0 !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar #tb-station .tb-lbl { line-height: 13px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar #tb-station .tb-val { line-height: 19px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar #tb-station .tb-xp { width: 52px !important; min-width: 52px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar .tb-status { padding-left: 9px !important; margin-left: 9px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar .tb-status .tb-connection { gap: 6px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar .tb-status .tb-connection .tb-link-copy { gap: 7px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #topbar .tb-status .tb-connection #save-dot { margin-left: 4px !important; }
+
+  /* ---- the dock keys: shorter and narrower in the 40px rail, same legend ----
+     Andrew 12-10: "the bottom left buttons are also overly sized, need slight condension". A key was 34px tall (its
+     seat 44px, past the 40px rail) with 13px / 22px of side air. Here it is 28px (seat 38px, inside the rail) and the
+     air is 9px before the glyph and 21px after the legend: the LED pocket is 10px (was 12) round the same LED centre, 4px
+     clear of the legend. */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group > .bb-grp { height: 28px !important; padding-inline: 9px 21px !important; gap: 6px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="crew"] > .bb-grp { padding-left: 13px !important; border-radius: 14px 8px 8px 14px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="system"] > .bb-grp { padding-right: 25px !important; border-radius: 8px 14px 14px 8px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group > .bb-grp::before { right: 7px !important; width: 10px !important; height: 10px !important; margin-top: -5px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #bottombar .bb-group[data-group="system"] > .bb-grp::before { right: 11px !important; }
+
+  /* ---- a docked window: the section rail is cut to its words, the dossier's tabs stay on one row ----
+     Andrew 12-10: "make sure everything fits better but still remains compact but also readable". In a 615px window
+     the section rail (SETTINGS, YOU, CONNECT, the dossier) took 209px for labels of at most 14 letters, and the page
+     beside it wrapped its first line after a few words; the dossier's CONFIG tab fell alone onto a second row. Here the
+     rail is 160px of glyph-scaled width (was 190, app.css; both ride --sn-tk so the words still fit at every TEXT SIZE)
+     and the dossier's tabs give up side air, so five fit one row. If the words grow past the row the tabs still wrap,
+     never cut. The window's own box is the script's: untouched. */
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term .con-rail:not(:has(.con-intents)) { flex-basis: calc(160px * var(--sn-tk, 1)) !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term.dossier .con-toptabs { gap: 3px !important; }
+  html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #terms .term.dossier .con-toptabs > .con-toptab { flex: 1 1 auto !important; padding-inline: 7px !important; }
+
+  /* ---- COMMS wide enough for both: the head and the identity strip are ONE row ----
+     The head keeps the left of its capsule (COMMS and the session's name); the identity strip rises into the right
+     of it. Under 440px of panel the two stay stacked, each on its own slim row. The panel is already a size
+     container (glass-comms.css, vector.css), so the query names none: it reads the nearest one, the panel.
+     No z-index on the strip: it would trap the agent menu (z 90) under the transcript's cards.
+     The head is 32 screen px at every TEXT SIZE (app.css takes the zoom off it), so the strip's 32px are screen px too:
+     as page px they grew with the text and pushed the portrait up under the frame. */
+  @container (min-width: 440px) {
+    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel > h3 { padding-right: 57% !important; }
+    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar { margin: calc(-32px * var(--sn-unzoom, 1)) 0 0 43% !important; height: calc(32px * var(--sn-unzoom, 1)) !important; padding-block: 0 !important; padding-left: 0 !important; padding-right: 26px !important; }
+    /* inside the capsule the portrait well is a little smaller than the capsule's own height */
+    html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game #chat-panel #comms-idbar .comms-portrait { zoom: .46 !important; }
+  }
+}

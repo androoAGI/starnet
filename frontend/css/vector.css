@@ -73,8 +73,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) {
     radial-gradient(ellipse 120% 90% at 50% 50%, transparent 58%, rgba(0, 0, 0, .7) 100%),
     var(--vx-grain-tube),
     var(--vx-black);
-  border: 1px solid var(--vx-core);
-  border-radius: 0;
+  border: 1px solid var(--vx-core); border-radius: 0;
   box-shadow: var(--vx-frame);
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
@@ -104,8 +103,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3 {
   position: relative;
   border-radius: 0; border-bottom: 0;
   padding-left: 30px;
-  color: var(--vx-node);
-  letter-spacing: 4px;
+  color: var(--vx-node); letter-spacing: 4px;
   text-shadow: var(--vx-title-glow);
   background:
     linear-gradient(var(--vx-line), var(--vx-line)) left 10px bottom 0 / calc(100% - 20px) 1px no-repeat,
@@ -122,7 +120,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3::before {
   box-shadow: 0 0 6px rgba(var(--ph-rgb), 1), 0 0 0 2px rgba(0, 0, 0, .9), 0 0 0 3px var(--vx-line-mid);
 }
 html body.vx:not(.hud-mode) #screen-game #left > h3 #crew-sum { color: color-mix(in srgb, var(--vx-core) 70%, transparent); letter-spacing: 2px; text-shadow: none; }
-html body.vx:not(.hud-mode) #screen-game #chat-panel > h3 :is(#comms-title, #chat-status) { color: inherit; }
+html body.vx:not(.hud-mode) #screen-game #chat-panel > h3 #comms-title { color: inherit; }
 
 /* ============================================================
    3 · THE STATION VIEW — a vector monitor set into the chassis
@@ -210,8 +208,7 @@ html body.vx:not(.hud-mode) #screen-game #crew .crew-name { text-shadow: 0 0 7px
 html body.vx:not(.hud-mode) #screen-game #crew :is(.crew-status, .crew-clock) { letter-spacing: 1.5px; }
 
 /* the CREW head's keys (find, fold): square black keys on a dim edge; hover and an open finder light them */
-html body.vx:not(.hud-mode) #screen-game #left > h3 .crew-hide,
-html body.vx:not(.hud-mode) #screen-game #left #crew-search-close {
+html body.vx:not(.hud-mode) #screen-game #left > h3 .crew-hide, html body.vx:not(.hud-mode) #screen-game #left #crew-search-close {
   border-radius: 0; border: 1px solid var(--vx-line-dim); background: rgba(0, 0, 0, .6); color: var(--ph);
   box-shadow: inset 0 0 0 1px #000;
 }
@@ -433,15 +430,6 @@ html body.vx:not(.hud-mode) #bottombar .ctx-gauge .ctx-cells {
 }
 
 /* ============================================================
-   8 · THE COACH CARD — a readout panel, not a bubble
-   ============================================================ */
-html body.vx:not(.hud-mode) #nav-coach {
-  border-radius: 0; background: var(--vx-black);
-  border: 1px solid var(--vx-core);
-  box-shadow: var(--vx-frame);
-}
-
-/* ============================================================
    9 · WINDOWS — every station window is a screen rising from the dock
    ============================================================ */
 /* the base radius scale (style.css: sm 3 · 7 · lg 11) squares with the dashboard's */
@@ -472,7 +460,7 @@ html body.vx:not(.hud-mode) .term:not(.pw) .term-head {
     linear-gradient(90deg, rgba(var(--ph-rgb), .45), rgba(var(--ph-rgb), .18) 30%, rgba(var(--ph-rgb), .05) 62%, transparent 88%) left 6px top 6px / calc(100% - 12px) calc(100% - 9px) no-repeat;
 }
 html body.vx:not(.hud-mode) .term:not(.pw) .term-title { color: var(--vx-node); letter-spacing: 4px; text-shadow: var(--vx-title-glow); border-radius: 0; }
-/* the window keys (minimize, maximize, close): square black keys on a dim edge */
+/* the window keys (maximize, close): square black keys on a dim edge */
 html body.vx:not(.hud-mode) .term:not(.pw) .term-head :is(.gd-window-button, .term-x) {
   border-radius: 0; border: 1px solid var(--vx-line-dim); background: rgba(0, 0, 0, .6); color: var(--ph); box-shadow: inset 0 0 0 1px #000;
 }
@@ -563,13 +551,19 @@ html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb-i {
   border-radius: 0; background: var(--vx-well); border: 1px solid var(--vx-line-mid); box-shadow: inset 0 0 8px rgba(0, 0, 0, .9);
 }
 html body.vx:not(.hud-mode) #screen-game #bottombar .bb-menu .bb:is(:hover, :focus-visible) .bb-i { border-color: var(--vx-line); color: var(--vx-node); }
-/* the station's tooltip and the dock's tip: a readout card — black, a lit hairline, a node on its lead corner */
-html body.vx:not(.hud-mode) .station-tip,
+/* the station's tooltip and the dock's tip: the row menu's dark plate (crew-metal.css) at a glance's size. Opaque, one thin metal
+   edge, no glow, no node in the corner. Build's tiles keep their own glass tip (app.css .glass-tip) */
+html body.vx:not(.hud-mode) .station-tip:not(.glass-tip),
 html body.vx:not(.hud-mode) > .hint-bubble.dock-tip {
-  border-radius: 0; border: 1px solid var(--vx-line); color: var(--vx-core);
-  background: linear-gradient(var(--vx-node), var(--vx-node)) 0 0 / 4px 4px no-repeat, var(--vx-black);
-  box-shadow: inset 0 0 0 2px #000, inset 0 0 0 3px var(--vx-hair), 0 0 10px rgba(var(--ph-rgb), .3), 0 6px 18px rgba(0, 0, 0, .7);
+  padding: 7px 11px; border: 1px solid #858e9a; border-radius: 8px; color: #e1e6ec; font-size: 16px; line-height: 1.3;
+  background: linear-gradient(180deg, #363e49, #151a21 10px, #0b0f14);
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255, 255, 255, .3), 0 6px 18px rgba(0, 0, 0, .7);
 }
+/* the arrow is a corner of the same plate */
+html body.vx:not(.hud-mode) .station-tip:not(.glass-tip)::after {
+  top: calc(100% - 4px); width: 9px; height: 9px; margin-left: -5px; box-sizing: border-box; background: #0b0f14; border: solid #858e9a; border-width: 0 1px 1px 0; transform: rotate(45deg);
+}
+html body.vx:not(.hud-mode) .station-tip.below:not(.glass-tip)::after { top: auto; bottom: calc(100% - 4px); background: #363e49; transform: rotate(225deg); }
 
 /* ============================================================
    11 · THE GLASS TOKENS — closed once. The dashboard's sheets paint their faces, cards, keys and lit tabs through a
@@ -860,7 +854,7 @@ html body.vx:not(.hud-mode) #screen-game :is(#left, #chat-panel) > h3 {
 }
 
 /* windows: the same silhouette, a wider tab for the longer titles */
-html body.vx:not(.hud-mode) .term:not(.pw) { background: none; border: 0; box-shadow: 0 18px 50px rgba(0, 0, 0, .75); border-radius: 0; corner-shape: round; isolation: isolate; }
+html body.vx:not(.hud-mode) .term:not(.pw) { background: none; border: 0; box-shadow: 0 18px 50px rgba(0, 0, 0, .75); border-radius: 0; corner-shape: round; isolation: isolate; } html body.vx:not(.hud-mode) .term.gd-docked:not(.pw) { box-shadow: 0 -20px 40px -20px rgba(0, 0, 0, .8); } /* it stands on the bottom keys: falling down, each open window darkened them more */
 html body.vx:not(.hud-mode) .term:not(.pw)::before {
   content: ''; position: absolute; inset: 0; z-index: -1; opacity: 1; border-radius: 0;
   background: radial-gradient(ellipse 130% 40% at 50% 0%, rgba(var(--ph-rgb), .07), transparent 64%), var(--vx-grain-tube), var(--vx-black);
@@ -1435,6 +1429,8 @@ html body.vx:not(.hud-mode) #screen-game #left :is(.ws-rail-search, .crew-search
 html body.vx:not(.hud-mode) .term:not(.pw) :is(input[type="search"], input[type="text"]:not([readonly]), input:not([type]):not([readonly]), textarea:not([readonly])) {
   background: var(--vx-well) !important; box-shadow: var(--vx-well-shadow) !important; border-color: transparent !important;
 }
+/* the browser's address already sits in a well with its lamp and the agent's name: the field inside it draws no second one */
+html body.vx:not(.hud-mode) .term:not(.pw) .ob .ob-addr > input.ob-url { background: none !important; box-shadow: none !important; }
 
 /* ---- COMMS: round chrome keys in the id bar, the portrait in a chrome bezel ---- */
 html body.vx:not(.hud-mode) #screen-game #chat-panel .comms-idbar :is(#comms-browser, #gc-add-agents) {
@@ -1467,7 +1463,7 @@ html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow :is(#chat-at
   color: var(--vx-core) !important;
 }
 html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow :is(#chat-attach, #voice-toggle, #voice-live, #chat-mic):is(:hover, :focus-visible) { background: var(--vx-cap-hot) !important; }
-html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-inputrow #model-dock-toggle {
+html body.vx:not(.hud-mode) #screen-game #chat-panel :is(#chat-inputrow #model-dock-toggle, #comms-idbar #gc-audience) {
   border: 0 !important; border-radius: 999px !important; background: var(--vx-well) !important; box-shadow: var(--vx-well-shadow) !important;
 }
 /* send is the deck's big lit key */
@@ -1500,12 +1496,12 @@ html body.vx:not(.hud-mode) .term:not(.pw) :is(.fam-tabs > .fam-tab.on, .q-view-
   color: #020604 !important; text-shadow: none !important;
 }
 /* the windows' call-to-action keys are glossy caps */
-html body.vx:not(.hud-mode) .term:not(.pw) :is(.kb-add > .bb, .empty-state > .es-cta) {
+html body.vx:not(.hud-mode) .term:not(.pw) :is(.empty-state > .es-cta, .ky-empty > .es-cta) {
   border: 0 !important; border-radius: 999px !important;
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow), 0 0 0 3px rgba(154, 163, 174, .55), 0 0 0 4px #050608;
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode) .term:not(.pw) :is(.kb-add > .bb, .empty-state > .es-cta):is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
+html body.vx:not(.hud-mode) .term:not(.pw) :is(.empty-state > .es-cta, .ky-empty > .es-cta):is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
 
 /* ============ 19 · PLAYLIST + SEATED MARK + DRONE KEYS — the session list is the skins' playlist screen (one dark LCD,
    a lit band on the chosen row, time column on the right); the brand well is centred on the bar's axis and wraps the
@@ -1640,7 +1636,7 @@ html body.vx:not(.hud-mode) #screen-game #left #workstreams > .ws-row.ws-row.sel
 html body.vx:not(.hud-mode) #screen-game #left :is(#workstreams, #projects) > .ws-row .ws-dot.unseen ~ .ws-meta { color: var(--gold) !important; text-shadow: 0 0 6px rgba(var(--gold-rgb), .45) !important; }
 
 /* ---- the COMMS transcript is the same kind of screen, set into the COMMS body above the composer deck ---- */
-html body.vx:not(.hud-mode) #screen-game #chat-panel #chat-log {
+html body.vx:not(.hud-mode) #screen-game #chat-panel :is(#chat-log, #gc-log) {
   margin: 2px 16px 10px; border-radius: 12px; corner-shape: round;
   background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
 }
@@ -1874,15 +1870,16 @@ html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-hud::after {
   filter: drop-shadow(0 1px 0 rgba(0, 0, 0, .9)) drop-shadow(0 0 1px rgba(0, 0, 0, .9));
   opacity: calc(.8 - var(--vx-dim, 0) * .55);
 }
-/* ---- CINEMA: a silver pill key, like the dock's ---- */
+html body.vx:not(.hud-mode) > #rs-rename { background: var(--vx-capsule); box-shadow: var(--vx-capsule-shadow); }
+html body.vx:not(.hud-mode) #screen-game #stage-wrap .room-back,
 html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-cine {
   border: 0; border-radius: 999px; padding: 4px 14px; height: auto; color: var(--vx-ink2); letter-spacing: 2px;
   text-shadow: 0 1px 0 var(--vx-ink-hi);
   background: linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, #e3e8ee 0, #a9b2bd 45%, #6b747f 80%, #9aa3ae 100%);
   box-shadow: var(--vx-veil), 0 0 0 1px #050608, 0 2px 5px rgba(0, 0, 0, .7), inset 0 -1px 2px rgba(0, 0, 0, .35);
 }
-html body.vx:not(.hud-mode) #screen-game #stage-wrap .cam-cine:is(:hover, :focus-visible) {
-  background: linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, #f4f7fa 0, color-mix(in srgb, var(--vx-core) 40%, #b8c0c9) 45%, color-mix(in srgb, var(--ph) 45%, #59626d) 85%);
+html body.vx:not(.hud-mode) #screen-game #stage-wrap :is(.cam-cine,.room-back):is(:hover, :focus-visible) {
+  color: var(--vx-ink-hot); background: linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%), linear-gradient(180deg, #f4f7fa 0, color-mix(in srgb, var(--vx-core) 40%, #b8c0c9) 45%, color-mix(in srgb, var(--ph) 45%, #59626d) 85%);
 }
 
 /* ---- the crew card: the portrait in a chrome bezel; the chosen agent on a quieter band ---- */
@@ -2134,7 +2131,7 @@ html body.vx:not(.hud-mode):where(.vx-b) #screen-game :is(#topbar, #bottombar) .
 }
 /* CINEMA: the same silver, a notch calmer than the dock so the stage owns its corner (the dark knob is a layer in its own
    fill: nothing under the station view carries a filter) */
-html body.vx:not(.hud-mode):where(.vx-b) #screen-game #stage-wrap .cam-cine {
+html body.vx:not(.hud-mode):where(.vx-b) #screen-game #stage-wrap :is(.cam-cine,.room-back) {
   background:
     linear-gradient(rgba(3, 4, 6, calc(var(--vx-dim, 0) * .3)), rgba(3, 4, 6, calc(var(--vx-dim, 0) * .3))),
     linear-gradient(180deg, rgba(255, 255, 255, .85) 0, rgba(255, 255, 255, 0) 45%),
@@ -2336,11 +2333,11 @@ html body.vx:not(.hud-mode).vx-b #screen-game #chat-panel #chat-inputrow #chat-s
 
 /* ---- the stage: hue viewfinder marks, a gel CINEMA key ---- */
 html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap .cam-hud::after { --cm: var(--vx-core); opacity: .55; inset: 14px; }
-html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap .cam-cine {
+html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap :is(.cam-cine,.room-back) {
   background: var(--vxb-gel); box-shadow: var(--vxb-gel-shadow);
   color: color-mix(in srgb, var(--vx-core) 62%, #fff); text-shadow: 0 0 7px rgba(var(--ph-rgb), .85);
 }
-html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap .cam-cine:is(:hover, :focus-visible) { background: var(--vxb-gel-hot); color: #fff; }
+html body.vx:not(.hud-mode).vx-b #screen-game #stage-wrap :is(.cam-cine,.room-back):is(:hover, :focus-visible) { background: var(--vxb-gel-hot); color: #fff; }
 
 /* ---- the windows: the same tube, and the window keys are orbs ---- */
 html body.vx:not(.hud-mode).vx-b .term:not(.pw) .term-head :is(.gd-window-button, .term-x) {
@@ -2511,7 +2508,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-head :is(#ws-new, 
 
 /* ---- the finders, the transcript, the composer and the COMMS identity on the gutter ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left :is(.ws-rail-search, .crew-search-wrap) { padding-left: var(--vx-gut); padding-right: var(--vx-gut); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(#chat-log, #chat-inputrow) { margin-left: var(--vx-gut); margin-right: var(--vx-gut); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel :is(#chat-log, #gc-log, #chat-inputrow) { margin-left: var(--vx-gut); margin-right: var(--vx-gut); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #chat-panel #comms-idbar {
   margin-left: 0; margin-right: 0; padding-left: calc(var(--vx-gut) + 5px); padding-right: calc(var(--vx-gut) + 3px);
 }
@@ -2621,6 +2618,20 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left > h3 .crew-hide {
   box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left > h3 .crew-hide:is(:hover, :focus-visible) { background: var(--vx-knob-hot); color: var(--vx-ink-hot); }
+/* the way back to a hidden CREW rail is the same knob with its fold turned round, on the glass and clear of the frame, as big as the
+   Cinema key. Its words stay for a screen reader and the hover note says them. They are clear as well as size 0: at TEXT SIZE 145
+   the browser paints size-0 words all the same */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #crew-show:not([hidden]) {
+  --pip-ico-fold: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' shape-rendering='crispEdges'%3E%3Cpath d='M1 1h2v12h-2zM10 2h3v1h-3zM9 3h3v1h-3zM8 4h3v1h-3zM7 5h3v1h-3zM6 6h3v2h-3zM7 8h3v1h-3zM8 9h3v1h-3zM9 10h3v1h-3zM10 11h3v1h-3z'/%3E%3C/svg%3E"); left: 24px; display: grid; place-items: center; width: 36px; height: 36px; min-width: 0; min-height: 0; padding: 0;
+  border: 0; border-radius: 50%; writing-mode: horizontal-tb; overflow: hidden; font-size: 0; text-shadow: none;
+  background: var(--vx-knob); color: transparent; box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #crew-show::before {
+  content: ''; position: absolute; inset: 0; width: 14px; height: 14px; margin: auto; background: var(--vx-ink); transform: scaleX(-1);
+  -webkit-mask: var(--pip-ico-fold) 0 0 / 14px 14px no-repeat; mask: var(--pip-ico-fold) 0 0 / 14px 14px no-repeat;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #crew-show:is(:hover, :focus-visible) { background: var(--vx-knob-hot); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #crew-show:is(:hover, :focus-visible)::before { background: var(--vx-ink-hot); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left > h3 #crew-search-toggle[aria-expanded="true"] {
   background: radial-gradient(circle at 38% 30%, #fff 0, color-mix(in srgb, var(--vx-core) 70%, #fff) 25%, var(--ph) 60%, color-mix(in srgb, var(--ph) 55%, #000) 100%);
   box-shadow: inset 0 2px 3px rgba(0, 0, 0, .45), 0 0 0 1px #050608, 0 0 10px 2px rgba(var(--ph-rgb), .55);
@@ -2679,6 +2690,16 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-head :is(.gd-window-button, .term-x):is(:hover, :focus-visible) {
   background: var(--vx-knob-hot); color: var(--vx-ink-hot);
 }
+/* DOCK, on a window that was dragged loose: the same metal as the two keys beside it, long enough for its word */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-head .gd-controls > button:not(.gd-window-button) {
+  height: 28px; padding: 0 13px; border: 0; border-radius: 14px; font-size: 16px; line-height: 28px; letter-spacing: 1.5px;
+  background: linear-gradient(180deg, #f4f7fa 0, #e9edf1 26%, #c3cad2 50%, #8f98a3 74%, #6b747f 100%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -8px 7px -4px rgba(5, 8, 10, .45), 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
+  color: var(--vx-ink); text-shadow: 0 1px 0 var(--vx-ink-hi);
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-head .gd-controls > button:not(.gd-window-button):is(:hover, :focus-visible) {
+  background: linear-gradient(180deg, #fff 0, #f6f8fa 30%, #d5dbe1 54%, #a3abb5 78%, #7d8691 100%); color: var(--vx-ink-hot);
+}
 
 /* ---- the dossier tabs and the recruit detail tabs join the key bars: a chrome seat, glossy caps, the chosen one pressed and lit.
    The seat is a pill at one row (21px = half its height) and the keys wrap to a second row in a small window, where the
@@ -2718,20 +2739,20 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar .bb-menu .bb .bb-
 }
 
 /* ---- every panel key is a glossy cap with a lit legend; the one key a panel wants pressed is the lit cap ---- */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .cc-filter, .q-filter) {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .sn-menu-tabs button, .cc-filter, .q-filter) {
   border-color: transparent !important; background: var(--vx-cap) border-box !important; box-shadow: var(--vx-cap-shadow) !important;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .cc-filter, .q-filter):not(:is(.danger, .deny)) {
-  color: var(--vx-core) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .sn-menu-tabs button, .cc-filter, .q-filter):not(:is(.danger, .deny)) {
+  color: var(--vx-key-ink, var(--vx-core)) !important; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .cc-filter, .q-filter):is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot) border-box !important;
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb, .settings-jumps > button, .consent-btn, .cd-addbtn, .cd-starter, .cf-nav-b, .fm-action, .q-dismiss, .apps-btn, .mkt-cta-alt, .mkt-lane, .sn-menu-tabs button, .cc-filter, .q-filter):where(:hover, :focus-visible):where(:not(:disabled)) {
+  --vx-key-ink: color-mix(in srgb, var(--vx-core) 45%, #fff); background: var(--vx-cap-hot) border-box !important;   /* :where: weaker than the lit key below, which must stay lit under the pointer */
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb:is(.active, .sel, .on, [aria-pressed="true"]), .mkt-lane.on, .cc-filter.active, .q-filter:is(.on, .active, [aria-pressed="true"]), .mkt-cta-main, .apps-btn.primary, .bb.refit-primary, .q-go, .cd-interview):not(:disabled) {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb:is(.active, .sel, .on, [aria-pressed="true"]), .mkt-lane.on, .sn-menu-tabs button[aria-pressed="true"], .cc-filter.active, .q-filter:is(.on, .active, [aria-pressed="true"]), .mkt-cta-main, .apps-btn.primary, .bb.refit-primary, .q-go, .cd-interview):not(:disabled) {
   border-color: transparent !important; background: var(--vx-cap-on) border-box !important; box-shadow: var(--vx-cap-on-shadow) !important;
   color: #020604 !important; text-shadow: none !important;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb:is(.active, .sel, .on, [aria-pressed="true"]), .mkt-lane.on, .cc-filter.active, .q-filter:is(.on, .active, [aria-pressed="true"]), .mkt-cta-main, .apps-btn.primary, .bb.refit-primary, .q-go, .cd-interview):not(:disabled) * { color: inherit !important; text-shadow: none !important; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bb:is(.active, .sel, .on, [aria-pressed="true"]), .mkt-lane.on, .sn-menu-tabs button[aria-pressed="true"], .cc-filter.active, .q-filter:is(.on, .active, [aria-pressed="true"]), .mkt-cta-main, .apps-btn.primary, .bb.refit-primary, .q-go, .cd-interview):not(:disabled) * { color: inherit !important; text-shadow: none !important; }
 
 /* ---- the keypads: the settings jumps and the manual's chapters wrap to rows in a small window, so their seat is square
    shouldered (a pill seat cut the corner keys off) and every key in a row stretches to fill it (no bare chrome slab) ---- */
@@ -2796,7 +2817,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) {
    colour, so a gold wait, a red failure edge or an armed row still says so ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-hero, .ag-mission, .ag-growth-hero, .ag-achievements, .ag-reflection-panel, .ag-next-challenge, .cf-group, .cd-sec, .cd-overview, .cd-brief, .cd-record),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.q-return-card, .q-life-goal, .q-commander-growth, .q-evolution, .q-track, .q-progress-section, .q-refresh-options, .q-metric-editor, .q-card),
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.cc-card, .kb-col, .fm-route, .fm-mission, .ob-stage, .ob-row, .ds-off, .wh-source-settings, .mc-row),
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.cc-card, .ext-editor, .up-head, .up-card, .rt-out, .nf, .nf-setting, .kb-col, .fm-route, .fm-mission, .ob-stage, .ob-row, .ds-off, .wh-source-settings, .mc-row),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.platform-guide, .ch-preferences, .ch-setup, .ch-connection, .ch-bots, .perm-master, .perm-glance, .perm-agent, .perm-fold, .settings-group),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.mkt-fam, .mkt-dossier, .mkt-roster) {
   border-radius: 10px !important;
@@ -2806,7 +2827,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.m
 
 /* ---- readouts: anything that only reports (a stat, a count, a key on file, an empty state) is a recessed dark window with
    no scan texture. Fill and shadow only, like a pane ---- */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.perk, .cf-card, .cf, .cf-body, .cd-stat, .cd-rec, .cd-brief-text, .stat-cell, .ns-cell, .ag-level-badge, .ag-portrait-well, .brief-block, .up-mini),
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.perk, .cf-card, .cf, .cf-body, .cd-stat, .cd-rec, .cd-brief-text, .stat-cell, .ns-cell, .ag-level-badge, .ag-portrait-well, .brief-block, .up-mini, .up-empty, .fg-read),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.bp-streak, .bp-chal, .q-journal-count, .gx-well, .gx-station),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.fb-empty, .dlv-head-strip, .dlv-empty, .empty-state, .cc-filters, .cc-details-body, .ob-addr, .fm-note, .diag-pre),
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.key-row, .key-mask, .mkt-scoutlog, .mkt-consent-strip, .mkt-fam-consent) {
@@ -2822,21 +2843,25 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .gx-tr
 /* ---- tiles: anything you press to choose is a glass slot that brightens under the pointer or the keyboard; the chosen one
    wears a hard ring of the hue and a lit leading edge (the edge is the FIRST shadow, so it paints on top), so a pick never
    reads as a hover and never dims its own words. A chosen or disabled tile does not answer the pointer ---- */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd) {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .gc-row,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd, .ext-choice, .lp-shape, button.fg-row, .ob-chip) {
   background: var(--vx-tile);
   box-shadow: var(--vx-tile-shadow);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd):is(:hover, :focus-visible):not(:is(.sel, .selected, .on, [aria-pressed="true"], [disabled])) {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .gc-row:has(button:enabled):is(:hover, :focus-within),
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ag-setup-row, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .ch-sum-row, .mkt-card, .mkt-rec, .mkt-build, .wfw-tile, .q-mission, .set-bd, .ext-choice, .lp-shape, button.fg-row, .ob-chip):is(:hover, :focus-visible):not(:is(.sel, .selected, .on, [aria-pressed="true"], [aria-expanded="true"], [disabled])) {
   background: var(--vx-tile-hot);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.ag-item, .ov-vchip, .pp-card, .set-theme:not(.settings-swatch), .skin-thumb, .mkt-card, .q-mission, .set-bd):is(.sel, .selected, [aria-pressed="true"]),
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.dlv-proj, .wfw-tile).on {
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.dlv-proj, .wfw-tile, .lp-shape, .fg-row, .ob-chip).on,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ext-choice[aria-expanded="true"] {
   background: var(--vx-pick);
   box-shadow: var(--vx-pick-shadow);
 }
 
 /* ---- fields: the kinds the wells rule missed, and every select, which draws its own chevron in the station's hue (the OS
    arrow cannot be themed) ---- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[type="decimal"]:not([readonly]),   /* a money field: U.money in util.js */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input:is([type="number"], [type="password"], [type="url"], [type="email"], [type="tel"], [type="date"], [type="time"]):not([readonly]) {
   border-color: transparent !important;
   background: var(--vx-well) !important;
@@ -2855,14 +2880,14 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) select
 /* ---- switches: a recessed track under a chrome knob; ON floods the track with the hue. The hue rim is the FIRST shadow, so
    it paints on top and an off switch still shows where it is. The hosts are the source's own switch hosts, plus the two
    persona switches and the span-built skill switch ---- */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"],
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree, .ws-required) input[type="checkbox"],
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle],
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-sw-track {
-  border-color: transparent !important;
+  border-color: transparent !important; border-radius: 999px !important;   /* a round knob runs in a round track, in every window */
   background: linear-gradient(180deg, #000 0, color-mix(in srgb, var(--ph) 14%, #020403) 100%) !important;
   box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .62), inset 0 2px 3px rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .2) !important;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"]:checked,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree, .ws-required) input[type="checkbox"]:checked,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle]:checked,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-switch.on .sk-sw-track {
   background:
@@ -2870,7 +2895,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-sw
     linear-gradient(90deg, rgba(var(--ph-rgb), .9), rgba(var(--ph-rgb), .55)) !important;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, .55), 0 0 0 1px #050608, 0 0 8px rgba(var(--ph-rgb), .45) !important;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree) input[type="checkbox"]::after,
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.set-row, .mkt, .skm-agree, .ch-optin, .settings-toggle-row, .sbs-agree, .ws-required) input[type="checkbox"]::after,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) input[data-persona-toggle]::after,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .sk-sw-knob {
   border-radius: 50% !important;
@@ -3092,9 +3117,7 @@ html body.vx:not(.hud-mode):not(.vx-b) {
 }
 
 /* --- THE POP-UP LISTS: the dock menu's shell — a black bay in a chrome lip — with rows as tiles --- */
-html body.vx:not(.hud-mode):not(.vx-b) #model-dock,
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash,
-html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu,
+html body.vx:not(.hud-mode):not(.vx-b) :is(#model-dock, #chat-slash, #gd-agent-menu, #gc-modes, #gc-mentions),
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu,
 html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library {
   border-color: transparent;
@@ -3107,7 +3130,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library {
 }
 /* a pop-up's head: the bay's own top with the chrome lip under it, as a window's head has */
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-head,
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-head,
+html body.vx:not(.hud-mode):not(.vx-b) :is(#chat-slash .slash-head, #gc-modes .gc-pop-head, #gc-mentions .gc-pop-head),
 html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library .wg-library-header {
   border-color: transparent;
   border-radius: 0;
@@ -3116,7 +3139,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library .wg-library-header {
 }
 /* the model list's head is its readout: the model in use, on dark glass */
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-head { background: var(--vx-lcd); padding-bottom: 14px; }
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-head { margin: -5px -5px 5px; padding: 9px 13px 12px; }
+html body.vx:not(.hud-mode):not(.vx-b) :is(#chat-slash .slash-head, #gc-modes .gc-pop-head, #gc-mentions .gc-pop-head) { margin: -5px -5px 5px; padding: 9px 13px 12px; }
 
 /* the fields: wells */
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock #model-dock-search,
@@ -3140,9 +3163,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library :is(.wg-library-search
 
 /* the rows: tiles; the row under the pointer lifts; the chosen row takes the ring and the lit edge */
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-list { border-color: transparent; padding-inline: 3px; }
-html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-row,
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-item,
-html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu .gd-agent-option,
+html body.vx:not(.hud-mode):not(.vx-b) :is(#model-dock .model-dock-row, #chat-slash .slash-item, #gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention),
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu .ws-menu-item:not(.armed),
 html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library :is(.wg-app-row, .wg-library-card) {
   border-color: transparent;
@@ -3155,7 +3176,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu .gd-agent-option + .gd-age
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu { gap: 4px; }
 html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-row:is(:hover, :focus-visible):not(.sel),
 html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-item:hover:not(.sel),
-html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu .gd-agent-option:is(:hover, :focus-visible):not([aria-selected="true"]),
+html body.vx:not(.hud-mode):not(.vx-b) :is(#gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention):is(:hover, :focus-visible):not([aria-pressed="true"], [aria-selected="true"]),
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu .ws-menu-item:not(.armed):is(:hover, :focus-visible),
 html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library :is(.wg-app-row, .wg-library-card):is(:hover, :focus-within) {
   border-color: transparent;
@@ -3165,9 +3186,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library :is(.wg-app-row, .wg-l
 html body.vx:not(.hud-mode):not(.vx-b) .ws-menu .ws-menu-item.danger:not(.armed):is(:hover, :focus-visible) {
   background: linear-gradient(180deg, rgba(255, 92, 77, .26), rgba(255, 92, 77, .1)) border-box, rgba(0, 3, 1, .5) border-box;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #model-dock .model-dock-row.sel,
-html body.vx:not(.hud-mode):not(.vx-b) #chat-slash .slash-item.sel,
-html body.vx:not(.hud-mode):not(.vx-b) #gd-agent-menu .gd-agent-option[aria-selected="true"] {
+html body.vx:not(.hud-mode):not(.vx-b) :is(#model-dock .model-dock-row.sel, #chat-slash .slash-item.sel, #gd-agent-menu .gd-agent-option[aria-selected="true"], #gc-modes .gc-option[aria-pressed="true"], #gc-mentions .gc-mention[aria-selected="true"]) {
   border-color: transparent;
   background: var(--vx-pick) border-box;
   box-shadow: var(--vx-pick-shadow);
@@ -3233,7 +3252,7 @@ html body.vx:not(.hud-mode):not(.vx-b) .wg-pop.wg-library .wg-detail-reading {
 }
 
 /* --- THE TOASTS: small bays in the chrome lip; the severity keeps its left edge and its lamp --- */
-html body.vx:not(.hud-mode):not(.vx-b) #toast-stack { gap: 12px; }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack { gap: 9px; }
 html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast {
   border-color: transparent transparent transparent var(--sev);
   border-radius: 12px;
@@ -3248,7 +3267,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast.actionable:hover {
     linear-gradient(180deg, #0a0e13 0, #141a21 60%, #1d242c 100%) border-box;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast::after { content: none; }
-html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast .toast-lamp { text-shadow: 0 0 7px var(--sev); }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast .toast-lamp { text-shadow: none; }
 
 /* --- THE SMALL LEFTOVERS --- */
 /* the rail's crew filter strip: the crew member it is held to, as the chosen thing — ring and lit edge */
@@ -3495,13 +3514,13 @@ html body.vx:not(.hud-mode):not(.vx-b) .refit-overlay .station-build-meta span {
    ============================================================ */
 /* ---- A · the screens: a window is the same device as CREW and COMMS, a glass body with dark screens set into it.
    The glass shows as an 11px frame round a screen; a narrow window (large TEXT SIZE on a small display) gives that
-   frame back to the screen, so nothing inside is squeezed ---- */
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-console-body { padding: 4px clamp(0px, (100% - 640px) * .04, 11px) clamp(0px, (100% - 640px) * .04, 11px); gap: 11px clamp(0px, (100% - 640px) * .04, 11px); }
+   frame back to the screen down to the 8px the metal edge covers, so nothing is squeezed and a scroll bar never hides under it ---- */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-console-body { padding: 4px clamp(8px, (100% - 640px) * .04, 11px) clamp(8px, (100% - 640px) * .04, 11px); gap: 11px clamp(0px, (100% - 640px) * .04, 11px); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-rail, .con-pane, .mkt-stage, .term-body:not(.term-console-body):not(.mkt-window-body)) {
   border-radius: 12px; background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-body:not(.term-console-body):not(.mkt-window-body) { margin: 4px clamp(0px, (100% - 640px) * .04, 11px) clamp(0px, (100% - 640px) * .04, 11px); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage { margin: 0 clamp(0px, (100% - 640px) * .04, 11px) clamp(0px, (100% - 640px) * .04, 11px); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .term-body:not(.term-console-body):not(.mkt-window-body) { margin: 4px clamp(8px, (100% - 640px) * .04, 11px) clamp(8px, (100% - 640px) * .04, 11px); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-stage { margin: 0 clamp(8px, (100% - 640px) * .04, 11px) clamp(8px, (100% - 640px) * .04, 11px); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-col { gap: 9px; }
 /* AUTOMATE is one screen per tab: its ON ITS OWN line is a slim screen of its own over the page, the rung in a readout */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .auto-own { padding: 6px 8px 6px 16px; border: 0; border-radius: 12px; background: var(--vx-lcd); box-shadow: var(--vx-lcd-shadow); }
@@ -3634,7 +3653,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .set-t
 /* ---- I · AI & MODELS (Andrew 2026-11-12: "a bit ugly ... needs to look and be a bit more presentable"). The ways to
    connect are not a card holding cards: the groups sit straight on the screen, each under a lit label, its note and one
    hairline. A provider's mark sits in a dark seat. Its status has the room to read on one line. A card's accounts sit
-   under a hairline. A saved key's actions are one row of keys beside it, and drop under it in a narrow window.
+   in one dark tray. A saved key's actions are one row of keys beside it, and drop under it in a narrow window.
    Nothing is added or removed ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-group:has(> .prov-list) { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-list > .prov-group { align-items: baseline; justify-content: space-between; gap: 2px 12px; margin: 12px 0 0; padding: 0 2px 7px; border-bottom: 1px solid var(--vx-hair); border-radius: 0; }
@@ -3646,7 +3665,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-card:not([data-provider="starnet"]) > .prov-select > .prov-logo { grid-column: 1; grid-row: 1; place-self: center; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-card:not([data-provider="starnet"]) > .prov-select > .prov-main { grid-column: 2; grid-row: 1; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-logo-starnet { color: var(--ph); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-card > .prov-accounts { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--vx-hair); border-radius: 0; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .prov-card > .prov-accounts { background: var(--vx-well); box-shadow: var(--vx-read-shadow); border-radius: 8px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-pane .key-list > .key-row { flex-wrap: wrap; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-pane .key-list > .key-row > .key-main { flex: 1 1 200px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .settings-pane .key-list > .key-row > .key-acts { flex-direction: row; justify-content: flex-end; margin-left: auto; }
@@ -3722,7 +3741,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs :is(.ny-key,
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs :is(.ny-key, .ny-more):is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot) border-box !important; color: var(--vx-core);
+  background: var(--vx-cap-hot) border-box !important; color: color-mix(in srgb, var(--vx-core) 45%, #fff);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-key.deny { color: var(--bad); text-shadow: 0 0 6px rgba(var(--bad-rgb), .6); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .ws-needs .ny-key.primary:not(:disabled) {
@@ -3757,13 +3776,13 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.c
     0 0 0 2px #07090c, 0 0 0 3px color-mix(in srgb, var(--ph) 55%, #8d96a1), 0 1px 0 3px #eef2f6, 0 0 0 4px #20252b, 0 0 12px 4px rgba(var(--ph-rgb), .3) !important;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search .con-search-in, #dl-query) { padding: 0 14px 0 38px !important; letter-spacing: 1px; }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search-in, #mkt-q, #dl-query)::placeholder { color: rgba(var(--ph-rgb), .5); opacity: 1; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.con-search-in, #mkt-q, #dl-query)::placeholder { color: var(--text); opacity: .7; }
 /* the menu search: room for the bezel's ring in its slot, and its glyph becomes the lens */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-search { padding: 12px 14px 12px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .con-search .con-search-i,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .mkt-search::before {
   content: ''; position: absolute; left: 27px; top: 50%; width: 16px; height: 16px; margin-top: -8px; transform: none; z-index: 1; pointer-events: none;
-  font-size: 0; text-shadow: none;
+  font-size: 0; font-size-adjust: none !important; text-shadow: none;
   background: color-mix(in srgb, var(--vx-core) 60%, #fff);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Ccircle cx='7.5' cy='7.5' r='5' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3Cpath d='M11.3 11.3 L16 16' stroke='%23fff' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'%3E%3Ccircle cx='7.5' cy='7.5' r='5' fill='none' stroke='%23fff' stroke-width='2.2'/%3E%3Cpath d='M11.3 11.3 L16 16' stroke='%23fff' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
   filter: drop-shadow(0 0 4px rgba(var(--ph-rgb), .9));
@@ -3786,7 +3805,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) #dl-qu
    quiet twin), never a flat outline ---- */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term.sn-menu .con-rail-item:not(.con-toptab):is(:hover, :focus-visible):not(.active):not([aria-selected="true"]) {
   border-color: transparent; background: var(--vx-cap-hot) border-box; box-shadow: var(--vx-cap-shadow);
-  color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
+  color: color-mix(in srgb, var(--vx-core) 45%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
 
 /* ---- the desktop app draws its own title bar on Windows (titlebar.js: the strip with MIN / MAX / CLOSE over every
@@ -3935,7 +3954,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-h
   background: var(--vx-lcd);
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, .95), inset 0 0 0 1px rgba(var(--ph-rgb), .3), inset 0 0 18px rgba(var(--ph-rgb), .07), 0 0 0 1px #07090c, 0 0 0 2px #59626d, 0 1px 0 2px #dfe5eb, 0 0 0 3px #20252b;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-sumline { font-size: 17px; letter-spacing: .8px; opacity: 1; color: rgba(var(--ph-rgb), .85); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-sumline { font-size: 17px; letter-spacing: .8px; opacity: 1; color: var(--text); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-sumline b {
   font-size: 20px; font-weight: normal; color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 7px rgba(var(--ph-rgb), .75);
 }
@@ -3961,7 +3980,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-c
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
   background: var(--vx-cap) border-box; box-shadow: var(--vx-cap-shadow);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-chip:is(:hover, :focus-visible):not(.on) { background: var(--vx-cap-hot) border-box; color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-chip:is(:hover, :focus-visible):not(.on) { background: var(--vx-cap-hot) border-box; color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-chip.on {
   background: var(--vx-cap-on) border-box; box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink-hot); text-shadow: none;
 }
@@ -4008,7 +4027,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-h
   box-shadow: inset 0 -1px 0 rgba(var(--ph-rgb), .35);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-caret {
-  position: relative; width: 26px; height: 26px; border-radius: 50% !important; font-size: 0; line-height: 0; transform: none;
+  position: relative; width: 26px; height: 26px; border-radius: 50% !important; font-size: 0; font-size-adjust: none !important; line-height: 0; transform: none;
   background: var(--vx-knob); box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-caret::before {
@@ -4024,8 +4043,8 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-t
   font-size: 21px; font-weight: normal; letter-spacing: 1px; line-height: 1.1;
   color: color-mix(in srgb, var(--vx-core) 78%, #fff); text-shadow: 0 0 8px rgba(var(--ph-rgb), .6);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-title.plain { font-size: 19px; opacity: 1; color: rgba(var(--ph-rgb), .95); text-shadow: none; }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-sum { font-size: 17px; line-height: 1.3; opacity: 1; color: rgba(var(--ph-rgb), .82); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-title.plain { font-size: 19px; opacity: 1; color: var(--text); text-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-sum { font-size: 17px; line-height: 1.3; opacity: 1; color: var(--text); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-facts { gap: 7px 9px; }
 /* the status: a jewel in a dark pocket, lit in the colour of the status */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-pill {
@@ -4039,17 +4058,17 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-p
   box-shadow: 0 0 0 1px #000, 0 0 6px currentColor;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-pill.off { color: rgba(var(--ph-rgb), .7); }
-/* who made it: the lead on a lit plate, a worker on a dark one */
+/* who made it: a name in its agent's own colour, the lead brighter than a worker */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-crew { gap: 6px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-who {
   padding: 2px 9px; border: 0; border-radius: 5px; font-size: 15px; letter-spacing: 1.2px;
-  color: rgba(var(--ph-rgb), .9); background: var(--vx-cap) border-box; box-shadow: var(--vx-cap-shadow);
+  color: var(--crew-ink, var(--text)); background: none; box-shadow: none; opacity: .8;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-who.lead {
-  font-weight: normal; color: var(--vx-ink-hot); background: var(--vx-cap-on) border-box;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 0 0 1px rgba(0, 0, 0, .45), 0 0 0 1px #040506, 0 0 8px rgba(var(--ph-rgb), .4);
+  font-weight: normal; color: var(--crew-ink, var(--text)); background: none;
+  opacity: 1; box-shadow: none;
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-meta { font-size: 16px; letter-spacing: .8px; color: rgba(var(--ph-rgb), .72); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-meta { font-size: 16px; letter-spacing: .8px; color: var(--text); }
 /* the drawer */
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-more { gap: 16px; padding: 16px 18px 18px; border: 0; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-sec { gap: 8px; }
@@ -4063,15 +4082,15 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-s
   box-shadow: 0 0 0 1px #000, 0 0 6px rgba(var(--ph-rgb), .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) :is(.dlv-quote, .dlv-said) {
-  padding: 11px 14px; border: 0; border-radius: 8px; font-size: 17px; line-height: 1.4; opacity: 1; color: rgba(var(--ph-rgb), .92);
+  padding: 11px 14px; border: 0; border-radius: 8px; font-size: 17px; line-height: 1.4; opacity: 1; color: var(--text);
   background: var(--vx-well); box-shadow: var(--vx-read-shadow);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-quote { box-shadow: var(--vx-read-shadow), inset 3px 0 0 rgba(var(--ph-rgb), .7); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-files { gap: 0; border-radius: 8px; overflow: hidden; background: var(--vx-well); box-shadow: var(--vx-read-shadow); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-files li { gap: 12px; padding: 7px 12px 7px 8px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-files li + li { box-shadow: inset 0 1px 0 rgba(var(--ph-rgb), .16); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-fname { font-size: 17px; color: rgba(var(--ph-rgb), .95); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-fsize { font-size: 15px; color: rgba(var(--ph-rgb), .7); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-fname { font-size: 17px; color: var(--text); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-fsize { font-size: 15px; color: var(--text); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-fmain { font-size: 14px; letter-spacing: 1.4px; text-shadow: 0 0 6px rgba(var(--gold-rgb), .6); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-acts { gap: 8px; margin-top: 2px; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .dlv-lead { margin: 4px 4px 12px; color: rgba(var(--ph-rgb), .78); }
@@ -4135,7 +4154,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-se
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-val { font-size: 19px; letter-spacing: .6px; color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .45); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-val.dim { color: rgba(var(--ph-rgb), .78); text-shadow: none; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-go {
-  position: relative; width: 24px; height: 24px; border-radius: 50% !important; font-size: 0;
+  position: relative; width: 24px; height: 24px; border-radius: 50% !important; font-size: 0; font-size-adjust: none !important;   /* TEXT SIZE drew the hidden sign again */
   background: var(--vx-knob); box-shadow: 0 0 0 1px #050608, 0 2px 4px rgba(0, 0, 0, .7);
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms .term:not(.pw) .ag-setup-go::before {
@@ -4424,13 +4443,13 @@ html body.vx:not(.hud-mode):not(.vx-b) .live-voice-panel .lv-retry {
   box-shadow: var(--vx-cap-shadow), 0 0 0 3px rgba(154, 163, 174, .55), 0 0 0 4px #050608;
   color: var(--vx-core); font-size: 16px; letter-spacing: 2.2px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode):not(.vx-b) .live-voice-panel .lv-retry:is(:hover, :focus-visible) { background: var(--vx-cap-hot); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) .live-voice-panel .lv-retry:is(:hover, :focus-visible) { background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 /* --- THE OTHER PIECES THAT ONLY APPEAR ON DEMAND (found by sweeping every floating rule in the app's sheets for a subject this
    sheet never named): the crate card, the "agents still working" guard, the two save banners, the tutorial's coach and checklist,
    the enlarged image and two small pop-ups. One shell for all of them, the pop-up lists' own: a black bay in the chrome lip --- */
 html body.vx:not(.hud-mode):not(.vx-b) .lw-card,
 html body.vx:not(.hud-mode):not(.vx-b) .quit-guard-card,
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach,
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach,
 html body.vx:not(.hud-mode):not(.vx-b) .tut-brief,
 html body.vx:not(.hud-mode):not(.vx-b) .model-dock-tip,
 html body.vx:not(.hud-mode):not(.vx-b) .ov-mdl-pop {
@@ -4535,15 +4554,15 @@ html body.vx:not(.hud-mode):not(.vx-b) #token-withheld-bar > button {
 html body.vx:not(.hud-mode):not(.vx-b) #token-withheld-bar > button:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot) !important; }
 
 /* the tutorial: the coach speaks from a bay; "got it" is the lit cap (it was a flat fill), "not now" a plain cap */
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach { padding: 12px 15px 14px; }
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach { padding: 12px 15px 14px; }
 html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-who { color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .6); }
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach :is(.tut-coach-ok, .tut-coach-bail) {
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach .nav-coach-x, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach :is(.tut-coach-ok, .tut-coach-bail) {
   min-height: 32px; padding: 0 15px; border: 0; border-radius: 8px;
   font-size: 16px; letter-spacing: 1.2px;
 }
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-ok { background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none; }
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail { background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75); }
-html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach #nav-coach-x, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-ok { background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #nav-coach #nav-coach-all, html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail { background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75); }
+html body.vx:not(.hud-mode):not(.vx-b) .tut-coach .tut-coach-bail:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 /* the checklist: its head on the chrome lip, as a pop-up's head; a finished list wears the done colour as a ring */
 html body.vx:not(.hud-mode):not(.vx-b) .tut-brief .tut-brief-head {
   gap: 9px; padding: 9px 10px 12px 14px; border-bottom: 0; border-radius: 15px 15px 0 0;
@@ -4599,48 +4618,20 @@ html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue :is(.fnv-custom-send, .fnv-
 html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-send { background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); }
 html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-send:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-on-raw); box-shadow: var(--vx-cap-on-shadow); }
 html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back { background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); font-size: 16px; }
-html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) .fnv-dialogue .fnv-custom-back:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 
 /* ============================================================
    37 · THE PIECES THE SWEEP MISSED — 2026-11-17. Four pieces a script hangs on the page got past section 36's sweep (it never
    read frontend/app/windows/, it needed the literal `document.body`, and it counted any rule that mentioned a name): the GitHub
-   sign-in code, the boot failure screen, the glossary bubble away from the dock, and the widget carried between the rails, with
+   sign-in code (in its window now), the boot failure screen, the glossary bubble away from the dock, and the widget carried between the rails, with
    the widget readings on the rails, which no rule named either. Section 36's recipe: one bay shell, keys are caps on a chrome
    seat, fields are wells, a reading sits in the rails' LCD well. Paint and size only: words, states, controls and places stay
    the modules' own.
    ============================================================ */
 
-/* --- THE GITHUB SIGN-IN CODE (CONNECT › ABILITIES › GitHub › SIGN IN WITH GITHUB): the module paints its dialog inline (a brown
-   card, a gold hairline, a 100vmax shadow for its dim), so the shell's paints out-rank an inline style, as the save banners' do.
-   The dim stays: it rides last in the shadow list --- */
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code {
-  border: 0 !important; border-radius: 16px;
-  background:
-    linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px),
-    linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) !important;
-  box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7), 0 0 0 100vmax rgba(0, 0, 0, .6) !important;
-  color: var(--text) !important;
-}
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code strong { color: var(--vx-core); letter-spacing: 2.4px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .6); }
-/* the code to copy: a lit readout in a recessed well, in the station's own face (it was the browser's monospace) */
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code code {
-  padding: 1px 10px 2px; border-radius: 7px;
-  background: var(--vx-well); box-shadow: var(--vx-well-shadow);
-  color: var(--vx-core); font-family: inherit; letter-spacing: 3px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
-}
-/* COPY CODE stands alone beside it: a cap in its own chrome ring. OPEN GITHUB and CANCEL are caps on one seat */
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code [data-device-copy] {
-  min-height: 30px; margin-left: 8px; padding: 0 14px; border: 0; border-radius: 8px;
-  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow), 0 0 0 3px rgba(154, 163, 174, .55), 0 0 0 4px #050608;
-  color: var(--vx-core); font-size: 15px; letter-spacing: 1.8px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
-}
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .mc-acts { gap: 4px; margin-top: 12px; padding: 4px; border-radius: 12px; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow); }
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .mc-acts .bb {
-  flex: 1 1 auto; min-height: 34px; padding: 0 18px; border: 0; border-radius: 8px;
-  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
-  color: var(--vx-core); font-size: 16px; letter-spacing: 2px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
-}
-html body.vx:not(.hud-mode):not(.vx-b) .github-device-code .bb:is(:hover, :focus-visible) { outline: 0; background: var(--vx-cap-hot); }
+/* --- THE GITHUB SIGN-IN CODE (CONNECT › ABILITIES › GitHub › SIGN IN): a pane of its window since 2026-12-24 (it was a box of its
+   own on the page), its keys the window's; the code to copy is a lit readout in a recessed well --- */
+html body.vx:not(.hud-mode):not(.vx-b) .github-device-code code { padding: 1px 12px 3px; border-radius: 7px; background: var(--vx-well); box-shadow: var(--vx-well-shadow); color: var(--vx-core); }
 
 /* --- THE BOOT FAILURE SCREEN (bootguard.js, shown only when a module the station needs did not load): the card is a bay with its
    head on the chrome lip, what failed is a tile lit in the warning colour, the report a recessed well, COPY DIAGNOSTICS and
@@ -4700,9 +4691,9 @@ html body.vx:not(.hud-mode):not(.vx-b) #bootguard-fatal .bgf-actions .bgf-reload
 /* --- THE GLOSSARY BUBBLE AWAY FROM THE DOCK (hint.js: RECRUIT's "session", SETTINGS' DAILY LIMIT …): the readout card it already
    is on the dock and the station's tooltip is (section 10); only its dock form was ever named --- */
 html body.vx:not(.hud-mode):not(.vx-b) > .hint-bubble:not(.dock-tip) {
-  border-radius: 0; border: 1px solid var(--vx-line); color: var(--vx-core);
-  background: linear-gradient(var(--vx-node), var(--vx-node)) 0 0 / 4px 4px no-repeat, var(--vx-black);
-  box-shadow: inset 0 0 0 2px #000, inset 0 0 0 3px var(--vx-hair), 0 0 10px rgba(var(--ph-rgb), .3), 0 6px 18px rgba(0, 0, 0, .7);
+  padding: 7px 11px; border: 1px solid #858e9a; border-radius: 8px; color: #e1e6ec; font-size: 16px; line-height: 1.3;
+  background: linear-gradient(180deg, #363e49, #151a21 10px, #0b0f14);
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255, 255, 255, .3), 0 6px 18px rgba(0, 0, 0, .7);
   text-shadow: none;
 }
 
@@ -4742,7 +4733,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .wi
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
   color: var(--vx-core); text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg .wg-open:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game :is(#topbar, #bottombar) .widget-rail .wg .wg-open:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 
 /* ============================================================
    39 · THE RETURN — Andrew 2026-11-22, on the RESUME screen: "starnet needs a UI update for this resume screen and anywhere
@@ -4840,7 +4831,7 @@ html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #scr
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); color: var(--vx-core);
 }
 html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #screen-recovery, #screen-unreachable, #screen-lineage) :is(.btn, .btn-sm):is(:hover, :focus-visible):not(:disabled) {
-  background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: var(--vx-core);
+  background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: color-mix(in srgb, var(--vx-core) 45%, #fff);
 }
 html body.vx:not(.hud-mode):not(.vx-b) :is(#screen-connect, #screen-future, #screen-recovery, #screen-unreachable, #screen-lineage) .btn-xl {
   min-height: 46px; padding: 0 22px; border: 0; border-radius: 9px !important; corner-shape: round; letter-spacing: 2.4px; text-shadow: none;
@@ -4874,7 +4865,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input {
   color: var(--vx-core); font-size: 16px; letter-spacing: .6px;
 }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input:focus { box-shadow: var(--vx-well-shadow), 0 0 0 1px rgba(var(--ph-rgb), .55); }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input::placeholder { color: rgba(var(--ph-rgb), .5); opacity: 1; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add input::placeholder { color: var(--text); opacity: .7; }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row {
   gap: 4px; padding: 4px; border-radius: 11px; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow);
 }
@@ -4883,7 +4874,7 @@ html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-ro
   background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
   color: var(--vx-core); font-size: 15px; letter-spacing: 1.4px; text-shadow: 0 0 6px rgba(var(--ph-rgb), .75);
 }
-html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: var(--vx-core); }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button:is(:hover, :focus-visible):not(:disabled) { outline: 0; background: var(--vx-cap-hot); box-shadow: var(--vx-cap-shadow); color: color-mix(in srgb, var(--vx-core) 45%, #fff); }
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button.proj-add-go,
 html body.vx:not(.hud-mode):not(.vx-b) #screen-game #left .proj-add .proj-add-row > button.proj-add-go:is(:hover, :focus-visible):not(:disabled) {
   background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink); text-shadow: none;

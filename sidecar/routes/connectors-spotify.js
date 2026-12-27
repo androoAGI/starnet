@@ -1,9 +1,11 @@
 /* sidecar/routes/connectors-spotify.js — MCP Connectors CRUD/OAuth and Spotify PKCE OAuth routes. */
 'use strict';
+const { json: _defaultRespondJson } = require('../respond.js');
 
 const mcpAccount = require('../mcp/account.js');
 
 function makeConnectorsSpotifyRoutes(deps) {
+  const respondJson = (deps && deps.respondJson) || _defaultRespondJson;
   const {
     now, crypto, readBody, readJsonBody, failNote, swallow, ENV,
     startFreshConnectorStorage, connectorStorageSnapshot, connectedConnectorSnapshot,
@@ -20,7 +22,7 @@ function makeConnectorsSpotifyRoutes(deps) {
   } = deps;
 
   async function handleConnectorStorageStartFresh(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1024)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     if (body.confirm !== true) return json(400, { error: 'START FRESH needs { confirm: true }' });
     const r = await startFreshConnectorStorage();
@@ -46,7 +48,7 @@ function makeConnectorsSpotifyRoutes(deps) {
   }
 
   async function handleConnectorOauthClient(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 8192)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     const entry = connectorCatalog.get(String(body.id || '').trim());
     if (!entry || !entry.staticOauth) return json(400, { error: 'not a pre-registered-client connector' });
@@ -65,7 +67,7 @@ function makeConnectorsSpotifyRoutes(deps) {
   }
 
   async function handleConnectorUpsert(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     const id = String(body.id || '').trim();
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return json(400, { error: 'connector id must be 1-40 chars of [A-Za-z0-9_-]' });
@@ -214,7 +216,7 @@ function makeConnectorsSpotifyRoutes(deps) {
   }
 
   async function handleConnectorRemove(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     const id = String(body.id || '').trim();
     if (!id) return json(400, { error: 'connector id is required' });
@@ -235,7 +237,7 @@ function makeConnectorsSpotifyRoutes(deps) {
   }
 
   async function handleConnectorRefresh(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     const id = String(body.id || '').trim();
     const cfg = getConnectorConfigs().find(c => c && c.id === id);
@@ -246,7 +248,7 @@ function makeConnectorsSpotifyRoutes(deps) {
   }
 
   async function handleConnectorOauthStart(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     const connectorConfigs = getConnectorConfigs();
     const connectorOauth = getConnectorOauth();
@@ -380,7 +382,7 @@ function makeConnectorsSpotifyRoutes(deps) {
   }
 
   async function handleConnectorOauthCancel(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { error: 'bad json' }); }
     const attemptId = String(body.attemptId || '').trim();
     const id = String(body.id || '').trim();
@@ -401,7 +403,7 @@ function makeConnectorsSpotifyRoutes(deps) {
   }
 
   async function handleConnectorDevicePoll(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { error: 'bad json' }); }
     const attemptId = String(body.attemptId || '');
     if (!/^[A-Za-z0-9_-]{8,80}$/.test(attemptId)) return json(400, { error: 'invalid sign-in attempt' });

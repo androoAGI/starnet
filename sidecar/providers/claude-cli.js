@@ -46,6 +46,8 @@
   const timeouts = provider.timeouts;
   // failopen.note — the tagged SYNC swallow (per-tag count + throttled warn): a fail-open catch must never be invisible.
   const { note: failNote } = (typeof require === 'function') ? require('../failopen.js') : { note: function (tag, e) { console.warn('[failopen] ' + tag + ':', (e && e.message) || e); } };
+  const { createNdjsonParser } = (typeof require === 'function') ? require('../http/sse-stream.js') : {};
+  const ignoreNonJsonLine = () => undefined;
   const DEFAULT_CONTEXT = 200000;
   /* What `claude --model` runs on a subscription sign-in — every id here was proven live 2026-09-29 (a one-line call
      each; the CLI answered on exactly that model). Named models first; the `[1m]` ids are the CLI's own 1M-context
@@ -731,7 +733,7 @@
       return e;
     }
     function notSignedIn() {
-      const e = new Error('Claude Code is installed but not signed in — press SIGN IN on the CLAUDE CODE card (Settings → PROVIDERS), then retry');
+      const e = new Error('Claude Code is installed but not signed in — press SIGN IN on the CLAUDE CODE card (SYSTEM › SETTINGS › AI & MODELS), then retry');
       e.code = 'provider_not_configured';
       return e;
     }
@@ -1049,7 +1051,7 @@
         // The CLI tags a lost sign-in on its assistant line ("error":"authentication_failed"). Carry it as a 401 so
         // errorClass files it as `auth` (fail now, say why) instead of `unknown`, which the loop retries for ~105s.
         if (t.apiError === 'authentication_failed') {
-          const e = new Error('Claude Code is not signed in (' + String(message || 'authentication failed').slice(0, 200) + ') — press SIGN IN on the CLAUDE CODE card (Settings → PROVIDERS), then retry');
+          const e = new Error('Claude Code is not signed in (' + String(message || 'authentication failed').slice(0, 200) + ') — press SIGN IN on the CLAUDE CODE card (SYSTEM › SETTINGS › AI & MODELS), then retry');
           e.status = 401; e.code = 'provider_not_configured';
           return e;
         }
@@ -1164,21 +1166,15 @@
       LIVE.set(child, prompt.system ? () => removeFile(sysFile) : null); hookExit();
       if (req.signal && typeof req.signal.addEventListener === 'function') req.signal.addEventListener('abort', onAbort, { once: true });
       armIdle();
-      let lineBuf = '';
+      const stdoutParser = createNdjsonParser({
+        onRecord(rec) { if (rec && typeof rec === 'object') push(rec); },
+        onError: ignoreNonJsonLine
+      });
       child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
       child.on('error', (e) => { failure = (e && e.code === 'ENOENT') ? notInstalled() : e; closed = true; LIVE.delete(child); push(null); });
-      child.stdout.on('data', (d) => {
-        armIdle();
-        lineBuf += d;
-        let nl;
-        while ((nl = lineBuf.indexOf('\n')) >= 0) {
-          const line = lineBuf.slice(0, nl).trim();
-          lineBuf = lineBuf.slice(nl + 1);
-          if (line) push(line);
-        }
-      });
+      child.stdout.on('data', (d) => { armIdle(); stdoutParser.push(d); });
       child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-4000); });
-      child.on('close', (code) => { exitCode = code; if (lineBuf.trim()) push(lineBuf.trim()); lineBuf = ''; closed = true; LIVE.delete(child); push(null); });
+      child.on('close', (code) => { exitCode = code; stdoutParser.flush(); closed = true; LIVE.delete(child); push(null); });
       // A child that dies before reading stdin surfaces through its exit (no result line), not through EPIPE here.
       child.stdin.on('error', e => failNote('claudecli.stdin', e));
       try { child.stdin.end(prompt.input || ''); } catch (e) { failNote('claudecli.stdin', e); }
@@ -1194,15 +1190,13 @@
             await new Promise(r => { wake = r; });
             continue;
           }
-          const line = queue.shift();
-          if (line == null) {
+          const j = queue.shift();
+          if (j == null) {
             if (signal && signal.aborted) return;
             if (failure) throw failure;
             if (closed) break;
             continue;
           }
-          let j;
-          try { j = JSON.parse(line); } catch (_) { continue; }
           yield* T.line(j);
           if (T.blockDone) break;   // `finally` ends the child: the rest of this generation is a guess at results
           /* THE RESULT LINE ENDS THE TURN (stall report 2026-10-13). The turn used to end on the child's close, which comes
@@ -1368,27 +1362,20 @@
       const s = { child, key, runId, model: String(req.model || ''), effort: effortOf(req), tools: toolMap(req.tools), signal: req.signal || null, sysFile, alive: true, closed: false, busy: false, covered: [], pending: null,
         costSeen: 0, apiKeySource: null, stderr: '', exitCode: null, error: null, sink: null, onData: null, idleTimer: null, onRunAbort: null, primed: false, systemHash: sha1(system), closing: false, killPending: false, cleanupError: null, closeReason: null, processExited: false };
       ownedSessions.add(s); LIVE.set(child, () => removeFile(sysFile)); hookExit();
-      let buf = '';
-      child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
-      child.stdout.on('data', d => {
-        if (s.onData) s.onData();
-        buf += d;
-        let nl;
-        while ((nl = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, nl).trim();
-          buf = buf.slice(nl + 1);
-          if (line) {
-            // Initialization belongs to this exact child, including a warm child before any turn has a sink.
-            let metadata;
-            try { metadata = JSON.parse(line); } catch (_) { metadata = null; }
-            if (metadata && metadata.type === 'system' && metadata.subtype === 'init') {
-              s.apiKeySource = metadata.apiKeySource == null ? null : String(metadata.apiKeySource);
-              if (typeof metadata.model === 'string' && metadata.model) s.servedModel = metadata.model;   // the model this child runs on
-            }
-            if (s.sink) s.sink(line);
+      const stdoutParser = createNdjsonParser({
+        onRecord(record) {
+          if (!record || typeof record !== 'object') return;
+          // Initialization belongs to this exact child, including a warm child before any turn has a sink.
+          if (record.type === 'system' && record.subtype === 'init') {
+            s.apiKeySource = record.apiKeySource == null ? null : String(record.apiKeySource);
+            if (typeof record.model === 'string' && record.model) s.servedModel = record.model;   // the model this child runs on
           }
-        }
+          if (s.sink) s.sink(record);
+        },
+        onError: ignoreNonJsonLine
       });
+      child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
+      child.stdout.on('data', d => { if (s.onData) s.onData(); stdoutParser.push(d); });
       child.stderr.on('data', d => { s.stderr = (s.stderr + d).slice(-4000); });
       child.on('error', e => { s.error = (e && e.code === 'ENOENT') ? notInstalled() : e; s.alive = false; if (s.sink) s.sink(null); closeSession(s, 'crash'); });
       /* EXIT WITHOUT CLOSE (review 2026-10-13). A child whose root exits while a helper of its own still holds its stdout or
@@ -1404,7 +1391,7 @@
         }, PIPE_DRAIN_MS);
         if (drain && typeof drain.unref === 'function') drain.unref();
       });
-      child.on('close', code => { s.exitCode = code; s.alive = false; if (buf.trim() && s.sink) s.sink(buf.trim()); buf = ''; if (s.sink) s.sink(null); finishSession(s); });
+      child.on('close', code => { s.exitCode = code; s.alive = false; stdoutParser.flush(); if (s.sink) s.sink(null); finishSession(s); });
       child.stdin.on('error', e => failNote('claudecli.persist.stdin', e));
       // Stop ends the child even between turns (while the loop runs the tools it asked for)
       if (s.signal && typeof s.signal.addEventListener === 'function') {
@@ -1571,16 +1558,14 @@
       try {
         for (;;) {
           if (signal && signal.aborted) return;
-          const line = await nextLine();
-          if (line === undefined) break;
-          if (line === null) {
+          const j = await nextLine();
+          if (j === undefined) break;
+          if (j === null) {
             if (signal && signal.aborted) return;
             if (failure) throw failure;
             if (s.error) throw s.error;
             continue;
           }
-          let j;
-          try { j = JSON.parse(line); } catch (_) { continue; }
           yield* T.line(j);
           if (T.blockDone || T.result) break;   // a turn ends at its result line; the child stays
         }
@@ -1610,11 +1595,9 @@
           try {
             for (;;) {
               if (signal && signal.aborted) return;
-              const line = await nextLine();
-              if (line === undefined || line === GRACE) break;
-              if (line === null) { if (signal && signal.aborted) return; if (failure) break; continue; }
-              let j;
-              try { j = JSON.parse(line); } catch (_) { continue; }
+              const j = await nextLine();
+              if (j === undefined || j === GRACE) break;
+              if (j === null) { if (signal && signal.aborted) return; if (failure) break; continue; }
               if (j.type === 'stream_event' && j.event && j.event.type === 'content_block_delta' && j.event.delta) {
                 const d = j.event.delta.type === 'text_delta' ? String(j.event.delta.text || '') : '\u0001';   // any other delta: still generating
                 if (j.event.delta.type === 'text_delta') { T.raw += d; T.outChars += d.length; }

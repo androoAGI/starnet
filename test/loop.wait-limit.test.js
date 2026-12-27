@@ -127,7 +127,7 @@ const last = seq => waits(seq)[waits(seq).length - 1] || {};
     const until = Date.now() + 5000;
     while (!waits(h.seq).some(w => w.phase === 'connect') && Date.now() < until) await new Promise(r => setTimeout(r, 5));
     const w = waits(h.seq).find(x => x.phase === 'connect');
-    if (!w) { A.ok(false, 'no connect-phase beat within 5 s: the adapter never stated its wait'); A.report('loop.wait-limit.test'); }
+    if (!w) { A.ok(false, 'no connect-phase beat within 5 s: the adapter never stated its wait'); A.report('loop.wait-limit.test'); process.exit(); }
     A.eq([w.limitMs, w.limitKind], [600000, 'connect'], 'no headers yet: the local connect ceiling (SKYNET_LOCAL_CONNECT_TIMEOUT_MS)');
     A.ok(/^no answer yet from the model server at 127\.0\.0\.1:1234 on this computer/.test(w.note || ''), 'with the note naming the server: ' + w.note);
     headers.open();

@@ -76,6 +76,11 @@ const Voice = (() => {
   // ---- UI handles (wired in init) -----------------------------------------
   let micBtn = null, toggleBtn = null, modeBtn = null, inputEl = null, statusEl = null;
   let dictShown = '';   // DRAFT PROTECTION: exactly what dictation last wrote into the composer — the only text a listen is ever allowed to overwrite or clear
+  let dictHome = null;  // the chat this take was started in (composer.js): its words show, and go, only there. null: a Live call, which keeps its own chat
+  const dictHere = () => !dictHome || Composer.home().id === dictHome.id;
+  let entered = null;   // ENTER ON WORDS STILL BEING HEARD (finishTake): { words, as they were shown; go(words); timer } until the whole of them is in
+  let spent = false;    // …and from that Enter on, this take writes nothing more in the box and sends nothing of its own
+  const HEARD_MS = 30000;   // how long an entered message waits for its last words before it goes with the ones that were shown
   let activeVoiceId = 'agent';      // identity used to pick the current agent's voice
   let activePersonaId = (typeof Personas !== 'undefined' && Personas.DEFAULT_ID) || 'professional';   // drives the in-character task acknowledgments (overwritten from the live agent in Voice.init)
   let listening = false, speaking = false, savedStatus = '';
@@ -129,7 +134,7 @@ const Voice = (() => {
     // ECHO GUARD for Live dictation: the mic re-opens while the run thinks (so the Commander can steer), but
     // dictation engines cannot tell the agent's voice from the Commander's — a take still open when audio
     // starts would send the agent's own sentence back as the next message. Discard it; the reply's end re-arms.
-    if (coordinator && convoMode && listening) { discarding = true; listening = false; setMicState(false); try { sttProvider.abort(); } catch (_) {} }
+    if (coordinator && convoMode && listening) { discardDictation(); listening = false; setMicState(false); try { sttProvider.abort(); } catch (_) {} }
     speaking = true; setSpeaking(true); duckSfx(true); coordinatorEvent('onState', 'speaking'); startOutputMeter();
   }
   function onSpeakEnd() {
@@ -317,10 +322,11 @@ const Voice = (() => {
   const retryableVerdict = v => !!v && !v.terminal && !v.retried && !(v.retryAfterMs > RETRY_WAIT_MAX_MS);
   // Failures the user can act on are named at once; a blip only once it proves persistent (three in a row).
   const NAMED_AT_ONCE = { billing: 1, auth: 1, no_key: 1, stale_session: 1, token_withheld: 1 };
-  // What happened, in a few words: the note under the speaker and the tooltip both say it.
-  function speechSays(v) {
+  // What happened, in a few words: the note under the speaker and the tooltip both say it. The bare code is for a report:
+  // only the tooltip (`detail`) carries it.
+  function speechSays(v, detail) {
     const who = engineName(v.engine);
-    const http = v.http ? ' (HTTP ' + v.http + ')' : '';
+    const http = detail && v.http ? ' (HTTP ' + v.http + ')' : '';
     switch (v.code) {
       case 'billing': return v.engine ? who + ' is out of credits' : 'voice provider out of credits';
       case 'auth': return who + ' rejected the key' + http;
@@ -341,17 +347,19 @@ const Voice = (() => {
       case 'internal_error': return 'the station’s voice handler failed' + (v.detail ? ': ' + clipText(v.detail) : '');
       case 'legacy_transient': return 'voice synthesis failed';
       case 'legacy_unknown': return clipText(v.reason || 'voice synthesis failed', 140);
+      case 'http_error': return 'the station could not do it' + http;
+      case 'bad_response': return who + ' answered without audio' + http;
       default: return (v.known ? who + ': ' : '') + String(v.code).replace(/_/g, ' ') + http + (v.detail ? ' — ' + clipText(v.detail) : '');
     }
   }
   const edgeSwitchedOff = v => (v.legs || []).some(l => l.engine === 'edge' && l.code === 'disabled');
   function speechTooltip(v) {
     if (v.code === 'no_key') return 'real voice needs an OpenRouter, Gemini, or OpenAI credential' + (edgeSwitchedOff(v) ? ' — the free Edge voice is switched off' : '') + ' · reply shown as text';
-    if (v.code === 'billing') return 'real voice offline — ' + speechSays(v) + ' · reply shown as text';
-    if (v.code === 'stale_session' || v.code === 'token_withheld') return 'voice offline — ' + speechSays(v) + ' · reply shown as text';
+    if (v.code === 'billing') return 'real voice offline — ' + speechSays(v, true) + ' · reply shown as text';
+    if (v.code === 'stale_session' || v.code === 'token_withheld') return 'voice offline — ' + speechSays(v, true) + ' · reply shown as text';
     if (v.code === 'legacy_transient') return 'real voice unreachable · reply shown as text';
-    if (!v.terminal) return 'real voice unreachable — ' + speechSays(v) + ' · reply shown as text';
-    return 'real voice failed — ' + speechSays(v) + ' · reply shown as text';
+    if (!v.terminal) return 'real voice unreachable — ' + speechSays(v, true) + ' · reply shown as text';
+    return 'real voice failed — ' + speechSays(v, true) + ' · reply shown as text';
   }
   // TRUTHFUL TELEMETRY, off the header. The voice swap must never be silent, but the COMMS status bar
   // (#chat-status) is for RUN-STATE only — never voice-outage banners (Andrew 2026-07-13: "there should
@@ -453,7 +461,11 @@ const Voice = (() => {
     if (!p) return;
     const cfg = ttsConfig(), cred = ttsCred();
     const lines = [];
-    if (Array.isArray(p.ambientLines)) for (const l of p.ambientLines) lines.push(l);
+    if (Array.isArray(p.ambientLines) && p.ambientLines.length) {
+      for (const l of p.ambientLines) lines.push(l);
+      const ack = toolAckLine('', activePersonaId);
+      if (ack) lines.push(ack);
+    }
     if (p.sampleVoiceReply) lines.push(p.sampleVoiceReply);
     for (const raw of lines) {
       const text = speakable(raw);
@@ -475,18 +487,33 @@ const Voice = (() => {
     }
   }
 
+  /* Convert a file path into a short spoken basename ("voice live dot js") instead of collapsing
+     every path in a coding reply to "that file". Opaque/hash/folder-only paths still read as "that file". */
+  function speakPath(_m, lead, rawPath) {
+    const tail = (rawPath.match(/[.]+$/) || [''])[0];
+    const clean = rawPath.slice(0, rawPath.length - tail.length).replace(/[\/\\]+$/, '');
+    // Relative paths need file evidence. A slash alone also occurs in dates, counts and choices.
+    if (!/^(?:[A-Za-z]:|[~.]?[\/\\]|\.\.[\/\\])/.test(clean) && !/\.[A-Za-z0-9]{1,8}$/.test(clean)) return _m;
+    const base = clean.split(/[\/\\]/).pop() || '';
+    const m = /^([A-Za-z][A-Za-z0-9_.-]{0,24})\.([A-Za-z0-9]{1,6})$/.exec(base);
+    if (!m || /[a-f0-9]{12,}/i.test(m[1])) return lead + 'that file' + tail;
+    const stem = m[1].replace(/[-_]+/g, ' ').replace(/\./g, ' dot ').replace(/\s+/g, ' ').trim();
+    return lead + stem + ' dot ' + m[2].toLowerCase() + tail;
+  }
+
   /* text → speakable: strip what TTS would otherwise read LITERALLY (markdown, emoji, URLs/paths, and
      ALL-CAPS names it'd spell out letter-by-letter). VOICE_MODE_RULES only ASKS the model to avoid these;
      this is the enforcement the prompt can't guarantee. Pure + cheap; runs on every spoken line. */
   function speakable(s) {
     s = String(s || '');
+    s = s.replace(/<think>[\s\S]*?<\/think>/gi, ' ');               // leaked reasoning blocks
     s = s.replace(/\b(?:FORK|TASK_QUESTION)\s*:[^\n]*/gi, ' ');     // choice markers (chips carry them; spoken they're "pipe pipe" + every option) — chat.js suppresses these upstream, this is the last line of defense
     s = s.replace(/```[\s\S]*?```/g, ' ');                          // code fences
     s = s.replace(/`([^`]+)`/g, '$1');                              // inline code
     s = s.replace(/!?\[([^\]]*)\]\(([^)]+)\)/g, '$1');              // [label](url) / ![alt](url) → label
     s = s.replace(/https?:\/\/\S+/g, 'a link');                     // bare URLs
-    s = s.replace(/(^|\s)[~.]?[\/\\][\w./\\-]+/g, '$1that file');   // file paths → "that file"
-    s = s.replace(/(^|\s)[A-Za-z]:[\/\\][\w./\\-]+/g, '$1that file'); // Windows drive paths (C:\…) — else TTS spells them out
+    s = s.replace(/(^|\s)([A-Za-z]:[\/\\][\w./\\-]+)/g, speakPath); // Windows drive paths (C:\…) → short basename or "that file"
+    s = s.replace(/(^|\s)((?:[~.]?[\/\\]|[A-Za-z0-9_.-]+[\/\\])[\w./\\-]+)/g, speakPath); // POSIX/relative paths → short basename or "that file"
     s = s.replace(/^#{1,6}\s*/gm, '');                              // headers
     s = s.replace(/^\s*[-*+]\s+/gm, '');                            // bullet markers
     s = s.replace(/^\s*\d+\.\s+/gm, '');                            // numbered-list markers
@@ -1128,6 +1155,7 @@ const Voice = (() => {
       el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite');
       // the note is a fact about the LAST spoken reply, not a standing alarm: a click puts it away
       el.setAttribute('data-tip', 'dismiss'); el.addEventListener('click', () => showInterruption(''));
+      el.tabIndex = 0; el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); showInterruption(''); if (toggleBtn.focus) toggleBtn.focus(); } });
       toggleBtn.parentNode.appendChild(el);
     }
     if (el) { el.textContent = message; el.hidden = !message; }
@@ -1235,7 +1263,7 @@ const Voice = (() => {
      reply's synthesis pins: voice, effect (chain), fails/tried (MID_REPLY_GIVEUP), chunks, onDone, aside (mutter). */
   function open(opts) {
     opts = opts || {};
-    return Object.assign(registry.open(opts), { voice: null, effect: '', fails: 0, tried: false, chunks: 0, onDone: null, aside: false, volume: opts.volume, speedMul: opts.speedMul });
+    return Object.assign(registry.open(opts), { voice: null, effect: '', fails: 0, tried: false, chunks: 0, onDone: null, aside: false, lastSpokenNorm: '', volume: opts.volume, speedMul: opts.speedMul });
   }
   function openReply(opts) { return open(opts).handle; }
   // A chunk that cannot join an OPEN reply — no handle, a cancelled reply, one already closed — is dropped with a
@@ -1248,6 +1276,10 @@ const Voice = (() => {
     const clean = speakable(text);
     const body = reply.aside ? clean.slice(0, 80) : clean;
     if (!body.trim()) return;
+    // Consecutive identical sentence de-dupe (prevents LLM repetition loops from being read twice aloud).
+    const normChunk = body.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!reply.aside && normChunk && normChunk.length >= 12 && normChunk === reply.lastSpokenNorm) return;
+    reply.lastSpokenNorm = normChunk;
     const opening = !reply.audible;
     if (opening && interruptionMessage) showInterruption(''); // a new reply gets a fresh outcome
     const agentId = String(reply.agentId || currentAgentId());
@@ -1278,6 +1310,56 @@ const Voice = (() => {
     if (talking() || cause === 'microphone_activity') recordSpeechEvent(cause, details);   // the stop itself, with its measurements
     const all = scope === 'all';
     cancel(registry.live().filter(reply => all || reply.audible), cause);
+  }
+
+  /* FIRST-TOOL SPOKEN ACK (V-ACK): when a spoken/hands-free run starts doing real tool work before
+     uttering prose, bridge the dead air with one short, prewarmed, in-character acknowledgment. Plays
+     as an optional aside so it never alters the transcript, never cancels the real reply on failure,
+     and fires at most once per runId while an interactive spoken reply for that agent is open. */
+  const TOOL_ACKS = {
+    professional: 'Checking that now.',
+    warm: 'Let me check.',
+    crisp: 'On it.',
+    sarcastic: 'Looking into it.',
+    unhinged: 'Hold on, checking.',
+    encouraging: 'Checking on that now.'
+  };
+  function toolAckLine(toolName, personaId) {
+    const p = String(personaId || activePersonaId || 'professional').toLowerCase();
+    const base = TOOL_ACKS[p] || TOOL_ACKS.professional;
+    const t = String(toolName || '').toLowerCase();
+    if (!t) return base;
+    if (/^(?:web|search|browse)/.test(t)) return p === 'crisp' ? 'Searching.' : 'Looking that up.';
+    if (/^(?:shell|terminal|verify)/.test(t)) return p === 'crisp' ? 'Running it.' : 'Running that now.';
+    return base;
+  }
+  const ackedToolRuns = new Set();
+  function ackTool(toolName, agentId) {
+    if (!speaker.isOn() || listening || talking()) return false;
+    const target = String(agentId || currentAgentId());
+    const openMain = registry.live().find(r => r.state === 'open' && !r.aside && !r.audible
+      && (!target || !r.agentId || r.agentId === target));
+    if (!openMain) return false;
+    const line = toolAckLine(toolName, activePersonaId);
+    if (!line) return false;
+    const aside = open({ owner: openMain.owner, agentId: openMain.agentId || target, volume: 0.85 });
+    aside.aside = true;
+    speakChunk(aside.handle, line, activeVoiceId);
+    endReply(aside.handle);
+    return true;
+  }
+  function wireToolAcks() {
+    if (wireToolAcks._wired || typeof U === 'undefined' || !U || !U.bus || typeof U.bus.on !== 'function') return;
+    wireToolAcks._wired = true;
+    U.bus.on('agent.tool_call', ev => {
+      if (!ev || !ev.runId || ackedToolRuns.has(ev.runId)) return;
+      if (!speaker.isOn() || listening || talking()) return;
+      if (ackTool(ev.name, ev.agentId)) {
+        ackedToolRuns.add(ev.runId);
+        if (ackedToolRuns.size > 32) ackedToolRuns.delete(ackedToolRuns.values().next().value);
+      }
+    });
+    U.bus.on('agent.run.end', ev => { if (ev && ev.runId) ackedToolRuns.delete(ev.runId); });
   }
 
   // an ambient, muttered aside — station-life flavor (from world.js curiosity remarks), in the agent's
@@ -1371,7 +1453,7 @@ const Voice = (() => {
     convoMode = false;
     pendingListen = null;   // capability waits and delayed barge-in clicks belong to this session too
     clearTimeout(rearmTimer); rearmTimer = null;
-    if (listening) { discarding = true; sttProvider.abort(); }
+    if (listening) { discardDictation(); sttProvider.abort(); }
     stopSpeaking(opts.scope || 'all', cause);
     setSpeaker({ release: 'handsfree' });
     if (opts.lease) setSpeaker({ release: opts.lease });
@@ -1527,6 +1609,7 @@ const Voice = (() => {
     }
     function teardownAudio() {
       if (hardCapTimer) { clearTimeout(hardCapTimer); hardCapTimer = null; }
+      try { if (pcmProcessor && pcmProcessor.port) pcmProcessor.port.onmessage = null; } catch (_) {}
       try { if (pcmProcessor) pcmProcessor.disconnect(); } catch (_) {}
       try { if (pcmSink) pcmSink.disconnect(); } catch (_) {}
       pcmProcessor = pcmSink = null;
@@ -1560,7 +1643,7 @@ const Voice = (() => {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm.buffer, signal
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) return { text: '', reason: (j && (j.error || j.reason)) || ('local transcription unreachable (HTTP ' + r.status + ')'), failed: true };
+      if (!r.ok) { console.warn('[voice] STT HTTP', r.status); return { text: '', reason: (j && (j.error || j.reason)) || 'the station could not write down what you said', failed: true }; }
       return { text: String((j && j.text) || ''), reason: j && (j.error || j.reason) };
     }
     async function transcribeLocalPcm() {
@@ -1585,11 +1668,8 @@ const Voice = (() => {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm.buffer
       });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok || !j.ok) return {
-        text: '',
-        reason: (j && (j.error || j.reason)) || ('native transcription unreachable (HTTP ' + r.status + ')'),
-        failed: true
-      };
+      if (!r.ok) console.warn('[voice] STT HTTP', r.status);
+      if (!r.ok || !j.ok) return { text: '', reason: (j && (j.error || j.reason)) || 'the station could not write down what you said', failed: true };
       return { text: String((j && j.text) || ''), reason: j && (j.error || j.reason) };
     }
     function requestLocalPreview() {
@@ -1629,9 +1709,26 @@ const Voice = (() => {
       // OpenRouter key, named as one: the sidecar sends a page key to openrouter.ai only when the pair says openrouter.
       // (It used to send the RUN provider's key here, so an OpenAI or Anthropic secret went to openrouter.ai.)
       const cred = sttCred();
+      const hint = sttContextHint();
       const headers = { 'Content-Type': blob.type || ('audio/' + fmt) };
-      if (cred.key) { headers['X-OpenRouter-Key'] = cred.key; headers['X-Speech-Key-Provider'] = cred.provider; }
-      const r = await fetch('/api/stt', { method: 'POST', headers, body: blob });
+      let body = blob;
+      if (typeof Harness !== 'undefined' && Harness.isDesktop?.()) {
+        // The desktop origin cannot send custom STT headers. Use the existing JSON transport.
+        const seq = previewSeq;
+        const audio = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(',')[1]);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+        if (aborted || seq !== previewSeq) return { text: '' };
+        headers['Content-Type'] = 'application/json';
+        body = JSON.stringify({ audio, format: fmt, hint, key: cred.key, keyProvider: cred.provider });
+      } else {
+        if (cred.key) { headers['X-OpenRouter-Key'] = cred.key; headers['X-Speech-Key-Provider'] = cred.provider; }
+        if (hint) headers['X-STT-Hint'] = hint;
+      }
+      const r = await fetch('/api/stt', { method: 'POST', headers, body });
       const j = await r.json().catch(() => ({}));
       /* CHECK r.ok. `fetch` RESOLVES on 4xx/5xx, and the route's honest 200-degrade envelope is not the only
          thing that can come back: rejectBadApiToken answers 403 with the plain text 'forbidden token' BEFORE
@@ -1646,7 +1743,7 @@ const Voice = (() => {
         // reload only re-runs the same ownership check, and the station notice says why (review threads-backend-05).
         const f = apiFailureOf(r);
         const reason = f && (f.code === 'token_withheld' || f.code === 'stale_session' || f.code === 'forbidden') ? f.message
-          : 'transcription unreachable (HTTP ' + r.status + ')';
+          : 'the station could not write down what you said';
         console.warn('[voice] STT HTTP', r.status);
         return { text: '', reason, failed: true };
       }
@@ -1732,26 +1829,20 @@ const Voice = (() => {
         recorder.ondataavailable = e => { if (owns() && e.data && e.data.size) chunks.push(e.data); };
         recorder.onstop = () => { if (owns()) { teardownAudio(); finish(); } };
         recorder.onerror = () => { if (owns()) { teardownAudio(); if (!delivered) { cb && cb.onError && cb.onError('rec-error'); } } };
-        // WebAudio level meter for silence auto-stop (guarded — if it fails we still record, just no VAD).
+        // WebAudio PCM capture for local/native transcription & live previews (AudioWorklet preferred,
+        // ScriptProcessorNode fallback for embedded WebViews or test harnesses without AudioWorklet).
         try {
           const AC = window.AudioContext || window.webkitAudioContext;
           ac = new AC(); const src = ac.createMediaStreamSource(stream);
-          // ScriptProcessor remains available in the embedded WebViews we support and is already the proven
-          // capture seam used by Local Live. A silent gain keeps it clocked without feeding the mic to output.
-          if (ac.createScriptProcessor) {
-            pcmProcessor = ac.createScriptProcessor(2048, 1, 1);
-            pcmSink = ac.createGain(); pcmSink.gain.value = 0;
-            pcmProcessor.onaudioprocess = e => {
-              if (!owns()) return;
-              const samples = e && e.inputBuffer && e.inputBuffer.getChannelData(0);
-              if (samples && samples.length) {
-                pcmFrames.push(new Float32Array(samples));
-                pcmSamples += samples.length;
-                if (continuous) continuous.push(pcmFrames[pcmFrames.length - 1]);
-                requestLocalPreview();
-              }
-            };
-            src.connect(pcmProcessor); pcmProcessor.connect(pcmSink); pcmSink.connect(ac.destination);
+          const onPcm = samples => {
+            if (!owns() || !samples || !samples.length) return;
+            const copy = samples instanceof Float32Array ? new Float32Array(samples) : Float32Array.from(samples);
+            pcmFrames.push(copy);
+            pcmSamples += copy.length;
+            if (continuous) continuous.push(copy);
+            requestLocalPreview();
+          };
+          const wireStreamPreview = () => {
             pcmRate = ac.sampleRate || 48000;
             if (typeof VoiceStream !== 'undefined' && (takeSttMode === 'local' || classicPreviewMode === 'local')) {
               const seq = previewSeq;
@@ -1759,6 +1850,31 @@ const Voice = (() => {
                 if (seq === previewSeq && !delivered && !aborted && update.text) cb && cb.onInterim && cb.onInterim(update.text);
               }});
             }
+          };
+          const wireScriptProcessor = () => {
+            if (!ac || !ac.createScriptProcessor || !owns()) return;
+            pcmProcessor = ac.createScriptProcessor(2048, 1, 1);
+            pcmSink = ac.createGain(); pcmSink.gain.value = 0;
+            pcmProcessor.onaudioprocess = e => {
+              if (!owns()) return;
+              const samples = e && e.inputBuffer && e.inputBuffer.getChannelData(0);
+              if (samples && samples.length) onPcm(samples);
+            };
+            src.connect(pcmProcessor); pcmProcessor.connect(pcmSink); pcmSink.connect(ac.destination);
+            wireStreamPreview();
+          };
+          if (ac.audioWorklet && typeof AudioWorkletNode === 'function') {
+            ac.audioWorklet.addModule('app/voice-worklet.js').then(() => {
+              if (!owns() || !ac) return;
+              const worklet = new AudioWorkletNode(ac, 'starnet-pcm-capture');
+              pcmSink = ac.createGain(); pcmSink.gain.value = 0;
+              worklet.port.onmessage = ev => { if (owns() && ev && ArrayBuffer.isView(ev.data)) onPcm(ev.data); };
+              pcmProcessor = worklet;
+              src.connect(pcmProcessor); pcmProcessor.connect(pcmSink); pcmSink.connect(ac.destination);
+              wireStreamPreview();
+            }).catch(() => { if (owns()) wireScriptProcessor(); });
+          } else {
+            wireScriptProcessor();
           }
         } catch (_) { ac = null; }
         recorder.start();
@@ -1869,6 +1985,22 @@ const Voice = (() => {
     console.warn('[voice] server STT has no credential — falling back to browser speech recognition (it censors profanity; add a Groq/OpenAI/OpenRouter key for verbatim transcripts)');
   }
 
+  /* Lightweight, secret-free station vocabulary hint for Whisper /api/stt (`X-STT-Hint`).
+     Only short, header-safe crew names. Freeform chat titles stay on the station. */
+  function sttContextHint() {
+    const terms = ['StarNet'];
+    const add = v => {
+      const s = String(v || '').replace(/[\r\n\t]+/g, ' ').trim();
+      if (/^[A-Za-z0-9 ._'-]{1,40}$/.test(s) && !/^(?:agent|general|new chat|new session)$/i.test(s) && terms.indexOf(s) < 0) terms.push(s);
+    };
+    add(activeVoiceId);
+    try {
+      const sel = el('comms-agent-select');
+      if (sel && sel.options) for (const opt of Array.from(sel.options).slice(0, 8)) add(opt.textContent);
+    } catch (_) {}
+    return terms.join(', ').slice(0, 180);
+  }
+
   function busyNow() { return typeof Chat !== 'undefined' && Chat.isBusy && Chat.isBusy(); }
 
   /* A Live call's mic loop stops on an error ONE way (a refused microphone, or MAX_MIC_ERRORS failures in a row): it
@@ -1908,18 +2040,20 @@ const Voice = (() => {
     clearTimeout(rearmTimer); rearmTimer = null;   // after the cut: its heartbeat must not schedule a second listen
     pendingListen = null;   // this actual take supersedes any earlier delayed click
     listening = true; sentThisListen = false; discarding = false; takeErr = false; setMicState(true);
-    dictShown = '';   // fresh listen: dictation has written nothing yet — a typed draft in the box stays untouchable
+    dictShown = ''; spent = false;   // fresh listen: dictation has written nothing yet — a typed draft in the box stays untouchable
+    dictHome = !coordinator && typeof Composer !== 'undefined' ? Composer.listen() : null;
     savedStatus = currentStatusText();
     setStatus(convoMode ? 'voice mode — listening…' : 'recording — click the mic when finished');
     if (typeof SFX !== 'undefined') SFX.open();
     sttProvider.start({
       onInterim: t => {
+        if (discarding || spent || !listening) return;
         coordinatorEvent('onInterim', String(t || ''));
         // DRAFT PROTECTION: an interim may only replace what dictation itself wrote — never a typed draft.
         // A non-empty composer that isn't our own last interim means the Commander is typing; leave it alone
         // (the status line still shows 'listening…', so dictation isn't silently lost — it lands via onFinal).
-        if (!inputEl || (inputEl.value && inputEl.value !== dictShown)) return;
-        inputEl.value = t; dictShown = t;
+        if (!inputEl || !dictHere() || (inputEl.value && inputEl.value !== dictShown)) return;
+        inputEl.value = t; dictShown = t; if (dictHome) Composer.hearing(t);
         if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput();
       },
       onFinal: text => { submitTranscript(text); },
@@ -1960,6 +2094,46 @@ const Voice = (() => {
     sttProvider.stop();
   }
 
+  /* ENTER ON WORDS THAT ARE STILL BEING HEARD ends the take. The words leave the message box with that Enter (chat.js holds them with
+     their files) and when(go) is told, once, what to send: the whole of what was said or, when no more words come (none were made
+     out, an error, a take that was cut off, no answer in HEARD_MS), the words as they were shown. null = they were said to StarNet
+     itself (the spoken exit). -> null when the box holds something else. */
+  function finishTake() {
+    if (!listening || !dictHome || !dictShown || !inputEl || inputEl.value !== dictShown) return null;
+    const e = entered = { words: dictShown.trim(), over: false, go: null, timer: setTimeout(takeNow, HEARD_MS), when(go) { e.go = go; if (e.over) go(e.words); } };
+    spent = true; dictShown = '';
+    stopListening(); return e;
+  }
+  function heardOut(said) {
+    const e = entered; if (!e) return;
+    entered = null; clearTimeout(e.timer);
+    sentThisListen = true; emptyStreak = 0; micErrStreak = 0;
+    if (said) { e.words = said; e.whole = true; }   // whole: the last words are in (else they are the ones that were shown)
+    if (spokenExit(e.words)) e.words = null;
+    e.over = true; if (e.go) e.go(e.words);
+  }
+  // no more is waited for: its chat is being left (composer.js), or no answer came
+  function takeNow() {
+    if (!entered) return;
+    heardOut('');
+    if (listening) { discarding = true; sttProvider.abort(); }
+  }
+
+  function clearDictationPreview() {
+    // DRAFT PROTECTION (text-deletion bug): a listen used to clear the composer UNCONDITIONALLY here — wiping
+    // whatever the Commander had TYPED whenever the mic finalized (even an empty/noise transcript). Only text
+    // dictation itself wrote (dictShown, the interim preview) is ours to clear; a typed draft is never touched.
+    if (inputEl && dictHere() && inputEl.value && inputEl.value === dictShown) { inputEl.value = ''; if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput(); }
+    dictShown = '';
+  }
+  // An aborted take may never call onFinal. Retire its preview immediately,
+  // including when a coordinator pause has already stopped the listening UI.
+  function discardDictation() {
+    heardOut('');
+    discarding = true;
+    clearDictationPreview();
+  }
+
   function endListening() {
     if (!listening) return;
     listening = false; setMicState(false);
@@ -1977,16 +2151,27 @@ const Voice = (() => {
   }
 
   // a final transcript from the mic — sent exactly like a typed message (busy/purpose/task/cost logic
-  // is reused). The agent's spoken reply is driven by the 🔊 toggle in chat.js, not by this path.
+  // is reused), in the chat the take was started in. The agent's spoken reply is driven by the 🔊 toggle in chat.js, not by this path.
   function submitTranscript(text) {
     if (discarding) return;   // teardown in progress — drop the buffered transcript, never send it
     const t = String(text || '').trim();
-    // DRAFT PROTECTION (text-deletion bug): a listen used to clear the composer UNCONDITIONALLY here — wiping
-    // whatever the Commander had TYPED whenever the mic finalized (even an empty/noise transcript). Only text
-    // dictation itself wrote (dictShown, the interim preview) is ours to clear; a typed draft is never touched.
-    if (inputEl && inputEl.value && inputEl.value === dictShown) { inputEl.value = ''; if (typeof Chat !== 'undefined' && Chat.autoGrowInput) Chat.autoGrowInput(); }
-    dictShown = '';
-    if (!t) return;   // heard nothing — endListening() handles the hands-free retry
+    if (spent) { heardOut(t); return; }   // Enter took these words: they go as that message, once
+    // no words came of it (a dropped connection, a take cut off): the ones already shown are the person's, so they stay in the box, unsent (12-23)
+    if (!t) { dictShown = ''; return; }   // endListening() handles the hands-free retry
+    clearDictationPreview();
+    if (spokenExit(t)) return;
+    sentThisListen = true; emptyStreak = 0; micErrStreak = 0;
+    // a dedicated "got it" cue (not the generic send click) so the user knows their words landed —
+    // closes the perceived gap until the agent's first spoken word.
+    if (typeof SFX !== 'undefined') (SFX.think || SFX.click)();
+    let handled = false;
+    try { handled = !!(coordinator && typeof coordinator.onTranscript === 'function' && coordinator.onTranscript(t)); } catch (_) {}
+    if (handled) return;
+    if (dictHome) sentThisListen = Composer.heard(dictHome.id, t);   // not sent (you are in another chat by now): hands-free listens again there
+    else if (typeof Chat !== 'undefined' && Chat.send) Chat.send(t);
+  }
+  // -> true when these words ended voice mode: they are not a message
+  function spokenExit(t) {
     // spoken exit: leave voice mode by voice. Loosened so STT variants land ("stop the voice mode",
     // "turn off voice mode please") while still needing an explicit verb + the word "voice".
     const norm = t.toLowerCase().replace(/[.!,?\s]+$/, '');
@@ -1995,14 +2180,8 @@ const Voice = (() => {
     // mentions "voice" ("stop using that formal voice") no longer tears the session down by accident.
     const cmd = norm.replace(/^(?:ok(?:ay)?|hey|um|uh|so|please|yeah|now|can you|could you|would you|i want to|i'd like to|let'?s)[,\s]+/, '').trim();
     if (convoMode && (/^(?:exit|stop|end|leave|quit|turn off)\s+(?:the\s+|this\s+)?voice\s*mode\b/.test(cmd)
-                      || /^(?:exit|leave)\s+(?:the\s+|this\s+)?voice\b/.test(cmd))) { savePref(LS_CONVO, false); stopConvo(); return; }
-    sentThisListen = true; emptyStreak = 0; micErrStreak = 0;
-    // a dedicated "got it" cue (not the generic send click) so the user knows their words landed —
-    // closes the perceived gap until the agent's first spoken word.
-    if (typeof SFX !== 'undefined') (SFX.think || SFX.click)();
-    let handled = false;
-    try { handled = !!(coordinator && typeof coordinator.onTranscript === 'function' && coordinator.onTranscript(t)); } catch (_) {}
-    if (!handled && typeof Chat !== 'undefined' && Chat.send) Chat.send(t);
+                      || /^(?:exit|leave)\s+(?:the\s+|this\s+)?voice\b/.test(cmd))) { savePref(LS_CONVO, false); stopConvo(); return true; }
+    return false;
   }
 
   // mic button: interrupt the agent if it's talking (barge-in), else start/stop a listen. In voice
@@ -2049,7 +2228,7 @@ const Voice = (() => {
   function pauseCoordinator() {
     coordinatorPaused = true;
     clearTimeout(rearmTimer); rearmTimer = null;
-    if (listening) { discarding = true; sttProvider.abort(); listening = false; setMicState(false); }
+    if (listening) { discardDictation(); sttProvider.abort(); listening = false; setMicState(false); }
   }
   function resumeCoordinator() {
     unpauseMicLoop();
@@ -2075,6 +2254,7 @@ const Voice = (() => {
   function wakeFloor() { if (typeof World !== 'undefined' && World && typeof World.voiceChanged === 'function') World.voiceChanged(); }
   function setMicState(on) {
     wakeFloor();
+    if (!on) heardOut('');   // the take is over, however it ended: words an Enter still waits for go as they were shown
     if (!micBtn) return;
     micBtn.classList.toggle('rec', on);
     micBtn.title = on ? 'recording — click again to finish and send' : 'click to talk';
@@ -2166,7 +2346,42 @@ const Voice = (() => {
 
     if (micBtn) {
       if (!canListen()) micBtn.style.display = 'none';      // graceful degradation
-      else { micBtn.onclick = () => onMicClick(); micBtn.innerHTML = ICON.mic; }
+      else {
+        micBtn._hold = null; micBtn._skipClick = false;
+        micBtn.onclick = () => { if (micBtn._skipClick) { micBtn._skipClick = false; return; } onMicClick(); };
+        micBtn.innerHTML = ICON.mic;
+        // Press-and-hold walkie-talkie on the existing mic button (hold >= 350ms → release stops & sends;
+        // quick click < 350ms stays click-to-toggle). Bound once per element, state on micBtn so re-init stays in sync.
+        if (micBtn.addEventListener && !micBtn._holdWired) {
+          micBtn._holdWired = true;
+          micBtn.addEventListener('pointerdown', e => {
+            if (e && e.button != null && e.button !== 0) return;
+            if (micBtn._hold || pendingListen || !canListen() || listening || talking() || convoMode || (busyNow() && !coordinator)) return;
+            const hold = { start: Date.now(), pointer: e?.pointerId };
+            micBtn._hold = micBtn._skipClick = hold;
+            if (hold.pointer != null && micBtn.setPointerCapture) {
+              try { micBtn.setPointerCapture(hold.pointer); } catch (_) { micBtn._hold = micBtn._skipClick = null; return; }
+            }
+            clearResumeCue();
+            startListening();
+          });
+          const endHold = e => {
+            const hold = micBtn._hold;
+            if (!hold || hold.pointer !== e?.pointerId) return;
+            micBtn._hold = null;
+            const cancelled = e?.type === 'pointercancel' || e?.type === 'lostpointercapture';
+            if (!convoMode && (cancelled || Date.now() - hold.start >= 350)) {
+              if (pendingListen?.probe) pendingListen = null;
+              if (listening && cancelled) { discardDictation(); sttProvider.abort(); setStatus(savedStatus || 'online'); }
+              else if (listening) stopListening();
+            }
+            setTimeout(() => { if (micBtn?._skipClick === hold) micBtn._skipClick = false; }, 0);
+          };
+          micBtn.addEventListener('lostpointercapture', endHold);
+          micBtn.addEventListener('pointerup', endHold);
+          micBtn.addEventListener('pointercancel', endHold);
+        }
+      }
     }
     if (toggleBtn) {
       // The speaker toggle needs only Audio + fetch (neural playback) — it is NO LONGER hidden when
@@ -2184,6 +2399,7 @@ const Voice = (() => {
     if (!init._esc) { init._esc = true; document.addEventListener('keydown', e => { if (e.key === 'Escape' && convoMode) { e.preventDefault(); savePref(LS_CONVO, false); stopConvo(); } }); }
     // unlock browser audio on the first user gesture so the agent's voice is never silently swallowed after a reload
     if (!init._audio) { init._audio = true; ['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, armAudio, { capture: true })); }
+    wireToolAcks();
     // were they hands-free last session? the refresh reset it — invite a one-tap resume (skipped during the
     // awakening, which owns the COMMS input). Never auto-starts; the click is the required mic-permission gesture.
     if (opts.resumeCue !== false && canListen() && loadPref(LS_CONVO, false)) showResumeCue();
@@ -2219,7 +2435,7 @@ const Voice = (() => {
     isReplyPending: () => draining(),
     openReply, cancelReply, replies: () => registry.live().map(reply => reply.handle),
     init, speak, speakChunk, endReply, mutter, ambientLine, setAgent, setPersona, isOn, setSpeakReplies,
-    startListening, stopListening, toggleListen, stopSpeaking,
+    startListening, stopListening, finishTake, takeNow, toggleListen, stopSpeaking,
     toggleVoiceMode, stopConvo, endSession, onTurnEnd,
     canListen, canSpeak, startCoordinator, stopCoordinator, pauseCoordinator, resumeCoordinator, attachCoordinator, detachCoordinator,
     canOAuthLive: () => !!SR || typeof fetch !== 'undefined', personaId: () => activePersonaId,

@@ -124,7 +124,7 @@ function gauge(cs) {
   // runWindow: starnet is metered (the 200k tier), openrouter books the billed cost (BILLED_COST_ROUTES, the whole
   // window). genesisModels is what Harness.listModels(pickedProvider) returned (normalized rows carry runWindow).
   const harness = read('frontend/app/harness.js');
-  const lookups = ['  function catalogModel(id) {', '  function contextLimitOf(id) {', '  function runWindowOf(id) {', '  function priceOf(id) {']
+  const lookups = ['  function catalogModel(id, only) {', '  function contextLimitOf(id, only) {', '  function runWindowOf(id) {', '  function priceOf(id, only) {']
     .map(sig => { const b = fnBody(harness, sig); A.ok(b && b.length < 2000, 'harness.js ' + sig.trim() + ' is sliced'); return b; }).join('\n');
   const OR_ID = 'google/gemini-2.5-pro';
   const ROWS = {
@@ -164,14 +164,6 @@ function gauge(cs) {
     A.eq(nodes['model-hint'].textContent, 'remembers up to 400k tokens of chat',
       'a picked row that carries no runWindow borrows no tier from another route’s catalog: ' + nodes['model-hint'].textContent);
   }
-}
-
-// ---- 5. the website app ships the same ----
-{
-  const web = rel => read('website/app/app/' + rel);
-  A.ok(web('harness.js').indexOf('runWindow: (run > 0 && limit > 0 && run < limit) ? run : limit') >= 0, 'the website harness.js mirror carries contextState.runWindow');
-  A.ok(web('stationui.js').indexOf('tier ? cs.runWindow : cs.limit') >= 0, 'the website stationui.js mirror measures the gauge against it');
-  A.ok(web('app.js').indexOf('const run = row ? (Number(row.runWindow) || 0) : 0;') >= 0, 'the website app.js mirror carries the setup hint (the picked row’s runWindow)');
 }
 
 A.report('ctx-gauge-run-window');

@@ -25,7 +25,7 @@ A.ok(concepts && concepts.length > 4000, 'concepts is a real section (' + (conce
 const tags = [...concepts.matchAll(/\[([a-z][a-z-]*)\]/g)].map(m => m[1]);
 A.ok(tags.length >= 30, 'concepts points at places (' + tags.length + ' tags)');
 for (const t of new Set(tags)) A.ok(!!Places.get(t), 'concepts tag [' + t + '] is a station.show place');
-for (const must of ['CREW', 'PROPS', 'WORKFLOWS', 'OUTBOX', 'RECIPES', 'SCHEDULES', 'GOAL LOOPS', 'AWAY WORK', 'TASKS', 'GROUP CHAT', 'ACCESS',
+for (const must of ['CREW', 'PROPS', 'WORKFLOWS', 'OUTBOX', 'RECIPES', 'SCHEDULES', 'UNTIL COMPLETE', 'AWAY WORK', 'TASKS', 'GROUP CHAT', 'ACCESS',
   'AUTONOMY', 'E-STOP', 'SPENDING', 'MEMORY', 'RESTORE POINTS', 'QUESTS', 'TROPHIES', 'NOTIFICATIONS', 'ABILITIES', 'CHANNELS', 'APPS', 'STEP-IN', 'DOSSIER'])
   A.ok(concepts.indexOf(must) >= 0, 'concepts explains ' + must);
 const tools = new Set(Object.values(CAP_REGISTRY).flat().map(g => g.tool));
@@ -53,7 +53,7 @@ A.ok(paths.length >= 20, 'the manual names menu paths (' + paths.length + ')');
 // group/section labels that are real but are not themselves a place — each proven in its own source
 // (ABILITIES' INSTALLED group left with the ONE FLAT LIST, 2026-10-26: the manual names no group, only places)
 const LABELS = {
-  'NEEDS YOU': ['frontend/app/stationui.js', '>NEEDS YOU <']
+  'NEEDS YOU': ['frontend/app/easy-play.js', '>NEEDS YOU <']
 };
 A.ok(!/\bINSTALLED ›|› INSTALLED\b|\bDISCOVER ›|› DISCOVER\b|CREATE \/ ADVANCED/.test(full), 'the manual names no retired ABILITIES group (INSTALLED, DISCOVER, CREATE / ADVANCED)');
 for (const [label, [file, needle]] of Object.entries(LABELS)) A.ok(read(file).indexOf(needle) >= 0, 'label ' + label + ' still exists in ' + file);

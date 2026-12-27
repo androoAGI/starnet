@@ -254,7 +254,7 @@ const withFacts = (sc, more) => Object.assign({}, sc, { facts: Object.assign({},
       A.ok(served.indexOf(sentence) >= 0 && servedAll.indexOf(sentence) >= 0, (kept ? 'kept' : 'MOVED') + ' sentence is served by manual.read: ' + sentence.slice(0, 60));
     }
     A.ok(moved >= 8, 'sentences really moved behind manual.read (' + moved + ' of ' + sentences.length + ')');
-    for (const must of ['1. APPS — the platform has a vetted one-click connector.', '3. CONNECTED, by address', 'Jira/Confluence remains on its verified Zapier route',
+    for (const must of ['1. SERVICES — a vetted one-click connector is available.', '3. CONNECTED, by address', 'Jira/Confluence remains on its verified Zapier route',
       'never tell them to create a Cloud project or paste client credentials', 'believe them and switch routes; do not repeat it or imply they did it wrong'])
       A.ok(lean.indexOf(must) < 0 && served.indexOf(must) >= 0, 'moved, and one manual.read away: ' + must);
     // the lean form exists for the index alone

@@ -37,7 +37,7 @@ function makeScoutDiscoveryRoutes(deps) {
 
   async function handleScoutTelemetry(req, res) {
     let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     if (!personalizationStore.read().enabled) return json(200, { ok: true, stored: false, reason: 'personalization-paused' });
     const id = String(body.id || '').slice(0, 60);
     if (body.kind === 'recipe.launch' && id) {
@@ -71,7 +71,7 @@ function makeScoutDiscoveryRoutes(deps) {
     const decision = body.decision === 'accept' ? 'accept' : (body.decision === 'dismiss' ? 'dismiss' : '');
     const scoutState = getScoutState();
     const item = scoutState.staged.find(it => it.id === id) || null;
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     if (!decision) return json(400, { ok: false, error: 'decision must be accept|dismiss' });
     if (!item) return json(200, { ok: false, error: 'unknown id' });
     let next = decision === 'accept' ? Scout.accept(scoutState, id, { now: now() }) : Scout.dismiss(scoutState, id, { now: now() });
@@ -109,7 +109,7 @@ function makeScoutDiscoveryRoutes(deps) {
 
   async function handleDiscoveryDecide(req, res) {
     let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     const id = String(body.id || '');
     const decision = ['validate', 'accept', 'dismiss'].includes(body.decision) ? body.decision : '';
     if (!decision) return json(400, { ok: false, error: 'decision must be validate|accept|dismiss' });
@@ -135,7 +135,16 @@ function makeScoutDiscoveryRoutes(deps) {
     if (decision === 'validate') return json(200, { ok: true, validated: true, item });
     discoveryState = getDiscoveryState();
     setDiscoveryState(decision === 'accept' ? Discovery.accept(discoveryState, id, { now: now() }) : Discovery.dismiss(discoveryState, id, { now: now() }));
-    await recommendationLedger.verdict('discovery:' + item.fingerprint.slice(0, 100),
+    // Before 0.17 a clipped ledger id could name another finding in the same project.
+    // Only update a legacy impression if its stored target, kind and citation agree.
+    let ledgerId = Discovery.recommendationId(item);
+    if (item.kind !== 'client-update' && item.fingerprint.length > 100) {
+      const rows = recommendationLedger.read().entries;
+      const legacyId = 'discovery:' + item.fingerprint.slice(0, 100);
+      if (!rows.some(e => e.id === ledgerId) && rows.some(e => e.surface === 'discovery' && e.id === legacyId && e.kind === item.kind &&
+          e.target === item.root.slice(0, 240) && e.evidence.some(v => v.quote === item.quote.slice(0, 280)))) ledgerId = legacyId;
+    }
+    await recommendationLedger.verdict(ledgerId,
       decision === 'accept' ? 'accepted' : 'declined',
       decision === 'accept' ? 'accepted' : String(body.reason || 'not_relevant'), now()).catch(swallow('recledger.verdict', null));
     persistDiscovery();
@@ -176,7 +185,7 @@ function makeScoutDiscoveryRoutes(deps) {
   }
 
   async function handleDiscoveryScan(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     if (envDiscoveryFlag() === '0') return json(200, { ok: false, reason: 'disabled' });
     if (!personalizationStore.read().enabled) return json(200, { ok: false, reason: 'personalization-paused' });
     if (getDiscoveringNow()) return json(200, { ok: false, reason: 'busy' });

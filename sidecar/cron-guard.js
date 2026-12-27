@@ -197,9 +197,9 @@
   // Plain-language block line. It names WHAT tripped without quoting the payload back (echoing an injection
   // into a panel/COMMS card is its own small hazard) and tells the Commander what to do.
   function blockMessage(patternId, where) {
-    return 'Blocked: this routine\'s ' + where + ' matched the "' + patternId + '" injection pattern. '
-      + 'Scheduled routines run unattended, so text that tries to override instructions or leak credentials is refused. '
-      + 'Edit the routine wording and save again.';
+    return 'Blocked: this schedule\'s ' + where + ' matched the "' + patternId + '" injection pattern. '
+      + 'Schedules run unattended, so text that tries to override instructions or leak credentials is refused. '
+      + 'Edit its wording and save again.';
   }
 
   /* scanRoutinePrompt — STRICT. Use on the USER-AUTHORED prompt at create/update. Hard block.
@@ -211,7 +211,7 @@
     if (invisible) {
       return {
         ok: false, patternId: 'invisible_unicode',
-        error: 'Blocked: this routine\'s prompt contains hidden invisible characters (' + invisible + '). '
+        error: 'Blocked: this schedule\'s prompt contains hidden invisible characters (' + invisible + '). '
           + 'That is a common way to hide instructions from you that the agent would still read. Retype the prompt as plain text.'
       };
     }

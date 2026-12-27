@@ -119,6 +119,7 @@
 .refit-overlay .refit-prop-actions .refit-prop-config { width: 100%; margin-top: 18px; }
 .refit-overlay .refit-preset-example .refit-guide-card { width: min(720px,94%); }
 .refit-preset-example h4 { margin: 20px 0 10px; color: var(--ph-bright); font-size: 20px; font-weight: 400; }
+.refit-overlay [data-example-body] :is(.example-purpose, .example-sample > *, .example-next > p) { margin-bottom: 12px; }
 .example-purpose { color: var(--text); font-size: 17px; }
 .example-flow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 14px; border: 1px solid var(--refit-edge); border-radius: 10px; background: var(--refit-glass); font-size: 17px; color: var(--ph-bright); }
 .example-flow b { color: var(--ph-dim); font-weight: 400; }
@@ -127,7 +128,8 @@
 .example-role > b { font-weight: 400; font-size: 19px; color: var(--ph-bright); }
 .example-role > span { flex: 1; font-size: 15px; line-height: 1.4; }
 .refit-overlay .example-role select { width: 100%; appearance: none; padding-right: 25px; background: linear-gradient(45deg,transparent 50%,var(--ph) 50%) calc(100% - 14px) 50%/5px 5px no-repeat,linear-gradient(135deg,var(--ph) 50%,transparent 50%) calc(100% - 9px) 50%/5px 5px no-repeat,rgba(0,0,0,.18); }
-.refit-overlay .example-note { font-size: 13px; color: var(--ph-dim); line-height: 1.4; }
+.refit-overlay .refit-access-head select.refit-input { appearance: none; padding-right: 25px; background: linear-gradient(45deg,transparent 50%,var(--ph) 50%) calc(100% - 14px) 50%/5px 5px no-repeat,linear-gradient(135deg,var(--ph) 50%,transparent 50%) calc(100% - 9px) 50%/5px 5px no-repeat,rgba(0,0,0,.18); }
+.refit-overlay .example-note { margin-top: 10px; font-size: 13px; color: var(--ph-dim); line-height: 1.4; }
 .example-sample { margin-top: 18px; padding-top: 1px; border-top: 1px solid var(--refit-edge); }
 .example-sample > p { font-size: 16px; }
 .example-next { margin-top: 18px; padding-top: 1px; border-top: 1px solid var(--refit-edge); }
@@ -136,7 +138,7 @@
 .example-result pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 16px; line-height: 1.4; color: var(--text); }
 .example-result summary { cursor: pointer; padding: 12px 0; color: var(--ph-bright); }
 /* the setup guide's per-step controls (2026-09-28): the crew select beside RECRUIT, and the workstation fix under them */
-.example-role-pick { display: flex; gap: 8px; align-items: stretch; }
+.example-role-pick { display: flex; gap: 8px; align-items: center; }
 .refit-overlay .example-role-pick select { flex: 1 1 auto; min-width: 0; }
 .refit-overlay .example-role-pick .bb { flex: none; white-space: nowrap; }
 .example-role-fix { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; line-height: 1.35; color: var(--ph-dim); }
@@ -225,7 +227,7 @@
 .station-build-sharepanel .sbs-agree input[type="checkbox"] { appearance: none; -webkit-appearance: none; flex: 0 0 34px; width: 34px; height: 20px; border: 1px solid rgba(var(--ph-rgb), .35); border-radius: 20px; background: rgba(var(--ph-rgb), .05); position: relative; margin: 0; cursor: pointer; }
 .station-build-sharepanel .sbs-agree input[type="checkbox"]::after { content: ''; position: absolute; width: 12px; height: 12px; top: 3px; left: 3px; border-radius: 50%; background: var(--ph-dim); }
 .station-build-sharepanel .sbs-agree input[type="checkbox"]:checked { background: rgba(var(--ph-rgb), .18); border-color: var(--ph); }
-.station-build-sharepanel .sbs-agree input[type="checkbox"]:checked::after { left: 17px; background: var(--ph-bright); }
+.station-build-sharepanel .sbs-agree input[type="checkbox"]:checked::after { left: 17px; transform: none; background: var(--ph-bright); }
 .station-build-sharepanel .sbs-agree input[type="checkbox"]:focus-visible { outline: 2px solid var(--ph); outline-offset: 3px; }
 .station-build-sharepanel .sbs-travel { margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--ph-dim); }
 .station-build-sharepanel .sbs-travel b { color: var(--ph-bright); font-weight: 400; }
@@ -296,13 +298,10 @@
 .refit-overlay .refit-toolset[hidden] { display: none; }
 .refit-overlay .refit-toolset-buttons { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
 .refit-overlay .refit-toolset-buttons.is-edit { grid-template-columns: repeat(3,minmax(0,1fr)); }   /* three Edit tools — no MOVE (SELECT moves) */
-.refit-overlay .refit-kindgrid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; width: 100%; }
-.refit-overlay .refit-kindtile { width: auto; min-height: 100px; }
-.refit-overlay .refit-kindtile .refit-matname { font-size: 14px; }
 .refit-overlay :is(.refit-toolset-label,.refit-key,#refit-palette-label) { display: none; }
 .refit-overlay :is(.refit-tool-belt,.refit-tool-line) { grid-column: auto; }
 .refit-overlay[data-build-group="props"] .refit-mode-section,
-.refit-overlay[data-build-group="surfaces"][data-tool="paint"] .refit-mode-section { display: none; }
+.refit-overlay[data-build-group="surfaces"] .refit-mode-section { display: none; }
 .refit-overlay .refit-option-section { min-height: 0; flex: 1 1 0; overflow: hidden; padding: 12px; }
 .refit-overlay[data-tool="prop"] .refit-option-section { min-height: 0; flex: 1 1 0; overflow: hidden; }
 .refit-overlay .refit-palette { min-height: 0; overflow-y: auto; }

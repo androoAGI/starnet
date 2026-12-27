@@ -2,23 +2,23 @@
 (() => {
   'use strict';
   if (!document.body.classList.contains('glass-demo')) return;
-  // One small, square-stroke instrument icon set; decorative, so labels remain plain text.
+  // A single set of 16px outline icons. The button text supplies each accessible name.
   const dockIcons = {
-    crew: '<path d="M5 2h5v5H5zM3 14v-4h9v4M12 3h2v4M14 10h1v4"/>',
-    work: '<path d="M3 2h10v12H3zM6 5h4M6 8h4M6 11h2"/>',
-    build: '<path d="M2 2h8l4 3-2 2-3-2H2zM6 5v9h3V5"/>',
-    system: '<path d="M4 4h8v8H4zM6 6h4v4H6zM6 1v3M10 1v3M6 12v3M10 12v3M1 6h3M1 10h3M12 6h3M12 10h3"/>',
-    apps: '<path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z"/>'
+    crew: '<circle cx="6" cy="5" r="2.7"/><path d="M1.5 14v-1a4.5 3.5 0 0 1 9 0v1M11 2.6a2.6 2.6 0 0 1 0 5M12.5 10q2 1 2 3v1"/>',
+    work: '<rect x="1.5" y="4.5" width="13" height="9" rx="1.6"/><path d="M5.5 4V2h5v2M2 8q6 2.5 12 0M8 8.5v2"/>',
+    build: '<path d="m2 5 6-3.2L14 5 8 8.2zM2 5v6l6 3.2 6-3.2V5M8 8.2v6M5 3.4l6 3.2"/>',
+    connect: '<path d="m6.5 6 3-3a3 3 0 0 1 4.2 4.2l-2 2M9.5 10l-3 3a3 3 0 1 1-4.2-4.2l2-2M6 10l4-4"/>',
+    apps: '<rect x="2" y="2" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="2" width="4.5" height="4.5" rx="1"/><rect x="2" y="9.5" width="4.5" height="4.5" rx="1"/><rect x="9.5" y="9.5" width="4.5" height="4.5" rx="1"/>',
+    system: null
   };
   Object.entries(dockIcons).forEach(([group, paths]) => {
-    const icon = document.querySelector('#bottombar [data-group="'+group+'"] > .bb-grp .bb-gi');
-    if (icon) { icon.setAttribute('aria-hidden','true'); icon.innerHTML = '<svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">'+paths+'</svg>'; }
+    const icon = document.querySelector('.bb-group[data-group="'+group+'"] > .bb-grp .bb-gi');
+    if (icon) { icon.setAttribute('aria-hidden','true'); icon.innerHTML = group === 'system' ? RailIcons.svg('gear') : '<svg viewBox="0 0 16 16" focusable="false" aria-hidden="true">'+paths+'</svg>'; }
   });
 
   const windowPaths = {
     maximize:'M3 3h10v10H3zM3 5h10',
     restore:'M6 3h7v7M3 6h7v7H3z',
-    minimize:'M3 11h10',
     close:'M4 4l8 8M12 4l-8 8'
   };
   const svgIcon = path => '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="'+path+'"/></svg>';
@@ -61,10 +61,11 @@
     w.style.willChange = '';
   }
   function moveSheet(w, s, showing, done = () => {}) {
+    const travel = s.bell ? '0 -12px' : '0 64px';
     const current = s.motion ? getComputedStyle(w) : null;
     const from = current
       ? {translate:current.translate, opacity:current.opacity}
-      : {translate:showing ? '0 64px' : '0 0', opacity:showing ? 0 : 1};
+      : {translate:showing ? travel : '0 0', opacity:showing ? 0 : 1};
     cancelMotion(w,s);
     s.exiting = !showing;
     w.inert = !showing;
@@ -75,7 +76,7 @@
     const style = getComputedStyle(w);
     const duration = parseFloat(style.getPropertyValue('--t-med')) || 220;
     w.style.willChange = 'translate, opacity';
-    const animation = w.animate([from, {translate:showing ? '0 0' : '0 64px', opacity:showing ? 1 : 0}], {
+    const animation = w.animate([from, {translate:showing ? '0 0' : travel, opacity:showing ? 1 : 0}], {
       duration, easing:style.getPropertyValue(showing ? '--ease-out' : '--ease-soft').trim() || 'ease-out', fill:'both'
     });
     s.motion = animation;
@@ -103,11 +104,14 @@
     const left = rect(document.querySelector('#left')), right = rect(document.querySelector('#chat-panel'));
     let x = left && left.width ? left.right + 10 : 12;
     let end = right && right.width ? right.left - 10 : innerWidth - 12;
+    // The Work strip follows the rails even where a full sheet would span them.
+    const stage = shown(rect(document.querySelector('#stage-wrap')));
+    const center = stage ? { left: (stage.left + 4)/z, width: (stage.width - 8)/z } : null;
     if (end - x < 520) { x = 12; end = innerWidth - 12; }
-    return { x:x/z, width:(end-x)/z, top:((top ? top.bottom : 0)+10)/z, bottom:((bottom ? bottom.top : innerHeight)-10)/z };
+    return { center, x:x/z, width:(end-x)/z, top:((top ? top.bottom : 0)+10)/z, bottom:((bottom ? bottom.top : innerHeight)-10)/z };
   }
   function seat(w, s, animate = false, measuredBand) {
-    if (!w.isConnected || w._closing || s.exiting || w.classList.contains('term-min-hidden') || !s.docked) return;
+    if (!w.isConnected || w._closing || s.exiting || w.classList.contains('term-suspended') || !s.docked) return;
     const b = measuredBand || band(), available = Math.max(160,b.bottom-b.top);
     // Catalogs need room below their search/category controls on first open.
     // An explicit drag/keyboard height still wins, exactly as for every other sheet.
@@ -116,6 +120,13 @@
     const page = w.classList.contains('browser-win');
     // The WORKFLOWS window is a work surface: the job, the step working on it and the whole result want the room (2026-09-30).
     const work = w.classList.contains('wfw-win');
+    if (work) {
+      const center = b.center && b.center.width >= 310 ? b.center : { left:b.x, width:b.width };
+      for (const [key, value] of Object.entries(center)) {
+        const prop = '--strip-'+key;
+        if (w.style.getPropertyValue(prop) !== value+'px') w.style.setProperty(prop, value+'px');
+      }
+    }
     // The ADD AGENTS picker is a roster you pick from: at 56% its add list showed one agent and a half (walk 10-14 #9).
     // Its two lists keep floors (two agents to add, one member); on a short screen 80% is under them, so it opens as tall as
     // its own overflow says they need (review 10-14: DONE sat 18px under the fold at 1366x768) — still capped by the band.
@@ -123,14 +134,28 @@
     const rosterNeed = rosterBody ? w.offsetHeight - rosterBody.clientHeight + rosterBody.scrollHeight : 0;
     // The rail windows (CONNECT, SETTINGS, the dossiers, MY WORK, AUTOMATE …) are pages you read and pick from: at 56% a
     // newcomer met a ~470px porthole onto thousands of px, and CONNECT showed its intro but not one service (UX night 10-25).
-    // NOTIFICATIONS stays a short sheet: it is a log you glance at.
-    const reading = w.classList.contains('console') && !w.classList.contains('notifs-win');
-    const preferred = catalog ? Math.max(available * .75, w.offsetHeight - catalog.offsetHeight + 260) : page ? available * .82 : work ? available * .8 : roster ? Math.max(available * .8, rosterNeed) : reading ? available * .8 : available * .56;
+    // Sibling tabs keep an identical reading height, even on short lists or in the Recruitment Bay.
+    const family = !!w.querySelector('.fam-tabs');
+    const reading = family || (w.classList.contains('console') && !w.classList.contains('notifs-win'));
+    // Reserve room for the desk's tool view and its Stop controls, or the
+    // Apps starter, three-line editor and a second row of examples at large text.
+    // A shorter band or a manual resize still wins below.
+    const preferred = w.classList.contains('desk-win') ? Math.max(492, available * .8)
+      : w.classList.contains('apps-win') ? Math.max(492, available * .56)
+      : catalog && !family ? Math.max(available * .75, w.offsetHeight - catalog.offsetHeight + 260) : page ? available * .82 : work ? available * .8 : roster ? Math.max(available * .8, rosterNeed) : reading ? available * .8 : available * .56;
     const h = s.expanded ? available : Math.min(available, Math.max(220, s.height || preferred));
     w.style.animation = 'none'; w.style.transform = 'none';
     const geometry = {left:b.x+'px',top:(b.bottom-h)+'px',width:b.width+'px',height:h+'px',maxWidth:b.width+'px',maxHeight:available+'px'};
+    // Notifications drop from the top-right bell. The same registered window
+    // keeps its live list, shortcuts, resize, maximize and focus behavior.
+    if (s.bell && !s.expanded) {
+      const z = zoom(), right = (innerWidth - 10) / z, width = Math.min(452, (innerWidth - 20) / z);
+      Object.assign(geometry, { left:(right-width)+'px', top:b.top+'px', width:width+'px',
+        maxWidth:width+'px', height:Math.min(available, Math.max(220, s.height || 530))+'px' });
+    }
     Object.entries(geometry).forEach(([key,value]) => { if(w.style[key] !== value) w.style[key] = value; });
     w.classList.add('term-moved','gd-docked');
+    if (work || s.bell) w.classList.toggle('gd-sized', !!s.height || s.expanded);
     paintWindowButton(s.expand, s.expanded ? 'restore' : 'maximize', s.expanded ? 'Restore window size' : 'Maximize window');
     s.expand.setAttribute('aria-expanded',String(s.expanded));
     s.dock.hidden = true;
@@ -140,7 +165,7 @@
     if (states.has(w) || w.classList.contains('pw')) return;
     const head = w.querySelector('.term-head'); if (!head) return;
     const saved = w._readDockState ? w._readDockState() : {};
-    const s = {docked:true,expanded:saved.expanded === true,height:Number.isFinite(saved.height) && saved.height > 0 ? saved.height : null}; states.set(w,s);
+    const s = {docked:true,bell:w.classList.contains('notifs-win'),expanded:saved.expanded === true,height:Number.isFinite(saved.height) && saved.height > 0 ? saved.height : null}; states.set(w,s);
     const remember = () => { if (w._saveDockState) w._saveDockState(s); };
     w.classList.add('gd-sheet');
     w._fitDockedSheet = () => { if (!s.docked) return false; seat(w,s); return true; };
@@ -150,7 +175,7 @@
       s.docked = true; s.expanded = d.expanded === true; s.height = Number.isFinite(d.height) && d.height > 0 ? d.height : null;
       seat(w,s);
     };
-    w._animateSheet = (phase, done) => moveSheet(w,s,phase === 'restore',done);
+    w._closeSheet = done => moveSheet(w,s,false,done);
     const controls = document.createElement('span'); controls.className = 'gd-controls';
     const button = (label, action) => {
       const b = document.createElement('button'); b.type='button'; b.textContent=label;
@@ -159,7 +184,6 @@
       b.addEventListener('click',e=>{e.stopPropagation();action();}); controls.append(b); return b;
     };
     s.dock = button('DOCK',()=>{s.docked=true;s.expanded=false;seat(w,s,true);remember();});
-    paintWindowButton(button('MINIMIZE',()=>w._minimize()),'minimize','Minimize window');
     s.expand = button('EXPAND',()=>{
       if (!s.docked) s.docked=true;
       s.expanded=!s.expanded;seat(w,s);remember();
@@ -170,24 +194,25 @@
       close.addEventListener('mousedown',e=>e.stopPropagation());
       close.addEventListener('dblclick',e=>e.stopPropagation());
     }
-    head.addEventListener('dblclick',e=>{
-      if(e.target.closest('button'))return;
-      e.preventDefault();e.stopImmediatePropagation();w._minimize();
-    },true);
     head.insertBefore(controls,head.querySelector('.term-x'));
     const pull = document.createElement('button'); pull.className='gd-pull'; pull.type='button';
     pull.setAttribute('aria-label','Resize panel height. Drag or use arrow keys.');
-    head.append(pull);
+    pull.title = 'Drag up or down to resize · Double-click to reset';
+    (s.bell ? w : head).append(pull);
     let drag = null;
     pull.addEventListener('mousedown',e=>e.stopPropagation());
-    pull.addEventListener('dblclick',e=>e.stopPropagation());
+    pull.addEventListener('dblclick',e=>{
+      e.stopPropagation(); s.docked=true; s.expanded=false; s.height=null;
+      seat(w,s); remember();
+    });
     pull.addEventListener('pointerdown',e=>{
       if(e.button!==0)return;
       e.preventDefault();e.stopPropagation();cancelMotion(w,s);s.docked=true;s.expanded=false;
       drag={y:e.clientY,h:w.getBoundingClientRect().height/zoom()};pull.setPointerCapture(e.pointerId);
     });
     pull.addEventListener('pointermove',e=>{
-      if(!drag)return;s.height=drag.h+(drag.y-e.clientY)/zoom();seat(w,s);
+      if(!drag)return;
+      s.height=Math.max(220,drag.h+(s.bell ? -1 : 1)*(drag.y-e.clientY)/zoom());seat(w,s);
     });
     const finish=()=>{if(drag)remember();drag=null;};pull.addEventListener('pointerup',finish);pull.addEventListener('pointercancel',finish);
     pull.addEventListener('keydown',e=>{
@@ -195,7 +220,7 @@
       e.preventDefault();e.stopPropagation();s.docked=true;
       if(e.key==='Home'){s.expanded=false;s.height=220;}
       else if(e.key==='End'){s.expanded=true;}
-      else {s.expanded=false;s.height=w.getBoundingClientRect().height/zoom()+(e.key==='ArrowUp'?40:-40);}
+      else {s.expanded=false;s.height=Math.max(220,w.getBoundingClientRect().height/zoom()+((e.key==='ArrowUp') !== s.bell ? 40 : -40));}
       seat(w,s);remember();
     });
     head.addEventListener('mousedown',e=>{
@@ -209,6 +234,12 @@
       let moved=false;
       const move=ev=>{
         if(moved || Math.hypot(ev.clientX-startX,ev.clientY-startY)<4)return;
+        // Work can sit in a narrower center column than the other sheets.
+        // Carry its visible dimensions into the free window on detachment.
+        if (w.classList.contains('ws-docked')) {
+          const r = w.getBoundingClientRect(), z = zoom();
+          w.style.width = r.width/z+'px'; w.style.height = r.height/z+'px';
+        }
         moved=true;s.docked=false;s.expanded=false;s.dock.hidden=false;paintWindowButton(s.expand,'maximize','Maximize window');
         s.expand.setAttribute('aria-expanded','false');w.classList.remove('gd-docked');
         w.style.maxWidth='calc(100vw * var(--sn-unzoom,1) - 24px)';
@@ -216,7 +247,7 @@
       window.addEventListener('mousemove',move);
       window.addEventListener('mouseup',()=>{
         window.removeEventListener('mousemove',move);
-        if(!moved){w._lastDragMoved=false;seat(w,s);}
+        if(!moved)seat(w,s);
       },{once:true});
     },true);
     // Mutation delivery happens before paint: no centered CRT frame before docking.
@@ -241,7 +272,7 @@
     });
   };
   const layout=new ResizeObserver(queueLayout);
-  ['#topbar','#bottombar','#left','#chat-panel'].forEach(sel=>{const el=document.querySelector(sel);if(el)layout.observe(el);});
+  ['#topbar','#bottombar','#left','#chat-panel','#stage-wrap'].forEach(sel=>{const el=document.querySelector(sel);if(el)layout.observe(el);});
   window.addEventListener('resize',queueLayout);
   update();
 })();

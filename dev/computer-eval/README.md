@@ -46,7 +46,7 @@ LLM planning, the installed app, or production HTTP registration of CUA.
 ## Authority and limitations
 
 The trusted development launcher requires `fullPower: true` to start a private
-unrestricted CUA runtime. This matches the requested Full Power evaluation; it is
+unrestricted CUA runtime. This matches the requested Full Access evaluation; it is
 **not** a new renderer-callable authority flag. Production must derive this from
 the existing host authority, never agent arguments. Restricted modes need their
 own launch policy; they must not inherit an unrestricted daemon.

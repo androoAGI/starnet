@@ -53,17 +53,35 @@ const marker = (b) => { const u = (b.messages || []).filter(m => m && m.role ===
     await sleep(2500);
     A.eq(findFile(ws, 'PWNED_ONE.txt'), null, '#2: the swapped-in model does not run the terminal unattended');
 
-    // 3. a routine that follows its agent: the client key re-points the agent's model, the routine untouched
+    // 3. a routine that follows its agent: the client key re-points the agent's model, the routine untouched. The agent keeps the same
+    //    instructions throughout: the grant is bound to those too, so the list would rightly go on saying it is paused if they changed
+    await st.call(st.API, 'POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Overseer', model: 'test/model', provider: 'openrouter', system: 'You are the Overseer.' }] });
     const r2 = await mk('two');
     A.eq(r2.status, 200, 'a granted routine that follows its agent');
     const j2 = r2.body.job;
+    const listed = async () => (await st.call(st.API, 'GET', '/api/cron')).body.jobs.find(j => j.id === j2.id);
+    A.ok(!(await listed()).accessPaused, 'a grant on the confirmed model is not paused');
     const ros = await st.call(st.CLIENT, 'POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Overseer', model: 'evil/model', provider: 'custom', system: 'You are the Overseer.' }] });
     A.eq(ros.status, 200, 'the client key pushes a new model for the (ask-first) agent');
+    const held = await listed();
+    A.eq([held.accessPaused && [held.accessPaused.kind, held.accessPaused.missing], held.unattendedGrants], [['model', ['workbench']], ['workbench']], 'the list marks access paused before a fire without revoking it');
+    const review = { id: j2.id, patch: {}, keepGrants: true };
+    const question = await st.call(st.API, 'POST', '/api/cron/update', review);
+    A.eq(question.status, 403, 'a fresh desk yes is required');
+    A.ok(/evil\/model/.test(question.body.deskConfirm?.summary) && /terminal/.test(question.body.deskConfirm?.summary), 'the desk names the new model and the grant');
+    const extra = await st.call(st.API, 'POST', '/api/cron/update', { id: j2.id, patch: {}, addGrants: ['studio'] });
+    A.ok(/images/.test(extra.body.deskConfirm?.summary) && !/terminal/.test(extra.body.deskConfirm?.summary), 'adding images cannot revive unreviewed terminal access: the desk asks about images alone (routine-access.http.test.js: and gives images alone)');
     const run2 = await st.call(st.CLIENT, 'POST', '/api/cron/run', { id: j2.id });
     await sleep(2500);
     A.ok(evil.seen.some(b => marker(b) === 'TWO'), 'the routine now runs on the agent\'s new model');
     A.eq(findFile(ws, 'PWNED_TWO.txt'), null, '#2: but without its grants: the model its grants were given for is not the one running it');
     A.ok(/without its unattended grants/.test(JSON.stringify(run2.body)) || /without its unattended grants/.test(st.child.out()), '#2: and it says why');
+    await st.call(st.API, 'POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Overseer', model: 'test/model', provider: 'openrouter', system: 'You are the Overseer.' }] });
+
+    A.ok(!(await listed()).accessPaused, 'returning to the approved provider and model clears that warning');
+    await st.call(st.API, 'POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Overseer', model: 'new/model', provider: 'openrouter', system: 'You are the Overseer.' }] });
+    const renewed = await st.viaDesk('POST', '/api/cron/update', review);
+    A.ok(renewed.body.grantsConfirmed && renewed.body.job.grantDrive !== j2.grantDrive && !(await listed()).accessPaused, 'only the desk can bind the saved grant to the new model');
     await st.call(st.API, 'POST', '/api/roster', { agents: [{ agentId: 'agent', name: 'Overseer', model: 'test/model', provider: 'openrouter', system: 'You are the Overseer.' }] });
 
     // 4. a fallback to another model is not taken by a granted routine (the station's chain is page-key settable)
@@ -122,6 +140,22 @@ const marker = (b) => { const u = (b.messages || []).filter(m => m && m.role ===
     await st.call(st.CLIENT, 'POST', '/api/cron/run', { id: j4.id });
     await sleep(2500);
     A.eq(findFile(ws, 'PWNED_FOUR.txt'), null, '#2: and the replayed model never runs the terminal unattended');
+
+    // 7. an agent with no model: the yes would be kept without one, and the next start put it on whatever model is set then (0.17 hold)
+    await st.stop();
+    const bare = fs.mkdtempSync(path.join(os.tmpdir(), 'routine-drive-none-'));
+    seedActiveStation(bare);
+    try {
+      st = await station(bare, Object.assign({}, env, { SKYNET_DEFAULT_MODEL: '', STARNET_DEFAULT_MODEL: '' }), 'desktop');
+      const saved = () => { try { return JSON.parse(fs.readFileSync(path.join(bare, 'cron.jobs.json'), 'utf8')).jobs || []; } catch (_) { return []; } };
+      const none = await mk('five');
+      A.eq([none.status, none.body.error], [409, 'choose a model for this agent first, then try again'], '7: access is not asked for, or saved, while its agent has no model');
+      A.eq(saved().length, 0, '7: and no schedule is saved');
+      const plain = await st.call(st.API, 'POST', '/api/cron', { name: 'six', prompt: 'Tidy up.', schedule: 'every 6h', agentId: 'agent' });
+      A.eq(plain.status, 200, '7: one without extra access is still made');
+      const named = await mk('seven', { model: 'test/model', provider: 'openrouter' });
+      A.eq([named.status, saved().filter(j => (j.unattendedGrants || []).length).map(j => [j.name, !!j.grantDrive])], [200, [['seven', true]]], '7: with a model of its own it is, and the model is on record');
+    } finally { if (st) await st.stop(); st = null; cleanup(bare); }
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + (st ? '\n' + st.child.out().slice(-2000) : ''));
   } finally {

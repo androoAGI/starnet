@@ -1,4 +1,4 @@
-/* node test/awaken-full-power-desk.test.js — the terminal awakening's "Full power" is confirmed at the desk, never dropped silently.
+/* node test/awaken-full-power-desk.test.js — the terminal awakening's "Full Access" is confirmed at the desk, never dropped silently.
 
    fix-sec2 breakage 3: bin/lib/awaken.js pushed the Overseer as approvalMode 'full' with no raise, and the station's roster
    clamp (index.js handleRoster) quietly kept it at ask. Locks: a Full power pick sends raise + keepFull · a desk challenge
@@ -34,7 +34,7 @@ async function run(o) {
   };
   if (o.deskCodeFor) st.deskCodeFor = o.deskCodeFor;
   const opt = re => ({ re });
-  const script = [opt(/^Give it a station codename/), opt(/^Composed/), opt(o.full ? /^Full power/ : /^Ask for approval/), opt(/OpenRouter — already connected/), opt(/^m\/one/), opt(/^Let’s talk it through/), opt(/^Code & build/), opt(/^Wait for me/), opt(/^Start with one room/)];
+  const script = [opt(/^Give it a station codename/), opt(/^Composed/), opt(o.full ? /^Full Access/ : /^Ask for approval/), opt(/OpenRouter — already connected/), opt(/^m\/one/), opt(/^Let’s talk it through/), opt(/^Code & build/), opt(/^Wait for me/), opt(/^Start with one room/)];
   const io = {
     stage() {}, speaker() {}, note() {}, feed() {}, roster() {},
     async say(segs, op) { for (const s of (typeof segs === 'string' ? [{ text: segs }] : segs)) said.push(((op && op.who) || 'AGENT') + ': ' + s.text); },
@@ -52,7 +52,7 @@ async function run(o) {
 }
 
 const challenge = { id: 'dc-1', mode: 'page', action: 'execution-profile', title: 'StarNet — Give VEGA Full Access', codeWhere: 'terminal' };
-const told = said => said.some(l => /^STARNET: full power was not given: it is confirmed at the desk/.test(l) && /give it Full power in the StarNet window/.test(l));
+const told = said => said.some(l => /^STARNET: full access was not given: it is confirmed at the desk/.test(l) && /give it Full Access in the StarNet window/.test(l));
 
 (async () => {
   // 1) a station this terminal spawned: the challenge is confirmed with the code it printed here, and Full power holds

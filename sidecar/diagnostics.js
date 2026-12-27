@@ -40,7 +40,7 @@
 
   const MAX_ERRORS = 5;        // tail length — enough to see a pattern, bounded so the block stays pasteable
   const MAX_RATE_PROVIDERS = 4; // quota rows — the fallback chain can touch several providers in one session
-  const MSG_MAX = 300;         // per-error message cap after redaction
+  const MSG_MAX = 450;         // per-error message cap after redaction (keeps full xAI/upstream tier sentences past request/team ids)
   const MAX_SWALLOWED = 24;    // fail-open tag rows — the loudest seams first; enough to see pressure, bounded so the block stays pasteable
   const IDENT = /* the fields that are shape-only by construction can still be length-clamped for readability */ 200;
 

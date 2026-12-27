@@ -1,0 +1,786 @@
+{
+  "source": "v0.16.0@9e6b45c9d78dc24815656131853732ffc798b7ee",
+  "save": {
+    "version": 1,
+    "agentId": "agent",
+    "updatedAt": 1796904000000,
+    "savedAt": 1796904000000,
+    "requestUpdatedAt": 1796904000000,
+    "revision": 1796904000000,
+    "client": "workstation-upgrade",
+    "doc": {
+      "schema": "starnet.save",
+      "version": 7,
+      "updatedAt": 1796904000000,
+      "_saveClient": "workstation-upgrade",
+      "_saveRevision": 1796904000000,
+      "_saveDirty": false,
+      "prov": "openrouter",
+      "station": {
+        "schema": "starnet.station",
+        "version": 2,
+        "_nid": 18,
+        "meta": {
+          "name": "STARNET STATION",
+          "createdAt": 1796904000000,
+          "tier": 0,
+          "spawnRoomId": "r1",
+          "trunkRoomId": "r1"
+        },
+        "rooms": {
+          "r1": {
+            "id": "r1",
+            "kind": "hab",
+            "name": "MAIN BRIDGE",
+            "rects": [
+              {
+                "x1": 0,
+                "y1": 0,
+                "x2": 17,
+                "y2": 10
+              }
+            ],
+            "floorStyle": "hull",
+            "floorMat": null,
+            "wallStyle": null,
+            "wallMat": null,
+            "hullStyle": null,
+            "hullMat": null,
+            "tier": 0,
+            "floorPaint": {}
+          },
+          "r2": {
+            "id": "r2",
+            "kind": "corridor",
+            "name": "CORRIDOR-02",
+            "rects": [
+              {
+                "x1": 7,
+                "y1": 11,
+                "x2": 10,
+                "y2": 13
+              }
+            ],
+            "floorStyle": "corridor",
+            "floorMat": null,
+            "wallStyle": null,
+            "wallMat": null,
+            "hullStyle": null,
+            "hullMat": null,
+            "tier": 0,
+            "floorPaint": {}
+          },
+          "r3": {
+            "id": "r3",
+            "kind": "hab",
+            "name": "DESIGN DECK",
+            "rects": [
+              {
+                "x1": -4,
+                "y1": 14,
+                "x2": 21,
+                "y2": 24
+              }
+            ],
+            "floorStyle": "hull",
+            "floorMat": null,
+            "wallStyle": null,
+            "wallMat": null,
+            "hullStyle": null,
+            "hullMat": null,
+            "tier": 0,
+            "floorPaint": {}
+          }
+        },
+        "order": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "props": [
+          {
+            "id": "p4",
+            "t": "desk",
+            "x": 2,
+            "y": 2,
+            "w": 2,
+            "h": 1,
+            "agentId": "agent"
+          },
+          {
+            "id": "p5",
+            "t": "desk2",
+            "x": 8,
+            "y": 2,
+            "w": 2,
+            "h": 1,
+            "agentId": "orion"
+          },
+          {
+            "id": "p6",
+            "t": "desk",
+            "x": 14,
+            "y": 2,
+            "w": 2,
+            "h": 1,
+            "agentId": "luna"
+          },
+          {
+            "id": "p7",
+            "t": "comms_dish",
+            "x": 13,
+            "y": 7,
+            "w": 2,
+            "h": 2
+          },
+          {
+            "id": "p8",
+            "t": "workbench",
+            "x": -3,
+            "y": 15,
+            "w": 2,
+            "h": 1
+          },
+          {
+            "id": "p9",
+            "t": "intake",
+            "x": -2,
+            "y": 18,
+            "w": 2,
+            "h": 2,
+            "lineId": "line-p9",
+            "label": "Design review"
+          },
+          {
+            "id": "p10",
+            "t": "bay",
+            "x": 3,
+            "y": 18,
+            "w": 2,
+            "h": 2,
+            "agentId": "orion",
+            "role": "RESEARCHER",
+            "brief": "Find three print ideas."
+          },
+          {
+            "id": "p11",
+            "t": "bay",
+            "x": 8,
+            "y": 18,
+            "w": 2,
+            "h": 2,
+            "agentId": "luna",
+            "role": "WRITER",
+            "brief": "Sketch a concept from the ideas."
+          },
+          {
+            "id": "p12",
+            "t": "bay",
+            "x": 13,
+            "y": 18,
+            "w": 2,
+            "h": 2,
+            "agentId": "orion",
+            "role": "REVIEWER",
+            "brief": "Review the concept and write the final brief."
+          },
+          {
+            "id": "p13",
+            "t": "outbox",
+            "x": 18,
+            "y": 18,
+            "w": 2,
+            "h": 2
+          },
+          {
+            "id": "p14",
+            "t": "intake",
+            "x": -2,
+            "y": 22,
+            "w": 2,
+            "h": 2,
+            "lineId": "line-p14"
+          },
+          {
+            "id": "p15",
+            "t": "bay",
+            "x": 3,
+            "y": 22,
+            "w": 2,
+            "h": 2,
+            "agentId": "orion",
+            "role": "WRITER",
+            "brief": "Write the packaging copy."
+          },
+          {
+            "id": "p16",
+            "t": "bay",
+            "x": 8,
+            "y": 22,
+            "w": 2,
+            "h": 2,
+            "agentId": "luna",
+            "role": "REVIEWER",
+            "brief": "Check dimensions and tone."
+          },
+          {
+            "id": "p17",
+            "t": "outbox",
+            "x": 13,
+            "y": 22,
+            "w": 2,
+            "h": 2
+          }
+        ],
+        "belts": {
+          "0,18": "E",
+          "1,18": "E",
+          "2,18": "E",
+          "5,18": "E",
+          "6,18": "E",
+          "7,18": "E",
+          "10,18": "E",
+          "11,18": "E",
+          "12,18": "E",
+          "15,18": "E",
+          "16,18": "E",
+          "17,18": "E",
+          "0,22": "E",
+          "1,22": "E",
+          "2,22": "E",
+          "5,22": "E",
+          "6,22": "E",
+          "7,22": "E",
+          "10,22": "E",
+          "11,22": "E",
+          "12,22": "E"
+        },
+        "edges": [],
+        "links": [
+          {
+            "id": "l1",
+            "from": {
+              "prop": "p9",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p10",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 0,
+                "y": 18,
+                "d": "E"
+              },
+              {
+                "x": 1,
+                "y": 18,
+                "d": "E"
+              },
+              {
+                "x": 2,
+                "y": 18,
+                "d": "E"
+              }
+            ]
+          },
+          {
+            "id": "l2",
+            "from": {
+              "prop": "p10",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p11",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 5,
+                "y": 18,
+                "d": "E"
+              },
+              {
+                "x": 6,
+                "y": 18,
+                "d": "E"
+              },
+              {
+                "x": 7,
+                "y": 18,
+                "d": "E"
+              }
+            ]
+          },
+          {
+            "id": "l3",
+            "from": {
+              "prop": "p11",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p12",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 10,
+                "y": 18,
+                "d": "E"
+              },
+              {
+                "x": 11,
+                "y": 18,
+                "d": "E"
+              },
+              {
+                "x": 12,
+                "y": 18,
+                "d": "E"
+              }
+            ]
+          },
+          {
+            "id": "l4",
+            "from": {
+              "prop": "p12",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p13",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 15,
+                "y": 18,
+                "d": "E"
+              },
+              {
+                "x": 16,
+                "y": 18,
+                "d": "E"
+              },
+              {
+                "x": 17,
+                "y": 18,
+                "d": "E"
+              }
+            ]
+          },
+          {
+            "id": "l5",
+            "from": {
+              "prop": "p14",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p15",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 0,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 1,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 2,
+                "y": 22,
+                "d": "E"
+              }
+            ]
+          },
+          {
+            "id": "l6",
+            "from": {
+              "prop": "p15",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p16",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 5,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 6,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 7,
+                "y": 22,
+                "d": "E"
+              }
+            ]
+          },
+          {
+            "id": "l7",
+            "from": {
+              "prop": "p16",
+              "port": "out"
+            },
+            "to": {
+              "prop": "p17",
+              "port": "in"
+            },
+            "path": [
+              {
+                "x": 10,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 11,
+                "y": 22,
+                "d": "E"
+              },
+              {
+                "x": 12,
+                "y": 22,
+                "d": "E"
+              }
+            ]
+          }
+        ]
+      },
+      "agent": {
+        "id": "agent",
+        "name": "NOVA",
+        "color": "#5ad0ff",
+        "skin": "blank",
+        "model": "starnet/offline-workstation-demo",
+        "personaId": "worker-homie",
+        "purpose": "Work on design briefs.",
+        "createdAt": 1796904000000,
+        "docs": {
+          "identity": "You are NOVA.",
+          "purpose": "Work on design briefs."
+        }
+      },
+      "agents": [
+        {
+          "id": "orion",
+          "name": "ORION",
+          "color": "#6ce09e",
+          "skin": "blank_green",
+          "model": "starnet/offline-workstation-demo",
+          "personaId": "worker-homie",
+          "purpose": "Work on design briefs.",
+          "createdAt": 1796904000000,
+          "docs": {
+            "identity": "You are ORION.",
+            "purpose": "Work on design briefs."
+          }
+        },
+        {
+          "id": "luna",
+          "name": "LUNA",
+          "color": "#f08ab8",
+          "skin": "astronaut",
+          "model": "starnet/offline-workstation-demo",
+          "personaId": "worker-homie",
+          "purpose": "Work on design briefs.",
+          "createdAt": 1796904000000,
+          "docs": {
+            "identity": "You are LUNA.",
+            "purpose": "Work on design briefs."
+          }
+        }
+      ],
+      "workstreams": [
+        {
+          "id": "ws_general",
+          "title": "General",
+          "agentId": "agent",
+          "lane": "active",
+          "kind": "chat",
+          "createdAt": 1796904000000,
+          "updatedAt": 1796904000000,
+          "history": []
+        },
+        {
+          "id": "ws_ideas",
+          "title": "Design archive",
+          "agentId": "orion",
+          "lane": "active",
+          "kind": "chat",
+          "createdAt": 1796904000000,
+          "updatedAt": 1796904000000,
+          "history": [
+            {
+              "role": "user",
+              "content": "Keep these ideas in our archive.",
+              "ts": 1796904000000
+            }
+          ]
+        }
+      ],
+      "activeId": "ws_ideas",
+      "generalId": "ws_general"
+    }
+  },
+  "cron": {
+    "version": 1,
+    "jobs": [
+      {
+        "id": "job_prints",
+        "name": "Monthly concepts",
+        "prompt": "Run the print line.",
+        "schedule": {
+          "kind": "interval",
+          "minutes": 43200,
+          "display": "every 30d"
+        },
+        "scheduleDisplay": "every 30d",
+        "agentId": "orion",
+        "model": null,
+        "provider": null,
+        "deliver": "local",
+        "origin": null,
+        "enabled": true,
+        "state": "scheduled",
+        "repeat": {
+          "times": null,
+          "completed": 0
+        },
+        "createdAt": "2026-12-10T12:00:00.000Z",
+        "nextRunAt": "2027-01-09T12:00:00.000Z",
+        "lastRunAt": null,
+        "lastRunId": null,
+        "lastStatus": null,
+        "lastError": null,
+        "lastReason": null,
+        "lastOutput": null,
+        "lastLine": null,
+        "lastFire": null,
+        "retryCount": 0,
+        "misfire": null,
+        "lastDeliveryAt": null,
+        "lastDeliveryOk": null,
+        "lastDeliveryError": null,
+        "finalization": null,
+        "lastUsd": 0,
+        "fireClaim": null,
+        "lastFireAttemptAt": null,
+        "heartbeatAt": null,
+        "unattendedGrants": [],
+        "skills": [],
+        "script": null,
+        "scriptDigest": null,
+        "grantDrive": null,
+        "scriptTimeoutMs": 30000,
+        "workdir": null,
+        "contextFrom": null,
+        "monitorMode": false,
+        "monitorHash": null,
+        "monitorLastCheckedAt": null,
+        "blockedConfig": null,
+        "notepad": "",
+        "notepadUpdatedAt": null,
+        "noAgent": false,
+        "runsLine": true,
+        "dockId": "p10",
+        "enabledToolsets": null,
+        "attachToSession": false,
+        "meta": null
+      },
+      {
+        "id": "job_review",
+        "name": "Monthly review",
+        "prompt": "Run the final review only.",
+        "schedule": {
+          "kind": "interval",
+          "minutes": 44640,
+          "display": "every 31d"
+        },
+        "scheduleDisplay": "every 31d",
+        "agentId": "orion",
+        "model": null,
+        "provider": null,
+        "deliver": "local",
+        "origin": null,
+        "enabled": true,
+        "state": "scheduled",
+        "repeat": {
+          "times": null,
+          "completed": 0
+        },
+        "createdAt": "2026-12-10T12:00:00.000Z",
+        "nextRunAt": "2027-01-10T12:00:00.000Z",
+        "lastRunAt": null,
+        "lastRunId": null,
+        "lastStatus": null,
+        "lastError": null,
+        "lastReason": null,
+        "lastOutput": null,
+        "lastLine": null,
+        "lastFire": null,
+        "retryCount": 0,
+        "misfire": null,
+        "lastDeliveryAt": null,
+        "lastDeliveryOk": null,
+        "lastDeliveryError": null,
+        "finalization": null,
+        "lastUsd": 0,
+        "fireClaim": null,
+        "lastFireAttemptAt": null,
+        "heartbeatAt": null,
+        "unattendedGrants": [],
+        "skills": [],
+        "script": null,
+        "scriptDigest": null,
+        "grantDrive": null,
+        "scriptTimeoutMs": 30000,
+        "workdir": null,
+        "contextFrom": null,
+        "monitorMode": false,
+        "monitorHash": null,
+        "monitorLastCheckedAt": null,
+        "blockedConfig": null,
+        "notepad": "",
+        "notepadUpdatedAt": null,
+        "noAgent": false,
+        "runsLine": true,
+        "dockId": "p12",
+        "enabledToolsets": null,
+        "attachToSession": false,
+        "meta": null
+      },
+      {
+        "id": "job_notes",
+        "name": "Studio notes",
+        "prompt": "Write a private note.",
+        "schedule": {
+          "kind": "interval",
+          "minutes": 46080,
+          "display": "every 32d"
+        },
+        "scheduleDisplay": "every 32d",
+        "agentId": "orion",
+        "model": null,
+        "provider": null,
+        "deliver": "local",
+        "origin": null,
+        "enabled": true,
+        "state": "scheduled",
+        "repeat": {
+          "times": null,
+          "completed": 0
+        },
+        "createdAt": "2026-12-10T12:00:00.000Z",
+        "nextRunAt": "2027-01-11T12:00:00.000Z",
+        "lastRunAt": null,
+        "lastRunId": null,
+        "lastStatus": null,
+        "lastError": null,
+        "lastReason": null,
+        "lastOutput": null,
+        "lastLine": null,
+        "lastFire": null,
+        "retryCount": 0,
+        "misfire": null,
+        "lastDeliveryAt": null,
+        "lastDeliveryOk": null,
+        "lastDeliveryError": null,
+        "finalization": null,
+        "lastUsd": 0,
+        "fireClaim": null,
+        "lastFireAttemptAt": null,
+        "heartbeatAt": null,
+        "unattendedGrants": [],
+        "skills": [],
+        "script": null,
+        "scriptDigest": null,
+        "grantDrive": null,
+        "scriptTimeoutMs": 30000,
+        "workdir": null,
+        "contextFrom": null,
+        "monitorMode": false,
+        "monitorHash": null,
+        "monitorLastCheckedAt": null,
+        "blockedConfig": null,
+        "notepad": "",
+        "notepadUpdatedAt": null,
+        "noAgent": false,
+        "runsLine": false,
+        "enabledToolsets": null,
+        "attachToSession": false,
+        "meta": null
+      },
+      {
+        "id": "job_pack",
+        "name": "Packaging",
+        "prompt": "Check the box.",
+        "schedule": {
+          "kind": "interval",
+          "minutes": 47520,
+          "display": "every 33d"
+        },
+        "scheduleDisplay": "every 33d",
+        "agentId": "orion",
+        "model": null,
+        "provider": null,
+        "deliver": "local",
+        "origin": null,
+        "enabled": true,
+        "state": "scheduled",
+        "repeat": {
+          "times": null,
+          "completed": 0
+        },
+        "createdAt": "2026-12-10T12:00:00.000Z",
+        "nextRunAt": "2027-01-12T12:00:00.000Z",
+        "lastRunAt": null,
+        "lastRunId": null,
+        "lastStatus": null,
+        "lastError": null,
+        "lastReason": null,
+        "lastOutput": null,
+        "lastLine": null,
+        "lastFire": null,
+        "retryCount": 0,
+        "misfire": null,
+        "lastDeliveryAt": null,
+        "lastDeliveryOk": null,
+        "lastDeliveryError": null,
+        "finalization": null,
+        "lastUsd": 0,
+        "fireClaim": null,
+        "lastFireAttemptAt": null,
+        "heartbeatAt": null,
+        "unattendedGrants": [],
+        "skills": [],
+        "script": null,
+        "scriptDigest": null,
+        "grantDrive": null,
+        "scriptTimeoutMs": 30000,
+        "workdir": null,
+        "contextFrom": null,
+        "monitorMode": false,
+        "monitorHash": null,
+        "monitorLastCheckedAt": null,
+        "blockedConfig": null,
+        "notepad": "",
+        "notepadUpdatedAt": null,
+        "noAgent": false,
+        "runsLine": true,
+        "dockId": "p15",
+        "enabledToolsets": null,
+        "attachToSession": false,
+        "meta": null
+      }
+    ]
+  }
+}

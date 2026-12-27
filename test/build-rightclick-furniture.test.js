@@ -12,7 +12,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
+const build = readFrontendFile('frontend/app/build.js');
 function fn(name) {
   const at = build.indexOf('  function ' + name + '(');
   assert.ok(at > 0, name + ' exists');

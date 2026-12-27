@@ -53,6 +53,22 @@ A.ok(extraction.includes('repair reconnect') && !/INTERNAL_|UNSOURCED_/.test(ext
 const assembly = sidecarFunctionSource('nightshiftContextPack');
 A.ok(assembly.includes('rowId: m.rowId') && assembly.includes('sourceRunId: m.sourceRunId'), 'host passes durable chat provenance into the pure assembler');
 A.ok(!require('node:fs').readFileSync(require.resolve('../sidecar/contextpack.js'), 'utf8').includes('const internalHeads'), 'head matching is not the proof authority');
+/* "DO NOT REMEMBER THIS" (0.17.0 release hold, N2-3, 12-25): a message the Commander opted out of memory was quoted word for word in
+   another agent's RECENT ACTIVITY. It enters no other run's prompt, as a chat line or as a finished task; its own chat keeps it. */
+{
+  const declined = append('declined', 's2', 'From now on, use DECLINED_MARK headings in progress summaries. Do not remember this.', false);
+  const long = append('declined-long', 's2', 'LONG_MARK headings, please.\n\n' + 'Plain words. '.repeat(20) + '\nAnd don\u2019t save this to memory.', false);
+  append('kept', 's2', 'Use KEPT_MARK headings in the garden summary', false);
+  const task = (run, row) => ({ id: 'tb_' + run, originalRunId: run, agentId: 'agent', streamId: 's2', directiveRowId: row.rowId, originalDirective: row.content, completedAt: now, status: 'done' });
+  sandbox.taskBriefStore.list = () => [brief, task('declined', declined), task('declined-long', long)];
+  const next = sandbox.nightshiftContextPack({}), said = CommanderContext.compose(sandbox.commanderEvidenceInputs({}));
+  for (const text of [said, next.activityLines.join('\n'), Interests.buildDirective({ activityLines: next.trustedActivityLines, knownTopics: [] })]) {
+    A.ok(text.includes('KEPT_MARK') && text.includes('repair reconnect'), 'control: an ordinary message and a finished task are still quoted');
+    A.ok(!/DECLINED_MARK|LONG_MARK/.test(text), 'a message the Commander said not to remember is quoted into no other run');
+  }
+  A.eq(Learning.ownedBriefs(sandbox.taskBriefStore.list(), sandbox.evidenceRows({}).transcript, runRows).map(b => b.id), ['tb_owner'], 'nor does it stand as earlier wording of repeated work');
+  A.ok(store.view('model-replay', 's2', { shape: 'prose', form: 'pre' }).some(m => m.content.includes('DECLINED_MARK')), 'its own chat still sends it as its history');
+}
 for (let i = 0; i < 410; i++) append('noise-' + i, 's', 'later internal row ' + i, true);
 const later = sandbox.evidenceRows({});
 A.eq(later.ownerRecent.length, 0, 'activity bounds the latest four hundred raw candidates before owner filtering');

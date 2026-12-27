@@ -23,6 +23,9 @@ const EasyDossier = (() => {
   const leftOpen = new Map();   // card key -> true while the Commander has it open (a pane is rebuilt on every repaint)
   let seq = 0;
 
+  const headHTML = (name, line, ico) => '<span class="ez-ico" aria-hidden="true">' + icon(ico) + '</span>'
+    + '<span class="ez-txt"><span class="ez-name">' + esc(name) + '</span><span class="ez-line">' + esc(line) + '</span></span>'
+    + '<span class="ez-chev" aria-hidden="true"></span>';
   /* One card in the kit's shape (easypanel.css: ez-head / ez-ico / ez-name / ez-line / ez-chev / ez-body) around nodes
      that already exist. The nodes are MOVED into the body, so their ids, values and listeners come with them. */
   function card(key, name, line, ico, nodes) {
@@ -32,9 +35,7 @@ const EasyDossier = (() => {
     const head = document.createElement('button');
     head.type = 'button'; head.className = 'ez-head';
     head.setAttribute('aria-controls', id);
-    head.innerHTML = '<span class="ez-ico" aria-hidden="true">' + icon(ico) + '</span>'
-      + '<span class="ez-txt"><span class="ez-name">' + esc(name) + '</span><span class="ez-line">' + esc(line) + '</span></span>'
-      + '<span class="ez-chev" aria-hidden="true"></span>';
+    head.innerHTML = headHTML(name, line, ico);
     const body = document.createElement('div');
     body.className = 'ez-body'; body.id = id;
     nodes.forEach(n => body.appendChild(n));
@@ -70,6 +71,8 @@ const EasyDossier = (() => {
     if (trophies && meters) g.insertBefore(trophies, meters);
     const next = g.querySelector(':scope > .ag-next-challenge');
     if (next && !next.querySelector('.ez-ico')) next.insertBefore(span('ez-ico', icon('target')), next.firstChild);
+    const star = icon('star');
+    if (trophies && star) trophies.querySelectorAll('.gx-tro .gl').forEach(mark => { mark.innerHTML = star; });
     return true;
   }
 
@@ -85,6 +88,12 @@ const EasyDossier = (() => {
       sum.parentElement.classList.add('ezd-group');
       n++;
     });
+    // AWAY WORK leads to its own page: the same strip, its one key the whole of it
+    const away = pane.querySelector(':scope > #ag-away-link'), door = away && away.querySelector('[data-away-open]');
+    if (door && !door.classList.contains('ez-head')) {
+      away.className = 'cf-group ez-card ezd-door'; door.className = 'ez-head';
+      door.innerHTML = headHTML('AWAY WORK', 'What it works on while you are away', 'moon');
+    }
     return n;
   }
 

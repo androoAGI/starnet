@@ -14,7 +14,7 @@
      6. MANY AT ONCE: a drag across empty floor in SELECT draws a box and selects everything it touches (Shift adds), Shift+click
         adds / drops one, Ctrl+A takes the floor; the group moves (drag any member, the arrows), duplicates (Ctrl+D) or goes (Delete)
         as ONE edit — one UNDO, all-or-nothing; a plain click on empty floor lets go, and with nothing selected opens the room;
-     7. THE TABS SHOW THEIR THINGS: Rooms opens on its room types and Surfaces on its finishes (a pick arms the tool with it), Edit
+     7. THE TABS SHOW THEIR THINGS: Rooms opens with drawing armed and Surfaces with its finishes, Edit
         on the editor's keys as key caps under the object finder — never a title, a sentence and an empty glass;
      8. DRAG TO LAY A ROW: with furniture armed a drag lays copies from press to release, one every footprint, as ONE undo
         (taken spots skipped, shown red first); machines and capability gear still place one at a time; a jitter is a click;
@@ -39,6 +39,12 @@ const mount = fn('makePropMount');
 A.ok(/const box = makePropPanel\(\);/.test(mount), '…which wraps the props lane\'s own panel, untouched');
 A.ok(/makeJob && makeJob\.status !== 'done' && makeJob\.status !== 'failed'\) \|\| !!makePreview \|\| !!makeMsg/.test(mount) && /const open = makeOpen \|\| busy;/.test(mount),
   '…held OPEN while a paid job runs, a preview or a message waits (a job the Commander paid for is never hidden behind a key)');
+{
+  // on the other shelves the row is only the door to FURNITURE: an old message, preview or typed word leaves it folded, a paid job opens it
+  const open = /is-compact'\) && (\(makeBusy[^\n]*)\) \{\n/.exec(build)[1], on = (propSection, more) => !!new Function('propSection', 'makeBusy', 'makeMsg', 'makePreview', 'makeDraft', 'makeJob', 'return ' + open)(propSection, ...['makeBusy', 'makeMsg', 'makePreview', 'makeDraft', 'makeJob'].map(k => more[k]));
+  const rows = [{ makeMsg: { text: 'size 120%' } }, { makePreview: {} }, { makeDraft: 'a clock' }, { makeJob: { status: 'drawing' } }, { makeBusy: true }, { makeJob: { status: 'failed' } }];
+  A.eq([rows.map(r => +on('decoration', r)).join(''), rows.map(r => +on('ability', r)).join('')], ['111110', '000110'], 'MAKE A PROP unfolds by itself on its own shelf, elsewhere only for a job that runs');
+}
 A.ok(/inp\.addEventListener\('focus', \(\) => \{ makeOpen = true;/.test(mount) && /door\.onclick = \(\) => \{ makeOpen = true; chooseLibrarySection\('decoration'\);/.test(build),
   '…and opens when its field takes the focus, or the EQUIPMENT/ABILITIES door sends the Commander to it');
 A.ok(/\.refit-makeprop\.is-compact > :not\(\.refit-makeprop-head\):not\(\.refit-makeprop-cta\) \{ display: none !important; \}/.test(easy) && /\.is-compact \.refit-makeprop-cta \.bb \{/.test(easy),
@@ -54,8 +60,8 @@ for (const [label, key] of [['TURN', 'R'], ['FLIP', 'M'], ['DUPLICATE', 'Ctrl\\+
   A.ok(new RegExp("addKey\\('" + label + "','" + key + "'").test(sel), 'the ' + label + ' key wears its shortcut (' + key.replace(/\\/g, '') + ')');
 // (SELECT MOVES, Andrew 10-11: "rather than a move button, which is annoying can we just make the select button allow the user to
 //  move" — the card has no MOVE key any more: the selected piece moves when dragged, and the card's sub-line says so; a conveyor
-//  machine's card says both halves of ONE GESTURE, THE TARGET DECIDES — onto floor it moves, onto a machine it belts)
-A.ok(!/addKey\('MOVE'/.test(sel) && /\(pressMovesSelection\(\)\?' · '\+\(CONNECT_TYPES\[p\.t\]\?'drag onto floor to move, onto a machine to belt':'drag it to move'\)\+' · arrows nudge':''\)\+'<\/small>/.test(sel), 'no MOVE key on the card — it says what a drag on the selected piece does (only where a drag on it does: pressMovesSelection)');
+//  machine's card also names BELT, the key that connects it — Andrew 2026-12-21: a drag moves the piece, BELT draws belts)
+A.ok(!/addKey\('MOVE'/.test(sel) && /\(pressMovesSelection\(\)\?' · '\+\(CONNECT_TYPES\[p\.t\]\?'drag it to move it · BELT \(B\) connects it':'drag it to move'\)\+' · arrows nudge':''\)\+'<\/small>/.test(sel), 'no MOVE key on the card — it says what a drag on the selected piece does (only where a drag on it does: pressMovesSelection)');
 A.ok(/finally \{ if \(ctx\) PropSprites\.setCtx\(ctx\); \}/.test(fn('propArtInto')), 'drawing the card art hands PropSprites back to the floor canvas');
 A.ok(/\.refit-overlay \.refit-selection-actions \{ display: grid; grid-template-columns: repeat\(3, minmax\(0,1fr\)\); gap: 5px; \}/.test(easy)
   && /@container \(max-width: 380px\) \{ \.refit-overlay \.refit-selection-actions \{ grid-template-columns: repeat\(2, minmax\(0,1fr\)\); \} \}/.test(easy),
@@ -83,7 +89,7 @@ A.ok(/if \(id !== 'select' && !\(o && o\.keepGroup\)\) buildGroup =/.test(build)
 /* ---------- 4. no stuck tooltip ---------- */
 A.ok(/raf = requestAnimationFrame\(frame\);\n[^\n]*\n[^\n]*\n    try \{ document\.dispatchEvent\(new Event\('scroll'\)\); \} catch \(_\) \{\}/.test(build), 'opening REFIT sends the station tooltip its hide signal');
 A.ok(/<link rel="stylesheet" href="css\/refit-easy\.css">/.test(html) && html.indexOf('css/refit-easy.css') > html.indexOf('css/refit-polish.css'), 'the stylesheet loads after the REFIT glass it refines');
-A.ok(/\.refit-library-tabs \.bb:hover::before, \.refit-overlay \.refit-library-tabs \.bb:hover::after/.test(easy), 'the library tabs never wear the old [ ] hover brackets');
+A.ok(/\.refit-overlay \.bb:hover::before, \.refit-overlay \.bb:hover::after \{ content: none; \}/.test(easy), 'no key in Build wears the old [ ] hover brackets (the tabs, 10-01; every key, 12-25)');
 
 /* ---------- 5. the feel ---------- */
 A.ok(/const LAND_MS = 340, LAND_RISE = 14;/.test(build) && /function landProps\(ids, stagger\)/.test(build) && /function landState\(id, now\)/.test(build),
@@ -91,7 +97,7 @@ A.ok(/const LAND_MS = 340, LAND_RISE = 14;/.test(build) && /function landProps\(
 const land = fn('landState');
 A.ok(/k < 0\.62 \? -LAND_RISE \* \(1 - \(k \/ 0\.62\) \* \(k \/ 0\.62\)\)/.test(land) && /-LAND_RISE \* 0\.16 \* Math\.sin/.test(land) && /if \(k >= 1\) \{ landings\.delete\(id\); return null; \}/.test(land),
   '…it falls under gravity, settles with ONE small bounce, and is forgotten when it has landed');
-A.ok(/const land = landings\.size \? landState\(p\.id, now\) : null;/.test(build) && /hoverPropId === p\.id \? -1\.5 : 0;/.test(build) && /try \{ PropSprites\.draw\(dp, true\); \} finally \{ ctx\.restore\(\); \}/.test(build),
+A.ok(/const land = landings\.size \? landState\(p\.id, now\) : null;/.test(build) && /hoverPropId === p\.id \? -1\.5 : 0;/.test(build) && /try \{\s+const moving = dp\.t === 'bay'[^;]+;\s+PropSprites\.draw\(dp, true, moving \? \{rig:moving\} : undefined\);\s+if \(moving\) moving\.parked\(\);\s+\} finally \{ ctx\.restore\(\); \}/.test(build),
   'the floor pass draws a landing prop in the air and a hovered one lifted a hair (and always restores the canvas)');
 for (const [where, rx] of [
   ['the prop tool\'s stamp', /pushFlash\(\[\{ x1: px, y1: py, x2: px \+ s\.w - 1, y2: py \+ s\.h - 1 \}\], false\);\n\s*landProps\(\[res\.id\]\);/],
@@ -177,20 +183,21 @@ A.ok(!/id: 'move'/.test(build.slice(build.indexOf('const TOOLS = ['), build.inde
 A.ok(/const map = \{ '0': 'select', '1': 'room', '2': 'hall', '3': 'paint', '5': 'reclaim', '6': 'prop', '7': 'belt', '8': 'dupe', '9': 'line' \};/.test(key),
   'key 4 is free — no other tool was renumbered');
 A.ok(/if \(id === 'move'\) id = 'select';/.test(fn('selectTool')), 'a stale selectTool(\'move\') lands on SELECT (which moves)');
-A.ok(/if\(drag\.mode==='selectpress'&&drag\.moved&&slipped\)drag\.mode=\(!drag\.add&&!drag\.sel&&beltSource\(drag\.propId\)\)\?'handbelt':'propmove';/.test(fn('onMove')),
-  'a SELECTED piece dragged moves; an unselected machine dragged lays a belt; Shift (or furniture) moves');
+A.ok(/if\(drag\.mode==='selectpress'&&drag\.moved&&slipped\)drag\.mode='propmove';/.test(fn('onMove'))
+  && /if\(drag\.mode==='beltaim'&&drag\.moved&&slipped\)\{drag\.mode=drag\.as;connectFrom=null;hideTip\(\);\}/.test(fn('onMove')),
+  'any piece dragged moves, selected or not; only a drag with the BELT tool draws a belt');
 A.ok(/const inSelRoom = !!selectedRoomId && station\.roomAt\(w\.tx, w\.ty\) === selectedRoomId;/.test(down) && /if \(inSelRoom\) \{ drag = \{ mode: 'roompress', roomId: selectedRoomId,/.test(down)
   && down.indexOf("if (inSelRoom) {") > down.indexOf("mode: 'beltpress'") && down.indexOf("if (inSelRoom) {") < down.indexOf("mode: 'boxpress'")
   && /if\(drag\.mode==='roompress'&&drag\.moved&&slipped\)drag\.mode='move';/.test(fn('onMove')) && /if \(d\.mode === 'move'\) return commitMove\(d, ev\);/.test(up),
   'inside the SELECTED room on bare floor a drag moves the room (pieces and belts first; elsewhere a box)');
 const aim = fn('selectAim');
-A.ok(/\(shift \|\| p\.id === selectedPropId \|\| groupIds\.includes\(p\.id\)\) \? 'move' : beltSource\(p\.id\) \? 'crosshair' : null/.test(aim) && /hoverRoomId === selectedRoomId && \(shift \|\| !station\.beltAt\(/.test(aim)
+A.ok(/\(shift \|\| p\.id === selectedPropId \|\| groupIds\.includes\(p\.id\) \|\| beltSource\(p\.id\)\) \? 'move' : null/.test(aim) && /hoverRoomId === selectedRoomId && \(shift \|\| !station\.beltAt\(/.test(aim)
   && /const want = cursorFor\(ev\.shiftKey\);/.test(fn('onMove')),
-  'the pointer says what a drag will do: move over a selected piece (or the selected room, or with Shift), aim over an unselected machine');
+  'the pointer says what a drag will do: move over a selected piece or any machine (or the selected room, or with Shift)');
 A.ok(!/MOVE \(4\)|selectTool\('move'\)|\['4', 'Move'\]/.test(build + rd('frontend/app/tutorial.js')), 'no copy or key list names the retired MOVE (4)');
-A.ok(/<span><b>Drag a selected piece<\/b> Move it<\/span>/.test(build) && /\['Drag a machine', 'onto another: belt them'\], \['Drag a selected one', 'onto floor: move it'\], \['Shift \+ drag', 'move any piece'\]/.test(build)
-  && /fmEntry\(null, 'Select &amp; move', 'Click a piece to select it, then drag it onto open floor to move it;[^']*Drag a machine onto another machine to belt them, selected or not;/.test(rd('frontend/app/tutorial.js')),
-  'HELP, the Edit key caps and the Field Manual teach: drag a machine onto another to belt them (selected or not), drag a selected piece onto open floor to move it');
+A.ok(/<span><b>Drag a piece<\/b> Move it<\/span>/.test(build) && /\['Drag a piece', 'move it, belts follow'\], \['B, then drag', 'machine to machine: belt'\], \['Drop on a machine', 'belt the two'\]/.test(build)
+  && /fmEntry\(null, 'Select &amp; move', 'Click a piece to select it, or drag any piece to move it, its belts re-laid;[^']*To belt machines, press <kbd>B<\/kbd> \(BELT\) and drag from one to the next:/.test(rd('frontend/app/tutorial.js')),
+  'HELP, the Edit key caps and the Field Manual teach: drag a piece to move it, BELT (B) and a drag from machine to machine to belt them');
 
 /* ---------- 6c. SELECT MOVES — the review's repair pass (10-11) ---------- */
 // an armed tool: the card said "drag it to move" over the desk PROP just placed (or a BAY clicked with a chair armed), and the drag
@@ -221,20 +228,20 @@ A.ok(/if \(ev\.key === 'Shift'\) \{ escExitArmedAt = 0;/.test(key), 'Shift still
 A.ok(/upCommit\(d, ev\);\n[^\n]*\n[^\n]*\n    if \(!drag\) setCursor\(\);/.test(fn('onUp')), 'the cursor is said again AFTER the release changed the selection (a just-selected machine shows the move cursor)');
 // the points of use that walked users into "I dragged to belt it and it moved" — the refine (10-11) made that drag WORK (a selected
 // machine let go on another machine belts them: test/build-select-target.test.js), so none of them teaches a deselect any more
-A.ok(!/ORPHAN_SOURCE_SELECTED/.test(build) && /ORPHAN_SOURCE: 'NOT CONNECTED — DRAG IT ONTO A BAY'/.test(build),
-  'an unconnected source says DRAG IT ONTO A BAY on the floor, selected or not (no DESELECT variant)');
-A.ok(/' PLACED AND CONNECTED' \+ \(t === 'bay' \? ' · CLICK IT TO CREW IT' : ''\)/.test(fn('commitDropPick'))
+A.ok(!/ORPHAN_SOURCE_SELECTED/.test(build) && /ORPHAN_SOURCE: 'BELT IT TO A WORKSTATION'/.test(build),
+  'an unconnected source says BELT IT TO A WORKSTATION on the floor, selected or not (no DESELECT variant)');
+A.ok(/' PLACED AND CONNECTED' \+ \(t !== 'bay' \? '' : tool === 'belt' \? ' · DRAG ON FROM IT' : ' · CLICK IT TO CREW IT'\)/.test(fn('commitDropPick'))
   && /'run a second belt OUT of the splitter first: drag from the SPLITTER onto the next machine'/.test(fn('splitModeInfo'))
   && !/it was selected, so the drag MOVED it/.test(fn('commitPropMove')),
   'the drop-pick tip and the SPLITTER refusal say just the gesture; a selected machine let go on a machine is never a move to explain');
-A.ok(/const dragWords = p => CONNECT_TYPES\[p\.t\] \? 'drag it onto another machine to belt them, onto open floor to move it' : 'drag it to move it';/.test(build)
-  && /setHint\('Selected '\+propLabel\(p\.t\)\+' · '\+dragWords\(p\)\+' · choose an action in the build kit'\);/.test(fn('onInspect')),
-  'the status line under a just-clicked machine says both halves: onto a machine belts, onto open floor moves');
+A.ok(/const dragWords = p => CONNECT_TYPES\[p\.t\] \? 'drag it to move it, its belts follow · BELT \(B\) connects it' : 'drag it to move it';/.test(build)
+  && /setHint\('Selected '\+propLabel\(p\.t\)\+' · '\+dragWords\(p\)\+' · its keys are on the '\+propLabel\(p\.t\)\+' card'\);/.test(fn('onInspect')) && !/in the build kit/.test(build),
+  'the status line under a just-clicked machine says both: a drag moves it, BELT connects it; and names the card with its keys, never "the build kit", which stands nowhere on the screen');
 {
   const tut = rd('frontend/app/tutorial.js'), lines = tut.slice(tut.indexOf("if (tab === 'LINES') {"), tut.indexOf("if (tab === 'PROGRESS') {"));
-  const same = lines.indexOf('selected or not, so the BAY you just crewed belts the same way'), route = lines.indexOf('Connect INBOX → BAY, then BAY → OUTBOX');
-  A.ok(/Click the BAY: the <b>Workflow panel<\/b>/.test(lines) && same > 0 && route > same && !/deselect/i.test(lines),
-    'the Field Manual LINES steps crew the BAY (selecting it) and then say the drag belts it all the same — no deselect step');
+  const same = lines.indexOf("then <b>drag from one machine to the next</b>: the belt lays itself"), route = lines.indexOf('Connect INBOX → WORKSTATION, then WORKSTATION → OUTBOX');
+  A.ok(/Click the WORKSTATION to open the <b>Workflow panel<\/b>/.test(lines) && same > 0 && route > same && !/deselect/i.test(lines),
+    'the Field Manual LINES steps crew the BAY (selecting it) and then connect it as BUILD MODE itself says it: BELT, then a drag — no deselect step');
   const wfp = rd('frontend/app/workflowpanel.js');
   A.ok(!/Esc lets go of it first|deselect it first/.test(wfp) && /'Drag from one machine onto the next to connect them\.'\]/.test(wfp),
     'the Workflow panel teaches the drag alone (selected or not, it belts)');
@@ -244,7 +251,8 @@ A.ok(/^\.refit-toolset-buttons\.is-edit \{ grid-template-columns: repeat\(3,minm
   'the Edit toolset lays out three columns for its three tools (no empty cell where MOVE was)');
 {
   const sc = rd('website/docs/shortcuts.html'), gl = rd('website/docs/glossary.html');
-  A.ok(!/<b>MOVE<\/b>/.test(sc) && /<b>SELECT<\/b> &mdash; click to select &middot; drag a machine onto another to belt them &middot; drag a selected piece onto open floor to move it/.test(sc) && !/Ten tools|, move, delete,/.test(gl),
+  A.ok(!/<b>MOVE<\/b>/.test(sc) && /<b>SELECT<\/b> &mdash; click to select &middot; drag any piece to move it, its belts follow/.test(sc)
+    && /<b>BELT<\/b> &mdash; drag from one machine to the next<\/span><span class="kk"><kbd>7<\/kbd> or <kbd>B<\/kbd>/.test(sc) && !/Ten tools|, move, delete,/.test(gl),
     'the public shortcuts page and glossary no longer advertise the retired MOVE on key 4');
   /* the layout count on the public pages is the shelf's own count (review docs-claims-07 follow-up: it drifted 19 vs 20 once);
      a page may drop the number, but a number it states must be WorldModel.BLUEPRINTS.length */
@@ -270,13 +278,19 @@ A.ok(/if \(tool === 'select' && buildGroup === 'edit'\) \{/.test(pal) && !/Choos
 A.ok(/\['Drag a box', 'select several'\]/.test(pal) && /\['Ctrl \+ D', 'duplicate'\]/.test(pal) && /\['Del', 'delete'\]/.test(pal) && /<kbd>' \+ esc\(k\) \+ '<\/kbd>/.test(pal),
   'Edit shows the editor\'s keys as key caps (the gestures no button shows, too)');
 A.ok(/note\.insertBefore\(finder, note\.querySelector\('\.refit-keyrows'\)\);/.test(pal), '…under the object finder, which acts');
-A.ok(/\} else if \(tool === 'room' \|\| \(tool === 'select' && buildGroup === 'rooms'\)\) \{/.test(pal) && /const active = tool === 'room' && k === kind;/.test(pal)
-  && /kind = k; if \(tool !== 'room'\) selectTool\('room', \{ silent: true \}\);/.test(pal),
-  'Rooms opens on its room types (none lit until one is picked); picking one arms ROOM with it');
+const roomPanel = rd('frontend/app/roompresets.js');
+A.ok(build.includes("selectTool(id === 'rooms' ? 'room' : 'select');") && pal.includes('RoomPresets.mountDrawing(pal, {')
+  && !pal.includes('refit-kindgrid') && !roomPanel.includes('matSwatchCanvas'),
+  'Rooms arms drawing immediately with no material picker');
+A.ok(roomPanel.includes("document.createElement('details')") && roomPanel.includes('mountInPalette(options, ctx)')
+  && roomPanel.includes('for (const k of station.KIND_ORDER)') && roomPanel.includes('station.MIN_ROOM'),
+  'all room types and quick additions remain optional, with minimum size taken from the station');
+A.ok(fn('commitDraw').includes("if (tool === 'room' && !stampRoom)") && fn('ghostInfo').includes("tool === 'room' && stampRoom")
+  && pal.includes("selectTool('room', { stamp: true })"), 'a freehand click cannot stamp a room accidentally. Fixed-size preview and placement are opt-in');
 A.ok(/\} else if \(tool === 'paint' \|\| \(tool === 'select' && buildGroup === 'surfaces'\)\) \{\n      if \(tool === 'select'\) pal\.addEventListener\('click', armPaintFromBrowse, true\);/.test(pal)
   && /closest\('\.refit-mattile, \.refit-hue'\)\) selectTool\('paint', \{ silent: true \}\);/.test(fn('armPaintFromBrowse')),
   'Surfaces opens on its finishes; the first material or colour picked arms SURFACE with it');
-A.ok(/buildGroup === 'rooms'\) verb = 'Pick a room type, then drag on the grid · click a room to move, resize or furnish it'/.test(build) && /\['Click a room', 'move · resize · furnish'\]/.test(build) && /buildGroup === 'surfaces'\) verb = 'Pick a finish, then click a room to lay it/.test(build),
+A.ok(/buildGroup === 'rooms'\) verb = 'Select a room to move, resize or furnish it'/.test(build) && /\['Click a room', 'move · resize · furnish'\]/.test(build) && /buildGroup === 'surfaces'\) verb = 'Pick a finish, then click a room to lay it/.test(build),
   'the status line says what the open tab is for');
 
 /* ---------- 8. drag to lay a row ---------- */
@@ -296,7 +310,7 @@ A.ok(/const res = station\.transact\(/.test(cr) && /landProps\(made, 45\)/.test(
   'the whole row is ONE transact (one UNDO), its copies drop in down the row, and a skipped spot is said');
 A.ok(/'ROW OF ' \+ g\.row\.length/.test(fn('drawRowGhost')) && /RELEASE TO LAY ALL /.test(fn('drawRowGhost')) && /if \(g\.row\) \{ drawRowGhost\(t, now, g\); return; \}/.test(build),
   'the row ghost shows every spot (taken ones red) and how many the release will lay');
-A.ok(/rowable\(propType\) \? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE'/.test(build) && /'click a clear deck tile to place' \+ \(rowable\(propType\) \? ' · drag for a row' : ''\)/.test(build),
+A.ok(/rowable\(propType\) \? 'CLICK TO PLACE · DRAG FOR A ROW' : 'CLICK TO PLACE'/.test(build) && /'click a clear floor tile to place' \+ \(rowable\(propType\) \? ' · drag for a row' : ''\)/.test(build),
   'the hover ghost and the status line teach the row where it exists');
 A.ok(/if \(!ids\.length && !bb\.n\) \{ if \(!d\.add\) setSelection\(\[\]\); return; \}/.test(fn('commitBox')), 'an empty box lets go quietly (a stray drag on bare floor is not buzzed at)');
 
@@ -319,7 +333,7 @@ A.ok(/const hd = selectedRoomId \? roomHandleAt\(ev\) : null;\n      if \(hd\) \
   'a press on the selected room\'s handle starts a resize before anything else is hit');
 A.ok(/r\.x1 = Math\.min\(r0\.x1 \+ dx, r0\.x2 - min \+ 1\)/.test(fn('resizedRect')) && /station\.MIN_ROOM \|\| 3/.test(fn('resizedRect')), 'a grabbed edge follows by whole tiles, never past the room minimum');
 const rk = fn('resizeCheck');
-A.ok(/station\.canPlaceRoom\(\[nr\], rm\.kind, rm\.id\)/.test(rk) && /it would be left off the deck/.test(rk) && /A belt would be left off the deck/.test(rk),
+A.ok(/station\.canPlaceRoom\(\[nr\], rm\.kind, rm\.id\)/.test(rk) && /it would be left off the floor/.test(rk) && /A belt would be left off the floor/.test(rk),
   'the ghost asks resizeRoom\'s own two questions, naming what is in the way');
 A.ok(/const res = pre && pre\.ok \? keepsHalls\(\(\) => station\.resizeRoom\(rm\.id, nr\)\) : pre;/.test(fn('commitRoomResize')), 'the release resizes through WorldModel.resizeRoom (one undo), keeping every hallway joined');
 A.ok(/if \(g\.kind === 'resize'\) return/.test(fn('placementReason')), 'a resize refusal says the room\'s own reason (never "Blocked by" a prop inside it)');
@@ -327,6 +341,25 @@ A.ok(/station\.moveRoom\(rm\.id, dx, dy\)/.test(fn('nudgeRoom')) && /deleteSelec
   'with a room selected the arrows nudge it (its contents ride) and Delete deletes it');
 A.ok(/press Delete again to delete/.test(fn('deleteSelectedRoom')) && /now - roomDelArmedAt > \(cutArmFor\(rm\.id\) \? 6000 : 2500\)/.test(fn('deleteSelectedRoom')), '…on the SECOND press within 2.5 s (a room takes everything on it) — or anywhere in the 6 s window of a SEND TO cut warning for THIS room (final floor lane M15; repair: never a stale, unrelated warning’s)');
 A.ok(/on\.forEach\(p => vanishProp\(p\)\)/.test(fn('doDeleteRoom')), 'a deleted room\'s contents dissolve');
+// Only retire a duplicate refusal once the footprint actually wins a paint slot.
+{
+  let draw;
+  const tip={style:{display:'block'},textContent:'Reserved by Work',classList:{contains:k=>k==='bad'}};
+  const ghost=require('node:vm').runInNewContext('('+fn('ghostBadge')+')',{
+    zoom:1,panX:0,panY:0,cv:{height:500,width:500},viewInsetsFrame:()=>({t:0,b:0,l:0,r:0}),
+    clamp:(v,lo,hi)=>Math.max(lo,Math.min(hi,v)),tip,hideTip:()=>{tip.style.display='none';},
+    ctx:{measureText:()=>({width:100}),fillText(){},fillRect(){},strokeRect(){}},
+    voiceSay:(_layer,_anchor,_box,paint)=>{draw=paint;}
+  });
+  ghost(20,['1 X 1','RESERVED BY WORK'],false,{x1:2,y1:1,x2:2,y2:1});
+  A.ok(tip.style.display==='block','no canvas caption yet, keep the refusal');
+  draw();
+  A.ok(tip.style.display==='none','painted badge is the single refusal');
+  tip.style.display='block'; tip.textContent='A different warning'; draw();
+  A.ok(tip.style.display==='block','preserve unrelated warnings');
+  tip.textContent='Reserved by Work'; tip.classList.contains=()=>false; draw();
+  A.ok(tip.style.display==='block','preserve success confirmations');
+}
 const re = fn('runRoomEdit');
 A.ok(/StationBuilder\.planEdit\(station\.serialize\(\), req, env\)/.test(re) && /StationBuilder\.apply\(station, r\.plan, env\)/.test(re), 'FURNISH / CLEAR are the station builder\'s own planned edit, applied as planned (one undo)');
 A.ok(/if \(gear\.length && !confirmed\) \{ roomAsk = /.test(re) && /WorldModel\.capForProp/.test(fn('gearLost')) && /back\.has\(p\.t\)/.test(fn('gearLost')),
@@ -336,5 +369,64 @@ A.ok(/refurnish: \{ room: rm\.name, style: sid \}/.test(fn('furnishRoom')) && /l
 A.ok(/for \(const sid of RoomStyles\.ROOM_ORDER/.test(rc) && /propArtInto\(art, \{ t: icon/.test(rc) && /tile\.setAttribute\('data-tip', styleLabel\(sid\) \+ ' — ' \+ rec\.about\)/.test(rc),
   'the furnish tiles: art + name, the description is the hover tip (no sentences under tiles)');
 A.ok(/canRecruit: false/.test(fn('furnishEnv')), 'Build mode never recruits an agent through the furnisher');
+
+/* ---------- 12-24: what the owner met in Build ---------- */
+{
+  const wsp = rd('frontend/css/build-workspace.css'), feat = rd('frontend/css/app-features.css'), refit = rd('frontend/css/refit.css');
+  // 1. a machine clicked with the Workflow panel up folds the library: its keys stay in reach
+  A.ok(!/\.is-collapsed \{[^}]*#refit-selection[^}]*\{ display: none/.test(wsp) && !/#refit-selection[^{}]*\{ display: none; \}/.test(wsp), 'the folded library never hides the card of the picked piece');
+  A.ok(/&\.has-selection \.refit-dock\.is-collapsed \{ width: min\(calc\(360px \* var\(--sn-unzoom, 1\)\), 47%\);/.test(wsp), '…narrower than the open library, so it does not reach the panel');
+  // 2. MAKE A PROP is one row on every shelf, not a row on one and a key cap on the others
+  A.eq((build.match(/browser\.append\(makePropMount\(\)\)/g) || []).length, 2, 'FURNITURE and the other shelves mount the very same row');
+  A.ok(!/refit-makeprop-door['" ]*;?\s*\n?\s*door\.innerHTML/.test(build) && !/\.refit-makeprop-door/.test(feat + wsp + easy), '…and the second dress for it is gone');
+  // 3. one word for the machine
+  A.ok(!/'STEP' : c\.label/.test(build) && !/p\.label \|\| 'STEP'/.test(build) && !/AN EMPTY STEP/.test(build), 'the hotbar, the hover tag and the belt card call it WORKSTATION, as its card does');
+  A.ok(/\('placed ' \+ String\(propSpec\(propType\)\.label \|\| 'made prop'\)\.toLowerCase\(\)\)/.test(fn('commitPropStamp')), 'a placed piece is named as the library names it ("placed inbox", never "placed intake")');
+  // 4. the CONNECTOR, PLUGIN TERMINAL and AIRLOCK cards: the look of the other Build cards, a named dialog, plain words, places that exist
+  const link = fn('openLinkCard'), door = fn('openDoorPicker'), cards = link + fn('openConnectorEditor') + fn('openPluginBinder') + door;
+  for (const [src, what] of [[link, 'the link card'], [door, 'the airlock card']])
+    A.ok(/refit-workflow-editor/.test(src) && /role="dialog" aria-modal="true" aria-labelledby="workflow-title"/.test(src) && /workflowIntroHTML\(/.test(src) && /workflow-footer/.test(src), what + ' is built like FILTER and BELT');
+  A.ok(/data-link-door/.test(link) && /close\(\); StationUI\.openTerm\('connectors', o\.door\[1\]\)/.test(link) && /door: \['OPEN SERVICES', 'catalog'\]/.test(cards) && /door: \['OPEN EXTENSIONS', 'extensions'\]/.test(cards), 'an empty link card has a key to the page its sentence names (12-25)');
+  A.ok(cards.length > 3000 && !/unmerged|trunk hub|merge conflict|integration hub|MCP|UNBIND|\bbind an\b|ABILITIES → EXTENSIONS/.test(cards), 'no git or wiring words on them');
+  A.ok(/CONNECT › ABILITIES › EXTENSIONS/.test(cards) && /CONNECT › ABILITIES › SERVICES/.test(cards) && !/ABILITIES → EXTENSIONS|LAST JOBS shows/.test(build), 'they name the places the app has now');
+  A.ok(!/refit-position[^{}]*\{[^}]*#[0-9a-f]{3,6}/i.test(kit + easy) && (build.match(/class="refit-input" aria-label="Object grid [XY]"/g) || []).length === 2, 'the POSITION fields wear the theme, like every other field of Build');
+  A.ok(/\.refit-finline\.is-through \{ pointer-events: none;/.test(refit) && /\.refit-finline\.is-small > :not\(\.fl-head, \[data-act="overview"\]\) \{ display: none; \}/.test(refit), 'the FINISH card can fold small and let the pointer through (refit-flow-polish runs when)');
+}
+
+/* ---------- (12-25) the lit DRAW ROOM key, the way back from WORK, a piece that just went down ---------- */
+{
+  const vm = require('vm');
+  // DRAW ROOM is in hand as soon as Rooms opens: a press on its lit key was the first press, and switched it off without a word
+  const press = tool => { const said = [], btn = {}, ctx = { t: null, tool, btn, convSection: 'machines', selectTool: id => said.push(id) };
+    const src = build.slice(build.indexOf('      btn.onclick = () => {\n        if (t.id === \'line\')'), build.indexOf('      return btn;\n    };\n    const byId'));
+    return id => { ctx.t = { id }; vm.runInNewContext(src + '\nbtn.onclick();', ctx); return [said.pop(), ctx.convSection]; }; };
+  A.eq([press('room')('room')[0], press('hall')('hall')[0], press('belt')('belt')[0], press('select')('room')[0]], ['room', 'select', 'select', 'room'], 'the lit DRAW ROOM key stays on; HALLWAY and BELT still switch off');
+  A.eq(press('select')('line'), ['select', 'lines'], 'the LINES key shows the lines');
+
+  // ‹ Build Mode comes back to the panel and the library as they were, under the same view
+  const back = (folded, card, gone) => {
+    let way = null; const log = [], st = { propById: id => gone ? null : { id } };
+    const ctx = { running: true, WorkflowsWindow: { openFromBuild: o => { way = o.resume; return true; } }, WorkflowPanel: { inboxFor: () => '' }, App: { station: () => st }, station: st, buildGroup: 'workflow', pendingGroup: '',
+      zoom: 1, panX: 2, panY: 3, groupIds: [], selectedPropId: null, wfHighlightId: card, stationKeyOf: () => 's', lineOfProp: () => null, folded,
+      root: { querySelector: () => ctx.folded ? {} : null }, setSelection() {}, toggleKit: v => { ctx.folded = v; },
+      close() { ctx.running = false; ctx.wfHighlightId = null; }, open() { ctx.running = true; ctx.folded = false; ctx.panX = 99; }, openFlowCard: id => { log.push(id); ctx.folded = true; ctx.panX = 77; } };
+    vm.runInNewContext(fn('openStudio') + '\nopenStudio(null, "");', ctx); way();
+    return [log, ctx.folded, ctx.zoom, ctx.panX, ctx.panY];
+  };
+  A.eq(back(true, 'b1'), [['b1'], true, 1, 2, 3], 'the panel is open on the same machine, the library stepped aside, the view the same');
+  A.eq(back(false, 'b1'), [['b1'], false, 1, 2, 3], 'a library opened beside the panel is open again');
+  A.eq([back(true, null), back(false, 'b1', true)], [[[], true, 1, 2, 3], [[], false, 1, 2, 3]], 'no panel, or a machine deleted meanwhile: none opens');
+
+  // the piece that just went down is not refused to the pointer that put it there
+  const at = (tx, ty) => { ctx.hoverTile = { tx, ty }; return vm.runInContext('ghostInfo()', ctx); };
+  const ctx = vm.createContext({ drag: null, tool: 'prop', dupe: null, hoverTile: null, hoverPropId: null, selectedPropId: null, groupIds: [], placingProp: () => true, pressMovesSelection: () => false, propFacing: () => 0, propType: 'couch',
+    geoVer: 1, propHoverMemo: null, placedAt: 'couch|5|5', propBox: () => ({ w: 5, h: 1 }), junctionSnap: () => null, JUNCTION_TAG_TYPES: {}, beltUnderFoot: () => null, isWorkflowType: () => false, linkedFloor: () => false, station: { canPlaceProp: () => ({ ok: ctx.free === true }) } });
+  vm.runInContext(fn('ghostInfo'), ctx);
+  A.eq(at(5, 5), null, 'the pointer still stands where the couch went down: no red refusal beside "placed couch"');
+  A.eq([at(6, 5).v.ok, at(5, 5).v.ok], [false, false], 'the next tile is refused, and so is this one once the pointer comes back to it');
+  ctx.placedAt = 'couch|5|5'; ctx.propHoverMemo = null; ctx.free = true;
+  A.eq(at(5, 5).v.ok, true, 'after UNDO the free spot is offered at once');
+  A.ok(/placedAt = \[propType, d\.cur\.tx, d\.cur\.ty\]\.join\('\|'\);/.test(fn('commitPropStamp')) && /placedAt = \[propType, hoverTile\.tx, hoverTile\.ty\]\.join\('\|'\);/.test(fn('commitRow')), 'a piece and a row both remember where the pointer stood');
+}
 
 A.report('build-mode-easy.test');

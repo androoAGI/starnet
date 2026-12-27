@@ -16,10 +16,9 @@
  *   · `assets/industrial/remaster/`              — industrialtextures.js floors/walls/workstation facings
  *   · `assets/industrial/projection-correction/` — propremaster.js default ROOT (DENSITY 6) + manifest
  *   · `assets/industrial/complete-sheet/`        — referenced by projection-correction/manifest.json
- *   · `assets/industrial/approved-sheet/`        — propremaster.js `?propSet=approved` / classic fallback
  *   · `assets/industrial/calibration/`           — crate.png is required by industrialtextures.js
  *   · every other frontend path unchanged (sprites, brand, fonts, sfx, app/, css/, js/, review pages)
- * Anything else under `assets/industrial/<dir>/` (batch02, batch03, props-v2, props-v3, catalog-*,
+ * Anything else under `assets/industrial/<dir>/` (approved-sheet, batch02, batch03, props-v2, props-v3, catalog-*,
  * camera-audit, scale-calibration, parallel-0914, capability-*, tactical-table-polish,
  * sharpness-restoration, …) is calibration/review material consumed by tests and review pages only.
  * The browser/dev sidecar keeps serving the full `frontend/` tree, so nothing changes outside the
@@ -41,7 +40,7 @@ export const DEST = join(ROOT, 'src-tauri', 'frontend-dist');
 export const EMBED = join(ROOT, 'src-tauri', 'frontend-embed');
 
 // industrial subfolders the runtime requests (see header). Root-level files under assets/industrial always ship.
-export const KEEP_INDUSTRIAL = Object.freeze(['projection-correction', 'remaster', 'complete-sheet', 'approved-sheet', 'calibration']);
+export const KEEP_INDUSTRIAL = Object.freeze(['projection-correction', 'remaster', 'complete-sheet', 'calibration']);
 
 // Non-industrial dev/study folders never requested by the packaged station app.
 const DROP_DEV_ASSET_DIRS = Object.freeze(['assets/agent-demo/', 'assets/agent-animation-0914/', 'assets/skin-study-0914/']);
@@ -72,6 +71,9 @@ export function shouldStage(rel) {
   if (!m) return true;                       // everything outside assets/industrial ships verbatim
   const first = m[1];
   if (!m[2]) return true;                     // a root-level file (shell.png, wall-*.png, *.md) ships
+  // Work and Build request these two endpoints dynamically. Keep the directory
+  // traversable without shipping the design sources or previous revisions.
+  if (first === 'dispatch-polish') return /^assets\/industrial\/dispatch-polish\/(?:(?:intake|outbox)\.png)?$/.test(p);
   return KEEP_INDUSTRIAL.includes(first);     // a subfolder ships only when the runtime loads from it
 }
 
@@ -87,14 +89,19 @@ function walk(dir, rel, onFile) {
 export function plan(src = SRC, shared = join(ROOT, 'shared')) {
   const catalog = join(shared, 'specialties.js');
   if (!existsSync(catalog) || !statSync(catalog).isFile()) throw new Error('shared specialty catalog missing: ' + catalog);
+  // Workflow ports are assembled dynamically, so a static URL check won't find
+  // them. Match exact case and require the shipped media, even on Windows.
+  const required = new Set(['assets/industrial/dispatch-polish/intake.png',
+    'assets/industrial/dispatch-polish/outbox.png', 'assets/fonts/vt323.woff2']);
   const kept = { files: 0, bytes: 0 }, dropped = { files: 0, bytes: 0, dirs: new Map() };
   walk(src, '', (rel, size) => {
     if (rel === 'shared/specialties.js') return; // staging replaces any stale copy with the authority
-    if (shouldStage(rel)) { kept.files++; kept.bytes += size; return; }
+    if (shouldStage(rel)) { if (size) required.delete(rel); kept.files++; kept.bytes += size; return; }
     dropped.files++; dropped.bytes += size;
     const dir = rel.split('/').slice(0, 3).join('/');
     dropped.dirs.set(dir, (dropped.dirs.get(dir) || 0) + size);
   });
+  if (required.size) throw new Error('Missing required desktop media: ' + [...required].join(', '));
   kept.files++; kept.bytes += statSync(catalog).size;
   return { kept, dropped };
 }

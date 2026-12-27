@@ -76,4 +76,13 @@ DATA.SKINS = {
 };
 // Keep the retired duplicate readable in old saves without offering it in the picker.
 Object.defineProperty(DATA.SKINS, 'minionchar', { value: DATA.SKINS.station_minion });
+// Early room previews stored sprite directories instead of picker IDs.
+// Resolve those saves consistently in CREW, COMMS and the world, without
+// adding duplicate picker entries or overwriting an explicit study skin.
+for (const key of ['blank','blank_amber','blank_blue','astronaut','blank_green','alien']) {
+  const skin = DATA.SKINS[key];
+  if (!DATA.SKINS[skin.set]) Object.defineProperty(DATA.SKINS, skin.set, {
+    value: skin, writable: true, configurable: true, enumerable: false
+  });
+}
 DATA.DEFAULT_SKIN = 'blank';

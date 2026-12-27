@@ -119,7 +119,7 @@ async function runCatch(Friendly, e) {
 // runOutcome: the station's stamp Harness.chat hands over ('' = none); the branch files a refused run as no failure (typed-outcomes)
 function runInband(Friendly, error, runOutcome) {
   const ends = [];
-  const s = commsSandbox(Friendly, { error, errorCode: '', busyRefusal: '', runOutcome: runOutcome || '', RunOutcome,
+  const s = commsSandbox(Friendly, { error, errorCode: '', errorProvider: '', busyRefusal: '', runOutcome: runOutcome || '', RunOutcome,
     Workstreams: { noteRunEnd: (...a) => ends.push(a.slice(2)) } });   // errorCode: the station's code, none here (typed-outcomes)
   s.ends = ends;
   vm.runInNewContext('(function() {' + inbandBody + '\n})', s.sandbox)();

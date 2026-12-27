@@ -70,6 +70,15 @@ const add = (st, o) => { const s = Sp.spec(o.t); const r = st.addProp(Object.ass
   A.eq(JSON.stringify(st.serialize()), before, '…and nothing changed');
   A.ok(st.resizeRoom(rm.id, { x1: R.x1, y1: R.y1, x2: R.x2 + 3, y2: R.y2 + 2 }).ok, 'growing it east and south (its wall untouched) is fine');
   const p = st.propById(W); A.ok(st.canPlaceProp(p.t, p.x, p.y, p.w, p.h, p.id).ok, '…and the piece still hangs on its wall');
+  // the refusals name a piece as the library does, never by its id (0.17 hold, build3-4): "a industrial_wallpanel hangs on the wall there"
+  const before2 = JSON.stringify(st.serialize()), box = { ...st.rooms()[0].rects[0] }, up = { ...box, y1: box.y1 - 3 };
+  WM.setPropRules(require('../frontend/app/propsprites.js').ruleFor);
+  try {
+    add(st, { t: 'archive_shelf', x: box.x2, y: box.y2 });
+    A.eq(st.resizeRoom(rm.id, up).msg, 'a SERVICE PANEL hangs on the wall there: it would be left in mid-floor — move it first', 'a wall piece is named as in the library');
+    A.eq(st.resizeRoom(rm.id, { x1: box.x1, y1: box.y1, x2: box.x2 - 1, y2: box.y2 }).msg, 'an ARCHIVE SHELF would be left off the floor', '…a piece on the floor too');
+    st.undo(); A.eq(JSON.stringify(st.serialize()), before2, '(undo)');
+  } finally { WM.setPropRules(null); }
 }
 
 A.report('worldmodel-moveprops.test');

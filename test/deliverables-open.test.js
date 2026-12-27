@@ -9,8 +9,6 @@ const fs = require('fs');
 const path = require('path');
 
 const frontendSource = fs.readFileSync(path.join(__dirname, '../frontend/app/deliverables.js'), 'utf8');
-const websiteSource = fs.readFileSync(path.join(__dirname, '../website/app/app/deliverables.js'), 'utf8');
-A.eq(websiteSource, frontendSource, 'the generated website Deliverables surface stays byte-identical');
 A.ok(/\(r\.files \|\| \[\]\)\.map\(\(f, fi\) => f\.openUrl/.test(frontendSource),
   'OPEN data-file indices remain aligned with the original backend file array');
 A.ok(/data-preview aria-live="polite"><\/div><\/article>/.test(frontendSource),
@@ -19,7 +17,7 @@ A.ok(frontendSource.indexOf('window.open(') < 0,
   'the Deliverables panel no longer relies on the desktop-blocked window.open path');
 
 A.ok(typeof D.handleOpenClick === 'function', 'the production delegated OPEN handler is testable');
-if (typeof D.handleOpenClick !== 'function') A.report('deliverables-open.test');
+if (typeof D.handleOpenClick !== 'function') { A.report('deliverables-open.test'); process.exit(); }
 
 function clickFor(row, preview) {
   const card = {

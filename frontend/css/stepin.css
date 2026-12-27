@@ -11,10 +11,10 @@
 .si-root[data-state="waiting"] .si-lamp { background: var(--gold, #ffc24a); }
 .si-root[data-state="taken"] .si-lamp { background: var(--ok, #62ff9e); }
 .si-name { font-size: 18px; letter-spacing: 1.2px; color: var(--ph-bright); text-transform: uppercase; }
-.si-st { font-size: 14px; letter-spacing: 1.2px; color: var(--ph-dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
+.si-st { font-size: 15px; letter-spacing: 1.2px; color: var(--ph-dim); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
 .si-root[data-state="waiting"] .si-st { color: var(--gold, #ffc24a); }
 .si-root[data-state="taken"] .si-st { color: var(--ph); }
-.si-clock { font-size: 13px; color: var(--ph-dim); flex: none; font-variant-numeric: tabular-nums; }
+.si-clock { font-size: 15px; color: var(--ph-dim); flex: none; font-variant-numeric: tabular-nums; }
 
 .si-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 .si-tabs[hidden] { display: none; }
@@ -37,9 +37,9 @@
 .si-root[data-state="waiting"] .si-off-h { color: var(--gold, #ffc24a); }
 .si-off-s { font-size: 14px; color: var(--ph-dim); max-width: 52ch; line-height: 1.3; }
 
-.si-note { margin: 0; font-size: 14px; color: var(--ph); }
+.si-note { margin: 0; font-size: 16px; color: var(--ph); }
 .si-note:empty { display: none; }
-.si-keep { margin: 0; font-size: 13px; color: var(--ph-dim); }
+.si-keep { margin: 0; font-size: 15px; color: var(--ph-dim); }
 .si-keep:empty { display: none; }
 
 /* hands: the big HAND BACK, TAKE THE WHEEL, and the two-step CAN'T DO IT */
@@ -51,19 +51,32 @@
 
 /* saved sign-ins + history, folded away by default */
 .si-more { flex: none; border-top: 1px solid var(--gd-edge, rgba(var(--ph-rgb),.24)); padding-top: 4px; }
-.si-more > summary { cursor: pointer; font-size: 13px; letter-spacing: 1.5px; color: var(--ph-dim); list-style: none; }
+.si-more > summary { cursor: pointer; font-size: 16px; letter-spacing: 1.5px; color: var(--ph-dim); list-style: none; }
 .si-more > summary::-webkit-details-marker { display: none; }
 .si-more > summary::before { content: '▸ '; }
 .si-more[open] > summary::before { content: '▾ '; }
-.si-h { margin: 8px 0 4px; font-size: 13px; letter-spacing: 1.5px; color: var(--ph-bright); font-weight: normal; }
-.si-list { list-style: none; margin: 0; padding: 0; font-size: 14px; color: var(--text); }
+.si-h { margin: 8px 0 4px; font-size: 16px; letter-spacing: 1.5px; color: var(--ph-bright); font-weight: normal; }
+.si-list { list-style: none; margin: 0; padding: 0; font-size: 16px; color: var(--text); }
 .si-list li { padding: 2px 0; border-bottom: 1px solid rgba(var(--ph-rgb), .08); }
 .si-list b { font-weight: normal; color: var(--ph-bright); }
 .si-list small { color: var(--ph-dim); }
 .si-end[data-s="expired"], .si-end[data-s="aborted"] { color: var(--ph-dim); }
 .si-end[data-s="cancelled"] { color: var(--gold, #ffc24a); }
 .si-end[data-s="returned"] { color: var(--ok, #62ff9e); }
-.si-dim { margin: 4px 0; font-size: 13px; color: var(--ph-dim); }
+.si-dim { margin: 4px 0; font-size: 16px; color: var(--ph-dim); }
 .si-saved .si-forget { margin-top: 6px; }
 .si-saved .si-forget.armed { color: var(--bad, #ff4a3d); border-color: var(--bad, #ff4a3d); }
 .si-saved .si-forget:disabled { opacity: .45; cursor: default; }
+
+/* Step-In stays quiet between requests. Keep the live browser viewport unobstructed. */
+.si-key, .si-root[data-state="idle"] :is(.si-strip, .si-head) { display: none; }
+.si-root[data-state="idle"] .si-key { display: block; width: 60px; height: 48px; flex: none; margin-bottom: 6px; color: var(--ph); filter: drop-shadow(0 3px rgba(var(--ph-rgb),.25)); }
+.si-root[data-state="idle"] .si-screen { min-height: 180px; border-radius: 10px; background: radial-gradient(ellipse at 50% 45%, rgba(var(--ph-rgb),.08), transparent 66%); }
+.si-root .si-off { gap: 10px; overflow-y: auto; justify-content: safe center; overflow-wrap: anywhere; }
+.si-root[data-state="idle"] .si-off-h { color: var(--ph-bright); font-size: 23px; letter-spacing: .85px; }
+.si-root :is(.si-off-s,.si-dim,.si-list small) { color: color-mix(in srgb, var(--ph) 32%, #ded7cd); line-height: 1.35; font-size: 16px; text-wrap: pretty; overflow-wrap: anywhere; }
+.si-root .si-more > summary { padding: 10px 12px; border-radius: 7px; background: rgba(var(--ph-rgb),.06); color: var(--ph-bright); font-size: 17px; letter-spacing: .4px; }
+.si-root .si-more { min-width: 0; overflow-wrap: anywhere; }
+/* the fold is open whenever nobody asks: "No requests" stays above it at its own height, the sign-ins get the rest */
+.si-root[data-state="idle"]:has(.si-more[open]) .si-screen { flex: none; min-height: 0; }
+.si-root[data-state="idle"] .si-more[open] { flex: 1 1 auto; min-height: 120px; overflow-y: auto; }

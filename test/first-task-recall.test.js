@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 global.Pitch = require('../frontend/app/pitch.js');
 const mem = {};
@@ -47,11 +48,9 @@ const { PitchStore } = require('../frontend/app/pitchstore.js');
 
   // ---- 3. chat.js: rememberSent IS the composer's recordSent ----
   {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+    const src = readFrontendFile('frontend/app/chat.js');
     const ret = src.lastIndexOf('return { init, load, paintTitle');
     A.ok(ret > 0 && /\brememberSent: recordSent\b/.test(src.slice(ret, src.indexOf('})();', ret))), 'Chat exports rememberSent as the composer\'s own recordSent');
-    const web = fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', 'chat.js'), 'utf8');
-    A.ok(/\brememberSent: recordSent\b/.test(web), 'the website mirror carries it too');
   }
 
   A.report('first-task-recall');

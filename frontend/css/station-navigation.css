@@ -1,0 +1,294 @@
+/* Direct station navigation. */
+#terms .term .fam-tabs { flex-shrink: 0; }
+#terms .term .fam-tabs > button { min-width: 0; }
+/* Keep the lit tab's border inside the same box as every other tab. */
+#terms .term .fam-tabs > .fam-tab:not(.on) { border: 1px solid transparent !important; }
+#terms .term .fam-count:not([hidden]) {
+  display: inline-block; margin-inline-start: .5em; padding: 1px 5px; border-radius: 6px;
+  color: var(--gold); border: 1px solid currentColor; line-height: 1.1;
+}
+#terms .term .fam-stepin:not([hidden]) { flex: none; align-self: center; color: var(--gold); }
+#terms .term .fam-stepin[hidden] { display: none; }
+#terms .term.agent-dossier .con-rail-top:has(.ag-item:only-child) { display: none; }
+/* The roster takes the height the search box and the tabs leave free, and gives way before the tabs do, down to two rows. */
+@media (min-width: 721px) {
+  #terms .term.agent-dossier .con-rail-top { flex: 0 1000 auto; display: flex; flex-direction: column; min-height: min(84px, 17vh); }
+  #terms .term.agent-dossier .ag-list { flex: 0 1 auto; min-height: 0; max-height: none; }
+  #terms .term.agent-dossier .con-rail-list { flex: 0 1 auto; min-height: 0; }
+}
+#terms .term:has(> .fam-tabs) .con-search-in { font-size: 16px; }
+#terms .term:has(> .fam-tabs) .con-rail-list .con-rail-item { min-height: 32px; }
+#terms .term:has(> .fam-tabs) .con-sec-body { margin-top: 0; }
+/* Keep section headings in search results, where the section switcher no longer identifies each hit. */
+@media (min-width: 761px) {
+  #terms .term:has(> .fam-tabs) .term-console-body:not(.con-searching) .con-sec > .con-sec-head,
+  #terms .term.agent-dossier .term-console-body:not(.con-searching) .con-sec > .con-sec-desc { display: none; }
+}
+/* Four equal direct keys, followed by widgets and the context gauge. */
+html body.vx:not(.hud-mode) #screen-game #bottombar {
+  --dock-count: 4;
+  &.with-build { --dock-count: 5; }
+  & > .bb-group[data-group] { min-width: 0; margin-block: 0; align-self: center; border: 0; }
+  /* An empty rail has exactly one control. Its old 10px inset pushed it past
+     the rail edge, exposing a Windows scrollbar under the + button. */
+  & > #wr-bot[data-empty="1"] {
+    overflow: visible;
+    & .wg-add { margin-inline: 2px; }
+  }
+  @media (min-width: 861px) and (min-height: 501px), (min-width: 1001px) {
+    --dock-key: clamp(96px, 5vw + 38px, 116px);
+    display: grid; reading-flow: grid-rows;
+    grid-template-columns: repeat(var(--dock-count), var(--dock-key)) minmax(0, 1fr) auto;
+    grid-template-rows: 100%; gap: 0;
+    & > .bb-group[data-group] { grid-row: 1; }
+    & > #wr-bot { grid-area: 1 / -3 / 2 / -2; margin-inline: 16px 6px; max-width: none; }
+    & > .bb-right { grid-area: 1 / -2 / 2 / -1; justify-self: end; }
+  }
+  @media (max-width: 860px), (max-width: 1000px) and (max-height: 500px) {
+    & > .bb-group[data-group] { flex: 0 0 calc(100% / var(--dock-count)); }
+    & > #wr-bot { flex-basis: 50px; min-width: 42px; }
+  }
+}
+
+/* Use the original recessed strip. An open destination lights the key itself. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #bottombar#bottombar {
+  &::after { content: none; }
+  & > .bb-group[data-group] {
+    &::before { content: ''; top: -3px; bottom: -3px; }
+    &::after { content: none; }
+    &[data-group=apps]::before { right: -6px; border-radius: 0 24px 24px 0; clip-path: inset(-8px -8px -8px 0); }
+    &[data-group=crew] > .bb-grp { border-radius: 20px 9px 9px 20px !important; }
+    &[data-group=apps] > .bb-grp { border-radius: 9px 20px 20px 9px !important; }
+    & > .bb-grp {
+      --key-face: var(--vx-keyg), radial-gradient(ellipse 50% 60% at 28% 0%, #fff9, transparent),
+        linear-gradient(#f6f9fc, #d8e0e8 34%, #abb6c3 55%, #7c8998 82%, #bcc6d3);
+      --key-ink: var(--vx-ink);
+      display: flex; align-items: center; justify-content: center; gap: 6px !important;
+      min-width: 0; width: calc(100% - 4px); margin: 0 2px; padding-inline: 2px !important;
+      border: 0; border-radius: 9px !important;
+      font-size: 18px; letter-spacing: 1px; white-space: nowrap;
+      background: var(--key-face) !important; color: var(--key-ink) !important;
+      text-shadow: 0 1px var(--vx-ink-hi);
+      box-shadow: inset 0 1px #fff, inset 0 -1px #ffffffab, inset 0 -7px 7px -3px #050b14b3,
+        inset 0 0 5px #04091594, 0 0 0 1px #030507, 0 2px 3px #000;
+      &::before, &::after { content: none; }
+      &.refit-nudge { animation: none; }
+      & .bb-gi {
+        display: grid; place-items: center; width: 18px !important; height: 18px; opacity: 1;
+        color: color-mix(in srgb, var(--ph) 50%, #06101b); filter: drop-shadow(0 1px #fff6);
+      }
+      & .bb-gi svg { width: 16px; height: 16px; stroke-linejoin: round; stroke-linecap: round; stroke-width: 1.8; }
+      &:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 2px; }
+      @media (min-width: 1001px) and (min-height: 800px) { height: 34px !important; }
+      @media (max-width: 1199px) { font-size: 16px; letter-spacing: .5px; gap: 4px !important; }
+      @media (max-width: 600px), (max-width: 1000px) and (max-height: 500px) and (min-aspect-ratio: 3/2) {
+        gap: 0 !important; letter-spacing: 0 !important; padding-inline: 0 !important;
+      }
+      @media (hover:hover) { &:hover { filter: brightness(1.12); } }
+    }
+    &:is(.has-active, .open) > .bb-grp, & > .bb-grp:active {
+      --key-face: var(--vx-cap-on); --key-ink: var(--vx-ink-hot);
+      box-shadow: var(--vx-cap-on-shadow); text-shadow: 0 1px var(--vx-ink-hi);
+      & .bb-gi { filter: none; color: inherit; }
+    }
+  }
+}
+
+/* The bell and gear are separate metal controls outside the instrument display. */
+html body.vx:not(.hud-mode) #screen-game #topbar #tb-actions {
+  flex: none; display: flex; align-items: center; gap: 10px; margin-left: 14px; position: relative;
+  & .bb-group { border: 0; }
+  & :is(#bb-system, #tb-notifs) {
+    display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; min-width: 0;
+    margin: 0; padding: 0; flex: none; gap: 0; position: relative; border: 0; border-radius: 50%;
+    color: var(--vx-ink); background: var(--vx-knob); box-shadow: var(--deck-dial-shadow);
+    cursor: pointer; -webkit-app-region: no-drag; text-shadow: none;
+    &:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 2px; }
+    @media (hover:hover) { &:hover { background: var(--vx-knob-hot); } }
+    &:is(.active, [aria-expanded=true], :active) {
+      background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); color: var(--vx-ink-hot);
+    }
+    @media (pointer: coarse) { width: 38px; height: 38px; }
+  }
+  & #bb-system { font-size: 0; letter-spacing: 0; }
+  & .bb-gi { color: inherit; opacity: 1; display: grid; place-items: center; width: 20px; height: 20px; }
+  & .bb-gi svg { width: 20px; height: 20px; stroke-width: 1.5; }
+  & #bb-sys-badge {
+    position: absolute; top: -3px; right: -7px; padding: 1px 4px;
+    font-size: 13px; line-height: 1; color: #080b10; animation: none;
+    background: var(--ph-bright); box-shadow: 0 0 0 2px #080b10;
+  }
+  @media (max-width: 600px) { gap: 6px; margin-left: 2px; }
+}
+/* Keep legacy pause recovery out of the instruments. Phones already float this above the view. */
+html body.vx:not(.hud-mode) #screen-game #topbar #automation-resume:not([hidden]) {
+  border-radius: 18px; border: 0; color: var(--vx-core); font-size: 15px;   /* the size of the top bar's other words */
+  background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+  &:is(:hover, :focus-visible) { background: var(--vx-cap-hot); }
+  @media (min-width: 1001px) { margin-right: 14px; min-height: 30px; }
+}
+@media (min-width: 601px) and (max-width: 1000px) and (min-height: 501px) {
+  html body.vx:not(.hud-mode) #screen-game #topbar #automation-resume:not([hidden]) {
+    position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 30;
+    margin: 0; min-height: 32px; padding: 0 14px; white-space: nowrap;
+  }
+}
+/* Reduce the instrument labels before the readout runs into the buttons. */
+@media (min-width: 601px) and (max-width: 780px) {
+  html body.vx:not(.hud-mode) #screen-game #topbar {
+    & #sig { display: none !important; }
+    & #tb-station { column-gap: 6px; }
+    & .tb-status { margin-left: 8px; padding-left: 8px; }
+    & #status-pill { padding-inline: 0; font-size: 17px; letter-spacing: 0 !important; }
+    & #tb-actions { gap: 7px; margin-left: 10px; }
+    @media (max-width: 680px) {
+      & #tb-station .tb-xp { display: none; }
+    }
+  }
+}
+/* The phone in landscape gives the top bar only half a screen. Keep the brand and tools clear. */
+@media (max-width: 445px), (max-width: 1000px) and (max-height: 500px) and (min-aspect-ratio: 3/2) {
+  html body.vx:not(.hud-mode) #screen-game #topbar {
+    gap: 0; padding-inline: 20px 10px !important;
+    & > #logo-anchor::before { left: -10px !important; right: -10px !important; }
+    & .tb-stats { margin-left: auto; padding-inline: 6px !important; }
+    & .tb-connection { gap: 3px !important; }
+    & .tb-status .tb-connection #save-dot { margin-left: 0 !important; }
+    & #sig { display: none !important; }
+    & .tb-connection, & .tb-status { min-width: 0; padding-inline: 0 !important; }
+    & #status-pill { gap: 5px; padding-inline: 0; font-size: 16px; letter-spacing: 0 !important; }
+    & #tb-actions { margin-left: 9px; gap: 6px; }
+  }
+}
+@media (max-width: 370px), (max-width: 750px) and (max-height: 500px) and (min-aspect-ratio: 3/2) {
+  html body.vx #logo .logo-img { height: 18px; }
+}
+@media (max-width: 345px), (max-width: 710px) and (max-height: 500px) and (min-aspect-ratio: 3/2) {
+  html body.vx #logo .logo-img { height: 16px; }
+  html body.vx:not(.hud-mode) #screen-game #topbar {
+    padding-left: 16px !important;
+    & > #logo-anchor::before { left: -7px !important; right: -7px !important; }
+  }
+  html body.vx:not(.hud-mode) #screen-game #topbar #status-pill { font-size: 14px; gap: 4px; }
+}
+@media (max-width: 317px), (max-width: 642px) and (max-height: 500px) and (min-aspect-ratio: 3/2) {
+  html body.vx:not(.hud-mode) #screen-game #topbar #status-pill { font-size: 0; gap: 0; justify-content: center; }
+  html body.vx:not(.hud-mode) #screen-game #topbar .tb-stats { width: 32px; height: 32px; justify-content: center; }
+}
+
+/* Build and Cinema belong to the station. Each has an independent focus ring and hit target. */
+html body.vx:not(.hud-mode) #screen-game #stage-wrap #stage-actions {
+  zoom: var(--sn-unzoom, 1);
+  position: absolute; right: 24px; bottom: 23px; display: flex; align-items: center;
+  gap: 10px; pointer-events: none; z-index: 4;
+  & :is(#bb-build, .cam-cine) {
+    position: static; box-sizing: border-box; margin: 0; height: 36px; min-width: 0; border-radius: 20px;
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0; border: 0; line-height: 1; gap: 8px; opacity: 1;
+    color: #eef5ff; text-shadow: 0 1px 2px #000; background: var(--vx-cap);
+    box-shadow: inset 0 1px #ffffff87, inset 0 -1px #8498af87, 0 0 0 1px #030608,
+      0 0 0 2px #8794a4, 0 1px 0 2px #d3dbe6, 0 3px 6px 2px #000c;
+    pointer-events: auto; cursor: pointer; touch-action: manipulation;
+    &:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 4px; }
+    @media (hover:hover) { &:hover { background: var(--vx-cap-hot); color: white; } }
+    &:is(.active, :active, [aria-pressed=true]) {
+      background: var(--vx-cap-on); color: var(--vx-ink-hot); text-shadow: none;
+      box-shadow: var(--vx-cap-on-shadow);
+    }
+    & svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; width: 18px; height: 18px; }
+  }
+  & #bb-build { padding-inline: 15px; font: 19px/1 'VT323', monospace; letter-spacing: 1.3px; animation: none; }
+  & #bb-build .bb-gi { position: static; width: 18px; height: 18px; display: grid; place-items: center; opacity: 1; color: inherit; }
+  & .cam-cine { width: 36px; }
+  @media (pointer:coarse) {
+    & :is(#bb-build, .cam-cine) { height: 42px; border-radius: 22px; }
+    & .cam-cine { width: 42px; }
+  }
+  @media (max-width: 860px), (max-height: 540px) { right: 14px; bottom: 14px; }
+}
+#screen-game.cinema #stage-actions .bb-group { display: none; }
+@media (max-width: 760px) {
+  #terms .term .fam-tabs[data-family=system] { display: grid; grid-template-columns: 1fr .9fr 1.25fr; }
+  #terms .term .fam-tabs[data-family=system] > button {
+    min-width: 0; padding-inline: 2px !important; letter-spacing: 0 !important;
+    white-space: normal; line-height: 1.1; height: auto;
+  }
+}
+
+/* Size tabs against the window they live in, including at larger text scales. */
+#terms .term .fam-tabs[data-family=crew] { container-type: inline-size; }
+#terms .term .q-view-tabs { flex-wrap: wrap; border-radius: 22px !important; }
+@container (max-width: 480px) {
+  #terms .term :is(.fam-tabs[data-family=crew], .q-view-tabs) > button {
+    flex: 1 0 auto; padding-inline: 3px; letter-spacing: 0 !important;
+  }
+}
+@container (max-width: 338px) {
+  #terms .term .q-view-tabs > button {
+    flex-basis: 22%;
+    border-radius: 6px !important;
+    &:nth-child(2) { flex-basis: 40%; }
+    &:nth-child(n+4) { flex-basis: 45%; }
+    &:first-child { border-top-left-radius: 16px !important; }
+    &:nth-child(3) { border-top-right-radius: 16px !important; }
+    &:nth-child(4) { border-bottom-left-radius: 16px !important; }
+    &:last-child { border-bottom-right-radius: 16px !important; }
+  }
+}
+
+/* The management row belongs to its provider, and search includes actions in a closed row. */
+#terms .settings-console .provider-management:not([hidden]),
+#terms .settings-console .con-searching .provider-management:has(.con-hit) {
+  display: block !important; margin: 0 0 6px; min-width: 0;
+}
+#terms .settings-console .provider-management[hidden] { display: none; }
+#terms .settings-console .provider-account { display: grid; gap: 6px; min-width: 0; }
+#terms .settings-console .prov-manage[aria-expanded=true] { color: var(--ph-bright); }
+
+
+
+/* Keep long roster names inside the rail instead of shrinking the selected panel. */
+#terms .term.agent-dossier .con-rail,
+#terms .term.agent-dossier .con-rail-top { min-width: 0; }
+#terms .term.agent-dossier .ag-item {
+  flex: none;   /* the list scrolls: a row squeezed to 36px drops a long name and its status onto the next row */
+  min-width: 0; min-height: 36px; height: auto; padding-block: 6px; flex-wrap: wrap; gap: 3px 8px;
+}
+#terms .term.agent-dossier .ag-item-nm {
+  flex: 1 1 max-content; max-width: calc(100% - 24px);
+  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
+}
+#terms .term.agent-dossier .ag-item-st { margin-left: auto; }
+@media (max-width: 720px) {
+  #terms .term.agent-dossier .ag-list .ag-item { width: max-content; flex-wrap: nowrap; margin: 0; padding: 6px 9px; }
+  #terms .term.agent-dossier .ag-item-nm { max-width: none; }
+}
+
+/* One scrollable section row leaves room for the selected controls even on a phone. */
+@media (max-width: 720px) {
+  #terms .term.console:has(> .fam-tabs) .term-body.term-console-body { flex-direction: column; }
+  #terms .term.console:has(> .fam-tabs) .con-rail {
+    flex: 0 0 auto; width: 100%; min-height: 0; max-height: 42%; overflow: auto;
+  }
+  @media (max-height: 650px) {
+    #terms .term.console:has(> .fam-tabs) .con-rail { max-height: 52%; }
+  }
+  #terms .term.console:has(> .fam-tabs) .con-rail-list {
+    display: flex; flex-flow: row nowrap; overflow: auto; flex: 0 0 auto; gap: 3px; padding: 3px;
+  }
+  #terms .term.console:has(> .fam-tabs) .con-rail-list > .con-rail-item {
+    flex: 0 0 auto; width: auto; padding: 6px 9px; white-space: nowrap; min-height: 38px;
+    display: flex; align-items: center; gap: 4px;
+  }
+  #terms .term.console:has(> .fam-tabs) .con-rail-item > .con-rail-glyph { display: none; }
+  #terms .term.console:has(> .fam-tabs) .con-pane { min-height: 0; width: 100%; flex: 1 1 auto; }
+  #terms .term.agent-dossier .ag-list { flex-direction: row; overflow-x: auto; max-height: 50px; }
+  /* On short windows, give the roster and search one row so all section tabs stay reachable. */
+  @media (max-height: 830px) {
+    #terms .term.console.agent-dossier .con-rail:has(.ag-item + .ag-item) {
+      display: grid; grid-template-columns: minmax(0,1fr) minmax(138px,32%); align-items: center;
+    }
+    #terms .term.agent-dossier .con-rail-top { border: 0; padding-block: 3px; }
+    #terms .term.agent-dossier .con-rail-list { grid-column: 1 / -1; }
+  }
+}

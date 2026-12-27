@@ -86,6 +86,11 @@ function tick() { return new Promise(resolve => setImmediate(resolve)); }
     A.ok(mgr.steer(steered.id, 'lead', steered.generation, 'use the newer constraint').ok, 'the exact live generation accepts steering');
     A.eq(steeredHandle.steer(), ['use the newer constraint'], 'the worker drains its durable steering instruction once');
     A.eq(steeredHandle.steer(), [], 'an applied steering instruction cannot replay');
+    A.ok(!mgr.steer(steered.id, 'lead', steered.generation, 'a'.repeat(4001)).ok, 'never deliver a partial worker direction');
+    const fullQueue = Array.from({length:40}, (_, i) => String(i).padStart(4000, 'x'));
+    for (const text of fullQueue) A.ok(mgr.steer(steered.id, 'lead', steered.generation, text).ok, 'a complete pending direction is admitted');
+    A.ok(!mgr.steer(steered.id, 'lead', steered.generation, 'overflow').ok, 'reject overflow without evicting any pending direction');
+    A.eq(steeredHandle.steer(), fullQueue, 'all accepted directions reach the worker in order');
     finishSteered(); await tick(); await tick();
     const steeredFinal = mgr.get(steered.id);
     A.eq(steeredFinal.steerHistory[0].status, 'applied', 'steering history records durable application');
@@ -93,6 +98,16 @@ function tick() { return new Promise(resolve => setImmediate(resolve)); }
     A.eq(steeredFinal.structuredResult, { ok: true }, 'structured result survives settlement');
     A.eq(steeredFinal.artifacts[0].path, 'proof.txt', 'artifact receipt survives settlement');
     A.eq(steeredFinal.usd, 0.4, 'worker cost survives settlement');
+
+    // an outside agent (Antigravity) reads nothing while it works: a direction for it was "queued" and then dropped (0.17 B12)
+    let outsideHandle = null, finishOutside;
+    const outsideDone = new Promise(resolve => { finishOutside = resolve; });
+    const away = mgr.start({ leadId: 'lead', agentId: 'worker', prompt: 'ship it' }, async h => { outsideHandle = h; await outsideDone; return { status: 'done', reason: 'done', result: 'shipped', usd: 0 }; });
+    await tick();
+    outsideHandle.emit('agent.run.start', { runId: outsideHandle.runId, agentId: 'worker', outside: true });
+    const refused = mgr.steer(away.id, 'lead', away.generation, 'make it blue');
+    A.eq([refused.ok, refused.outside, /reads nothing while it works/.test(refused.error), (mgr.get(away.id).steerHistory || []).length], [false, true, true, 0], 'a direction to an outside agent is refused with the reason, never queued');
+    finishOutside(); await tick(); await tick();
 
     // COMMANDER STEERING + LEAD CONTEXT (G6): the authenticated local route passes NO leadId — the Commander
     // outranks lead ownership — and the note is origin-stamped so the drain names its source to the worker.

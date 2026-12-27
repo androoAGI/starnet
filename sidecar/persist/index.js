@@ -20,9 +20,11 @@
 
 const names = require('./names.js');
 const write = require('./write.js');
+const writeAsync = require('./write-async.js');
 const read = require('./read.js');
 const quarantine = require('./quarantine.js');
 const replace = require('./replace.js');
+const jsonStore = require('./json-store.js');
 const { note: failNote } = require('../failopen.js');
 
 function host(deps) {
@@ -71,15 +73,18 @@ function host(deps) {
 // test-only: a fresh process (the sweep memos and the unread mark are per process)
 function _resetForTests() {
   write._resetForTests();
+  writeAsync._resetForTests();
   read._resetForTests();
 }
 
 module.exports = {
   names,
   writeAtomic: write.writeAtomic,
+  writeAtomicAsync: writeAsync.writeAtomicAsync,
   sweep: write.sweep,
   readTagged: read.readTagged,
   readOne: read.readOne,
+  readPatient: read.readPatient,
   badCopies: read.badCopies,
   isBad: read.isBad,
   isUnread: read.isUnread,
@@ -87,6 +92,9 @@ module.exports = {
   preserve: quarantine.preserve,
   copyExclusive: quarantine.copyExclusive,
   replaceJson: replace.replaceJson,
+  replaceJsonAsync: replace.replaceJsonAsync,
+  createJsonStore: jsonStore.createJsonStore,
+  createJsonlLedger: jsonStore.createJsonlLedger,
   host,
   STALE_MS: write.STALE_MS,
   _resetForTests

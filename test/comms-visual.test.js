@@ -14,8 +14,9 @@ const fs = require('fs');
 const path = require('path');
 const CommsVisual = require('../frontend/app/comms-visual.js');
 const ReplyShape = require('../sidecar/reply-shape.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8').replace(/\r\n/g, '\n');
+const chat = readFrontendFile('frontend/app/chat.js').replace(/\r\n/g, '\n');
 function extract(name) {
   const m = new RegExp('(  function ' + name + '\\([\\s\\S]*?\\n  \\})').exec(chat);
   A.ok(m, 'chat.js still defines ' + name + '()');

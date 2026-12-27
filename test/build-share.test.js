@@ -7,6 +7,7 @@
      3. a build round-trips onto ANOTHER station: same rooms, furniture, belts and line links; the importer's crew keep
         their workstations and their station keeps its identity;
      4. import runs the SAME cleaner — a hand-edited file cannot smuggle instructions or owners in;
+     6. EVERY catalogue piece with every layout setting survives export + import, and what stays home or is unknown is counted;
      5. bad files are refused with a reason and never touch the floor (not JSON, not a build, newer, too large, too far). */
 const assert = require('node:assert/strict');
 const M = require('../frontend/app/worldmodel.js');
@@ -107,4 +108,45 @@ assert.ok(farRead.ok);
 const keep = JSON.stringify(dst.serialize());
 assert.equal(dst.replaceLayout(farRead.doc).ok, false, 'an impossible floor is refused');
 assert.equal(JSON.stringify(dst.serialize()), keep, 'a refused build never touches the floor');
+
+// 6: one floor with every piece the catalogue has (12-24: consoleL and rackV were left out over a capital letter, a
+//    SPLITTER lost its DIVIDE; nothing said so)
+{
+  const all = M.starterDoc();
+  all.props = Sprites.CATALOG.map((c, i) => Object.assign({ id: 'k' + i, t: c.id, x: (i % 40) * 7, y: Math.floor(i / 40) * 7, w: c.w, h: c.h }, c.blocks === false ? { block: false } : {}));
+  const of = t => all.props.find(p => p.t === t);
+  Object.assign(of('splitter'), { divide: true, r: 1 });
+  Object.assign(of('filter'), { routes: { code: 'E', rest: 'S' }, def: 'S' });
+  Object.assign(of('merger'), { bufferSize: 3 });
+  Object.assign(of('joiner'), { timeoutMin: 20 });
+  Object.assign(of('loop'), { maxIter: 3, when: 'approved', done: 'E', esc: 'N', onSpent: 'escalate' });
+  of('airlock').door = 'closed'; of('chair').m = 1;
+  Object.assign(of('outbox'), { sendTo: 'line-other', label: 'Drafts' });
+  all.belts = { '3,3': 'E', '4,3': 'E', '5,3': 'S' };
+  const from = M.create(all).serialize();
+  assert.equal(from.props.length, Sprites.CATALOG.length, 'fixture: the station holds every catalogue piece');
+  const sent = B.exportBuild(from, M, { name: 'Everything' }), came = B.readBuild(sent.text, M, 5000);
+  assert.ok(came.ok);
+  const HOME = WORK.concat('sendTo', 'lineId', 'id'), layout = props => props.map(p => { const o = Object.assign({}, p); for (const k of HOME) delete o[k]; return JSON.stringify(o, Object.keys(o).sort().concat('code', 'rest')); }).sort();
+  assert.deepEqual(layout(M.create(came.doc).serialize().props), layout(from.props), 'every piece arrives where it stood, with its settings');
+  assert.deepEqual(came.doc.belts, from.belts);
+  assert.deepEqual([sent.dropped, came.dropped], [{ made: 0, work: 1, rooms: 0, props: 0 }, { made: 0, work: 0, rooms: 0, props: 0 }], 'nothing was left out but the OUTBOX\'s own SEND TO and name');
+  assert.ok(!sent.text.includes('line-other'), 'a SEND TO names a line of the station that made it: it stays home');
+  assert.equal(sent.stats.props, Sprites.CATALOG.length);
+  // a build from a newer StarNet: the piece this one does not have is counted, not promised and then gone
+  const newer = JSON.parse(sent.text); newer.station.props.push({ id: 'z1', t: 'teleporter_mk9', x: 1, y: 1, w: 1, h: 1 });
+  const got9 = B.readBuild(JSON.stringify(newer), M, 5000);
+  assert.ok(got9.ok && got9.dropped.props === 1 && got9.stats.props === Sprites.CATALOG.length, 'an unknown piece is counted as left out');
+}
+// what was left out is SAID, on export and on import (the one sentence both use)
+{
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../frontend/app/build.js'), 'utf8');
+  const at = src.indexOf('function sharedBuildCopy('), body = src.slice(at, src.indexOf('\n  }\n', at) + 4);
+  const say = new Function('esc', body + '; return sharedBuildCopy;')(x => String(x));
+  const stats = { rooms: 2, props: 9, lines: 0 };
+  assert.match(say('x', stats, { made: 0, work: 0, rooms: 0, props: 1 }, ''), /1 prop left out: this StarNet does not know it\./);
+  assert.match(say('x', stats, { made: 2, work: 0, rooms: 1, props: 3 }, ''), /2 made props were left out.*1 room and 3 props left out: this StarNet does not know them\./);
+  assert.ok(!/left out/.test(say('x', stats, { made: 0, work: 5, rooms: 0, props: 0 }, '')), 'nothing left out, nothing said');
+  assert.match(say('x', stats, { made: 0, work: 0, rooms: 0, props: 0 }, ''), /project folders, limits, connections, apps and SEND TO links stay/);
+}
 console.log('build-share: ok');

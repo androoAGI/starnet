@@ -2,23 +2,15 @@
   "limit": 4000,
   "note": "Recorded lengths of source files over the limit. Files may only shrink: see test/file-size-ratchet.test.js.",
   "files": {
-    "sidecar/index.js": 32582,
-    "frontend/app/stationui.js": 13408,
+    "sidecar/index.js": 32549,
+    "frontend/app/stationui.js": 13386,
     "frontend/app/world.js": 13204,
-    "frontend/app/propsprites.js": 12677,
     "frontend/app/chat.js": 12733,
-    "gal/shipped-propsprites.js": 11014,
-    "frontend/app/build.js": 9967,
+    "frontend/app/build.js": 9957,
     "frontend/app/app.js": 6993,
-    "src-tauri/src/main.rs": 6654,
-    "frontend/css/app.css": 6229,
-    "frontend/app/stationbake.js": 5841,
     "frontend/app/worldmodel.js": 5223,
-    "sidecar/tools/builtin/browser.js": 5090,
     "frontend/css/vector.css": 4940,
     "frontend/app/stationbuilder.js": 4760,
-    "test/outcome-family.census.test.js": 4212,
-    "sidecar/loop.js": 4015,
-    "sidecar/checkpoint-store.js": 4013
+    "sidecar/loop.js": 4019
   }
 }

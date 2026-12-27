@@ -19,12 +19,12 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, isAbsolute, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findChrome, connectCDP, evalJS, sleep } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS, sleep } from '../scripts/lib/cdp.mjs';
 
 const frontend = resolve(fileURLToPath(new URL('../frontend/', import.meta.url)));
 const page = `<!doctype html><meta charset="utf-8"><body>
 <script src="js/util.js"></script><script src="app/industrialtextures.js"></script><script src="app/worldsurface.js"></script>
-<script src="app/worldmodel.js"></script><script src="app/stationbake.js"></script></body>`;
+<script src="app/roomfinish.js"></script><script src="app/worldmodel.js"></script><script src="app/stationbake-deck.js"></script><script src="app/stationbake-wallcraft.js"></script><script src="app/stationbake-hull.js"></script><script src="app/stationbake.js"></script></body>`;
 const types = { '.js': 'text/javascript', '.png': 'image/png', '.html': 'text/html' };
 const server = createHttp((req, res) => {
   const path = decodeURIComponent((req.url || '/').split('?')[0]);
@@ -112,7 +112,7 @@ try {
   const httpPort = await freePort();
   await new Promise(done => server.listen(httpPort, '127.0.0.1', done));
   const port = await freePort(); profile = mkdtempSync(join(tmpdir(), 'starnet-offcanvas-'));
-  chrome = spawn(findChrome(), ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--mute-audio',
+  chrome = spawn(findChrome(), ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--mute-audio',
     '--remote-debugging-port=' + port, '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore', windowsHide: true });
   cdp = await connectCDP(port);
   cdp.timeoutMs = 300000;

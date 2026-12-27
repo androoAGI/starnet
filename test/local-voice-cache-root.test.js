@@ -1,4 +1,5 @@
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 /* node test/local-voice-cache-root.test.js — the voice-model cache never resolves inside the install folder, and a
    cache that is already on disk is moved or reused, never downloaded again.
 
@@ -158,8 +159,9 @@ const DOORS = [
 (async () => {
   fs.mkdirSync(path.dirname(MODULE), { recursive: true });
   fs.copyFileSync(path.join(REPO, sidecarFileContaining('kokoroOnnxDir')), MODULE);
-  // Synthesis uses the shared production splitter; keep that dependency in the isolated engine fixture too.
+  // Synthesis and transcription use the shared production speech helpers; keep both in the isolated engine fixture too.
   fs.copyFileSync(path.join(REPO, 'sidecar', 'speech-split.js'), path.join(path.dirname(MODULE), 'speech-split.js'));
+  fs.copyFileSync(path.join(REPO, 'sidecar', 'speech-hygiene.js'), path.join(path.dirname(MODULE), 'speech-hygiene.js'));
   installFakeEngines();
   // Node's own lazily loaded internals read process.platform once, so they load here on the real one, before a row fakes it.
   for (const pkg of ['@huggingface/transformers/index.mjs', 'kokoro-js/dist/index.mjs']) {
@@ -352,7 +354,7 @@ const DOORS = [
   /* The one wire the crate cannot compile: ERASE's targets come from the tested function, and the hand-copied mirror of
      the sidecar's rule is gone. The docs name the new place and the old one, because a manual wipe follows them. */
   {
-    const main = fs.readFileSync(path.join(REPO, 'src-tauri', 'src', 'main.rs'), 'utf8');
+    const main = readTauriSource();
     const erase = fs.readFileSync(path.join(REPO, 'src-tauri', 'src', 'erase_all.rs'), 'utf8');
     const privacy = fs.readFileSync(path.join(REPO, 'PRIVACY.md'), 'utf8');
     const trouble = fs.readFileSync(path.join(REPO, 'website', 'docs', 'troubleshooting.html'), 'utf8');

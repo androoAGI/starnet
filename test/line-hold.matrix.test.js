@@ -75,7 +75,7 @@ function assertHeld(rig, ran, o, label) {
     A.eq([res.held, res.delivered, res.status, res.outcome, res.stop && res.stop.code, res.outboxId, res.unapproved], [true, false, 'held', 'blocked', 'blocked', null, ''], label + ': settle says HELD and NOT DELIVERED');
     A.ok(rig.settle(ran.job, ran.line, { stopped: true }) === res && rig.counts.finish === 0, label + ': a second settle is the same result and finishes nothing');
     A.ok(!rig.runner.deliverCrate(res, { workitemId: 'w1' }) && rig.runner.get(ran.job.id) === null, label + ': no OUTBOX crate, and the live handle is forgotten');
-    A.ok(/paused/.test(rig.runner.stopNote(ran.line)) && rig.runner.stopNote(ran.line).includes(ran.job.id) && /WORKFLOWS/.test(rig.runner.stopNote(ran.line)), label + ': the reader is told the job is held and where to decide');
+    A.ok(/paused/.test(rig.runner.stopNote(ran.line)) && rig.runner.stopNote(ran.line).includes(ran.job.id) && /in WORK\.$/.test(rig.runner.stopNote(ran.line)), label + ': the reader is told the job is held and where to decide');
     // 2. HELD-JOB-NEVER-SPENDS: nothing moves across reload, boot, repeated reads and a fresh runner
     const world = rig.world(), saved = JSON.stringify(rig.record(ran.job.id));
     rig.reload(); rig.boot(); rig.reload(); rig.boot();

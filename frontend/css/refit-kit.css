@@ -99,8 +99,8 @@
 .refit-purpose-icon { width: 10px; height: 10px; flex-shrink: 0; image-rendering: pixelated; }
 .refit-proptile[data-purpose="decoration"] .refit-proptile-grant { opacity: .8; }
 .refit-core-grid { grid-template-columns: 1fr; gap: 3px; }
-.refit-dock .refit-core-card { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; grid-template-rows: auto; align-items: center; min-height: 0; gap: 5px; padding: 3px 7px; text-align: left; }
-.refit-core-card .refit-proptile-cv { grid-column: 1; grid-row: 1; width: 24px !important; height: 18px !important; }
+.refit-dock .refit-core-card { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; grid-template-rows: auto; align-items: center; justify-items: start; min-height: 0; gap: 5px; padding: 3px 7px; text-align: left; }
+.refit-core-card .refit-proptile-cv { grid-column: 1; grid-row: 1; width: 44px !important; height: 29px !important; }
 .refit-core-card .refit-proptile-grant, .refit-core-card .refit-proptile-size { display: none; }
 .refit-core-card .refit-proptile-lbl { grid-column: 2; grid-row: 1; color: var(--ph-bright); font-size: 12px; }
 .refit-core-status { grid-column: 3; grid-row: 1; font-size: 8px; padding-right: 10px; }
@@ -157,11 +157,10 @@
   .refit-hint-keys { display: none; }
 }
 @media (max-width: 1100px) { .refit-dock { top: 88px; } }
-.refit-position{font-size:12px;color:var(--muted,#ad9b79)}
-.refit-object-finder{width:100%;min-height:38px;padding:8px;color:var(--text,#e6d5a5);background:var(--panel,#16130d);border:1px solid var(--border,#746546);font:inherit}
+.refit-position{font-size:14px;color:var(--ph-dim)}
 .refit-position summary{cursor:pointer;padding:5px 0}
 .refit-position label{display:inline-flex;gap:5px;align-items:center;margin:6px 8px 6px 0}
-.refit-position input{width:70px;background:#16130d;color:#e6d5a5;border:1px solid #746546;padding:5px}
+.refit-position .refit-input{width:70px;padding:5px 8px}
 @media (max-height: 740px) {
   .refit-dock .refit-tool { min-height: 25px; padding-top: 3px; padding-bottom: 3px; }
 }

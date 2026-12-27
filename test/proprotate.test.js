@@ -126,6 +126,8 @@ A.eq(PS.facings('couch'), [0], 'the COUCH offers no turn (its turned view is not
 A.eq(PS.facings('podchair'), [0, 1, 2, 3], 'POD CHAIR turns to all four facings');
 A.eq(PS.facings('dinerchair'), [0, 1, 2, 3], 'DINER CHAIR turns to all four facings');
 A.eq(PS.facings('booth'), [0, 1, 3], 'the BOOTH turns to the sides but has NO back view');
+A.eq([PS.hasView('desk', 'e'), PS.hasView('desk', 'n')], [true, false], 'the DESK turns to the sides but has NO back view (its chair faced the backs of its own screens)');
+A.eq([PS.hasView('desk2', 'e'), PS.hasView('desk2', 'n')], [true, true], 'desk2 keeps its honest back view');
 A.eq(PS.facings('lowtable'), [0, 3], 'LOW TABLE offers ONE turn');
 A.eq(PS.facings('glasstable'), [0, 3], 'GLASS TABLE offers ONE turn');
 A.eq(PS.facings('dinertable'), [0, 3], 'DINER TABLE offers ONE turn');

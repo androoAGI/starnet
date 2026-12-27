@@ -5,6 +5,8 @@
 .fnv-dialogue { background:linear-gradient(155deg, var(--panel2), var(--panel)); border-left:1px solid var(--ph-dim); padding:22px; gap:14px; overflow-y:auto; }
 /* The conversation needs a solid reading surface over the underlying transcript. */
 .fnv-dialogue::before { content:''; position:absolute; inset:0; background:#080b0b; z-index:-1; }
+/* Seated inside the COMMS metal frame, on the same gutters as the transcript and the message box: it was a flat black box over the rim. */
+html body.vx:not(.hud-mode):not(.vx-b) #chat-panel > .fnv-dialogue:not(.fnv-meeting) { top:12px; bottom:12px; left:var(--vx-gut,14px); right:var(--vx-gut,14px); border:1px solid rgba(var(--ph-rgb),.2); border-radius:12px; }
 .fnv-stage { flex:none; color:var(--ph-dim); font-size:12px; letter-spacing:1.2px; line-height:1.5; text-transform:uppercase; }
 .fnv-stage[hidden] { display:none; }
 .fnv-speaker { color:var(--ph-bright); font-size:22px; letter-spacing:1px; padding-bottom:12px; }
@@ -36,22 +38,271 @@
 .fnv-answer-hint { color:var(--ph); line-height:1.5; padding:8px 0; }
 .fnv-answer-hint:empty { display:none; }
 .fnv-text-first .fnv-opt.skip { padding:7px 0; border-color:transparent; background:transparent; font-size:15px; }
+@media (max-height:800px) { .fnv-dialogue:not(.fnv-meeting) { padding:14px 18px; gap:8px; } .fnv-dialogue:not(.fnv-meeting) .fnv-speaker { padding-bottom:6px; } .fnv-dialogue:not(.fnv-meeting) .fnv-line { font-size:18px; line-height:1.35; } .fnv-dialogue:not(.fnv-meeting) .fnv-custom-in { min-height:62px; height:62px; } .fnv-dialogue:not(.fnv-meeting) .fnv-opts { gap:6px; } .fnv-dialogue:not(.fnv-meeting) .fnv-opt { padding:8px 12px; } }
 @media (max-height:650px) { .fnv-dialogue { padding:14px; gap:9px; } .fnv-line { min-height:48px; font-size:18px; } .fnv-opt { padding:9px; } }
 @media (max-width:700px) { .ov-journey { gap:8px 14px; font-size:13px; } .fnv-dialogue { padding:14px; } }
 
 .ov-panel:has(#cc-recovery:not(.hidden)) .ov-journey { display:none; }
 
-/* A quiet station command, outside the canvas for keyboard access. */
-.arrival-controls{position:fixed;z-index:9999;right:24px;bottom:18px;margin:0;padding:0;background:none;border:0;box-shadow:none}
-.arrival-controls>span{display:none}
-.arrival-controls .bb{display:inline-flex;align-items:center;min-height:44px;padding:8px 10px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ph-dim);font:16px VT323,monospace;letter-spacing:1.5px;text-transform:uppercase;text-shadow:none;cursor:pointer}
-.arrival-controls .bb:hover,.arrival-controls .bb:focus-visible{background:none;border:0;box-shadow:none;color:var(--ph);text-shadow:0 0 8px var(--ph-glow2)}
-.arrival-controls .bb:focus-visible{outline:1px solid var(--ph);outline-offset:2px}
+/* First contact. Everything belongs to one exchange, including an agent's
+   reaction and the reply field. Leave the tour and ordinary offers alone. */
+.fnv-lead:empty, .fnv-detail:empty { display:none; }
+.fnv-dialogue.fnv-meeting {
+  --voice:color-mix(in srgb,var(--ph) 49%,#f2f8ff);
+  --echo:color-mix(in srgb,var(--ph) 34%,#b3c0ca);
+  padding:24px; gap:15px; isolation:isolate; overflow:auto;
+  background:linear-gradient(160deg,rgba(var(--ph-rgb),.085),transparent 45%),#080d12;
+  box-shadow:inset 0 1px rgba(255,255,255,.09);
+}
+.fnv-meeting::before { content:none; }
+.fnv-meeting > * { flex:0 0 auto; min-width:0; overflow-wrap:anywhere; }
+.fnv-meeting .fnv-speaker {
+  order:-1; display:flex; align-items:center; gap:16px; color:var(--voice);
+  padding:0; margin:0; border:0; text-shadow:none; font-size:30px; line-height:1; letter-spacing:3px;
+}
+/* The speaker's two-pixel signal. */
+.fnv-meeting .fnv-speaker::before {
+  content:''; flex:none; width:5px; height:6px; background:var(--voice); margin:10px 10px 10px 6px;
+  box-shadow:9px 0 var(--voice), -6px -4px 0 -1px var(--ph), 15px 4px 0 -1px var(--ph),
+    4px -9px 0 -1px var(--ph-dim), 4px 9px 0 -1px var(--ph-dim);
+}
+.fnv-meeting .fnv-speaker::after { content:''; flex:1; height:1px; background:var(--ph-faint); }
+.fnv-meeting .fnv-stage {
+  letter-spacing:1.5px; font-size:16px; color:var(--echo); line-height:1.2;
+  padding-bottom:16px; border-bottom:1px solid rgba(var(--ph-rgb),.23);
+}
+.fnv-meeting .fnv-lead { font-size:20px; line-height:1.28; color:var(--echo); white-space:pre-wrap; }
+.fnv-meeting .fnv-line {
+  flex:none; min-height:0; display:block; color:#f2f7fa; font-size:25px;
+  line-height:1.24; overflow-wrap:anywhere; text-wrap:pretty; margin:2px 0 4px;
+}
+.fnv-meeting .fnv-detail {
+  font-size:20px; line-height:1.3; white-space:pre-wrap; padding:12px 15px; color:var(--echo);
+  border-radius:8px; background:rgba(var(--ph-rgb),.07); border:1px solid rgba(var(--ph-rgb),.19);
+}
+.fnv-meeting .fnv-detail.fnv-mission { color:var(--voice); font-size:22px; }
+.fnv-meeting .fnv-ink {
+  order:2; margin-top:auto; border-top:1px solid rgba(var(--ph-rgb),.2); color:var(--echo);
+  font-size:17px; line-height:1.2; padding-top:12px; text-shadow:none;
+}
+.fnv-meeting .fnv-opts { gap:9px; }
+.fnv-meeting .fnv-opt {
+  display:flex; align-items:baseline; padding:12px 14px; min-height:40px; border-radius:9px;
+  border:1px solid rgba(var(--ph-rgb),.25); background:rgba(var(--ph-rgb),.06);
+  box-shadow:inset 0 1px rgba(255,255,255,.05); font-size:19px; line-height:1.22; color:var(--voice);
+}
+.fnv-meeting .fnv-opt .fnv-num { font-size:17px; color:var(--echo); }
+.fnv-meeting .fnv-opt.skip { color:var(--echo); font-size:17px; min-height:36px; }
+.fnv-meeting .fnv-opt:is(:hover,:focus-visible) { background:rgba(var(--ph-rgb),.14); border-color:var(--ph); color:#fff; }
+.fnv-meeting .fnv-custom { align-items:stretch; gap:10px; }
+.fnv-meeting .fnv-opts:has(> .fnv-conversation) { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+.fnv-meeting .fnv-conversation { display:contents; }
+.fnv-meeting .fnv-conversation .fnv-custom-send { grid-row:2; grid-column:2; }
+.fnv-meeting .fnv-opts:has(> .fnv-conversation) > :is(.fnv-opt,.fnv-suggestions) { grid-column:1; min-width:0; }
+.fnv-meeting .fnv-opts:has(> .fnv-conversation) > .fnv-suggestions[open] { grid-row:3; grid-column:1 / -1; }
+.fnv-meeting .fnv-custom-in {
+  min-height:100px; padding:13px; font:20px/1.3 VT323,monospace; color:#eef6ff;
+  border:1px solid rgba(var(--ph-rgb),.34); border-radius:9px; background:rgba(0,0,0,.28);
+  box-shadow:inset 0 2px 6px rgba(0,0,0,.25);
+}
+.fnv-meeting .fnv-custom-in::placeholder { color:var(--echo); opacity:.86; }
+.fnv-meeting .fnv-custom-in:focus { outline:1px solid var(--ph); outline-offset:1px; }
+.fnv-meeting :is(.fnv-custom-send,.fnv-more) {
+  min-height:38px; padding:7px 18px; font:19px VT323,monospace; color:var(--voice);
+  background:rgba(var(--ph-rgb),.16); border:1px solid var(--ph); border-radius:8px; box-shadow:none;
+}
+.fnv-meeting :is(.fnv-custom-send,.fnv-more):enabled:is(:hover,:focus-visible) { color:#fff; background:rgba(var(--ph-rgb),.25); }
 
-/* The arriving agent's own name is the title card; no invented model-state telemetry. */
-.arrival-identity{position:fixed;z-index:9998;left:50%;top:12%;transform:translateX(-50%);max-width:80vw;text-align:center;pointer-events:none;color:var(--ph,#efb476);font-family:VT323,monospace;text-shadow:0 0 18px currentColor}
-.arrival-identity span{display:block;font-size:13px;letter-spacing:5px;opacity:.65;margin-bottom:10px}
-.arrival-identity strong{display:block;font-size:clamp(28px,4vw,52px);font-weight:400;letter-spacing:8px;overflow-wrap:anywhere}
-body:has(.arrival-controls) #screen-game #stage-wrap{position:fixed;inset:0;z-index:9990;width:100%;height:100%;border:0}
-body:has(.arrival-controls) #stage-wrap .cam-hud,body:has(.arrival-controls) #nav-coach{visibility:hidden}
-@media(max-width:600px){.arrival-controls{right:10px;bottom:10px}.arrival-identity{top:10%}.arrival-identity strong{letter-spacing:4px}}
+/* Personal questions share the same screen, even while trying a different
+   prompt. Keep one answer in view above the agent's reply. */
+.fnv-previous:empty,.fnv-thinking:empty,.fnv-draft:empty {display:none;}
+.fnv-meeting .fnv-previous {
+  padding:3px 0 3px 13px; border-left:2px solid rgba(var(--ph-rgb),.58);
+  color:var(--echo); font:20px/1.22 VT323,monospace;
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden;
+}
+.fnv-meeting .fnv-previous:empty {display:none;}
+.fnv-meeting .fnv-previous::before {content:'YOU'; letter-spacing:1.5px; font-size:16px; color:var(--ph); margin-right:11px;}
+.fnv-meeting :is(.fnv-mission,.fnv-draft,.fnv-sample)::before {
+  display:block; color:var(--echo); font:16px/1 VT323,monospace; margin-bottom:7px; letter-spacing:1.7px;
+}
+.fnv-meeting .fnv-mission::before {content:'MISSION';}
+.fnv-meeting .fnv-draft::before {content:'FIRST TASK  /  FOR REVIEW';}
+.fnv-meeting .fnv-sample::before {content:'EXAMPLE  /  FOR REVIEW';}
+.fnv-meeting .fnv-draft {color:var(--voice); border-color:rgba(var(--ph-rgb),.52);}
+.fnv-meeting .fnv-thinking {color:var(--echo); font:18px/1.2 VT323,monospace;}
+.fnv-meeting .fnv-thinking::before {content:'···'; letter-spacing:3px; margin-right:9px; color:var(--ph);}
+.fnv-meeting :is(.fnv-guide,.fnv-starter) {
+  margin:0; padding:8px 12px; color:var(--voice); font:19px/1.2 VT323,monospace;
+  cursor:pointer; background:rgba(var(--ph-rgb),.06); border:1px solid rgba(var(--ph-rgb),.32);
+  box-shadow:none; border-radius:8px; text-align:left; text-transform:none; letter-spacing:0;
+}
+.fnv-meeting .fnv-guide {
+  color:var(--echo); border:0; border-radius:0; padding:10px 0; background:none;
+  align-self:flex-start;
+}
+.fnv-meeting .fnv-guide::after {content:' →'; color:var(--ph-bright);}
+.fnv-meeting .fnv-guide:is(:hover,:focus-visible) {color:#fff; text-decoration:underline; text-underline-offset:4px;}
+.fnv-meeting :is(.fnv-starter,.fnv-guide):focus-visible {outline:1px solid var(--ph); outline-offset:2px;}
+.fnv-meeting .fnv-starters {grid-column:1/-1; grid-row:1; display:flex; gap:7px; flex-wrap:wrap;}
+.fnv-meeting .fnv-starter {flex:auto; padding:8px 9px; text-align:center;}
+.fnv-meeting .fnv-starter:is(:hover,[aria-pressed=true]) {border-color:var(--ph); background:rgba(var(--ph-rgb),.2);color:#fff;}
+.fnv-meeting .fnv-opts:has(.fnv-starters) .fnv-custom-in {grid-row:2;}
+.fnv-meeting .fnv-opts:has(.fnv-starters) .fnv-custom-send {grid-row:3;}
+.fnv-meeting .fnv-sample {
+  grid-column:1/-1; grid-row:4; margin-top:6px; border-top:1px solid rgba(var(--ph-rgb),.29); padding:15px 0 0;
+  font:19px/1.22 VT323,monospace; color:var(--echo);
+}
+.fnv-meeting .fnv-sample .fnv-guide {color:var(--voice); padding-bottom:3px;}
+.fnv-meeting .fnv-presets:not([hidden]) {grid-column:1/-1; grid-row:3; display:grid; gap:8px; grid-template-columns:repeat(2,minmax(0,1fr));}
+.fnv-meeting .fnv-presets .fnv-opt {min-width:0; overflow-wrap:anywhere;}
+@media (max-height:760px),(max-width:960px){
+  .fnv-meeting .fnv-detail {font-size:18px;padding:9px 12px;}
+  .fnv-meeting .fnv-starter {padding:7px 8px;font-size:18px;}
+  .fnv-meeting .fnv-previous {-webkit-line-clamp:2;}
+  .fnv-meeting .fnv-custom-in {min-height:70px;}
+}
+.fnv-meeting .fnv-suggestions { font-size:18px; color:var(--echo); }
+.fnv-meeting .fnv-suggestions summary { overflow-wrap:anywhere; }
+.fnv-meeting.fnv-text-first .fnv-opt.skip { width:fit-content; padding:6px 8px; font-size:17px; }
+.fnv-meeting.fnv-text-first .fnv-opt.skip:hover { color:#fff; background:rgba(var(--ph-rgb),.1); }
+@media(max-height:760px),(max-width:1100px) {
+  .fnv-dialogue.fnv-meeting { gap:10px; padding:15px; }
+  .fnv-meeting .fnv-speaker { font-size:24px; }
+  .fnv-meeting .fnv-stage { padding-bottom:10px; }
+  .fnv-meeting .fnv-line { font-size:21px; }
+  .fnv-meeting .fnv-opt { min-height:36px; font-size:17px; padding:9px; }
+  .fnv-meeting .fnv-lead, .fnv-meeting .fnv-custom-in { font-size:18px; }
+}
+
+/* A live demonstration is transient. Keep the fictional input and the
+   agent's result together, visually separate from the visitor's words. */
+.fnv-discovery .fnv-lead {
+  padding:14px 17px; border-radius:7px; border:1px solid rgba(var(--ph-rgb),.32);
+  background:linear-gradient(110deg,rgba(var(--ph-rgb),.11),rgba(var(--ph-rgb),.025));
+  white-space:normal; overflow-wrap:anywhere;
+}
+.fnv-demo-skill {
+  color:var(--ph-bright); letter-spacing:1.4px; text-transform:uppercase; font-size:17px; margin-bottom:8px;
+}
+.fnv-demo-skill::before {content:'Example  /  '; color:var(--ph);}
+.fnv-demo-result {
+  padding-top:9px; margin-top:10px; border-top:1px solid rgba(var(--ph-rgb),.24); color:var(--voice);
+}
+.fnv-demo-result::before {content:'→ ';color:var(--ph);}
+.fnv-meeting .fnv-trials {
+  grid-column:1/-1; grid-row:2; display:flex; flex-wrap:wrap; gap:7px;
+}
+.fnv-meeting .fnv-trials[hidden] {display:none;}
+.fnv-meeting .fnv-trials .fnv-opt {width:auto; min-width:0; flex:1 1 auto; justify-content:center;}
+#screen-game .fnv-meeting.fnv-discovery .fnv-trials .fnv-opt {padding:8px 10px;font-size:18px;}
+.fnv-meeting .fnv-trials:not([hidden]) ~ .fnv-conversation .fnv-custom-send {display:none;}
+.fnv-meeting.fnv-discovery .fnv-custom-in {min-height:65px;height:3.9em;}
+@media(max-height:740px),(max-width:1100px) {
+  .fnv-discovery .fnv-lead {padding:10px 12px;}
+  .fnv-discovery .fnv-demo-skill {margin-bottom:4px;}
+  .fnv-discovery .fnv-demo-result {padding-top:5px; margin-top:6px;}
+}
+
+/* Only the hold and the skip affordance live over the stage. Keep its grid
+   cell in place so the camera can return to the real COMMS split in one shot. */
+.arrival-controls {
+  position:fixed; inset:0; z-index:9999; pointer-events:auto; touch-action:none;
+  user-select:none; -webkit-user-select:none;
+}
+.arrival-controls .arrival-hold {
+  position:absolute; inset:0; display:flex; align-items:flex-start; justify-content:center;
+  padding:0; padding-top:calc(65vh * var(--cz,1)); width:100%; height:100%;
+  border:none; outline:none; background:transparent; box-shadow:none; cursor:pointer;
+  color:#d5f2ff; font:clamp(18px,1.7vw,25px)/1 VT323,monospace; letter-spacing:.24em;
+  text-transform:uppercase; text-shadow:0 0 13px #82c8ff85; touch-action:none;
+}
+.arrival-controls .arrival-hold[hidden] { display:none; }
+.arrival-controls .arrival-hold:is(:active,:focus-visible) { color:#fff; text-shadow:0 0 14px #8fdcff; }
+.arrival-controls .bb {
+  position:absolute; right:18px; bottom:14px; display:grid; place-items:center;
+  width:46px; height:46px; padding:0; border:0; background:none; box-shadow:none;
+  color:#a2c2d5; opacity:.65; cursor:pointer;
+}
+.arrival-controls .bb::before {
+  content:""; display:block; width:15px; height:13px; background:currentColor;
+  clip-path:polygon(0 0,75% 50%,75% 0,90% 0,90% 100%,75% 100%,75% 50%,0 100%);
+}
+.arrival-controls .bb:is(:hover,:focus-visible) { opacity:1; color:white; background:none; outline:1px solid currentColor; }
+body:has(.arrival-controls) #screen-game #stage-wrap,
+body #screen-game.wake-meeting #stage-wrap {
+  z-index:9990; overflow:visible; box-shadow:none; border:0; background:none; pointer-events:none;
+}
+body:has(.arrival-controls) #stage-wrap #stage,
+body #screen-game.wake-meeting #stage-wrap #stage { position:fixed; inset:0; width:100%; height:100%; }
+body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) :is(#nav-coach,#logo),
+body.arriving #screen-game #stage-wrap > :not(#stage),   /* a class, never :has() here: "every child but one" after a :has() re-styles the whole page on any change */
+body #screen-game.wake-meeting #stage-wrap > :not(#stage),
+body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) #stage-wrap::before,
+body:is(:has(.arrival-controls),:has(#screen-game.wake-meeting)) #stage-wrap::after { visibility:hidden; }
+
+/* The floor remains full bleed through the interview. The COMMS DOM stays
+   in its own host, with a soft falloff across the room behind the text. */
+body #screen-game.wake-meeting > :not(#stage-wrap),
+body #screen-game.wake-meeting #chat-panel > :not(.fnv-dialogue) { visibility:hidden; }
+body:has(.arrival-controls) #screen-game::after,
+body #screen-game.wake-meeting::after {
+  content:""; position:fixed; inset:0; z-index:9991; opacity:var(--wake-shade,0);
+  background:linear-gradient(90deg,rgba(1,5,12,.28),transparent 27%,rgba(3,8,15,.2) 37%,rgba(3,8,15,.89) 56%,#03080e 100%),
+    linear-gradient(0deg,rgba(1,4,11,.76),transparent 33%,transparent 68%,rgba(1,4,11,.54));
+}
+body #screen-game.wake-meeting::after { opacity:var(--wake-shade,1); }
+html body #screen-game.wake-meeting #chat-panel.fnv-host {
+  z-index:9993; container-type:normal; overflow:visible; transform:none; filter:none; contain:none;
+  clip-path:none !important; /* release the usual COMMS rail's narrow clipping region */
+}
+html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show {
+  position:fixed; inset:0 auto 0 53%; width:42%; max-width:680px; height:auto;
+  visibility:visible; opacity:var(--wake-voice,1); transition:none;
+  padding:clamp(26px,calc(15vh * var(--cz,1)),160px) 12px 6%; gap:17px;
+  background:none; box-shadow:none; border:0; border-radius:0; scrollbar-width:thin;
+}
+#screen-game.wake-meeting .fnv-meeting .fnv-speaker { font-size:clamp(29px,2.6vw,40px); }
+#screen-game.wake-meeting .fnv-meeting .fnv-line { font-size:clamp(24px,2vw,32px); }
+#screen-game.wake-meeting .fnv-meeting .fnv-opt { padding:14px 16px; }
+html:has(.wake-meeting) #screen-game .fnv-meeting .fnv-opt { font-size:20px; }
+html.wake-return::view-transition-old(root),
+html.wake-return::view-transition-new(root) { animation-duration:.62s; animation-timing-function:ease-in-out; }
+#screen-game.wake-meeting .fnv-meeting .fnv-custom-in { background:rgba(0,5,12,.6); }
+html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show.fnv-proposal {
+  padding-block:8vh 3vh; gap:13px;
+}
+html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show.fnv-discovery {
+  padding-block:clamp(28px,9vh,120px) 2vh; gap:12px;
+}
+#screen-game.wake-meeting .fnv-discovery .fnv-opts:not(:has(.fnv-trials)) {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+}
+#screen-game.wake-meeting .fnv-discovery .fnv-opts:has(> .fnv-custom) {grid-template-columns:1fr;}
+#screen-game.wake-meeting .fnv-discovery .fnv-opts:has(> .fnv-conversation) {grid-template-columns:minmax(0,1fr) auto;}
+#screen-game.wake-meeting .fnv-discovery .fnv-opt {padding:10px 12px;}
+@media (max-height:740px), (max-width:1100px) {
+  html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show {
+    inset:0 auto 0 47%; width:51%; padding:5vh 12px 2vh; gap:11px;
+  }
+  html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show.fnv-compact {
+    padding-block:3.6vh 2vh; gap:9px;
+  }
+  #screen-game.wake-meeting .fnv-meeting .fnv-opt { padding:8px 12px; }
+  #screen-game.wake-meeting .fnv-meeting .fnv-stage { padding-bottom:9px; }
+  #screen-game.wake-meeting .fnv-meeting .fnv-sample { padding-top:10px; }
+  #screen-game.wake-meeting .fnv-meeting.fnv-proposal .fnv-opts {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  #screen-game.wake-meeting .fnv-meeting.fnv-proposal .fnv-detail {font-size:18px; line-height:1.21; padding:8px 12px;}
+  #screen-game.wake-meeting .fnv-meeting.fnv-compact .fnv-opt {padding-block:7px;}
+}
+@media (max-aspect-ratio:19/20) {
+  body:has(.arrival-controls) #screen-game::after,
+  body #screen-game.wake-meeting::after {
+    background:linear-gradient(180deg,rgba(1,5,12,.28),transparent 18%,rgba(3,8,15,.08) 29%,#03080ef7 46%,#03080e);
+  }
+  html body #screen-game.wake-meeting #chat-panel .fnv-meeting.show {
+    inset:40% 5% 0; width:auto; max-width:none; padding:3% 8px; gap:11px;
+  }
+}

@@ -35,6 +35,7 @@ for (const f of fs.readdirSync(path.join(__dirname, '..', 'frontend', 'app')).co
 const aliases = new Set([...ui.slice(ui.indexOf('const TERM_ALIAS = {'), ui.indexOf('function openTerm(')).matchAll(/^\s{4}([a-z]+):\s*\{ term:/gm)].map(m => m[1]));
 const sectionIds = src => new Set([...src.matchAll(/\{ id: '([a-z-]+)', label:/g)].map(m => m[1]));
 const sections = {
+  notifs: new Set(['inbox', 'alerts']),
   settings: sectionIds(ui.slice(ui.indexOf("{ id: 'providers', label: 'AI & MODELS'"), ui.indexOf("mountConsole(body, 'settings'"))),
   connectors: new Set([...sectionIds(read('frontend/app/windows/connectors.js')), ...sectionIds(ui.slice(ui.indexOf("{ id: 'market', label: 'SKILL MARKET'") - 10, ui.indexOf("{ id: 'library', label: 'SKILLS'") + 60))]),
   automation: new Set(['routines', 'routines-create', 'loops', 'loops-start', 'away']),
@@ -53,6 +54,8 @@ for (const [k, al] of Object.entries(sectionAlias.connectors || {})) {
   ok(sections.connectors.has(al.section), 'merged section ' + k + ' lands on a real section (' + al.section + ')');
   ok(blockSrc.indexOf('id="' + al.anchor + '"') >= 0 || blockSrc.indexOf("block('" + al.anchor + "'") >= 0, 'merged section ' + k + ' scrolls to a block that exists (#' + al.anchor + ')');
 }
+ok(/consoleSection.notifs === 'alerts'\) return buildAlertPrefs/.test(ui), 'alert settings are rendered by the bell');
+ok(!sections.settings.has('notifs') && Places.get('settings-alerts').open.term === 'notifs', 'alert preferences no longer live under System');
 const autoSrc = read('frontend/app/windows/automation.js');
 for (const s of sections.automation) ok(autoSrc.indexOf("'" + s + "'") >= 0, 'the AUTOMATION console still has section ' + s);
 ok(/openTerm\('quests', 'progress'\)/.test(ui), 'QUESTS still opens on PROGRESS');
@@ -92,6 +95,14 @@ function boot(opts) {
   const shown = key => open.has(key) ? { open: true, key, title: key.toUpperCase(), section: null } : { open: false, key };
   const context = {
     Places, console, setTimeout, clearTimeout,
+    RoomDisplays: opts.noDisplays ? undefined : {
+      busy: () => !!opts.busyDisplay,
+      request: async p => {
+        calls.push(['preview', JSON.parse(JSON.stringify(p))]);
+        if (opts.ambiguous) throw new Error('Two apps share this name.');
+        return opts.notShown ? { ok: true } : { ok: true, preview: true };
+      }
+    },
     document: { addEventListener: () => {} },
     fetch: async (url, init) => { acks.push(JSON.parse(init.body)); return { ok: true }; },
     Workstreams: { activeId: () => opts.active || 'ws1' },
@@ -120,11 +131,40 @@ function boot(opts) {
   for (const p of Places.PLACES) ok(t.description.indexOf(p.id + ' (' + p.words + ')') >= 0, 'the description names ' + p.id + ' in the UI\'s words');
 
   let env = boot(), r = await env.run({ place: 'deliverables' });
-  ok(/^OPEN on the Commander's screen: MY WORK › DELIVERABLES/.test(r.content), 'a window opens and the answer names it in UI words');
+  ok(/^OPEN on the Commander's screen: WORK › RESULTS › FILES & REVIEWS\b/.test(r.content), 'a window opens and the answer names it in UI words');
   eq(env.calls, [['term', 'deliverables', undefined]], 'through showTerm, once');
 
   env = boot(); r = await env.run({ place: 'settings-spending' });
+  ok(/^OPEN on the Commander's screen: SYSTEM › SETTINGS › USAGE\b/.test(r.content), 'spending uses the System path');
   eq(env.calls, [['term', 'settings', 'budget']], 'a settings section lands on its console section');
+  env = boot(); r = await env.run({ place: 'find-a-service' });
+  eq(env.calls, [['term', 'connectors', 'catalog']], 'the renamed Services section keeps its original deep link');
+  ok(/^OPEN on the Commander's screen: CONNECT › ABILITIES › SERVICES\b/.test(r.content), 'Services and Apps have distinct names');
+  env = boot(); r = await env.run({ place: 'apps' });
+  eq(env.calls, [['term', 'apps', undefined]], 'Apps opens its own window regardless of list size');
+  ok(/^OPEN on the Commander's screen: APPS\b/.test(r.content), 'the Apps route names the app launcher');
+  const preview = { place: 'apps', preview: { app: ' Sales board ', room: ' Studio ', size: 'command' } };
+  env = boot(); r = await env.run(preview);
+  eq(env.calls, [['preview', { id: 'Sales board', room: 'Studio', size: 'command', fromAgent: true }]], 'only the display preview, no app launcher');
+  ok(/^PREVIEW ONLY/.test(r.content) && /Nothing has been placed/.test(r.content), 'no placement claim');
+  env = boot(); await env.run({ target: 'apps', preview: { app: 'brief' } });
+  eq(env.calls, [['preview', { id: 'brief', fromAgent: true }]], 'room and size can be chosen on screen');
+  for (const opts of [{ idle: true }, { active: 'other' }, { ctx: null }, { busyDisplay: true }, { noDisplays: true }]) {
+    env = boot(opts); r = await env.run({ ...preview, origin: { streamId: 'ws1', runId: 'run1' } });
+    ok(/^REFUSED/.test(r.content) && !env.calls.length, 'an unwatched, busy or unsupported page stays untouched');
+  }
+  for (const input of [{ place: 'build', preview: preview.preview },
+    ...[null, {}, { app:' ' }, { app:'a', room:3 }, { app:'a', size:'big' }, { app:'a', confirm:true }]
+      .map(p => ({ place:'apps', preview:p }))]) {
+    env = boot(); r = await env.run(input);
+    ok(/^REFUSED/.test(r.content) && !env.calls.length, 'reject invalid previews without falling back to a window');
+  }
+  for (const opts of [{ notShown:true }, { ambiguous:true }]) {
+    env = boot(opts); r = await env.run(preview);
+    ok(/^REFUSED/.test(r.content) && env.calls.length === 1, 'no verified preview, no success claim');
+  }
+  const old = makeStationShowTool({ station:{ request:async () => ({ ok:true, result:{ place:'apps', open:true } }) } });
+  ok(/^REFUSED/.test((await old.tool.run(preview, {})).content), 'an older launcher receipt is not a display receipt');
   env = boot(); await env.run({ place: 'new-schedule' });
   eq(env.calls, [['term', 'automation', 'routines-create']], 'a form opens on its own section');
   env = boot(); await env.run({ place: 'to-review' });
@@ -139,12 +179,12 @@ function boot(opts) {
   r = await boot().run({ place: 'agent', agent: 'zed' });
   ok(/^REFUSED: no agent called "zed" \(crew: NOVA, REX, Rex2\)/.test(r.content), 'an unknown agent refuses with the real roster');
 
-  // org P01: NEEDS YOU heads the SESSIONS rail (not a window): App.showNeedsYou puts it in front, and a hidden rail is never reported open
+  // Explicit requests can still show the pending list in Crew. Never report a hidden rail as open.
   env = boot(); r = await env.run({ place: 'needs-you' });
   eq(env.calls, ['needs-you'], 'NEEDS YOU opens through App.showNeedsYou');
-  ok(/^OPEN on the Commander's screen: SESSIONS › NEEDS YOU/.test(r.content), 'and the answer names it in UI words');
+  ok(/^OPEN on the Commander's screen: CREW · NEEDS YOU/.test(r.content), 'and the answer names it in UI words');
   r = await boot({ railHidden: true }).run({ place: 'needs-you' });
-  ok(/^REFUSED: SESSIONS › NEEDS YOU did not open/.test(r.content), 'a hidden rail (BUILD MODE) is never reported open');
+  ok(/^REFUSED: CREW · NEEDS YOU did not open/.test(r.content), 'a hidden rail (BUILD MODE) is never reported open');
   env = boot(); await env.run({ place: 'build-mode' });
   eq(env.calls, ['build'], 'BUILD MODE opens through Build.open');
   env = boot(); r = await env.run({ place: 'recruit' });
@@ -163,7 +203,7 @@ function boot(opts) {
   // a watched run's FIRST call can overtake its own agent.run.start (two connections, no order): the page waits for
   // that confirmation instead of refusing the Commander's own run (station-show.e2e failed 1 in 10 on this, 2026-10-22)
   env = boot({ unconfirmed: true, confirm: 'run1' }); r = await env.run({ place: 'deliverables' });
-  ok(/^OPEN on the Commander's screen: MY WORK › DELIVERABLES/.test(r.content), 'a first call that beats its run.start still opens: ' + r.content.slice(0, 90));
+  ok(/^OPEN on the Commander's screen: WORK › RESULTS › FILES & REVIEWS\b/.test(r.content), 'a first call that beats its run.start still opens: ' + r.content.slice(0, 90));
   eq([env.calls, env.bus.count('agent.run.start')], [[['term', 'deliverables', undefined]], 0], 'opened once, and the wait left no listener behind');
   env = boot({ unconfirmed: true, confirm: 'someone-else' }); r = await env.run({ place: 'settings' });
   ok(/^REFUSED: the Commander is not looking at this conversation/.test(r.content) && !env.calls.length, 'the run that confirms is another run: still refused, nothing opened');
@@ -173,7 +213,8 @@ function boot(opts) {
   r = await boot({ noPage: true }).run({ place: 'settings' });
   ok(/^REFUSED: this run has no StarNet page attached/.test(r.content), 'no page attached: an honest refusal');
   r = await boot({ refuse: 'apps' }).run({ place: 'apps' });
-  ok(/^REFUSED: APPS did not open .*no app exists yet/.test(r.content), 'a window that did not open is never reported open');
+  ok(/^REFUSED: APPS did not open on the Commander's screen/.test(r.content) && !/no app exists yet/.test(r.content),
+    'a refused Apps window never asserts that the list is empty');
   r = await boot().run({ place: 'the moon' });
   ok(/^REFUSED: there is no StarNet place/.test(r.content), 'an unknown place refuses');
 

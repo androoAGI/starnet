@@ -9,7 +9,12 @@
      E2 exitCode = 1 before any assertion, then report()      -> exit 1, and it says no assertion had run
      E3 a clean child: passing assertions, then report()       -> exit 0 with its OK summary
      E4 exitCode = 0 set explicitly, then report()             -> exit 0 (only a failing code counts)
-     E5 a failing assertion, then report()                     -> exit 1 (the counter path is unchanged) */
+     E5 a failing assertion, then report()                     -> exit 1 (the counter path is unchanged)
+   AN ASSERTION AFTER report() (2026-12-23): report() ended the process on the spot, so onboarding.test said OK over seven
+   checks below it that never ran.
+     L1 a passing assertion below report(), in the same file, block or promise turn -> exit 1, and it says why
+     L2 a failing one, also with process.exit(0) behind it                          -> exit 1
+     L3 report() then process.exit(): stops there, with the code report() set       -> 0 or 1 */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -50,6 +55,28 @@ try {
   const e5 = child('e5', "A.ok(true, 'one');\nA.ok(false, 'planted');\nA.report('e5');");
   A.eq(e5.status, 1, 'E5 a failing assertion still exits 1 (output ' + e5.shown + ')');
   A.ok(/e5: 1 problem\(s\), 1 ok/.test(e5.out), 'E5 the counter summary is unchanged (output ' + e5.shown + ')');
+
+  const LATE = /FAIL: an assertion ran after report\(\): move report\(\) to the end/;
+  for (const [name, body] of [
+    ['same-file', "A.ok(true, 'one');\nA.report('l1');\n\nA.ok(true, 'two');"],
+    ['block', "A.ok(true, 'one');\nA.report('l1');\n{\n  A.eq(1, 1, 'two');\n}"],
+    ['throws', "A.ok(true, 'one');\nA.report('l1');\nA.throws(() => { throw Error('x'); }, 'two');"],
+    ['turn', "(async () => { A.ok(true, 'one'); A.report('l1'); await null; await null; A.notThrows(() => {}, 'two'); })();"]
+  ]) {
+    const l1 = child('l1-' + name, body);
+    A.eq(l1.status, 1, 'L1 ' + name + ': a check below report() turns the run red (output ' + l1.shown + ')');
+    A.ok(LATE.test(l1.out), 'L1 ' + name + ': and it says what to do (output ' + l1.shown + ')');
+  }
+  for (const end of ['', '\nprocess.exit(0);']) {
+    const l2 = child('l2' + end.length, "A.ok(true, 'one');\nA.report('l2');\nA.ok(false, 'planted');" + end);
+    A.eq([l2.status, /FAIL: planted/.test(l2.out)], [1, true], 'L2 a failing one is red as well' + end.trim() + ' (output ' + l2.shown + ')');
+  }
+  for (const [code, first] of [[0, "A.ok(true, 'one');"], [1, "A.ok(false, 'planted');"]]) {
+    const l3 = child('l3' + code, first + "\nA.report('l3'); process.exit();\nA.ok(false, 'never reached');");
+    A.eq([l3.status, /never reached/.test(l3.out)], [code, false], 'L3 process.exit() behind report() stops there with ' + code + ' (output ' + l3.shown + ')');
+  }
+  const l3b = child('l3b', "A.ok(false, 'planted');\nA.report('l3b');\nprocess.exit(0);");
+  A.eq(l3b.status, 1, 'L3 a process.exit(0) behind a red report() is still red (output ' + l3b.shown + ')');
 } finally {
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
 }

@@ -46,7 +46,9 @@ const PitchStore = (() => {
   function armFirstMove(move) {
     const t = String(move == null ? '' : move).trim();
     if (!ready() || !t) return;
-    state.firstMove = t.slice(0, 200); save();
+    // The interview already bounds the text. Keep the complete draft,
+    // including conditions at the end of an offer or a typed correction.
+    state.firstMove = t; save();
   }
 
   // opts: { getSystem(), getCaps(), getName(), getRecentTask(), launchRecipe(recipe,values), launchDirective(text) }
@@ -278,7 +280,7 @@ const PitchStore = (() => {
         const parsed = (res && !res.error && res.text && (!res.outcome || res.outcome === 'succeeded')) ? Pitch.parseStarter(res.text) : null;   // a succeeded reply only (review r7)
         if (parsed) { move = parsed.move; text = Pitch.presentStarter(parsed); }
       }
-      if (!text) text = '✦ your next moves are pinned under ⚑ QUESTS in the ▤ WORK dock. or skip the list — name one real chore and i’ll take it right now.';
+      if (!text) text = '✦ your next moves are pinned under CREW › QUESTS. or skip the list — name one real chore and i’ll take it right now.';
       Chat.nudge(text, move ? Pitch.starterChoices() : [{ label: 'got it', value: 'ok', skip: true }], item => {
         if (!item || item.value !== 'run' || !move) return;
         if (deps.launchDirective) deps.launchDirective(move);
@@ -377,7 +379,9 @@ const PitchStore = (() => {
     if (!ready() || !String(task || '').trim()) return false;
     const sent = !(typeof Chat !== 'undefined' && Chat.isBusy && Chat.isBusy()) &&
       !(typeof Harness !== 'undefined' && Harness.configured && !Harness.configured()) &&
-      deps.launchDirective && deps.launchDirective(task);
+      deps.launchDirective && deps.launchDirective(task, {
+        firstTrial: !!(state.firstMove && typeof Dossier !== 'undefined' && deps.getPurpose && deps.getPurpose() === Dossier.EXPLORING)
+      });
     if (sent) {
       state.handoffPending = false; state.starterDone = true; delete state.firstMove; save();
       // the first task went out for the Commander, not from the composer: put it in the composer's ArrowUp recall like a

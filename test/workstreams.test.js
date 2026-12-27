@@ -224,6 +224,15 @@ A.ok(hits.length === 1 && hits[0].id === s.id, 'search matches a message body');
 A.ok(/candles\.md/.test(hits[0].snippet), 'search returns a snippet around the match');
 A.ok(W.search('CANDLE MARKET').length === 1, 'search matches title, case-insensitive');
 A.eq(W.search('   ').length, 0, 'blank query -> no hits');
+{
+  // the chat with that name comes first; before 0.17.0 "hi" was listed under every chat that says "this" (12-23, a real station)
+  const long = W.create('notes'), named = W.create('zq hi'), holds = W.create('plan zq hi later');
+  W.get(long.id).history.push({ role: 'assistant', content: 'the **zq hi** note says `so`' });
+  const found = W.search('ZQ HI');
+  A.eq(found.map(h => h.id), [named.id, holds.id, long.id], 'the exact name, then a name that holds it, then the words of a chat');
+  A.eq(found[2].snippet, 'the zq hi note says so', 'a result line carries no bold or code marks');
+  for (const w of [long, named, holds]) W.del(w.id);
+}
 
 /* ---------- importTasks: station kanban col -> lane, empty history ---------- */
 W.reset();
@@ -420,7 +429,7 @@ function deletionHarness(busy) {
   const remove = new Function('CTX', `
     const Workstreams = {
       get: id => CTX.streams.get(id),
-      titleOf: w => (w && w.title) || 'New session',
+      titleOf: w => (w && w.title) || 'New chat',
       activeId: () => 'work-1',
       runIdsOf: id => { CTX.events.push('runs:' + id); return ['run_w1']; },
       attachmentRefs: id => [{ path: '.attachments/own.txt', agent: 'scout' }, { path: '.attachments/shared.txt', agent: 'scout' }],
@@ -447,7 +456,7 @@ A.ok(busyDeletion.streams.has('work-1'), 'busy workstream remains in the rail st
 A.eq(busyDeletion.events.filter(e => e.startsWith('del:')).length, 0, 'busy refusal never calls the destructive store operation');
 A.eq(busyDeletion.events.filter(e => e === 'persist').length, 0, 'busy refusal does not persist a tombstone');
 A.eq(busyDeletion.events.filter(e => e === 'loadActiveStream').length, 0, 'busy refusal does not change the active stream');
-A.ok(busyDeletion.events.some(e => e.includes('stop this session before deleting it')), 'busy refusal explains the required stop');
+A.ok(busyDeletion.events.some(e => e.includes('stop this chat before deleting it')), 'busy refusal explains the required stop');
 
 const idleDeletion = deletionHarness(false);
 A.eq(idleDeletion.remove('work-1'), true, 'idle workstream deletion succeeds');
@@ -740,4 +749,22 @@ A.eq([W.get(recoveredOrder.id).lastRunOk, W.get(recoveredOrder.id).lastRunReason
   A.eq(W.sealCandidates(), [], 'and after three reads that did not answer it, left alone: nothing is left to ask');
   W.reset();
 }
+// The display name must never become the executable brief after a board edit or restart.
+const original = 'TEST ONLY - calculate 17 plus 25 and reply with the sum. No tools or external actions.';
+for (const text of ['a'.repeat(79), 'a'.repeat(80), 'a'.repeat(81), original, 'a'.repeat(79) + '🚀\nDo not send.', 'x'.repeat(99987) + '\nNo actions.']) {
+  const id = W.create(text, {kind:'task',activate:false}).id;
+  W.init(JSON.parse(JSON.stringify(W.serialize())));
+  const saved = W.get(id);
+  A.eq(saved.taskText, text, 'complete task instruction survives reload at length ' + text.length);
+  A.ok(saved.title.length <= 80 && !/[\ud800-\udbff]…$/u.test(saved.title), 'bounded display title ends cleanly');
+  W.rename(id, 'A different chat label');
+  A.eq(saved.taskText, text, 'a chat rename cannot replace an instruction');
+  W.editTask(id, original + '\nCheck again.');
+  W.init(JSON.parse(JSON.stringify(W.serialize())));
+  A.eq(W.get(id).taskText, original + '\nCheck again.', 'editing a task updates the executable brief');
+}
+const [legacy] = W.importTasks([{ title: original.slice(0,80), col:'todo' }]);
+A.eq(legacy.taskText, undefined, 'an older import without an id cannot certify a potentially clipped instruction');
+W.init(JSON.parse(JSON.stringify(W.serialize())));
+A.eq(W.get(legacy.id).taskText, undefined, 'an unresolved old task still needs review after a restart');
 A.report('workstreams.test');

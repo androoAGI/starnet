@@ -142,6 +142,11 @@ function page(userSays) {
     A.eq([done, p.have('b'), p.station.held.b], [true, ['full', 'trusted-project'], ['full', 'trusted-project']], 'TRUSTED PROJECT picked for BOB after Full Power keeps him Full Power, inside his project folders');
     p.api.setAgentApproval('b', 'ask'); await tick();
     A.eq(p.have('b'), ['ask', 'trusted-project'], 'turning Full Power off moves no reach');
+    for (const id of ['safe-cell', 'station-gear']) {
+      const at = p.posts.length;
+      await p.api.setAgentExecutionProfile('k', id);
+      A.eq(p.posts[at].body.raiseProfile, ['k'], 'the page names a deliberate Full ' + id + ' change for station review');
+    }
   }
 
   // ---- 5. /yolo goes through applyAgentConfig: the same rule, written where the patch is read ----
@@ -162,7 +167,15 @@ function page(userSays) {
   {
     const card = A.fnBody(ui, 'function approvalCard(a)');
     A.ok(/const fenced = reachFencedId\(executionProfileId\(a\)\) && full;/.test(card), 'the fence wording is for an agent that HAS Full Power and is kept to its folders');
-    A.ok(/const lifts = reachFencedId\(executionProfileId\(a\)\) && !full;/.test(card) && /lifts \? ' Picking it moves the reach from TRUSTED PROJECT to THIS COMPUTER/.test(card), 'on an agent that asks first on TRUSTED PROJECT the card says the pick moves the reach');
+    const render = vm.runInNewContext('(' + card + ')', {
+      esc: String, executionProfileId: a => a.executionProfile, reachFencedId: id => id === 'trusted-project'
+    });
+    const before = render({ approvalMode: 'ask', executionProfile: 'trusted-project' });
+    const after = render({ approvalMode: 'full', executionProfile: 'trusted-project' });
+    A.ok(before.includes('Full Access can use files, commands and screen control on this computer without routine approval.') &&
+      before.includes('This changes Trusted Project to This Computer.'), 'the card explains the reach change before Full Access is picked');
+    A.ok(after.includes('Full Access skips routine approvals inside approved project folders.') &&
+      !after.includes('changes Trusted Project'), 'a full agent kept to approved folders retains the fence wording');
   }
   A.report('fullpower-reach.page.test');
 })().catch(e => { console.log('FAIL: unhandled ' + (e && e.stack || e)); process.exit(1); });

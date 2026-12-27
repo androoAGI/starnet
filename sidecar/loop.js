@@ -1213,7 +1213,8 @@
     new RegExp(MEM_LEAD + 'I(?:[\'’]ll| will)\\b[^.!?\\n]{0,80}\\b' + MEM_FUTURE + '\\b', 'i'),
     new RegExp(MEM_LEAD + 'I(?:[\'’]ll| will)\\s+(?:always|never)\\s+(?!be\\b|have\\b|get\\b|know\\b)\\w', 'i')
   ];
-  const MEM_BARE_ACK = /^(?:saved|noted|remembered|got\s+it[,.!—–-]*\s*(?:saved|noted|remembered))\b[\s!.—–-]*(?:[^\n]{0,140})$/i;
+  // the word alone, or with what was kept ("Noted, blue it is", "Saved to memory"): "Noted author Toni Morrison…" is an answer, and ended FAILED (12-23)
+  const MEM_BARE_ACK = /^(?:saved|noted|remembered|got\s+it[,.!—–-]*\s*(?:saved|noted|remembered))(?=\s*(?:$|[!.,:;—–-])|\s+(?:that|this|it|your|to|for|down|in\s+(?:my|the|memory))\b)[^\n]{0,150}$/i;
   function memorySaveClaim(text, ranTools) {
     const t = String(text == null ? '' : text).replace(/```[\s\S]*?(?:```|$)/g, ' ').trim();
     if (!t) return null;
@@ -1751,9 +1752,8 @@
     let refundsUsed = 0;
 
     const generationReceipt = receiptApi ? receiptApi.makeGenerationReceipt() : { begin: () => () => {}, fields: () => ({}) };
-    let spentUsd = 0, turns = 0, spentTokens = 0;
-    // the part of spentTokens' input the provider served from its prompt cache (token-burn audit 2026-10-17): `tokens`
-    // counts a cache read at full weight, so without this a run row could never show whether caching worked
+    let spentUsd = 0, turns = 0, spentTokens = 0, imagesOmitted = false;
+    // Track prompt cache reads separately because spentTokens counts them at full weight (token-burn audit 2026-10-17).
     let spentCachedTokens = 0;
     const unpricedUsage = [];
     let unpricedTokens = 0;          // tokens reconciled at $0 on a model nothing could price (feeds maxUnpricedTokens)
@@ -1763,6 +1763,7 @@
     let subscriptionModel = '';
     // what the last sign-in attempt read and counted, and the longest answer one gave: the measure of the next call
     let subscriptionCacheShare = 0, subscriptionLastCount = 0, subscriptionLongestOut = 0, subscriptionLastAttempt = false;
+    const runProjection = (typeof require === 'function') ? require('./run-call-projection.js').forRun({ now: () => ((clock && typeof clock.now === 'function') ? waitClock() : 0), family: () => (budget && typeof budget.family === 'function' ? budget.family() : 1), failNote }) : null;   // the run's MAIN calls as booked: the per-run $ stop's projection
     /* THE FAMILY'S SIGN-IN CEILING (support 11-23): o.signinPool is the host's view of the run family's pool
        (run-spend-pool.js signinAdmit), bound to this run: admit(used, next) before a sign-in call, booked(used) after
        one, settle(used) at the end. Absent = this run's own ceiling alone (every direct caller). */
@@ -2149,7 +2150,7 @@
     // retry/compress/fallback re-entry (which used to reset `usage = null` and lose it). The provider bills a
     // cancelled or retried attempt too (Anthropic's message_start already carries input_tokens), so a stopped
     // 150k-prompt turn must land in the ledger rather than book $0. Null usage books nothing.
-    function bookUsage(u, modelId, attemptCost) {
+    function bookUsage(u, modelId, attemptCost, aux) {
       const engine = attemptCost || cost;
       // classified by the route it ran on, BEFORE a provider fallback's classifier takes over for that route's own attempts
       const cls = (u && engine) ? attemptClass(u) : '';
@@ -2161,6 +2162,7 @@
       spentCachedTokens += Math.min(c.cachedTokens || 0, c.tokensIn || 0);
       noteUnpriced(modelId, c);
       noteSubscription(modelId, u, c, cls);
+      if (runProjection && aux !== true) runProjection.note(c);   // a compaction attempt is not the run's next call
       emit('agent.cost', {
         agentId, runId, usd: c.usd || 0, tokensIn: c.tokensIn || 0, tokensOut: c.tokensOut || 0,
         reasoningTokens: c.reasoningTokens || 0, cachedTokens: c.cachedTokens || 0, model: modelId, reconciled: true
@@ -2194,7 +2196,7 @@
         let left = null;
         try { left = steerClose(); } catch (e) { failNote('loop.steer.close', e); left = null; }
         const unapplied = Array.isArray(left) ? left.filter(n => String(n == null ? '' : n).trim()).length : 0;
-        if (unapplied) emit('agent.token', { agentId, runId, delta: '\n[steering] ' + unapplied + ' steering note' + (unapplied === 1 ? '' : 's') + ' arrived as this run was ending and ' + (unapplied === 1 ? 'was' : 'were') + ' NOT applied — send ' + (unapplied === 1 ? 'it' : 'them') + ' as a new message.\n' });
+        if (unapplied) { const notice = unapplied + ' steering note' + (unapplied === 1 ? '' : 's') + ' arrived as this run was ending and ' + (unapplied === 1 ? 'was' : 'were') + ' NOT applied — send ' + (unapplied === 1 ? 'it' : 'them') + ' as a new message.'; emit('agent.token', { agentId, runId, delta: '\n\n(' + notice + ')\n', notice }); }
       }
       bookToolCosts();
       // A3/Lane5: surface WHY the model stopped when it's a truncation/policy stop, ADDITIVELY — on BOTH the return
@@ -2213,14 +2215,14 @@
       if (cut) endPayload.finishReason = cut;
       // TYPED OUTCOMES (additive): a failed run's end names its code, the one the run row records — the host's outcome sink
       // stamps the outcome from it (frontend/app/runoutcome.js), so no reader re-derives the failure from the error's words
-      if (reason === 'error' && extra && extra.failureCode) endPayload.failureCode = String(extra.failureCode).slice(0, 80);
-      // Budget-stop legibility: a 'budget' stop names WHICH cap fired (scope + the effective $ cap), ADDITIVELY,
-      // on both the event and the return — the frontend renders "hit the $X per-run spend cap → BUDGET settings"
-      // instead of an unexplained stop. Scope is gated to the schema enum so a bad caller can't push an
-      // out-of-contract payload; both fields are simply absent on every other reason (old payloads stay valid).
+      if (reason === 'error' && extra && extra.failureCode) endPayload.failureCode = String(extra.failureCode).slice(0, 80); if (reason === 'error' && billingClassOf && billingClassOf.providerId) endPayload.failureProvider = String(billingClassOf.providerId).slice(0, 40);   // the route the failing call ran on: a refusal names whose account it was (friendlyerror.js billing)
+      // Budget-stop legibility: a 'budget' stop names WHICH cap fired (scope + the effective $ cap), ADDITIVELY, on both the event
+      // and the return — the frontend renders "hit the $X per-run spend cap → BUDGET settings" instead of an unexplained stop. Scope is
+      // gated to the schema enum so a bad caller can't push an out-of-contract payload; both fields are simply absent on every other reason (old payloads stay valid).
       const bs = extra && extra.budgetScope;
       if (reason === 'budget' && (bs === 'run' || bs === 'agent' || bs === 'day' || bs === 'global')) {
         endPayload.budgetScope = bs;
+        { const bc = billingClassOf, pay = (bc && !bc.perCall) ? bc.cls : billingClasses[billingClasses.length - 1]; if (pay === 'managed' || pay === 'metered') { endPayload.budgetPayer = pay; if (bc && bc.providerId) endPayload.budgetProvider = String(bc.providerId).slice(0, 40); } }   // WHO PAYS (additive): the route's payer as its classifier names it (billing-class.js), so the stop line says StarNet credits or the Commander's own key; a plan, a local model or a route not yet decided by a call names none
         if (typeof extra.budgetCapUsd === 'number' && isFinite(extra.budgetCapUsd)) endPayload.budgetCapUsd = extra.budgetCapUsd;
         // PROJECTED (additive, present only when true): the run family's spend pool stopped this run BEFORE the cap,
         // because calls still in flight already take what is left — every stop line says "before it would pass the $X
@@ -2246,9 +2248,10 @@
       const terminalText = tail && tail.role === 'assistant' && !tail.tool_calls ? String(tail.content == null ? '' : tail.content) : '';
       const out = { reason, messages, text: terminalText, usd: spentUsd, turns, tokens: spentTokens, cachedTokens: spentCachedTokens, model, unpricedUsage: unpricedUsage.slice(), ...generationReceipt.fields() };
       if (cut) out.finishReason = cut;
+      if (imagesOmitted) out.imagesOmitted = true;
       if (subscriptionTokens > 0) out.subscriptionUsed = true;   // a nested loop's aux row names the $0 route it drew on (issue #105)
       if (typeof o.billingClassOf === 'function') out.billingClasses = billingClasses.slice();   // the host's row says what the attempts were
-      if (endPayload.budgetScope) { out.budgetScope = endPayload.budgetScope; if (endPayload.budgetCapUsd != null) out.budgetCapUsd = endPayload.budgetCapUsd; if (endPayload.budgetProjected) out.budgetProjected = true; }
+      if (endPayload.budgetScope) { out.budgetScope = endPayload.budgetScope; if (endPayload.budgetCapUsd != null) out.budgetCapUsd = endPayload.budgetCapUsd; if (endPayload.budgetProjected) out.budgetProjected = true; if (endPayload.budgetPayer) { out.budgetPayer = endPayload.budgetPayer; if (endPayload.budgetProvider) out.budgetProvider = endPayload.budgetProvider; } }
       if (endPayload.unpricedModel) {
         out.unpricedModel = endPayload.unpricedModel; out.unpricedTokens = endPayload.unpricedTokens; out.unpricedCapTokens = endPayload.unpricedCapTokens;
         out.budgetNote = 'stopped: ' + endPayload.unpricedTokens.toLocaleString('en-US') + ' tokens on unpriced model ' + endPayload.unpricedModel + ' reached the ' + endPayload.unpricedCapTokens.toLocaleString('en-US') + '-token ceiling (no published rate - SETTINGS > APP & BACKUP > Runtime limits > UNPRICED MODEL TOKEN CEILING, or STARNET_MAX_UNPRICED_TOKENS, or a price in SKYNET_MODEL_PRICES)';
@@ -2594,7 +2597,7 @@
       const settleAttempt = attempt => {
         ownsAttemptAccounting = true;
         if (attempt.usageMissing) compactionUsageMissing = true;
-        return bookUsage(attempt.usage, attempt.model, attempt.cost);
+        return bookUsage(attempt.usage, attempt.model, attempt.cost, true);
       };
       const beforeAttempt = async attempt => {
         if (compactionSpendStop) return false;
@@ -2759,6 +2762,7 @@
     // post-compaction calls are paid work too, even when the turn counter does not advance.
     function stopForSpend(callBound = nextCallUsd, signinNext = nextSubscriptionTokens) {
       if (spentUsd >= maxCostUsd) return end('budget', { budgetScope: 'run', budgetCapUsd: maxCostUsd });   // per-RUN hard ceiling
+      if (runProjection && callBound === nextCallUsd && runProjection.wouldStop({ spentUsd, capUsd: maxCostUsd, model, promptTokens: () => Math.max(rulerTokens(messages), approxTokens), estimate: (cost && typeof cost.estimate === 'function') ? cost.estimate : null })) return end('budget', { budgetScope: 'run', budgetCapUsd: maxCostUsd, budgetProjected: true });   // ...and BEFORE a MAIN call projected to pass it (support 12-10), never on the worst case
       // per-RUN token ceiling for turns nothing could price (the $ ceiling above is blind to them — see maxUnpricedTokens)
       if (unpricedTokens >= maxUnpricedTokens) {
         return end('budget', { budgetScope: 'run', unpricedModel: unpricedModel || model, unpricedTokens, unpricedCapTokens: maxUnpricedTokens });
@@ -2798,11 +2802,12 @@
           const exit = String(b.exit || 'see SETTINGS › USAGE');
           // GHSA-2hpj #8: the shipped daily limit nobody chose pauses unattended work (budget.js paused) rather than refusing a
           // limit "you set": say that, and keep "can’t be checked." before the way out (friendlyerror.js reads the exit after it)
-          const message = b.paused === true
-            ? what + ', so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.'
+          const unread = b.cause === 'limits', failureCode = unread ? b.code : 'spend_history_unavailable';   // the saved limits themselves (billing-class.js LIMITS_LOST), not a hole in the history
+          const message = unread ? 'Your saved spending limits could not be read, so this did not start. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + ' and press SAVE LIMITS.' : b.paused === true
+            ? what + ', so StarNet pauses unattended work (schedules, lines, background workers) while the daily spending limit can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.'
             : what + ', so the spending limits you set can’t be checked. ' + exit.charAt(0).toUpperCase() + exit.slice(1) + '.';
-          emit('agent.run.error', { agentId, runId, message, transient: false, failureCode: 'spend_history_unavailable' });
-          return end('error', { failureStage: 'budget', failureCode: 'spend_history_unavailable' });
+          emit('agent.run.error', { agentId, runId, message, transient: false, failureCode });
+          return end('error', { failureStage: 'budget', failureCode });
         }
         // projected: a check that stops a call BEFORE its cap was reached says so, and the stop line must not say the cap
         // was hit (bug d3a76db3 review). The run's spend pool (run-spend-pool.js) never does: it HOLDS such a call instead
@@ -2958,7 +2963,7 @@
       const MAX_STREAM_RETRIES = STREAM_RETRY_DELAYS.length;   // one per rung; deriving it prevents policy drift
       // A truncation is its own (cheap, transient) retry class — kept separate from MAX_STREAM_RETRIES and
       // deliberately tighter, because a truncation costs a FULL generation to re-run.
-      let truncRetries = 0;
+      let truncRetries = 0, malformedRetries = 0;   // a reply the provider ended as an error (finishError) is the same class, counted apart
       const MAX_TRUNC_RETRIES = 1;
       /* A STALLED PROVIDER IS NOT A BLIP (Step 2 F4). The idle watchdog (providers/provider.js, 300s by default)
          turns a byte-silent stream into a retryable `timeout`, and the ladder retried it on every rung: up to 7
@@ -2983,8 +2988,7 @@
         acc.text = ''; acc.toolCalls = {}; acc.reasoning = []; streamedTextChunks = []; usage = null; lastFinishReason = null;
         usageModel = model; usageCost = cost;
         const noteGeneration = generationReceipt.begin();
-        let streamErr = null;
-        let sawTruncation = false;
+        let streamErr = null, finishError = '', sawTruncation = false;
         let sawStreamEvent = false;   // any event from this attempt's stream: provider.retry `stage` + the waiting phase
         let streamClosed = false;     // the provider's stream ran to its own end (not cut off by a cancel)
         let billedPerCall = true;     // false once the adapter says this call bills nothing per call (a subscription sign-in)
@@ -2996,10 +3000,10 @@
         retrySent = false;
         const attempt = callAbortFor();   // a runaway tool call (below) stops this call alone
         const argsStream = new Map();           // tool index -> { name, chars, startedAt, noted } while its arguments stream
-        let runaway = null, adapterWait = null;
+        let runaway = null, adapterWait = null, reasoningOn = false;
+        const reasoning = on => { if (reasoningOn !== on) { reasoningOn = on; emit('agent.reasoning', { agentId, runId, on }); } };
         try {
-          // NATIVE DEFERRAL: non-null when this request declares the run's deferred tools up front. It then stands for
-          // the tools array in the view below: a reveal leaves that array as it was, so it is not an edit.
+          // A native deferral key stands for the tool array in the view. A reveal is not a history edit.
           const outgoing = wireMessages();
           const deferKey = nativeDeferKey(outgoing);
           // stale screen captures -> placeholders; then the thinking any history edit invalidated is stripped (binding models)
@@ -3010,9 +3014,9 @@
             : 'a history edit at message ' + view.editAt + ' unbound the thinking of ' + view.stripped + ' earlier turn(s) on ' + String(model) + '; those blocks were removed before the request');
           const req = requestFields({ model, messages: view ? view.messages : outgoing, tools, signal: attempt.signal, stream: true });
           if (deferKey) req.nativeDefer = nativeDefer;
-          // W3.7: the conversation this run continues and the time of this request, for the Claude Code replay ledger
-          // (providers/cli-replay-ledger.js). Only when the host names one (index.js cliReplayStream: STARNET_CLI_REPLAY_LEDGER);
-          // without it the request has no such field and every adapter's bytes are as before.
+          if (o.groupActivity) req.onImagesOmitted = () => { imagesOmitted = true; };
+          // W3.7: only a host-named stream (index.js cliReplayStream, STARNET_CLI_REPLAY_LEDGER) supplies a
+          // conversation and request time to the Claude Code replay ledger (providers/cli-replay-ledger.js).
           // The host's forget epoch rides it (cliReplayEpoch): a note written before a session was deleted or a memory forgotten is
           // never replayed. An epoch that cannot be read sends no replay at all (today's bytes).
           if (o.cliReplayStream) {
@@ -3037,13 +3041,12 @@
             if (ev.type === 'waiting') { if (ev.phase === 'streaming') adapterWait = ev; waiting.note(ev.phase, ev.note, ev); continue; }
             if (ev.type === 'billing') { if (ev.perCall === false) billedPerCall = false; continue; }   // the adapter's billing fact for this call, not stream output (80de2a75)
             if (!sawStreamEvent) { sawStreamEvent = true; waiting.phase('streaming'); }
+            // Group activity forwards transitions only. Signed blocks can arrive after the answer for replay.
+            if (o.groupActivity && ev.type === 'reasoning' && !ev.block) reasoning(true);
+            if (reasoningOn && (ev.type === 'tool_start' || (ev.type === 'text' && ev.delta))) reasoning(false);
             if (ev.type === 'text') {
               const delta = String(ev.delta == null ? '' : ev.delta);
-              // the wait is over the moment the Commander SEES output. Reasoning, usage and streaming tool arguments
-              // show nothing (agent.tool_call fires only after the stream), and a retry's deduped re-stream is
-              // buffered — the heartbeat keeps beating 'streaming' through all of those. PAUSED, not stopped: a tool
-              // call streaming after the text re-arms it (below), or a worker writing a long file after one sentence
-              // went silent for minutes and the liveness sweep (subagents.checkStalls) marked it stale.
+              // Pause only for visible output. Streaming tool arguments re-arm the heartbeat to avoid false stalls.
               if (delta && dedupeAgainst == null) waiting.pause();
               acc.text += delta;
               if (dedupeAgainst == null && quietRepair) quietBuf += delta;   // held until this turn's calls are known
@@ -3084,13 +3087,13 @@
               }
             }
             else if (ev.type === 'usage') { usage = ev.usage; noteGeneration(usage && usage.generation_id); if (cost) emit('cost.estimate', Object.assign({ agentId, runId }, cost.estimate(usage, model))); }
-            else if (ev.type === 'done') { lastFinishReason = ev.finishReason; sawTruncation = !!ev.truncated; if (ev.bindingDropped) unboundDrop = ev.bindingDropped; }   // A3: remember WHY the turn stopped
+            else if (ev.type === 'done') { lastFinishReason = ev.finishReason; finishError = ev.finishError || ''; sawTruncation = !!ev.truncated; if (ev.bindingDropped) unboundDrop = ev.bindingDropped; }   // A3: remember WHY the turn stopped
             else if (ev.type === 'tool_done') argsStream.delete(ev.index);   // its arguments are whole: no longer streaming
           }
           streamClosed = !signal.aborted;
           if (sending && streamClosed && sawStreamEvent) lastSent = sending;   // the provider answered it: its prefix is what the cache holds
         } catch (e) { streamErr = e; }
-        finally { waiting.stop(); }
+        finally { waiting.stop(); if (reasoningOn) reasoning(false); }
         /* THE BACKSTOP (history-edit view.unbound): a prefix change the view did not make still reached the API, which
            dropped the first stale block and every later one, for this request only: kept, they would be dropped again on
            every request. They go now, from the first dropped block's turn, with this response's own. */
@@ -3112,17 +3115,17 @@
         if (signal.aborted && sawStreamEvent && !streamClosed && billedPerCall) streamCut = true;
         if (!streamErr) {
           // TRUNCATED STREAM (truthful-telemetry law). The response body ended CLEANLY mid-generation: the
-          // adapter observed neither its protocol's end-of-stream sentinel nor a finish_reason. There is no
-          // exception to classify, so this used to fall straight through the `break` below — a half-written
-          // answer shipped as a completed delivery, and the turn recorded $0 for tokens the provider still
-          // bills. Adapters that genuinely cannot tell report truncated:false, so this is inert for them.
-          if (!sawTruncation) break;                 // clean, properly-terminated stream
-          if (truncRetries < MAX_TRUNC_RETRIES && !signal.aborted) {
-            truncRetries++;                          // a truncation is transient — re-run the turn once
+          // adapter saw neither an end sentinel nor a finish_reason. Without an exception the old path
+          // delivered the fragment and recorded $0 for tokens the provider still bills.
+          // Adapters that genuinely cannot tell report truncated:false, so this is inert for them.
+          // MALFORMED REPLY (finishError): the provider itself ended it as an error. Its trailing usage is drained, none of its calls has run.
+          if (!sawTruncation && !finishError) break;   // clean, properly-terminated stream
+          const why = finishError ? 'malformed_reply' : 'truncated', tries = finishError ? ++malformedRetries : ++truncRetries;
+          if (tries <= MAX_TRUNC_RETRIES && !signal.aborted) {   // either is transient — re-run the turn once
             armRetryDedupe(acc);                     // half an answer already streamed; don't print it twice
-            idleStalls = 0;                          // a truncated stream DID deliver bytes: not an idle stall
-            noteRecovery({ stage: 'provider_stream', action: 'retry', reason: 'truncated', attempt: truncRetries, model, delayMs: STREAM_RETRY_DELAYS[0] });
-            emitRetry({ attempt: truncRetries, reason: 'truncated', delayMs: STREAM_RETRY_DELAYS[0], maxAttempts: MAX_TRUNC_RETRIES, stage: sawStreamEvent ? 'mid_stream' : 'pre_stream' });
+            idleStalls = 0;                          // this stream DID deliver bytes: not an idle stall
+            noteRecovery({ stage: 'provider_stream', action: 'retry', reason: why, attempt: tries, model, delayMs: STREAM_RETRY_DELAYS[0] });
+            emitRetry({ attempt: tries, reason: why, delayMs: STREAM_RETRY_DELAYS[0], maxAttempts: MAX_TRUNC_RETRIES, stage: sawStreamEvent ? 'mid_stream' : 'pre_stream' });
             if (sleep) { const backoff = startWaiting('retry_backoff', false); try { await sleep(STREAM_RETRY_DELAYS[0]); } catch (_) {} backoff.stop(); }
             if (signal.aborted) break;
             retrySent = true;
@@ -3130,15 +3133,15 @@
           }
           // Retry spent. Hand it to the fatal path, which reconciles the usage the provider WILL bill before
           // ending — so a truncated turn is recorded as the transient provider failure it is, never a delivery.
-          fatal = { message: 'model stream ended mid-generation (no completion marker) — the response was truncated in transit', retryable: true };
-          break;
+          if (!finishError) { fatal = { message: 'model stream ended mid-generation (no completion marker) — the response was truncated in transit', retryable: true }; break; }
+          streamErr = Object.assign(new Error(finishError), { malformedReply: true });   // malformed again: the fallback's turn, or the provider's own reason ends the run
         }
         if (signal.aborted) break;                   // a cancel mid-stream: fall through to the cancel check below
         // classify so `transient` is honest, and so the shouldCompress / shouldFallback / shouldRotateCredential
         // hints drive recovery instead of being discarded.
         // approxTokens = the run-start size; liveApproxTokens = the prompt now, trusted by the classifier's overflow
         // ratio only for a 400 that names no specific cause (an "invalid base64" on a long run is not an overflow).
-        const cls = classifyApiError(streamErr, { model: model, approxTokens: approxTokens, liveApproxTokens: currentApproxTokens(), contextLimit: contextLimit });
+        const cls = streamErr.malformedReply ? { reason: 'provider_failure', retryable: false, shouldFallback: true, message: finishError } : classifyApiError(streamErr, { model: model, approxTokens: approxTokens, liveApproxTokens: currentApproxTokens(), contextLimit: contextLimit });
         // An adapter that exhausted its own pre-stream retries already spent rungs of THIS ladder: advance the rung
         // index and the patience clock by exactly that spend, so continuing never multiplies it.
         const spent = preStreamSpend(streamErr);
@@ -3382,6 +3385,7 @@
       spentCachedTokens += Math.min(final.cachedTokens || 0, final.tokensIn || 0);
       noteUnpriced(model, final);
       noteSubscription(model, usage, final);
+      if (runProjection) runProjection.note(final);
       // the call is over whatever it booked (a call with no usage, a metered fallback): its family reservation ends here,
       // before any tool runs, so a worker this turn starts never waits on it
       if (signinPool && typeof signinPool.booked === 'function') { try { signinPool.booked(subscriptionTokens); } catch (e) { failNote('loop.signinPool.booked', e); } }

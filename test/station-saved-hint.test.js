@@ -19,7 +19,7 @@ if (process.env.SAVED_HINT_OWNER_CONTROL) {
 A.eq(typeof owner.makeSavedFloorHint, 'function', 'existing station owner exposes the new private comparison API');
 // The exact old owner has no such API. This is an availability control, not a
 // claim that a prior public endpoint accepted a tampered plan.
-if (typeof owner.makeSavedFloorHint !== 'function') A.report('station-saved-hint API availability control');
+if (typeof owner.makeSavedFloorHint !== 'function') { A.report('station-saved-hint API availability control'); process.exit(); }
 const clone = v => JSON.parse(JSON.stringify(v));
 const canonical = raw => { const model = WM.deserialize(raw); model.projectGeometry(); return model.serialize(); };
 // Key order is compiler input (belts are walked in insertion order and plan.hash is taken over it) but is never

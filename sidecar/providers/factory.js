@@ -26,24 +26,27 @@
     let mod = typeof src === 'function' ? null : src;
     return function get() { if (!mod && typeof src === 'function') mod = src(); return mod; };
   }
-  const getOpenRouterRaw = lazyMod(openrouterSrc);
-  let openrouterLoaded = typeof openrouterSrc !== 'function' ? openrouterSrc : null;
-  function getOpenRouter() {
-    if (!openrouterLoaded) {
-      openrouterLoaded = getOpenRouterRaw();
-      if (catalogCache && openrouterLoaded && typeof openrouterLoaded.attachCatalogCache === 'function') {
-        openrouterLoaded.attachCatalogCache(catalogCache);
-      }
-    }
-    return openrouterLoaded;
-  }
   const getCodex = lazyMod(codexSrc);
   const getOpenAICompatible = lazyMod(openaiCompatibleSrc);
   const getAnthropic = lazyMod(anthropicSrc);
   const getGemini = lazyMod(geminiSrc);
   const getClaudeCli = lazyMod(claudeCliSrc);
-
   const PROVIDER_IDS = registry.providerIds();
+
+  function makeProviderFactory(initial) {
+    const init = (initial && typeof initial === 'object') ? initial : {};
+    const getOpenRouterRaw = lazyMod(openrouterSrc);
+    let openrouterLoaded = typeof openrouterSrc !== 'function' ? openrouterSrc : null;
+    let catalogCache = null;
+    function getOpenRouter() {
+      if (!openrouterLoaded) {
+        openrouterLoaded = getOpenRouterRaw();
+        if (catalogCache && openrouterLoaded && typeof openrouterLoaded.attachCatalogCache === 'function') {
+          openrouterLoaded.attachCatalogCache(catalogCache);
+        }
+      }
+      return openrouterLoaded;
+    }
 
   /* PROACTIVE RATE-LIMIT ACCOUNTING (providers/ratelimits.js). Every adapter takes its fetch by INJECTION and
      every adapter's success path is `if (res.ok && res.body) return res` — so the quota headers were dropped
@@ -71,7 +74,6 @@
      list never answers for another; an OAuth adapter (codex, grok, kimi) gets no list scope, because its token
      rotates and accounts must never share a list, and reads only the key-independent window facts. Absent = every
      adapter behaves exactly as before. */
-  let catalogCache = null;
   function attachCatalogCache(cache) {
     catalogCache = (cache && typeof cache.bind === 'function' && typeof cache.scopeOf === 'function') ? cache : null;
     const or = getOpenRouter();
@@ -240,6 +242,8 @@
         ? Object.assign({}, profile.extraHeaders || {}, opts.headers || {})
         : undefined;
       const orCache = profile.explicitCache === 'openrouter' ? getOpenRouter() : null;
+      const agentApi = id === 'perplexity' && typeof require === 'function' && typeof process !== 'undefined' && process.env.STARNET_PERPLEXITY_AGENT === '1'
+        ? require('./perplexity-agent.js') : null;
       return getOpenAICompatible().makeOpenAICompatibleProvider(Object.assign({
         fetch: opts.fetch,
         clock: opts.clock,
@@ -251,13 +255,14 @@
         routedIdHint: id !== 'custom' && id !== 'ollama',
         key: isDeviceOAuth ? (opts.token || opts.key) : opts.key,
         baseUrl: opts.baseUrl || profile.baseUrl,
-        chatPath: profile.chatPath,
+        chatPath: agentApi ? (/\/v1\/?$/.test(opts.baseUrl || profile.baseUrl) ? '/responses' : '/v1/responses') : profile.chatPath,
+        agentApi,
         modelsPath: profile.modelsPath,
         modelsRequireAuth: profile.modelsRequireAuth !== false && id !== 'custom',
         reasoningEffort: opts.reasoningEffort,
         // profile wire hints: does this endpoint document `reasoning_effort`, and is tool support
         // asserted/denied at the provider level (fallback when the catalog carries no capability data)?
-        sendReasoningEffort: profile.wireReasoningEffort === true,
+        sendReasoningEffort: !agentApi && profile.wireReasoningEffort === true,
         // per-model levels the profile documents where the catalog publishes none (openai), the OFF value an
         // endpoint documents outside its declared lists (deepseek 'none'), and DeepSeek's reasoning_content replay
         reasoningModels: profile.reasoningModels,
@@ -335,7 +340,37 @@
         compactTools: claudeCliSwitch('compactTools') === true,
         reasoningEffort: opts.reasoningEffort, effortPicked: opts.effortPicked === true, effortMode: claudeCliSwitch('effortMode') });
     }
+    if (profile.adapter === 'agy') return externalHarnessAdapter(profile);
     throw new Error('provider adapter is not wired: ' + profile.adapter);
+  }
+
+  if (init.rateLimits) attachRateLimits(init.rateLimits);
+  if (init.subUsage) attachSubUsage(init.subUsage);
+  if (init.catalogCache) attachCatalogCache(init.catalogCache);
+  if (init.requestScrub) attachRequestScrub(init.requestScrub);
+  if (init.usageReceipts) attachUsageReceipts(init.usageReceipts);
+  if (init.claudeCli) attachClaudeCli(init.claudeCli);
+
+  /* AN EXTERNAL HARNESS IS NOT A MODEL (Antigravity terms §6: never "a raw model proxy for an external agent loop").
+     The run host hands an antigravity crew member's whole run to sidecar/agy/runner.js; this adapter only answers the
+     metadata the host reads on the way (catalog, prices, limits). Its stream() refuses, so a pass that would call the
+     route as a bare brain (reflection, a title, a summary fold) fails loudly instead of quietly proxying agy. */
+  function externalHarnessAdapter(profile) {
+    const models = (profile.staticModels || []).map(m => Object.assign({ pricing: { prompt: '0', completion: '0' } }, m));
+    const ctx = id => { const m = models.find(x => x.id === String(id || '')); return (m && m.context_length) || 1000000; };
+    return {
+      externalHarness: true,
+      async *stream() {   // eslint-disable-line require-yield
+        throw Object.assign(new Error(profile.name + ' runs as a crew member with its own tools; it is never called as a bare model'), { code: 'external_harness', status: 400 });
+      },
+      listModels: async () => models.map(m => Object.assign({}, m)),
+      verifyCredential: async () => ({ ok: true, credentialVerified: false, status: 'external_harness', reachable: true }),
+      contextLimit: ctx,
+      outputLimit: () => 0,
+      priceOf: () => ({ in: 0, out: 0 }),
+      supportsTools: () => true,
+      release() {}
+    };
   }
 
   return {
@@ -356,4 +391,8 @@
     attachUsageReceipts: attachUsageReceipts,
     attachClaudeCli: attachClaudeCli
   };
+  }
+
+  const defaultFactory = makeProviderFactory();
+  return Object.assign({ makeProviderFactory }, defaultFactory);
 });

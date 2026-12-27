@@ -8,6 +8,7 @@
       stay intact. Mirrors the provider-connections-ui source-guard style. */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('node:vm');
@@ -121,11 +122,13 @@ function fakeStack(tools) {
   const station = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'windows', 'connectors.js'), 'utf8');   // CONNECTORS window extracted from stationui.js (BUILDERS split)
   A.ok(/cached:\s*\['var\(--gold\)', '◐ idle · starts on use'\]/.test(station),
     'cached stdio schemas render as idle/starts-on-use, never falsely connected or disabled');
-  const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
+  const css = readAppCss();
   const idx = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'index.html'), 'utf8');
 
   // the panel is still reachable + Spotify (the pre-existing card) is untouched
-  A.ok(/id="bb-connect" data-family="connect"/.test(idx) && /connect: \{ label: 'CONNECT', tabs: \[\s*\{ id: 'abilities', k: 'connectors'/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8')), 'the CONNECTORS panel is reached from the dock: BUILD › CONNECT opens it as its ABILITIES tab (ONE MENU, 2026-10-01)');
+  const connect = (idx.match(/<button\b[^>]*\bid="bb-connect"[^>]*>/) || [])[0] || '';
+  A.ok(/class="bb-grp"/.test(connect) && /data-family="connect"/.test(connect) && !/aria-haspopup|hidden/.test(connect),
+    'Connect is its own visible dock button wired to the Connect tabs');
   A.ok(/function buildConnectors/.test(station), 'buildConnectors panel builder present');
   A.ok(/setupSpotify\(body\)/.test(station), 'Spotify card is still wired (not regressed)');
   A.ok(/id="sp-connect"/.test(station), 'Spotify connect control preserved');
@@ -137,11 +140,6 @@ function fakeStack(tools) {
   A.ok(/id="mc-agent"/.test(station) && /\/api\/execution-profiles/.test(station), 'stdio must bind to a live Safe Cell agent');
   A.ok(/tp === 'stdio' && stdioAgents\.length === 0/.test(station), 'ADD is disabled when no isolated agent is available');
   A.ok(/payload\.agentId = agentId/.test(station) && /payload\.command = command/.test(station), 'stdio owner and command reach the connector API');
-  // the web build ships the same panel — a fix that lands in only one copy is a fix half the users never get
-  const webStation = fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', 'windows', 'connectors.js'), 'utf8');
-  A.ok(/id="mc-command"/.test(webStation) && /id="mc-agent"/.test(webStation), 'web build carries the same isolated stdio form');
-  A.ok(/function readJSON/.test(webStation) && /offline: true/.test(webStation) && /offline: false/.test(webStation),
-    'web build carries the same read-honesty fix — a one-copy fix is one half the users never get');
   A.ok(/id="mc-headers"/.test(station), 'http custom-headers input present');
   A.ok(/id="mc-timeout"/.test(station), 'per-connector timeout input present');
 
@@ -155,12 +153,10 @@ function fakeStack(tools) {
   A.ok(/if \(!r\.ok\) return/.test(station), 'a 4xx/5xx is detected instead of being parsed as data');
   A.ok(/offline: true/.test(station) && /offline: false/.test(station),
     'readJSON separates "never reached the station" from "the station refused" — a two-state boolean cannot');
-  A.ok(/res\.offline/.test(station), 'the failure line keys off res.offline, so only a real outage says start-it');
-  A.ok(/it is running, so this is not a start-it problem/.test(station),
-    'an errored-but-reachable station says so in words, instead of blaming the station being down');
-  A.ok(/couldn\\?['’]t read this from the station/.test(station),
-    'a failed read is reported as a FAILED READ, never rendered as a confirmed-empty list');
-  A.ok(/HTTP ' \+ res\.status|HTTP ' \+ r\.status/.test(station), 'the status code reaches the user, so the cause is diagnosable');
+  A.ok(/res\.offline/.test(station), 'the failure line keys off res.offline, so only a real outage says the station is not answering');
+  A.ok(/The station answered, but could not read this list/.test(station),
+    'an errored-but-reachable station says so in words, as a FAILED READ: never a station that is down, never a confirmed-empty list');
+  A.ok(/\(error ' \+ res\.status/.test(station), 'the status code reaches the user, so the cause is diagnosable');
 
   // add + edit + reload + status
   A.ok(/id="mc-add"/.test(station), 'ADD/SAVE button present');
@@ -172,7 +168,7 @@ function fakeStack(tools) {
   A.ok(/async function removeConnector\([\s\S]{0,500}if \(!r\.ok\)/.test(station),
     'connector delete checks HTTP success before claiming removal');
   A.ok(/function wireRemoveButtons\(\)/.test(station) && /ArmConfirm\.wire\(btn/.test(station) &&
-    /armedLabel:\s*'SURE\? REMOVE CONNECTOR'/.test(station) && /btn\.dataset\.wired === '1'/.test(station),
+    /armedLabel:\s*'SURE\? REMOVE',/.test(station) && /btn\.dataset\.wired === '1'/.test(station),
     'connector removal requires the shared two-step armed confirmation');
   A.ok(/Harness\.api\.post\('\/api\/connectors', \{ id, transport: c\.transport, enabled: cb\.checked \}(?:, CONNECT_WAIT)?\)[\s\S]{0,250}if \(!r\.ok\)/.test(station),
     'connector enable toggles reject and visibly revert a refused HTTP write');
@@ -197,7 +193,7 @@ function fakeStack(tools) {
 
   // ---------- 3. CONNECTOR CATALOG tab (one-click browse-and-add) ----------
   // the tab exists and is fed by the catalog route
-  A.ok(/id:\s*'catalog', label:\s*'APPS'/.test(station), 'the catalog is the APPS section of the connectors console (ONE FLAT LIST 2026-10-26)');
+  A.ok(/id:\s*'catalog', label:\s*'SERVICES'/.test(station), 'SERVICES is the catalog section inside Connect');
   A.ok(/id="cc-list"/.test(station), 'catalog list container present');
   A.ok(/\/api\/connectors\/catalog/.test(station), 'catalog pane fetches GET /api/connectors/catalog');
   A.ok(/function ccCard/.test(station) && /function ccGroupHTML/.test(station), 'catalog card + category-group renderers present');
@@ -207,7 +203,7 @@ function fakeStack(tools) {
   A.ok(/data-cc-act="signin"/.test(station) && /function ccSignIn/.test(station), 'oauth connectors get a live SIGN IN button + handler');
   A.ok(/action = e\.url/.test(station), 'an oauth entry with no endpoint is NOT shown as sign-in-able (no dead button — truthful telemetry)');
   A.ok(!/data-cc-act="oclient"|data-cc-oclientid|data-cc-oclientsecret/.test(station), 'customers never see Google developer credential fields');
-  A.ok(/signInAvailable/.test(station) && /GOOGLE SIGN-IN UNAVAILABLE/.test(station), 'unconfigured builds show a truthful operator-owned availability state');
+  A.ok(/signInAvailable/.test(station) && /'DEFERRED' : 'UNAVAILABLE'/.test(station), 'unconfigured builds show a truthful operator-owned availability state');
   A.ok(!/\/api\/connectors\/oauth\/client/.test(station), 'customer UI never saves an OAuth application registration');
   // url-less oauth entries with an aggregator route get a LIVE "VIA <name>" jump, never a mute disabled button
   A.ok(/data-cc-act="via"/.test(station) && /data-via=/.test(station), 'url-less oauth entries with `via` get a live VIA jump button');
@@ -235,8 +231,6 @@ function fakeStack(tools) {
   A.ok(/Authorization: Bearer &hellip;/.test(station), 'ordinary token connectors retain the Bearer-auth explanation');
   A.ok(/Array\.isArray\(e\.presets\)/.test(station) && /PRESETS ·/.test(station),
     'a catalog entry can expose named presets without multiplying duplicate cards');
-  A.ok(/Array\.isArray\(e\.presets\)/.test(webStation) && /PRESETS ·/.test(webStation),
-    'web build carries the same preset rendering');
   // truthful telemetry: ADDED state comes from the backend `installed` flag, and live state is re-read after add
   const renderCatalog = require('node:vm').runInNewContext('(' + station.slice(station.indexOf('function ccCard('), station.indexOf('    function ccGroupHTML')) + ')', {
     CC_CHIP: { none: ['', 'no setup', 'green'] }, esc: x => String(x == null ? '' : x), ccSeal: () => '', location: { port: '8787' }
@@ -246,6 +240,21 @@ function fakeStack(tools) {
   A.ok(savedCard.includes('Setup saved.') && !savedCard.includes('✓ connected'), 'saved configuration does not assert live connectivity');
   const newCard = renderCatalog({ id: 'fixture', name: 'Fixture', installed: false, blurb: 'test' }, 0);
   A.ok(newCard.includes('data-cc-act="add"') && !newCard.includes('MANAGE SERVICE'), 'new service still offers its actual setup action');
+  const gmail = renderCatalog({ id: 'gmail-app-password', name: 'Gmail', authType: 'apikey', appPassword: true, blurb: 'Read and send mail' });
+  const disclosure = gmail.slice(gmail.indexOf('<details class="cc-details">'), gmail.indexOf('</details>'));
+  A.ok(disclosure.includes('data-cc-addr=') && disclosure.includes('data-cc-key='), 'Gmail summary owns both setup inputs');
+  A.eq((disclosure.match(/data-g-acct=/g) || []).length, 2, 'both Google steps use the chosen account');
+  A.ok(disclosure.indexOf('never sent to StarNet credits') > 0 &&
+    disclosure.indexOf('never sent to StarNet credits') < disclosure.indexOf('<details class="cc-help">'), 'mail privacy remains visible outside extra help');
+  const platform = { id: 'github', name: 'GitHub', catalogId: 'platform:github', platformApi: true, authType: 'apikey', envVar: 'GITHUB_API_KEY' };
+  const renderGroup = vm.runInNewContext('(' + A.fnBody(station, 'function ccGroupHTML(') + ')', {
+    ccCard: renderCatalog, esc: String, ccDefaultOpen: () => true, ccAlternatives: new Map([['github', platform]])
+  });
+  const group = renderGroup({ category: 'Popular', connectors: [{ id: 'github', name: 'GitHub', authType: 'oauth', url: 'github', deviceFlow: true }] });
+  A.ok(group.includes('data-cc-act="signin" data-id="github"') && group.includes('data-cc-act="key" data-id="github"') &&
+    group.includes('data-cc-act="platform" data-id="platform:github"'), 'GitHub code, token and API actions keep distinct handlers');
+  A.ok(group.includes('class="cc-api-label"') && !group.includes('<details class="cc-alternatives"'), 'GitHub exposes the API option without a second setup fold');
+  A.ok(group.indexOf('data-cc-act="signin"') < group.indexOf('data-cc-act="key"'), 'sign-in cancellation targets the primary button');
   const popularGroups = vm.runInNewContext('(' + A.fnBody(station, 'function ccPopularGroups(') + ')');
   const inputGroups = [{ category: 'Productivity', connectors: [
     { id: 'gmail', url: 'google', releaseDeferred: true },
@@ -269,15 +278,12 @@ function fakeStack(tools) {
 
   /* ---------- 4. THE CONSOLE SEARCH MUST INDEX THE PLATFORMS (regression, 2026-07-28) ----------
      A user could not connect Google Drive: typing "google" / "gmail" / "google drive" into the ABILITIES
-     search box returned ZERO hits while a Google Workspace card was rendered on screen. Cause: doFilter's
-     row selector is a hardcoded class allowlist and `.cc-card` — the class every catalog AND every KEYS
+     search box returned ZERO hits while a Google Workspace card was rendered on screen. Cause: the search
+     looked at a fixed list of row classes and `.cc-card` — the class every catalog AND every KEYS
      platform card uses (48 of them) — was not on it. A search box directly above a catalog that indexes
-     none of the catalog is the single worst discoverability bug the connector surface can have. */
-  const searchSel = (stationCore.match(/const rows = pane\.querySelectorAll\(([^)]*)\)/) || [])[1] || '';
-  A.ok(/\.cc-card/.test(searchSel), 'console search indexes .cc-card (catalog + KEYS platform cards)');
-  // aliases: the words a Commander TYPES are often in neither the name nor the blurb ("gdrive", "g suite").
-  // The matcher must read the off-screen data-search attribute, and the card must emit it.
-  A.ok(/dataset\.search/.test(stationCore), 'console search also matches the off-screen data-search aliases');
+     none of the catalog is the single worst discoverability bug the connector surface can have.
+     test/console-search.test.js runs the search itself (consolesearch.js) on such a card, by its name and by its aliases. */
+  A.ok(/ConsoleSearch\.mark\(pane, q,/.test(stationCore), 'the ABILITIES box searches with consolesearch.js');
   A.ok(/data-search="/.test(station), 'catalog cards emit data-search from their aliases');
   A.ok(/e\.aliases/.test(station) && /Object\.assign\(\{\}, p,/.test(station),
     'the unified CATALOG search carries aliases from both connector and platform rows');
@@ -287,7 +293,7 @@ function fakeStack(tools) {
      silent blank console. Filter selection was color-only, and dynamic form feedback was not announced. */
   A.ok(/mkEl\('div', 'con-search-empty'\)/.test(stationCore) && /setAttribute\('role', 'status'\)/.test(stationCore),
     'console search owns a polite status surface for zero results');
-  A.ok(/setSearchContext\(matches\[0\] \|\| activeId\)/.test(stationCore),
+  A.ok(/setSearchContext\(matches\.find\(id => panes\[id\]\.contains\(hit\)\) \|\| matches\[0\] \|\| activeId\)/.test(stationCore),
     'zero-hit search retains the real selected section instead of clearing the tablist selection');
   A.ok(/searchLabel:\s*'Search abilities'/.test(station) && /searchEmptyText:\s*'No abilities match/.test(station),
     'ABILITIES names its global search accurately and explains a zero-hit result');
@@ -317,12 +323,12 @@ function fakeStack(tools) {
     'KEYS shows connected credentials and no longer hides the curated platform catalog inside its add form');
   /* ONE FLAT LIST (UX night 2026-10-26, Andrew: CONNECT should be "more like the setting menu where u can see all the
      different options"): the ROUTES front door and its INSTALLED / DISCOVER / CREATE switch are gone. The rail IS the
-     front door, APPS first, so every service and platform (print-on-demand included) is found in APPS before anyone
+     front door, SERVICES first, so every service and platform (print-on-demand included) is found in SERVICES before anyone
      reaches the API KEYS form; a platform card's MANAGE lands on the API KEYS block, a service's on its CONNECTED row. */
   A.ok(!/const ROUTES = \[/.test(station) && !/secRouter|id="ab-routes"/.test(station), 'no router front door above the rail');
   const railSrc = station.slice(station.indexOf("mountConsole(body, 'connectors', ["), station.indexOf("searchLabel: 'Search abilities'"));
-  A.eq([...railSrc.matchAll(/\{ id: '([a-z-]+)', label: '([A-Z ]+)'/g)].map(m => m[2]).join(' / '), 'APPS / CONNECTED / TOOLS / EXTENSIONS',
-    'the rail reads APPS first, then CONNECTED, then (after the skills lane) TOOLS and EXTENSIONS');
+  A.eq([...railSrc.matchAll(/\{ id: '([a-z-]+)', label: '([A-Z ]+)'/g)].map(m => m[2]).join(' / '), 'SERVICES / CONNECTED / TOOLS / EXTENSIONS',
+    'the rail reads SERVICES first, then CONNECTED, then (after the skills lane) TOOLS and EXTENSIONS');
   A.ok(/lanes\.reduce\(\(acc, l\) => acc\.concat\(l\.sections\), \[\]\)/.test(railSrc) && !/groups:/.test(railSrc), 'the skills lane joins the same flat rail, with no intent groups');
   A.ok(/id="ab-keys"><span class="sec-l">API KEYS/.test(station) && /secMcp \+ secKeys/.test(railSrc), 'API KEYS is a block of CONNECTED, under its services');
   A.ok(/if \(act === 'manage'\) \{[\s\S]{0,200}#con-tab-connectors-mcp[\s\S]{0,120}if \(entry\.platformApi\) \{[^\n]*#ab-keys/.test(station),
@@ -340,7 +346,7 @@ function fakeStack(tools) {
   // detail stays available behind one disclosure. Escaping still applies inside the folded content.
   const renderService = vm.runInNewContext('(' + A.fnBody(station, 'function row(') + ')', {
     esc: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'),
-    badge: s => ['var(--ph)', s]
+    badge: s => ['var(--ph)', s], connectWhy: vm.runInNewContext('(' + A.fnBody(station, 'function connectWhy(') + ')')
   });
   const deferredRow = renderService({id:'google-sheets',label:'Google Sheets',releaseDeferred:true,credentialSaved:true,oauth:true,url:'https://example.test',detail:'Shared release explanation'},0);
   const glance = deferredRow.replace(/<details[\s\S]*?<\/details>/g, '');
@@ -358,7 +364,7 @@ function fakeStack(tools) {
   A.ok(switchRow.includes('data-act="resign"') && switchRow.includes('⏼ SIGN IN') && switchRow.includes('only after you approve'),
     'a saved-token row on a now-OAuth catalog service offers a sign-in that keeps the token until approval');
   A.ok(!renderService({id:'docs',enabled:true,state:'up',hasToken:true,url:'https://example.test'},0).includes('data-act="resign"'), 'an ordinary token row offers no sign-in');
-  for (const src of [station, webStation]) {
+  for (const src of [station]) {
     A.ok(/const c = found && found\.oauth \? found : null;/.test(A.fnBody(src, 'async function ccSignIn(')),
       'the sign-in poll counts only an OAuth row as signed in (a saved-token row is already up before consent)');
   }
@@ -382,9 +388,9 @@ function fakeStack(tools) {
     A.ok(/class="msg mc-row-msg ok"/.test(renderService(fiverrRow, 0, { text: '✓ Fiverr signed in — 3 tool(s)', ok: true })), 'a success line wears the pane\'s ok colour');
     A.ok(/\.mc-row\[data-service\] > \.mc-row-msg \{[^}]*grid-column: 1 \/ -1/.test(css), 'the row line spans the row');
     A.ok(/listEl\.innerHTML = list\.map\(\(c, i\) => row\(c, i, rowMsgs\.get\(c\.id\)\)\)/.test(station), 'every list repaint redraws each row\'s kept line');
-    A.ok(/if \(act === 'resign'\) \{ if \(startRowSignIn\(id\)\) sfx\('click'\); return; \}/.test(station) && !/ccSignIn\(id, msgEl\); return;/.test(station),
+    A.ok(/if \(act === 'resign'\) \{ if \(startRowSignIn\(id\)\) \{ ccSaid\.delete\(id\); ccSayPaint\(id\); sfx\('click'\); \} return; \}/.test(station) && !/ccSignIn\(id, msgEl\); return;/.test(station),
       'the row SIGN IN goes through the guarded row starter, never the bottom line');
-    A.ok(/if \(act === 'reload'\) \{\s*if \(!ccPending\.has\(id\)\) rowMsgs\.delete\(id\);/.test(station), 'RELOAD retires the row\'s last sign-in line');
+    A.ok(/if \(act === 'reload'\) \{\s*if \(!ccPending\.has\(id\)\) \{ rowMsgs\.delete\(id\);/.test(station), 'RELOAD retires the row\'s last sign-in line');
 
     // the REAL rowSay + startRowSignIn + ccSignIn, with the network and the DOM stubbed
     const rig = (answer) => {
@@ -400,7 +406,7 @@ function fakeStack(tools) {
         Harness: { api: { post: (p, b) => { posts.push(p + ' ' + b.id); return answer(); }, why: r => String(r.j.error).trim().replace(/\.\s*$/, '') } }
       };
       vm.runInNewContext('const rowMsgs = new Map();\n' + A.fnBody(station, 'function rowSay(') + '\n' + A.fnBody(station, 'function startRowSignIn(') + '\n' +
-        A.fnBody(station, 'async function ccSignIn(') + '\nthis.rig = { rowMsgs, startRowSignIn };', ctx);
+        A.fnBody(station, 'function connectWhy(') + '\n' + A.fnBody(station, 'async function ccSignIn(') + '\nthis.rig = { rowMsgs, startRowSignIn };', ctx);
       return Object.assign(ctx.rig, { posts, ctx });
     };
     const tick = () => new Promise(r => setImmediate(r));
@@ -427,5 +433,53 @@ function fakeStack(tools) {
     A.eq(refused.startRowSignIn('fiverr'), true, 'SIGN IN again starts a new flow');
     A.eq(refused.rowMsgs.get('fiverr').text, 'starting sign-in for Fiverr…', 'the next sign-in attempt replaces the kept refusal');
   }
+  /* ---------- 2026-12-24: the row says what a service is for, the page is read again after a change, and the GitHub code
+     stands in its window ---------- */
+  const says = renderCatalog({ id: 'webflow', name: 'Webflow', authType: 'oauth', url: 'x', blurb: 'Build and publish sites' });
+  A.ok(/<span class="cc-brief" data-tip="Build and publish sites">Build and publish sites<\/span><\/summary>/.test(says) && /aria-label="Connection details for Webflow — Build and publish sites"/.test(says),
+    'a service row says what the service is for, whole in its hover tip and its spoken words, never "sign in" beside a key that says SIGN IN');
+  A.ok(/>Local service · Runs beside you<\/span>/.test(renderCatalog({ id: 'loc', name: 'Loc', local: true, blurb: 'Runs beside you' })), 'a local service says both');
+  A.ok(/>Setup saved<\/span>/.test(savedCard), 'a saved one still says it is saved');
+  const long = 'Search your Fireflies meeting transcripts, summaries, and action items.', needs = renderCatalog({ id: 'fireflies', name: 'Fireflies', authType: 'oauth', url: 'x', blurb: long + ' Needs Fireflies sign-in (OAuth).' });
+  A.ok(!/Needs Fireflies/.test(needs) && needs.includes('<div class="cc-blurb">' + long + '</div>'), 'how it is set up is on its key, not a second time in the line and the opened card');
+  const shot = renderCatalog({ id: 'px', name: 'Px', authType: 'none', url: 'x', blurb: 'Templated image and design rendering at scale — product mockups, social graphics, thumbnails.' });
+  A.ok(/ — product mockups, social graphics, thumbnails\.">Templated image and design rendering at scale<\/span>/.test(shot), 'a long line ends at its first pause, all of it in the hover tip');
+  const liveCard = live => renderCatalog({ id: 'exa', name: 'Exa', installed: true, blurb: 'Search', live });
+  A.ok(/>Connected · 3 tools<\/span>/.test(liveCard({ state: 'up', enabled: true, toolCount: 3 })) && /cc-warning"[^>]*>Not working<\/span>/.test(liveCard({ state: 'error', enabled: true })) && />Switched off<\/span>/.test(liveCard({ state: 'down', enabled: false })) && />Setup saved<\/span>/.test(liveCard({ state: 'connecting', enabled: true })),
+    'YOUR SERVICES says which one works and which does not, as CONNECTED does');
+  const away = renderService({ id: 'stripe', label: 'Stripe', enabled: true, state: 'error', detail: 'connector request failed: fetch failed [ENETUNREACH]', url: 'x' }, 0), refusal = renderService({ id: 'z', label: 'Zapier', enabled: true, state: 'error', detail: 'The key was refused (401)', url: 'x' }, 0);
+  A.ok(away.indexOf('<div class="mc-summary">Stripe could not be reached. Check your internet connection, then press RELOAD.</div>') > 0 && away.indexOf('[ENETUNREACH]') > away.indexOf('<details'), 'a service that could not be reached says so and what to do; the raw line stays in its details');
+  A.ok(refusal.includes('<div class="mc-summary">The key was refused (401)</div>') && refusal.split('The key was refused').length === 2, 'the service\'s own answer stands in the open, once');
+  const lift = (head, ctx) => vm.runInNewContext('(' + A.fnBody(station, head) + ')', ctx);
+  for (const read of [async () => { throw new Error('away'); }, async () => ({ connectors: [] })]) {
+    let platforms = 0, again = null; const el = {};
+    await lift('async function refresh() {\n      try {\n        const j = await Harness.api.get(\'/api/connectors\');', {
+      Harness: { api: { get: read } }, H: { sayUnread: (host, words, f) => { again = f; } }, body: { querySelector: () => el }, listEl: el, lastList: [], renderHandoffs() {}, storageNoticeHtml: () => '', wireRemoveButtons() {}, kyPlatformsRefresh: () => { platforms++; }
+    })();
+    A.eq(platforms, 1, 'every new reading of the connections reads CONNECTED PLATFORMS on the same page again');
+    A.eq(typeof again === 'function', read.toString().includes('away'), 'a reading that failed has the key that reads again');
+  }
+  {
+    const placed = [], cancelled = [], hung = []; let focused = '';
+    const node = name => ({ name, on: {}, attrs: {}, addEventListener(t, f) { this.on[t] = f; }, setAttribute(k, v) { this.attrs[k] = v; }, focus() { focused = this.name; }, scrollIntoView() {} });
+    const parts = {}, notice = Object.assign(node('notice'), { querySelector: q => parts[q] || (parts[q] = node(q)), contains: () => true, removed: 0, remove() { this.removed++; }, show() {}, showModal() {} , style: {} });
+    const controller = new AbortController();
+    const run = lift('async function ccDeviceSignIn(', {
+      document: { createElement: () => notice, body: { appendChild: n => hung.push(n) }, activeElement: null }, window: {}, body: { querySelectorAll: () => [], isConnected: true }, esc: String,
+      ccCancelSignIn: id => { cancelled.push(id); controller.abort(); }, openSignIn: async () => ({ opened: true }), ccPendingWin: new Map(), ccAttempts: new Map(), ccPending: new Set(), ccResetSignBtn() {},
+      ccMsgEl: null, listEl: { querySelector: () => node('row key') }, ccListEl: { querySelector: () => null }, Harness: { api: { post: async () => ({ ok: true, j: { state: 'pending' } }) } }, setTimeout, U: {}
+    })('github', { before: n => placed.push(n), textContent: '' }, { userCode: 'ABCD-1234', url: 'x', expiresIn: 60, attemptId: 'a' }, controller);
+    await Promise.resolve();
+    A.ok(placed[0] === notice && !hung.length, 'the GitHub code stands in the window, above the line that reports it, never in a box on the page');
+    A.eq(focused, '[data-device-copy]', 'the keyboard starts on COPY CODE');
+    let stopped = 0; if (notice.on.keydown) notice.on.keydown({ key: 'Escape', preventDefault() {}, stopPropagation() { stopped++; } });
+    A.eq(cancelled.join() + stopped, 'github1', 'Escape there cancels the sign-in and leaves the window open');
+    A.ok(notice.removed >= 1 && focused === 'row key', 'and the keyboard goes back to the key that asked');
+    controller.abort();
+  }
+  const line = ok => ({ textContent: 'words', on: ok, classList: { contains() { return ok; }, remove() { ok = false; } } });
+  const done = line(true), failed = line(false);
+  lift('function clearDone() {', { msgEl: done, ccMsgEl: failed, kyMsgEl: line(false) })();
+  A.eq([done.textContent, failed.textContent].join('|'), '|words', 'a removed or switched service takes the earlier "connected" words with it; a refusal stays');
   A.report('connectors-ui');
 })().catch(e => { console.log('FAIL: threw ' + (e && e.stack || e)); process.exit(1); });

@@ -37,7 +37,7 @@ function stringEnd(s, i, quote) {
   }
   return s.length;
 }
-function decomment(src) {
+function decomment(src, onText) {
   const s = String(src), n = s.length;
   const blank = (a, b) => s.slice(a, b).replace(/[^\n]/g, ' ');
   let out = '', i = 0, prev = '', depth = 0, inTemplate = false;
@@ -47,6 +47,7 @@ function decomment(src) {
     if (inTemplate) {
       let j = i;
       while (j < n && s[j] !== '`' && !(s[j] === '$' && s[j + 1] === '{')) j += s[j] === '\\' ? 2 : 1;
+      if (onText) onText(i, Math.min(j, n));
       if (j >= n) { out += s.slice(i); break; }
       if (s[j] === '`') { out += s.slice(i, j + 1); i = j + 1; inTemplate = false; prev = '`'; continue; }
       out += s.slice(i, j + 2); i = j + 2; exprDepth.push(depth); depth++; inTemplate = false; prev = '{';
@@ -55,7 +56,7 @@ function decomment(src) {
     const c = s[i], d = s[i + 1];
     if (c === '/' && d === '/') { let e = s.indexOf('\n', i); if (e < 0) e = n; out += blank(i, e); i = e; continue; }
     if (c === '/' && d === '*') { let e = s.indexOf('*/', i + 2); e = e < 0 ? n : e + 2; out += blank(i, e); i = e; continue; }
-    if (c === '\'' || c === '"') { const e = stringEnd(s, i, c); out += s.slice(i, e); i = e; prev = c; continue; }
+    if (c === '\'' || c === '"') { const e = stringEnd(s, i, c); if (onText) onText(i + 1, e - 1 > i && s[e - 1] === c ? e - 1 : e); out += s.slice(i, e); i = e; prev = c; continue; }
     if (c === '`') { out += c; i++; inTemplate = true; continue; }
     if (c === '/' && regexMayStart(prev)) {
       const e = regexEnd(s, i);
@@ -79,4 +80,24 @@ function decomment(src) {
   return out;
 }
 
-module.exports = { decomment };
+/* strings(src) — the words a file can put in front of someone: every string literal and every fixed part of a template,
+   as [{ line, text }], comments and regex literals left out. Two literals joined by a bare + are one text ('FULL ' +
+   'POWER' reads FULL POWER), and the common escapes (\u203a, \n, \') are what they draw. For the lints that hold the
+   app's words to the names on its screen (test/starnet-door-names.test.js). */
+const JOINED = /^['"`]\s*\+\s*['"`]$/;
+const drawn = t => t.replace(/\\(?:u\{([0-9a-f]+)\}|u([0-9a-f]{4})|x([0-9a-f]{2})|(\r\n|[\s\S]))/gi, (m, brace, four, two, one) => brace || four || two
+  ? String.fromCodePoint(parseInt(brace || four || two, 16)) : /[nrt]/.test(one) ? '\n' : /^\s/.test(one) ? '' : one);
+function strings(src) {
+  const parts = [], code = decomment(src, (a, b) => { parts.push([a, b]); }), out = [];
+  let cur = null, line = 1, at = 0;
+  for (const [a, b] of parts) {
+    const raw = code.slice(a, b);
+    if (cur && JOINED.test(code.slice(cur.end, a))) { cur.raw += raw; cur.end = b; continue; }
+    for (; at < a; at++) if (code[at] === '\n') line++;
+    cur = { line, raw, end: b };
+    out.push(cur);
+  }
+  return out.map(p => ({ line: p.line, text: drawn(p.raw) }));
+}
+
+module.exports = { decomment, strings };

@@ -11,10 +11,11 @@ const Intake = (() => {
   let questions = [], idx = 0, accepting = false, running = false;
   let onCommit = null, onDone = null, onLeave = null;
   let escHandler = null;   // document-level Esc-to-leave, live only while the interview is running
+  let round = 0, hush = null;   // which interview this is (a step still waiting from an earlier one does nothing), and what stops the line being typed
 
   const sfx = n => { try { if (typeof SFX === 'object' && SFX[n]) SFX[n](); } catch (_) {} };
   function type(segs, cb) {
-    if (typeof Chat !== 'undefined' && Chat.typeLine) return Chat.typeLine(segs, cb);
+    if (typeof Chat !== 'undefined' && Chat.typeLine) { hush = Chat.typeLine(segs, cb); return hush; }
     if (cb) cb();
     return () => {};
   }
@@ -29,23 +30,25 @@ const Intake = (() => {
     if (typeof Onboarding !== 'undefined' && Onboarding.isRunning && Onboarding.isRunning()) return false;   // never hijack the awakening's COMMS input handler (defense-in-depth; the panel guards too)
     questions = (typeof Interview !== 'undefined') ? Interview.plan({ skip: opts.skip || [] }) : [];
     if (!questions.length) { if (opts.onEmpty) { try { opts.onEmpty(); } catch (_) {} } return false; }
+    // A group shows its own transcript, so the questions would be written where nobody sees them: they are asked in the lead's own chat.
+    if (typeof Workstreams !== 'undefined' && Workstreams.active?.()?.conversationMode === 'group' && typeof App !== 'undefined') App.selectAgent?.('agent');
     onCommit = opts.onCommit || null;
     onDone = opts.onDone || null;
     onLeave = opts.onLeave || null;
-    idx = 0; accepting = false; running = true;
+    idx = 0; accepting = false; running = true; const mine = ++round;
     // typed while a question is still being typed out: hand it back to the composer, never into the void
-    Chat.beginInterview(text => { if (!accepting && String(text == null ? '' : text).trim() && Chat.prefill) { Chat.prefill(text); return; } answer(text, text, false); }, { placeholder: 'tell the station about yourself… (or “skip”)', status: 'getting to know you…' });
+    Chat.beginInterview(text => { if (!accepting && String(text == null ? '' : text).trim() && Chat.prefill) { Chat.prefill(text); return; } answer(text, text, false); }, { keepRows: true, onAway: () => leave(true), placeholder: 'answer here, or “skip”', status: 'getting to know you…' });
     // ESCAPE HATCH (Andrew ask): the interview hijacks COMMS, so the Commander must be able to walk away from the
     // WHOLE thing — not just skip one question at a time. Esc leaves; a "✕ leave interview" chip sits on every
     // question (see ask()). Capture-phase so it wins over any other Esc listener while the interview owns the moment.
     escHandler = e => { if (e.key === 'Escape' && running) { e.preventDefault(); e.stopPropagation(); leave(); } };
     document.addEventListener('keydown', escHandler, true);
-    type([{ text: 'one second, Commander — let me actually get to know you. this shapes how every agent here works for you. answer or tap, “skip” anything — or press Esc to leave the interview.', cps: 48, holdAfter: 250 }], () => setTimeout(ask, 450));
+    type([{ text: 'one second, Commander — let me actually get to know you. this shapes how every agent here works for you. answer or tap, “skip” anything — or press Esc to leave the interview.', cps: 48, holdAfter: 250 }], () => setTimeout(() => ask(mine), 450));
     return true;
   }
 
-  function ask() {
-    if (!running) return;
+  function ask(mine) {
+    if (!running || mine !== round) return;
     const q = questions[idx];
     if (!q) return finish();
     const myIdx = idx;   // bind this question's index so a stale chip row (left over when the user TYPED a
@@ -58,7 +61,7 @@ const Intake = (() => {
     if (q.pre) segs.push({ text: q.pre + ' ', cps: 47, holdAfter: 300 });   // the lead-in and the ask are typed back to back: keep a space between them
     segs.push({ text: q.ask, cps: 47 });
     type(segs, () => {
-      if (!running) return;
+      if (!running || mine !== round) return;
       accepting = true;
       if (Chat.choices) {
         // every question carries a quiet "✕ leave interview" chip alongside its own chips, so the Commander can
@@ -66,7 +69,7 @@ const Intake = (() => {
         // marker answer() reads to tear the interview down instead of advancing.
         const chips = (q.chips ? q.chips.slice() : []).concat([{ label: '✕ leave interview', value: '', leave: true, quiet: true }]);
         Chat.choices(chips, item => {
-          if (!accepting || idx !== myIdx) return;   // ignore a tap meant for a question we've already moved past
+          if (!accepting || idx !== myIdx || mine !== round) return;   // ignore a tap meant for a question we've already moved past
           if (item && item.leave) { leave(); return; }
           answer(item.value != null ? item.value : item.label, item.label, !!item.skip);
         });
@@ -90,7 +93,7 @@ const Intake = (() => {
       if (belief) { try { onCommit(belief); } catch (_) {} sfx('truth'); }   // a soft bell as the station learns one thing about you
     }
     idx++;
-    setTimeout(ask, 520);
+    const mine = round; setTimeout(() => ask(mine), 520);
   }
 
   function detachEsc() { if (escHandler) { document.removeEventListener('keydown', escHandler, true); escHandler = null; } }
@@ -99,13 +102,15 @@ const Intake = (() => {
   // already answered stays banked (each answer committed as it was given); the rest is simply not asked. Dismissal
   // is recorded through the caller's EXISTING waved-off store via onLeave (the curiosity path marks the dimension
   // dismissed so it isn't re-asked this session) — this module invents no persistence of its own.
-  function leave() {
+  // away = the Commander opened another chat (or gave this empty one to another agent): the question is not on the screen any more, so what is
+  // typed next is for the agent they went to. It ends without a goodbye, which would be written in the new chat.
+  function leave(away) {
     if (!running) return;
-    running = false; accepting = false;
+    running = false; accepting = false; if (hush) hush();
     detachEsc();
     if (Chat.endInterview) Chat.endInterview();
-    sfx('close');
-    type([{ text: 'no problem — we’ll leave it there. i kept whatever you did tell me; refine any of it in the COMMANDER dossier whenever.', cps: 48 }], () => {});
+    if (away !== true) sfx('close');
+    if (away !== true) type([{ text: 'no problem — we’ll leave it there. i kept whatever you did tell me; change any of it in CREW › YOU whenever.', cps: 48 }], () => {});
     if (onLeave) { try { onLeave(); } catch (_) {} }
   }
 
@@ -116,7 +121,7 @@ const Intake = (() => {
     if (Chat.endInterview) Chat.endInterview();
     // CLOSING SIGNAL: name the end explicitly and hand the COMMS input back — the interview hijacked it, so
     // "talk to me normally now" tells the Commander the field is theirs again (the exit signal the audit flagged).
-    type([{ text: 'that’s everything — talk to me normally now. i know you a little better, and so does every agent on the station. refine any of it in the COMMANDER dossier whenever.', cps: 48 }], () => {});
+    type([{ text: 'that’s everything — talk to me normally now. i know you a little better, and so does every agent on the station. change any of it in CREW › YOU whenever.', cps: 48 }], () => {});
     if (onDone) { try { onDone(); } catch (_) {} }
   }
 

@@ -13,6 +13,15 @@
 'use strict';
 
 const StationCommands = (() => {
+  /* DID THE NEWEST SAVE LAND? CloudSave.flush() also answers false when nothing was left to send, because a save of another
+     caller that crossed with this one had already carried the change: a rename that was on disk was then reported as refused.
+     flushForUpdate() waits for every write under way and tells the two apart. It is also not ok while a newer save (a run that
+     ends meanwhile) is still queued: that one goes too, as in workflowpanel.js floorUnsaved(), before the change counts as refused. */
+  async function saveLanded() {
+    if (!CloudSave.flushForUpdate) return (await CloudSave.flush({ force: true })) === true;
+    for (let i = 0, end = Date.now() + 3000; i < 3 && (!i || Date.now() < end); i++) if (((await CloudSave.flushForUpdate()) || {}).ok === true) return true;
+    return false;
+  }
   /* ONE resolution law for every name-addressed verb (and the same one team.dispatch applies sidecar-side):
      exact id → exact title → UNIQUE substring; anything else throws with the real names, because a
      plausible-but-wrong session is worse than a refusal the agent can read and correct. */
@@ -43,6 +52,7 @@ const StationCommands = (() => {
     return (Workstreams.list({ includeArchived: !!includeArchived }) || []).filter(w => w && w.kind === 'task');
   }
 
+  function taskInstruction(w) { return (!Workstreams.hasUserTurn(w) && w.taskText) || w.title || ''; }
   function taskView(w) {
     return {
       id: w.id, title: w.title || 'Untitled task', agentId: w.agentId || 'agent',
@@ -56,8 +66,8 @@ const StationCommands = (() => {
     const rows = taskRows(includeArchived);
     const lower = want.toLowerCase();
     const byId = rows.filter(w => w.id === want);
-    const byTitle = rows.filter(w => String(w.title || '').trim().toLowerCase() === lower);
-    const byPart = rows.filter(w => String(w.title || '').toLowerCase().indexOf(lower) >= 0);
+    const byTitle = rows.filter(w => [taskInstruction(w), w.title].some(t => String(t || '').trim().toLowerCase() === lower));
+    const byPart = rows.filter(w => taskInstruction(w).toLowerCase().includes(lower));
     const hits = byId.length ? byId : (byTitle.length ? byTitle : byPart);
     if (hits.length === 1) return hits[0];
     const names = rows.map(w => w.title).filter(Boolean).join(', ');
@@ -75,7 +85,7 @@ const StationCommands = (() => {
       throw new Error('durable task storage is unavailable - no change can be reported as complete');
     }
     App.persist();
-    const landed = await CloudSave.flush({ force: true });
+    const landed = await saveLanded();
     if (!landed) throw new Error('durable task save was refused or unreachable - do not report this change as complete');
     const saved = await CloudSave.pull();
     if (!saved || !proof(saved)) throw new Error('durable task read-back did not confirm the change - do not report it as complete');
@@ -93,12 +103,12 @@ const StationCommands = (() => {
     return hit;
   }
   /* THE NAME A RESULT GIVES A SESSION = the name the rail shows it by (Workstreams.titleOf): only the General home is
-     "General"; an untitled other session is a "New session". A result that said `session: 'General'` for a run filed in a
-     fresh untitled session had the lead tell the Commander the work landed in General while the rail read "New session".
+     "General"; an untitled other session is a "New chat". A result that said `session: 'General'` for a run filed in a
+     fresh untitled session had the lead tell the Commander the work landed in General while the rail read "New chat".
      Lookup is unchanged — an untitled session is still addressed by its id — and the session LISTS keep `title: null` for
-     untitled, so the model can tell an unnamed session from one literally called "New session". */
+     untitled, so the model can tell an unnamed session from one literally called "New chat". */
   function sessionName(w) {
-    if (typeof Workstreams !== 'undefined' && Workstreams.titleOf) return Workstreams.titleOf(w) || 'New session';
+    if (typeof Workstreams !== 'undefined' && Workstreams.titleOf) return Workstreams.titleOf(w) || 'New chat';
     return (w && w.title) || 'General';
   }
   function resolveChat(want) {
@@ -120,7 +130,7 @@ const StationCommands = (() => {
     if (typeof CloudSave === 'undefined' || !CloudSave.flush || !CloudSave.pull) throw new Error('durable agent storage is unavailable; do not report ' + what + ' as done');
     if (App.configSynced && await App.configSynced() === false) throw new Error('the crew roster did not reach the station; ' + what + ' may be local only — do not report it as done');
     App.persist();
-    if (!await CloudSave.flush({ force: true })) throw new Error('the agent save was refused; do not report ' + what + ' as done');
+    if (!await saveLanded()) throw new Error('the agent save was refused; do not report ' + what + ' as done');
     const saved = await CloudSave.pull();
     const row = saved && (((saved.agents || []).find(x => x && x.id === id)) || (saved.agent && saved.agent.id === id ? saved.agent : null));
     if (!check(row || null)) throw new Error('the saved station does not show ' + what + '; do not report it as done');
@@ -167,6 +177,7 @@ const StationCommands = (() => {
     if (act === 'agent.reach') {
       const p = String(a.reach || '').trim();
       if (!App.setExecutionProfile || !await App.setExecutionProfile(x.id, p)) throw new Error('"' + p + '" could not be set (reach is one of station-gear, safe-cell, remote-ssh, trusted-project, this-computer; the station refused it otherwise)');
+      if (typeof StationUI !== 'undefined') StationUI.recheckAccess?.();   // PERMISSIONS shows it at once
       await proveCrewSaved(x.id, r => r && r.executionProfile === p, 'the reach change');
       return { agent: x.name, reach: p, applies: 'next run' };
     }
@@ -177,9 +188,10 @@ const StationCommands = (() => {
     }
     if (act === 'agent.delete') {
       if (x.id === 'agent' || x.role === 'orchestrator') throw new Error(x.name + ' is the Overseer and cannot be deleted');
-      if (!cfg.deleteAgent || !await cfg.deleteAgent(x.id)) throw new Error('the station refused to delete ' + x.name + ' (it may be working right now: stop it first)');
+      const gone = cfg.deleteAgent && await cfg.deleteAgent(x.id);
+      if (!gone) throw new Error('the station refused to delete ' + x.name + ' (it may be working right now: stop it first)');
       await proveCrewSaved(x.id, r => !r, 'the deletion');
-      return { deleted: x.name, id: x.id, note: 'its notebook and workspace were archived, not wiped' };
+      return { deleted: x.name, id: x.id, note: (gone.stayed ? 'some of its files are in use and could not be archived; they stay in its folder' : gone.files ? 'its files (notebook, workspace) were archived, not wiped' : 'it had no files to archive') + (gone.schedules ? '; its ' + gone.schedules + (gone.schedules === 1 ? ' schedule was' : ' schedules were') + ' deleted' : '') };
     }
     throw new Error('unknown agent action "' + act + '"');
   }
@@ -279,6 +291,9 @@ const StationCommands = (() => {
     const current = Channels.runIdOf && Channels.runIdOf(ws.id);
     if (busy && (!runId || String(current || '') !== String(runId))) return false;
     Channels.end(ws.id);
+    // what was typed behind it goes on after a delivery that says how the work ended, by itself; else it comes back (Chat.runOver)
+    const why = (ws.runIds || []).map(String).pop() === String(runId || '') && ws.lastRunReason, how = why && typeof RunOutcome !== 'undefined' && RunOutcome.ofWord(why).outcome;
+    if (typeof Chat !== 'undefined' && Chat.runOver) Chat.runOver(ws.id, !!how && how !== 'stopped');
     return true;
   }
 
@@ -570,6 +585,9 @@ const StationCommands = (() => {
       if (unread.length) out.startsUnread = unread;
       return out;
     });
+    // the workflows made in WORK have no machines: their own file reads them, with this answer's readers
+    if (typeof WorkRoutes !== 'undefined' && WorkRoutes.layout && P.workflowRows) lines.push(...WorkRoutes.layout(st, { Pipeline: P, WorkflowLine: W, facts, plan, who, upper, onCrew, human, why, unread,
+      toolsOf: (aid, id) => toolsAt(aid, id).map(toolName) }));
     // BAYS ON NO LINE: a crewed lone BAY is a complete dock (work addressed to its agent lands there, with its brief and
     // its room's tools — router.stationFor); an uncrewed one does nothing. Never invisible, never only an issue code.
     const onAnyLine = {}; for (const c of comps) for (const b of c.bays) onAnyLine[b.propId] = true;
@@ -623,11 +641,25 @@ const StationCommands = (() => {
   const designOfPlan = (doc, plan, env) => { try { return StationBuilder.reviewPlan ? StationBuilder.reviewPlan(doc, plan, env) : null; } catch (_) { return null; } };
   const designOfFloor = (st, env, opts) => { try { return StationBuilder.review ? StationBuilder.review(st.serialize(), env, opts) : null; } catch (_) { return null; } };
   // the card's drawing for a build card: the newest parked plan with that summary (the card shows the plan's own words)
-  function previewFor(summary) {
+  /* previewFor(cardText) — the picture of the plan an approval card is about. The card's text is the sidecar's (station.js
+     planSummaryFrom): the plan's first line (its card headline, else its summary; a lent plan says whose it is before it),
+     then the edits one per line. A plan matches on that first line AND its own edit lines, so two plans whose counts read
+     alike never swap pictures. */
+  function previewFor(cardText) {
+    const lines = String(cardText || '').split('\n'), head = lines[0];
     let best = null;
-    for (const e of builderPlans.values()) if (e.plan && e.plan.summary === summary && e.plan.preview && Date.now() - e.at <= PLAN_TTL_MS && (!best || e.at >= best.at)) best = e;
+    for (const e of builderPlans.values()) {
+      const pl = e.plan, key = pl && (pl.headline || pl.summary);
+      if (!key || !pl.preview || Date.now() - e.at > PLAN_TTL_MS || (best && e.at < best.at)) continue;
+      if (head !== key && !head.endsWith(': ' + key)) continue;
+      const edits = pl.headline && Array.isArray(pl.edits) ? pl.edits : [];
+      if (edits.some((t, i) => lines[1 + i] !== t)) continue;
+      best = e;
+    }
     return best ? best.plan.preview : null;
   }
+  // the approval card's own words for a plan that has them (a refit): the sidecar parks them for the card, never the model
+  const cardOf = plan => (plan && plan.headline ? { card: { headline: String(plan.headline), edits: (plan.edits || []).map(String) } } : {});
   /* LOOK (2026-10-01): the station as it really renders (the scene pass the stage draws: floors, walls, every piece, light),
      so a model that can see judges its own design and fixes what looks wrong. A room name frames that room up close (one
      tile round it, walls included); no name frames the whole station. WebP (else JPEG), shrunk until it fits one page
@@ -738,7 +770,7 @@ const StationCommands = (() => {
       const want = StationBuilder.sigOf(JSON.parse(JSON.stringify(st.serialize())));
       App.persist();
       const proof = (async () => {
-        if (await CloudSave.flush({ force: true }) !== true) return false;
+        if (!await saveLanded()) return false;
         const saved = await CloudSave.pull();
         return !!(saved && saved.station && StationBuilder.sigOf(saved.station) === want);
       })().catch(() => false);
@@ -832,8 +864,10 @@ const StationCommands = (() => {
       // read from the sidecar as Build mode reads them, so the plan only ever names what the station has
       const ops = Array.isArray(req.refit) ? req.refit : [], want = k => ops.some(o => o && typeof o.op === 'string' && o.op.toLowerCase().trim() === k);
       if (want('folder') || want('bind')) env.services = await builderServices(want('folder'), want('bind'));
+      const inWork = typeof WorkRoutes !== 'undefined' && WorkRoutes.editRefusal && Pipeline.workflowRows && WorkRoutes.editRefusal(st, env, req, o => StationBuilder.lineRef(st.serialize(), env, o.line, typeof o.room === 'string' ? o.room : null));
+      if (inWork) throw new Error(inWork);
       const doc = st.serialize(), p = park(StationBuilder.planEdit(doc, req, env));
-      return { planId: p.planId, summary: p.plan.summary, steps: p.plan.steps, notes: p.plan.notes, design: designOfPlan(doc, p.plan, env), expiresInMinutes: PLAN_TTL_MS / 60000, next: NEXT_STEP };
+      return Object.assign({ planId: p.planId, summary: p.plan.summary, steps: p.plan.steps, notes: p.plan.notes, design: designOfPlan(doc, p.plan, env), expiresInMinutes: PLAN_TTL_MS / 60000, next: NEXT_STEP }, cardOf(p.plan));
     },
     // a line by name or by a machine on it (station.test_line): the routing plan's lineId and its steps in words
     'station.line_ref': (a) => {
@@ -841,9 +875,12 @@ const StationCommands = (() => {
       if (!st || !st.serialize) throw new Error('the station is not ready yet');
       if (typeof StationBuilder === 'undefined' || !StationBuilder.lineRef || typeof Pipeline === 'undefined') throw new Error('this page cannot read its lines yet; reload it');
       const crew = (App.agents ? App.agents() : []).map(x => ({ id: x.id, name: x.name }));
-      const r = StationBuilder.lineRef(st.serialize(), { WorldModel, Pipeline, crew, PropSprites: typeof PropSprites !== 'undefined' ? PropSprites : null }, String((a && a.line) || '').slice(0, 80), a && a.room != null ? String(a.room).slice(0, 60) : null);
+      const env = { WorldModel, Pipeline, crew, PropSprites: typeof PropSprites !== 'undefined' ? PropSprites : null };
+      const name = String((a && a.line) || '').slice(0, 80), room = a && a.room != null ? String(a.room).slice(0, 60) : null;
+      const drawn = () => StationBuilder.lineRef(st.serialize(), env, name, room);
+      const r = typeof WorkRoutes !== 'undefined' && WorkRoutes.find && Pipeline.workflowRows ? WorkRoutes.find(st, env, name, room, drawn) : drawn();
       if (!r || !r.ok) throw new Error((r && r.error) || 'that line could not be found');
-      return { lineId: r.lineId, name: r.name, room: r.room, steps: r.steps, crewed: r.crewed };
+      return Object.assign({ lineId: r.lineId, name: r.name, room: r.room, steps: r.steps, crewed: r.crewed }, r.workflow ? { workflow: true, expectedSteps: r.expectedSteps } : {});
     },
     // a prop the lead just made (station.make_prop): load the MADE BY YOU library so the builder can place it by name
     'station.props_reload': async () => {
@@ -930,7 +967,7 @@ const StationCommands = (() => {
       if (current !== a.previousText && current !== a.text) throw new Error('the document changed; read team.config again before editing');
       App.applyConfig({ [a.field]: a.text }, target.id);
       if (await App.configSynced() !== true) throw new Error('agent roster sync failed; the edit may be local only, do not report completion');
-      if (!await CloudSave.flush({ force: true })) throw new Error('agent save failed; do not report completion');
+      if (!await saveLanded()) throw new Error('agent save failed; do not report completion');
       const saved = await CloudSave.pull();
       const row = saved && ((saved.agents || []).find(x => x.id === target.id) || (saved.agent && saved.agent.id === target.id ? saved.agent : null));
       if (!row || !row.docs || row.docs[a.field] !== a.text) throw new Error('saved agent read-back did not confirm the edit; do not report completion');
@@ -978,9 +1015,10 @@ const StationCommands = (() => {
 
     'station.new_task': async (a) => {
       if (typeof Workstreams === 'undefined' || !Workstreams.create) throw new Error('task board is not ready yet');
-      const title = String((a && a.title) || '').trim().slice(0, 80);
+      const title = String((a && a.title) || '').trim();
       if (!title) throw new Error('a task needs a title');
-      const existing = taskRows(true).find(w => String(w.title || '').trim().toLowerCase() === title.toLowerCase());
+      if (title.length > Workstreams.TASK_MAX) throw new Error('Task exceeds 100,000 characters. Shorten it before adding.');
+      const existing = taskRows(true).find(w => taskInstruction(w).trim().toLowerCase() === title.toLowerCase());
       const agentId = String((a && a.agentId) || '').trim();
       if (agentId && typeof App !== 'undefined' && App.agents && !(App.agents() || []).some(x => x && x.id === agentId)) {
         throw new Error('no crew member with id "' + agentId + '" - use station.crew for the roster, or omit agentId');
@@ -989,25 +1027,27 @@ const StationCommands = (() => {
       if (!ws) throw new Error('the station could not create the task');
       if (existing && existing.archived) Workstreams.archive(existing.id, false);
       if (agentId && ws.agentId !== agentId && !Workstreams.setAgent(ws.id, agentId)) throw new Error('the task could not be assigned');
-      await persistWorkstreams(save => (save.workstreams || []).some(w => w && w.id === ws.id && w.kind === 'task' && !w.archived));
+      await persistWorkstreams(save => (save.workstreams || []).some(w => w && w.id === ws.id && w.kind === 'task' && !w.archived && taskInstruction(w) === taskInstruction(ws)));
       return Object.assign({ created: !existing, duplicate: !!existing, durable: true }, taskView(Workstreams.get(ws.id)));
     },
 
     'station.manage_task': async (a) => {
       const action = String((a && a.action) || '');
       const task = resolveTask(a && a.task, action === 'restore');
-      const before = taskView(task);
+      const before = taskView(task), priorText = task.taskText;
       let removed = false;
       if (action === 'move') {
         const lane = String((a && a.lane) || '');
         if (['todo', 'active', 'shipped'].indexOf(lane) < 0) throw new Error('task lane must be todo, active, or shipped');
         if (task.lane !== lane && !Workstreams.setLane(task.id, lane)) throw new Error('the task could not move');
       } else if (action === 'rename') {
-        const title = String((a && a.title) || '').trim().slice(0, 80);
+        const title = String((a && a.title) || '').trim();
         if (!title) throw new Error('a renamed task needs a title');
-        const clash = taskRows(true).find(w => w.id !== task.id && String(w.title || '').trim().toLowerCase() === title.toLowerCase());
+        const pending = !Workstreams.hasUserTurn(task);
+        if (title.length > (pending ? Workstreams.TASK_MAX : 80)) throw new Error(pending ? 'Task exceeds 100,000 characters.' : 'Task names can be at most 80 characters.');
+        const clash = taskRows(true).find(w => w.id !== task.id && String((pending ? taskInstruction(w) : w.title) || '').trim().toLowerCase() === title.toLowerCase());
         if (clash) throw new Error('a task called "' + title + '" already exists');
-        if (task.title !== title && !Workstreams.rename(task.id, title)) throw new Error('the task could not be renamed');
+        if (pending ? !Workstreams.editTask(task.id, title) : !Workstreams.rename(task.id, title)) throw new Error('the task could not be renamed');
       } else if (action === 'assign') {
         const agentId = String((a && a.agentId) || '').trim();
         if (!agentId) throw new Error('assign needs an agentId');
@@ -1028,12 +1068,12 @@ const StationCommands = (() => {
         const w = rows.find(x => x && x.id === task.id);
         if (!w) return false;
         if (action === 'move') return w.lane === String(a.lane);
-        if (action === 'rename') return w.title === String(a.title).trim().slice(0, 80);
+        if (action === 'rename') return w.title === task.title && w.taskText === task.taskText;
         if (action === 'assign') return w.agentId === String(a.agentId).trim();
         return !!w.archived === (action === 'archive');
       });
       const current = removed ? null : Workstreams.get(task.id);
-      return { changed: removed || JSON.stringify(before) !== JSON.stringify(taskView(current)), removed, durable: true, task: current ? taskView(current) : null, id: task.id };
+      return { changed: removed || priorText !== current.taskText || JSON.stringify(before) !== JSON.stringify(taskView(current)), removed, durable: true, task: current ? taskView(current) : null, id: task.id };
     },
 
     /* Create a NAMED session. Refuses a duplicate title rather than minting a twin: two sessions with one
@@ -1188,11 +1228,14 @@ const StationCommands = (() => {
       if (!r.ok) throw quiet();
       const got = await r.json();
       const provider = String(got.provider || '');
-      if (provider === 'custom' && got.baseUrl) {
+      const url = provider === 'custom' ? String(got.baseUrl || '') : '';
+      if (url && !got.key) {
         if (!h.setBaseUrl) throw new Error('this page cannot save a custom endpoint');
-        await Promise.resolve(h.setBaseUrl(String(got.baseUrl), 'custom'));
+        const put = await Promise.resolve(h.setBaseUrl(url, 'custom'));
+        if (put && put.engine && put.engine.ok === false) throw new Error(put.engine.error || 'the endpoint could not be saved');   // never answered as saved
       }
-      const res = got.key ? await h.validateAndSetKey(String(got.key), provider) : null;
+      // the address is saved with the key, after the provider took them: saved first, a refused key left the old key with the new address
+      const res = got.key ? await h.validateAndSetKey(String(got.key), provider, '', url) : null;
       try { if (typeof ModelDock !== 'undefined' && ModelDock.reflect) ModelDock.reflect(); } catch (_) {}
       try { if (typeof KeyCTA !== 'undefined' && KeyCTA.refresh) KeyCTA.refresh(); } catch (_) {}
       try { if (typeof StationUI !== 'undefined' && StationUI.invalidate) StationUI.invalidate('settings'); } catch (_) {}
@@ -1246,13 +1289,22 @@ const StationCommands = (() => {
       const place = typeof Places !== 'undefined' && Places.get ? Places.get(a && a.place) : null;
       if (!place) throw new Error('there is no StarNet place "' + String((a && a.place) || '') + '"; places: ' + (typeof Places !== 'undefined' ? Places.ids().join(', ') : 'none loaded — reload the page'));
       if (typeof StationUI === 'undefined' || !StationUI.showTerm) throw new Error('the station windows are not ready yet');
+      if (a.preview !== undefined) {
+        const p = Places.appPreview(place, a.preview);
+        if (typeof RoomDisplays === 'undefined' || !RoomDisplays.request)
+          throw new Error('Room displays are unavailable. Reload the station to try again.');
+        if (RoomDisplays.busy()) throw new Error('Finish or cancel the current preview first.');
+        const shown = await RoomDisplays.request({ id: p.app, room: p.room, size: p.size, fromAgent: true });
+        if (shown?.ok !== true || shown.preview !== true) throw new Error('Couldn’t verify the display preview.');
+        return { place: place.id, preview: true };
+      }
       const o = place.open;
       const ag = (o.agent || o.desk) ? resolveAgent(a && a.agent) : null;
       // the ONE opener (app/places.js), with this page's own objects
       const out = await Places.open(place, { ui: StationUI, agentId: ag && ag.id,
         build: typeof Build !== 'undefined' ? Build : null, app: typeof App !== 'undefined' ? App : null, market: typeof Marketplace !== 'undefined' ? Marketplace : null });
       if (ag && out) out.agentName = ag.name || ag.id;
-      if (!out || !out.open) throw new Error(place.words + ' did not open on the Commander\'s screen' + (o.term === 'apps' ? ' (no app exists yet)' : '') + '; tell them where it is instead');
+      if (!out || !out.open) throw new Error(place.words + ' did not open on the Commander\'s screen' + '; tell them where it is instead');
       return Object.assign({ place: place.id, words: place.words }, out);
     },
 

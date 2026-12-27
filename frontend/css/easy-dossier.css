@@ -31,8 +31,28 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info .stat-cell > .stat-val { font-size: 22px !important; line-height: 1 !important; margin: 0 !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-info .stat-cell > .stat-lbl { font-size: 14px !important; margin: 0 !important; }
 
+/* Keep Away work reachable when the dossier shares a narrow window with the category rail. */
+#terms .term.dossier .ag-info .ag-role-line { flex-wrap: wrap; }
+#terms .term.dossier .ag-info .ag-role-line .ag-away { margin-left: 0; white-space: normal; text-wrap: balance; height: auto; }
+#terms .term.dossier .ag-info .ag-name { overflow-wrap: anywhere; }
+#terms .term.dossier .ag-hero { container: agent-brief / inline-size; }
+@container agent-brief (max-width: 310px) {
+  #terms .term.dossier .ag-portrait-wrap { zoom: .7; }
+  #terms .term.dossier .ag-info > .stat-grid > .stat-cell { flex-wrap: wrap; }
+}
+@container agent-brief (max-width: 265px) {
+  html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-hero {
+    & > .ag-portrait-wrap { grid-row: 1; }
+    & .ag-info > :is(.ag-name, .ag-name-edit) { align-self: center; }
+    & .ag-info > :is(.ag-role-line, .ag-tags) { grid-column: 1 / -1; padding-top: 6px; }
+    & .ag-info .ag-role-line .ag-away { margin-left: auto; }
+  }
+}
+
 /* ── BRIEF › purpose: one quiet card ── */
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission { padding: 10px 14px 12px !important; }
+/* its head plate goes to the edge of THIS padding (vector.css pulls every head plate out by the 16px 18px of the big cards) */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission > .ag-mission-lbl { margin: -10px -14px 14px !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-mission :is(.ag-mission-text, .ag-mission-cta) { font-size: 15px !important; line-height: 1.4 !important; }
 
 /* ── BRIEF › SET UP AS: seven tall tiles become ONE card of seven short rows (name · value · the knob that opens it) ── */
@@ -56,50 +76,145 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective[data-access-compact] .ag-can-do { margin: 0 !important; line-height: 1.35 !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-foot-row { margin-top: 8px !important; }
 
-/* ── GROWTH › the level: badge beside the totals, the XP bar full width under both ── */
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero {
-  display: grid !important; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 10px 14px !important; padding: 12px 14px !important;
+/* RECORD and GROWTH share the same compact type and low-contrast panel edges as YOU. */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) :is(.ag-growth,.con-sec[data-section="record"]) {
+  --ag-ink: color-mix(in srgb, var(--ph-bright) 25%, #fff3e4);
+  --ag-sub: color-mix(in srgb, var(--ph) 30%, #ddd4c9);
+  --ag-edge: rgba(var(--ph-rgb), .28);
+  --ag-face: linear-gradient(rgba(var(--ph-rgb), .07), rgba(var(--ph-rgb), .015)), rgba(7,6,10,.55);
+  font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; min-width: 0;
+  & button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; height: auto; }
 }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero > .ag-level-badge { width: 72px; height: 72px !important; flex: none !important; margin: 0 !important; gap: 4px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero > .ag-level-badge strong { font-size: 36px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero > .ag-level-badge span { font-size: 14px !important; letter-spacing: 1.6px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero > .ag-growth-heading { display: contents !important; }
-/* the window, the tab and the roster already name the agent and say GROWTH: the eyebrow and the repeated name step aside */
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-heading > :is(.ag-growth-eyebrow, h3) { display: none !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-heading > p { grid-column: 2; margin: 0 !important; font-size: 16px !important; line-height: 1.3 !important; color: var(--text); }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-heading > .ag-xp-panel { grid-column: 1 / -1; margin: 0 !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero .ag-xp-panel .gx-trk { height: 14px !important; border-radius: 7px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-hero .ag-xp-panel .gx-well { margin-top: 8px !important; padding: 6px 10px !important; }
 
-/* ── GROWTH › the next challenge reads as the quest it is ── */
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge {
-  display: grid !important; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 1px 11px !important; padding: 8px 12px 8px 13px !important;
-  border: 1px solid var(--ph) !important; border-radius: 10px !important;
+/* RECORD. Keep the jump strip for long records, then show each live lane once. */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .con-sec[data-section="record"] {
+  & .cf-nav { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,125px),1fr)); gap: 6px; margin: 0 0 15px; }
+  & .cf-nav-b { padding: 7px 6px; line-height: 1.1; min-width: 0; font-size: 16px; letter-spacing: .5px; }
+  & .con-sec-body:not(:has(.mc-row,.mc-detail,#lb-chat-fold)) > .cf-nav { display: none; }
+  & .sec:not(.con-sec-head) {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 5px 9px;
+    margin: 16px 0 7px; min-width: 0; color: var(--ph);
+  }
+  & .con-lane > .sec:first-child { margin-top: 0; }
+  & .sec .rail-ico { flex: none; width: 19px; height: 19px; }
+  & .sec .sec-l { font-size: 19px; letter-spacing: 1.1px; color: var(--ag-ink); white-space: normal; }
+  & .sec .rec-scope { font-size: 16px; line-height: 1.2; letter-spacing: .6px; color: var(--ag-sub); }
+  & :is(.fb-empty,.mc-row) {
+    display: block; min-width: 0; margin: 0 0 6px; padding: 13px 15px;
+    border: 1px solid var(--ag-edge); border-radius: 10px; background: var(--ag-face); box-shadow: none;
+    font-size: 17px; line-height: 1.3; letter-spacing: .2px; text-align: left; color: var(--ag-sub);
+  }
+  & .fb-empty > span { color: var(--ag-sub); opacity: 1; font-size: 16px; }
+  & .mc-top { min-width: 0; gap: 4px 10px; flex-wrap: wrap; }
+  & .mc-top b { color: var(--ag-ink); font-size: 18px; font-weight: normal; }
+  & :is(.mc-top > *, .mc-url, .mc-detail, .mc-acts, .lb-tx, #rw-msg) {
+    min-width: 0; max-width: 100%; overflow-wrap: anywhere; white-space: normal; line-height: 1.3; font-size: 16px;
+  }
+  & :is(.mc-top .dim,.mc-url,.mc-detail,.mc-acts .dim,.rec-restore-controls) { color: var(--ag-sub); opacity: 1; }
+  & .mc-detail { margin: 5px 0; }
+  & :is(#rw-health[data-state="failing"],.rec-warning) { color: var(--ag-ink); }
+  & :is(.rec-restore-controls,.mc-acts) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  & .rec-restore-controls { min-width: 0; gap: 6px 12px; }
+  /* what a restore undoes stands beside its own CONFIRM; the key stays where it was pressed */
+  & #rw-list .mc-acts { align-items: flex-start; }
+  & #rw-list .mc-acts #rw-msg { flex: 1 1 260px; margin: 0; padding: 3px 0; color: var(--ag-ink); }
+  & .lb-tx-btn { margin-left: auto; flex: none; }
+  & #lb-chat-rows:not([hidden]) { margin-top: 8px; }
+  & :is(#lb-chat-rows,.lb-tx)[hidden], & #rw-msg:empty { display: none !important; }
 }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge > .ez-ico { grid-column: 1; grid-row: 1 / 4; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge > :not(.ez-ico) { grid-column: 2; min-width: 0; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge > span:not(.ez-ico) { font-size: 14px !important; letter-spacing: 1.2px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-next-challenge > b { font-size: 17px; letter-spacing: 1.6px; font-weight: normal; color: var(--ph-bright); }
 
-/* ── GROWTH › the trophy case: one short row per trophy (star · name · how to earn it) ── */
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-achievements { padding: 10px 12px 12px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-achievements .gx-trohead { margin: 0 0 8px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tros { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 4px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tros > .gx-tro {
-  display: grid !important; grid-template-columns: minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 2px 10px; padding: 5px 10px 5px 6px !important; min-height: 0 !important;
+/* GROWTH. Single level badge, selected agent and a segmented XP track. */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth {
+  container: ag-growth / inline-size;
+  & :is(.ag-growth-hero, .ag-next-challenge, .ag-achievements, .gx-2 > div) {
+    background: var(--ag-face); border: 1px solid var(--ag-edge); border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(var(--ph-rgb), .1); min-width: 0;
+  }
+  & .ag-growth-hero {
+    display: grid !important; grid-template-columns: 82px minmax(0,1fr) auto;
+    gap: 5px 16px; align-items: center; padding: 15px 17px;
+  }
+  & .ag-level-badge {
+    grid-row: 1 / 5; justify-self: center; width: 70px; height: 74px; margin: 0; gap: 3px;
+  }
+  & .ag-level-badge span { font-size: 15px; color: var(--ag-sub); letter-spacing: 2px; }
+  & .ag-level-badge strong { font-size: 38px; }
+  & :is(.ag-growth-heading, .ag-xp-panel) { display: contents; }
+  & .ag-growth-eyebrow { display: none; }
+  & .ag-growth-heading h3 { grid-column: 2; margin: 0; font-size: 26px; letter-spacing: 1.5px; color: var(--ag-ink); text-shadow: none; }
+  & .ag-growth-heading p { grid-column: 3; margin: 0; font-size: 18px; color: var(--ag-ink); text-align: right; }
+  & .ag-xp-panel > :is(.gx-row,.gx-trk) { grid-column: 2 / -1; margin: 0 !important; }
+  & .ag-xp-panel .gx-trk {
+    height: 15px; position: relative; border-radius: 5px !important;
+    background: rgba(var(--ph-rgb),.13);
+  }
+  & .ag-xp-panel .gx-trk::after {
+    content: ""; position: absolute; inset: 0;
+    background: repeating-linear-gradient(to right, transparent 0 calc(5% - 2px), rgba(5,4,7,.85) calc(5% - 2px) 5%);
+  }
+  & .gx-row { line-height: 1.2; gap: 3px 10px; letter-spacing: .5px; }
+  & :is(.gx-lbl,.gx-dim,.gx-tag,.gx-row.gx-dim,.ag-growth-station-link) { color: var(--ag-sub) !important; font-size: 16px !important; letter-spacing: .5px; line-height: 1.25; }
+  & .gx-val { font-size: 16px !important; color: var(--ag-ink) !important; }
+  & .gx-well { flex-wrap: wrap; gap: 5px 10px; margin: 9px 0 0; padding: 7px 11px; }
+  & .ag-xp-panel > .gx-well { grid-column: 1 / -1; }
+  & .ag-xp-panel > .gx-row.gx-dim { grid-column: 1 / -1; padding-top: 3px; }
+  & .ag-next-challenge {
+    display: grid; grid-template-columns: 36px minmax(0,1fr) auto; align-items: center; gap: 3px 13px; padding: 12px 15px;
+    background: linear-gradient(110deg, rgba(var(--ph-rgb),.14), transparent 85%), var(--ag-face);
+    border-color: rgba(var(--ph-rgb),.6);
+  }
+  & .ag-next-challenge > .ez-ico { grid-column: 1; grid-row: 1 / 3; width: 36px; height: 36px; }
+  & .ag-next-challenge > .ez-ico svg { width: 22px; height: 22px; }
+  & .ag-next-challenge > span:not(.ez-ico) { grid-column: 2; color: var(--ag-sub); font-size: 15px; letter-spacing: 1.3px; }
+  & .ag-next-challenge > b { grid-column: 2; font-size: 21px; font-weight: normal; color: var(--ag-ink); letter-spacing: 1px; }
+  & .ag-next-challenge > span:last-child { grid-row: 1 / 3; grid-column: 3; color: var(--ag-ink); font-size: 18px; letter-spacing: .3px; }
+  & .ag-achievements { padding: 12px; }
+  & .ag-achievements > .gx-trohead:first-child { margin: -12px -12px 12px; align-items: center; gap: 5px 12px; }
+  & .gx-trohead .gx-sec { background: none; box-shadow: none; padding: 0; }
+  & .gx-trohead .gx-tag { margin-left: 0; }
+  & .gx-tros { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,255px),1fr)); gap: 6px; }
+  & .gx-tros > .gx-tro {
+    display: grid; grid-template-columns: 28px minmax(0,1fr); gap: 2px 10px; align-content: center; min-width: 0;
+    padding: 10px 12px; border: 1px solid rgba(var(--ph-rgb),.16); border-radius: 8px;
+    background: rgba(0,0,0,.25); box-shadow: none;
+  }
+  & .gx-tro > div:first-child { display: contents !important; }
+  & .gx-tro .gl {
+    grid-row: 1 / 3; align-self: center; width: 28px; height: 28px; border: 1px solid var(--ag-edge);
+    border-radius: 7px; color: var(--ag-sub); background: rgba(var(--ph-rgb),.06); box-shadow: none; opacity: 1;
+  }
+  & .gx-tro.on .gl { color: var(--gold); }
+  & .gx-tro.on .gl svg { fill: currentColor; }
+  & .gx-tro.ag-next-trophy .gl { color: var(--ph-bright); border-color: var(--ph); }
+  & .gx-tro .nm { white-space: normal; overflow: visible; color: var(--ag-ink); font-size: 17px; line-height: 1.15; letter-spacing: .7px; }
+  & .gx-tro.off .nm { color: var(--ag-ink); }
+  & .gx-tro .sub { grid-column: 2; margin: 0; color: var(--ag-sub); font-size: 16px; line-height: 1.2; letter-spacing: 0; }
+  & .ag-growth-section-title { font-size: 19px; letter-spacing: 1px; text-transform: uppercase; margin: 17px 0 9px; }
+  & .gx-2 { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }   /* the last row fills the width, whether two or three cards fit */
+  & .gx-2 > div { flex: 1 1 284px; padding: 13px; }
+  & .gx-2 .gx-sec { margin-bottom: 9px; }
+  & .gx-2 .gx-title, & .gx-trohead .gx-title { color: var(--ag-ink); font-size: 19px; letter-spacing: 1px; white-space: normal; }
+  & .gx-2 > div > div:has(> .gx-confnum) { flex-wrap: wrap; }
+  & .gx-confnum { font-size: 30px; line-height: 1; }
+  & .gx-band { font-size: 16px; letter-spacing: 1px; }
+  & .gx-band.cal { color: var(--ag-sub); background: none; box-shadow: none; padding: 0; }
+  & .gx-marknum { display: none; } /* The larger score above already prints this value. */
+  & .gx-zlabels > span { color: var(--ag-sub); font-size: 15px; letter-spacing: .5px; }
+  & .ag-growth-station-link { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 0; }
+
+  @container ag-growth (max-width: 425px) {
+    & .ag-growth-hero { grid-template-columns: 66px minmax(0,1fr); gap: 6px 12px; padding: 13px; }
+    & .ag-level-badge { grid-row: 1 / 3; width: 56px; height: 61px; }
+    & .ag-level-badge strong { font-size: 29px; }
+    & .ag-growth-heading h3 { align-self: end; font-size: 22px; }
+    & .ag-growth-heading p { grid-column: 2; text-align: left; align-self: start; }
+    & .ag-xp-panel > :is(.gx-row,.gx-trk) { grid-column: 1 / -1; }
+    & .ag-xp-panel .gx-sec + .gx-row { margin-top: 6px !important; }
+    & .ag-next-challenge { grid-template-columns: 36px minmax(0,1fr); }
+    & .ag-next-challenge > .ez-ico { grid-row: 1 / 4; }
+    & .ag-next-challenge > span:last-child { grid-row: auto; grid-column: 2; }
+  }
 }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tro > .sub { margin: 0 !important; text-align: right; font-size: 14px !important; line-height: 1.2 !important; color: var(--ph-dim); }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tro .nm { font-size: 15px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tro .gl { flex: 0 0 22px !important; width: 22px !important; height: 22px !important; font-size: 16px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-tro.on .gl { color: var(--gold, var(--ph-bright)); border-color: var(--ph); }
-
-/* ── GROWTH › the three meters, shorter ── */
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-section-title { margin: 12px 0 6px !important; font-size: 16px !important; letter-spacing: 1.6px; text-transform: uppercase; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-2 { gap: 8px !important; margin-bottom: 8px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-2 > div { padding: 10px 14px 12px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-2 .gx-confnum { font-size: 28px !important; line-height: 1 !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth .gx-2 .gx-well { margin-top: 8px !important; padding: 6px 10px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-growth-station-link { margin: 8px 0 !important; }
 
 /* ── MEMORY › HOW IT LEARNS, and any card easy-dossier.js makes: the kit's card ── */
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-card {
@@ -132,13 +247,25 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary > .cf-group-title { grid-column: 2; font-size: 16px !important; line-height: 1.15 !important; letter-spacing: 1.6px !important; text-transform: uppercase; color: var(--ph-bright); }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > summary > .cf-group-summary {
   grid-column: 2; margin: 0 !important; font-size: 14px !important; line-height: 1.2 !important; letter-spacing: .2px; color: var(--ph-dim);
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;   /* one line, as every row: a cut second line stood half faded */
 }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .ez-chev { transform: rotate(45deg); }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .cf-group-title { grid-row: 1 / 3; }
 /* open, the group's own controls say what the one line said */
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group[open] > summary > .cf-group-summary { display: none !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) details.cf-group.ezd-group > .cf-group-body { padding: 12px 14px 14px !important; }
+
+/* a group that holds ONE card is that card: no second frame, sign and name inside it */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) :is(#cf-grp-purpose, #cf-grp-model, #cf-grp-personality) > .cf-group-body > :is(.cf, .cf-card) { margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) :is(#cf-grp-model, #cf-grp-personality) > .cf-group-body > .cf-card > .cf-head, html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #cf-grp-purpose .cf-name { display: none; }
+/* PERSONALITY › Fine-tune: one column for the words, one for what is picked */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-tune-fold .set-row > label { display: inline-block; width: 90px; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-tune-fold .set-row > select { width: 200px; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-tune-fold .set-row > textarea { margin-left: 0; }
+
+/* AWAY WORK is a door in the same strip */
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .cf-group.ezd-door { margin: 0 0 6px; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ezd-door .ez-line { font-size: 14px !important; }
 
 /* ── CONFIG › ACCESS: three answers, each with its one line; the full list of what it can use sits under them ── */
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-chips { display: grid !important; grid-template-columns: minmax(0, 1fr) !important; gap: 6px !important; margin: 8px 0 !important; }
@@ -150,7 +277,7 @@ html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossi
 .ov-vchip.sel > .acc-line { color: inherit; opacity: .86; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-plain:empty { display: none !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) #ag-access-card { margin-bottom: 12px !important; }
-html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 4px !important; margin: 8px 0 !important; }
+html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk-grid { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr) !important; gap: 4px !important; margin: 8px 0 !important; }
 html body:not(.hud-mode):not(.vx-b):not(.ez-off) #screen-game #terms .term.dossier:not(.pw) .ag-effective:not([data-access-compact]) .perk {
   display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 10px; padding: 6px 10px !important; min-height: 0 !important;
 }

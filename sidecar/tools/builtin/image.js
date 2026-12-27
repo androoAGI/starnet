@@ -103,14 +103,18 @@
   const DEFAULT_IMAGE_MODEL  = 'google/gemini-3.1-flash-image';   // text->image; override per call via args.model
   const PREMIUM_IMAGE_MODEL  = 'google/gemini-3-pro-image';       // readable text, hero/marketing quality
   const LEGACY_IMAGE_MODEL   = 'google/gemini-2.5-flash-image';   // known-good everywhere; the fallback wire
-  const DEFAULT_VISION_MODEL = 'google/gemini-2.5-flash';         // image->text (multimodal); override via args.model
+  const DEFAULT_VISION_MODEL = 'google/gemini-3.5-flash-lite';    // image->text (multimodal); override via args.model
   // 2026-09-28 transparency escape: a user asked for "a design with a transparent background" and the agent, stuck
   // on the Gemini default, went hunting for raw API access it can never be given. Live probe on the OpenRouter wire,
-  // same prompt: gemini-3.1-flash-image returned an RGB PNG with a checkerboard PAINTED in ($0.067);
-  // openai/gpt-5-image-mini returned a real RGBA PNG, 66% of its pixels alpha 0 ($0.043).
-  const TRANSPARENT_IMAGE_MODEL    = 'openai/gpt-5-image-mini';   // alpha-capable default for transparent renders
-  const TRANSPARENT_FALLBACK_MODEL = 'openai/gpt-5-image';        // slug-drift net that still outputs alpha
-  const ALPHA_MODEL  = /^openai\/gpt-[\w.-]*image/i;              // OpenRouter slugs known to return an alpha channel
+  // same prompt: gemini-3.1-flash-image returned an RGB PNG with a checkerboard PAINTED in ($0.067).
+  // 2026-12-23: the two models that made real alpha there (gpt-5-image-mini, gpt-5-image) are gone from OpenRouter (404),
+  // so every transparent render failed. Its GPT Image models live on its Images API alone (POST /images, not chat
+  // completions), where background:'transparent' is a real parameter of the 2.5 and 2.6 ones. A base without that route
+  // (StarNet credits, an own endpoint) answers 404: then one try on the chat model that still draws, judged by its bytes.
+  const TRANSPARENT_IMAGE_MODEL    = 'openai/gpt-image-2.6-flare';  // alpha-capable default for transparent renders
+  const TRANSPARENT_FALLBACK_MODEL = 'openai/gpt-5.4-image-2';      // draws over chat completions; paints a checkerboard
+  const IMAGES_API_MODEL = /^openai\/gpt-image-/i;                  // OpenRouter serves these on /images alone
+  const ALPHA_MODEL  = /^openai\/gpt-image-2\.\d/i;                // OpenRouter slugs that take background:'transparent'
   const OPAQUE_MODEL = /^google\/gemini-/i;                       // known never to return one
   // A prompt that plainly wants transparency counts as asking for it. Deliberately narrow: "a transparent glass
   // vase" is a subject, and "no background blur" is a photo note, not a request for alpha.
@@ -196,6 +200,8 @@
     } catch (_) { return null; }
   }
   const GEN_TIMEOUT_MS    = 110000;   // image generation can take 10-40s; the tool-level timeout sits above this
+  // the ChatGPT plan renders slower (a customer's good one took 102 s, 2026-12-22) and may try a second host: one limit for the whole render
+  const CODEX_GEN_TIMEOUT_MS = 240000;
   const ANALYZE_TIMEOUT_MS = 55000;
   const ANALYZE_RETURN_CHARS = 8000;
   const MAX_IMAGE_BYTES   = 8 * 1024 * 1024;   // refuse to read a workspace image larger than this for analysis
@@ -218,7 +224,6 @@
     try { return await promiseFactory(ctrl.signal); }
     finally { clearTimeout(t); if (parentSignal) parentSignal.removeEventListener('abort', abort); }
   }
-  let publicationSequence = 0;
 
   // Pull the first image (data-URL or http URL) out of an OpenRouter chat-completions response. Providers vary:
   // most return choices[0].message.images[] = [{type:'image_url', image_url:{url}}], but some nest the image in
@@ -418,6 +423,7 @@
     const codexCatalogTimeoutMs = Number(deps.codexCatalogTimeoutMs) > 0 ? Number(deps.codexCatalogTimeoutMs) : CODEX_CATALOG_TIMEOUT_MS;
     const orBaseUrl = String(or.baseUrl || deps.baseUrl || '').trim().replace(/\/+$/, '');
     const orUrl = orBaseUrl ? orBaseUrl + '/chat/completions' : DEFAULT_OR_URL;
+    const orImagesUrl = orUrl.replace(/\/chat\/completions$/, '/images');
     const openAIImageUrl = orBaseUrl ? orBaseUrl + '/images/generations' : DEFAULT_OPENAI_IMAGE_URL;
     const openAIEditUrl = openAIImageUrl.replace(/\/images\/generations$/, '/images/edits');
     const codexUrl = (isCodex && orBaseUrl ? orBaseUrl : DEFAULT_CODEX_URL) + '/responses';
@@ -470,6 +476,7 @@
     // project-scoped run lands IN the project (where the lead's fs.read and the shell look), and an absolute path
     // inside a trusted project is allowed; without it (tests, bare rigs) every path stays in the private jail.
     const jail = fsMod.makeFsTools({ fsp, pathMod: P, root: ROOT, pathTrust: typeof deps.pathTrust === 'function' ? deps.pathTrust : undefined })._internals;
+    const saveFirst = require('../../save-first.js').makeSaveFirst({ fsp, pathMod: P, resolveInside: jail.resolveInside });
 
     // args.reference / args.product -> { rel, mime, buffer, url, what } (null when none). A workspace/project image only — the
     // image_analyze jail, read scope — never a URL: every route needs the bytes, and an outside URL is not the Commander's
@@ -510,13 +517,19 @@
       try { why = String(deps.keyGone() || ''); } catch (e) { require('../../failopen.js').note('image.key-gone', e); }
       if (why) throw new Error(why);
     }
-    async function orPost(body, timeoutMs, parentSignal) {
+    /* RUN ATTRIBUTION on the managed route (support 12-10): the StarNet proxy ties each debit to the run that spent it by
+       x-starnet-run-id (providers/registry.js runIdHeader). Image and vision posts went out without it, so the cloud ledger
+       showed a run's image_analyze calls as spend of no run. Our own proxy only: a run id never goes to a third party. */
+    const starnetRunId = (or.provider === 'starnet' && deps.runId != null) ? String(deps.runId).replace(/[^\x21-\x7e]/g, '').slice(0, 128) : '';
+    async function orPost(body, timeoutMs, parentSignal, url) {
       checkCancelled(parentSignal);
       if (!apiKey) throw new Error('STUDIO image generation is unavailable: no media connection is configured. Open SETTINGS and connect an OpenRouter API key for image generation, or link this station to your StarNet account, then retry; no image was produced.');
       keyStillHeld();
-      const res = await withTimeout(signal => doFetch(orUrl, {
+      const headers = { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://starnet.local', 'X-Title': 'STARNET' };
+      if (starnetRunId) headers['x-starnet-run-id'] = starnetRunId;
+      const res = await withTimeout(signal => doFetch(url || orUrl, {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + apiKey, 'Content-Type': 'application/json', 'HTTP-Referer': 'https://starnet.local', 'X-Title': 'STARNET' },
+        headers,
         body: JSON.stringify(body),
         signal
       }).then(async r => {
@@ -531,6 +544,16 @@
         throw new Error(providerLabel + ' ' + res.status + ': ' + (typeof errMsg === 'string' ? errMsg : JSON.stringify(errMsg)));
       }
       return res.json || {};
+    }
+
+    // One render on the OpenRouter route: chat completions, or its Images API for the models it serves nowhere else.
+    function orImagePost(model, chatBody, prompt, inputs, transparent, signal) {
+      if (!IMAGES_API_MODEL.test(model)) return orPost(Object.assign({ model }, chatBody), GEN_TIMEOUT_MS, signal);
+      const body = { model, prompt };
+      if (chatBody.image_config) body.aspect_ratio = chatBody.image_config.aspect_ratio;
+      if (transparent) { body.background = 'transparent'; body.output_format = 'png'; }
+      if (inputs.length) body.input_references = inputs.map(i => ({ type: 'image_url', image_url: { url: i.url } }));
+      return orPost(body, GEN_TIMEOUT_MS, signal, orImagesUrl);
     }
 
     async function openAIImagePost(body, timeoutMs, parentSignal) {
@@ -707,7 +730,7 @@
 
     // ---------------- image_generate ----------------
     const generateTool = {
-      name: 'image_generate', capability: 'studio', impact: 'none', scope: 'write', requiresConsent: true, timeoutMs: GEN_TIMEOUT_MS + 15000,
+      name: 'image_generate', capability: 'studio', impact: 'none', scope: 'write', requiresConsent: true, timeoutMs: (isCodex ? CODEX_GEN_TIMEOUT_MS : GEN_TIMEOUT_MS) + 15000,
       description: 'Generate an image from a text prompt and SAVE it to a file (returns the absolute saved location + a viewer URL). ' +
         'A relative "path" lands in the project folder when this conversation is scoped to a trusted project, otherwise in your private workspace; an absolute "path" inside a trusted project folder saves there. ' +
         'Use for any "draw / create / generate an image of …" request. Optional "model" picks the image model: ' +
@@ -779,6 +802,11 @@
         const imagesApi = !isCodex && protocol === 'openai-images';
         if (prod && imagesApi && /^dall-e-/i.test(model)) throw new Error(model + ' cannot take a product photo, so it could only draw a lookalike of ' + prod.rel + '. Call again without that model override. No image was produced.');
         if (prod && imagesApi && !EDIT_MIME.test(prod.mime)) throw new Error('the OpenAI Images API takes a PNG, JPEG or WEBP product photo, not ' + prod.mime + ' (' + prod.rel + '). Save the photo in one of those formats and call again. No image was produced.');
+        // where it will be saved, proven before anything is sent (save-first.js): a refused folder costs nothing
+        const wantPath = String(args.path || '').trim();
+        const named = /\.[a-z0-9]+$/i.test(wantPath);
+        const save = await saveFirst.begin(aid, wantPath ? (named ? wantPath : wantPath + '.png') : 'images/gen.png', ctx, { exact: named });
+        checkCancelled(signal);
         // #164: the last free moment. Nothing has been sent, so nothing is charged.
         const stop = !isCodex && spendStop ? await spendStop({ signal: ctx && ctx.signal, holdTimeout: ctx && ctx.holdTimeout }) : '';
         if (stop) {
@@ -793,11 +821,21 @@
         const refPrompt = inputLead(prod, ref) + genPrompt;
         const baseBody = { messages: [{ role: 'user', content: inputs.length ? [{ type: 'text', text: refPrompt }].concat(inputs.map(i => ({ type: 'image_url', image_url: { url: i.url } }))) : genPrompt }], modalities: ['image', 'text'] };
         if (aspect) baseBody.image_config = { aspect_ratio: aspect };
-        let data;
+        await save.startRestorePoint();   // the files there now are noted, then the restore point runs beside the render, never after it
+        checkCancelled(signal);
+        let data, fellBack = false;
         if (isCodex) {
           // the hosted tool takes the Images API's own parameters; quality is pinned (see CODEX_IMAGE_QUALITY)
-          data = await codexImagePost({ model, size: openAIImageSize(shape), quality: CODEX_IMAGE_QUALITY, background: transparent ? 'transparent' : 'opaque' },
-            refPrompt, GEN_TIMEOUT_MS, signal, inputs.map(i => i.url), prompt);
+          let renderSignal = null;
+          try {
+            data = await withTimeout(s => { renderSignal = s; return codexImagePost({ model, size: openAIImageSize(shape), quality: CODEX_IMAGE_QUALITY, background: transparent ? 'transparent' : 'opaque' },
+              refPrompt, CODEX_GEN_TIMEOUT_MS, s, inputs.map(i => i.url), prompt); }, CODEX_GEN_TIMEOUT_MS, signal || deps.signal);
+          } catch (e) {
+            checkCancelled(signal || deps.signal);
+            // the request is sent with store:false, so there is no id a late picture could be fetched by: say so instead of "verify first"
+            if (renderSignal && renderSignal.aborted) throw new Error('ChatGPT did not return the image within ' + CODEX_GEN_TIMEOUT_MS / 1000 + ' seconds. No image was saved, and ChatGPT keeps no copy StarNet could fetch later, so there is nothing to look for: calling again starts a new image.');
+            throw e;
+          }
         } else if (protocol === 'openai-images') {
           const body = { model, prompt: genPrompt, size: openAIImageSize(shape) };
           // gpt-image models take transparency as a parameter (gpt-image-2: preview since 2026-08-20). Alpha needs
@@ -823,22 +861,23 @@
           }
           if (!data) data = await openAIImagePost(body, GEN_TIMEOUT_MS, signal);
         } else try {
-          data = await orPost(Object.assign({ model }, baseBody), GEN_TIMEOUT_MS, signal);
+          data = await orImagePost(model, baseBody, refPrompt, inputs, transparent, signal);
         } catch (e) {
           // slug-drift safety net: if the CHOSEN model is rejected as unknown/unavailable (400/404 "not a valid
           // model" / "no endpoints"), retry ONCE on the known-good legacy slug instead of failing the whole task.
           // Only for model-shaped rejections — a rate-limit/timeout/content error propagates untouched.
           checkCancelled(signal);
           const msg = String((e && e.message) || e);
-          const modelish = /\b(400|404)\b/.test(msg) && /model|endpoint/i.test(msg);
-          // A transparent render never falls back onto an opaque-only model.
+          const modelish = (/\b(400|404)\b/.test(msg) && /model|endpoint/i.test(msg)) || (IMAGES_API_MODEL.test(model) && /\b40[45]\b/.test(msg));
+          // A transparent render keeps off Gemini (it paints a checkerboard); what comes back is judged by its bytes.
           const fallback = transparent ? TRANSPARENT_FALLBACK_MODEL : LEGACY_IMAGE_MODEL;
           if (!modelish || model === fallback) throw e;
-          model = fallback;
-          data = await orPost(Object.assign({ model }, baseBody), GEN_TIMEOUT_MS, signal);
+          if (transparent) switchNote = model + ' could not be reached on this connection, so ' + fallback + ' rendered this';
+          model = fallback; fellBack = true;
+          data = await orImagePost(model, baseBody, refPrompt, inputs, transparent, signal);
         }
         checkCancelled(signal);
-        const url = gptImageRoute ? parseOpenAIImageResponse(data) : parseImageFromResponse(data);
+        const url = (gptImageRoute ? '' : parseImageFromResponse(data)) || parseOpenAIImageResponse(data);
         if (!url) {
           const txt = textFromResponse(data);
           throw new Error('model returned no image' + (txt ? ' (' + txt.slice(0, 200) + ')' : '') + ' — is "' + model + '" an image-output model?');
@@ -881,7 +920,8 @@
             alphaNote = '\nTransparent background verified in the saved file: ' + cov.clearPct + '% of pixels are see-through.';
           } else if (cov.state === 'opaque') {
             alphaNote = '\nNOT TRANSPARENT: ' + cov.why + '. A checkerboard in the picture is painted, not transparency, so do not ' +
-              'describe this image as transparent. ' + (!gptImageRoute && !ALPHA_MODEL.test(model)
+              'describe this image as transparent. ' + (fellBack ? 'This connection reaches no model that makes a transparent background: do not retry, tell the user plainly.'
+              : !gptImageRoute && !ALPHA_MODEL.test(model)
                 ? 'Retry with transparent:true and no model override, which uses a model that outputs alpha.'
                 : 'The model ignored the request: retry once, and if it is still opaque tell the user plainly.');
           } else {
@@ -898,26 +938,20 @@
           const h = require('node:crypto').createHash('sha1').update(buffer).digest('hex').slice(0, 12);
           rel = 'images/gen-' + h + ext;
         }
-        // project-scoped run: a relative path lands in the project folder (issue #77, same rule as fs.write #60)
-        const placed = await jail.resolveInside(aid, rel, { scope: 'write', ctx });   // throws on escape / '..' / untrusted
-        const abs = placed.abs;
+        // project-scoped run: a relative path lands in the project folder (issue #77, same rule as fs.write #60); proven
+        // above, before the render (throws there on escape / '..' / untrusted)
+        const placed = await save.target(rel);
+        let abs = placed.abs, besideNote = '';
         checkCancelled(signal);
-        await fsp.mkdir(P.dirname(abs), { recursive: true });
-        checkCancelled(signal);
-        // Stage bytes separately: abort during a write must not truncate an existing output.
-        const staging = abs + '.pending-' + process.pid + '-' + (++publicationSequence);
-        try {
-          await fsp.writeFile(staging, buffer, { flag: 'wx' });
-          checkCancelled(signal);
-          // A bounded atomic publication in the same event-loop turn as the cancellation check.
-          // An acknowledged cancel cannot interleave between this fence and the rename/event.
-          require('node:fs').renameSync(staging, abs);
+        // Staged beside the target, then one rename: a stop during the write leaves an existing file as it was (save-first.js publish).
+        await save.publish(abs, buffer, { check: () => checkCancelled(signal), published: spot => {
+          if (spot !== abs) {
+            besideNote = '\nSaved beside ' + rel + ', which already exists and was left alone: no restore point holds this version of it yet, or it could not be replaced.';
+            rel = rel.slice(0, rel.length - P.basename(abs).length) + P.basename(spot);
+            placed.abs = abs = spot;
+          }
           emitDeliverable(ctx, aid, rel);
-        } finally {
-          await fsp.unlink(staging).catch(e => {
-            if (!e || e.code !== 'ENOENT') require('../../failopen.js').note('image.staging-cleanup', e);
-          });
-        }
+        } });
         const where = await jail.outputPlacement(aid, placed);
         const viewer = where.viewer;
         const caption = textFromResponse(data);
@@ -939,7 +973,7 @@
             : '\nCost: $' + knownUsd.toFixed(4) + ' (the provider\'s figure), counted toward the spending limits.';
         return {
           content: 'Generated and saved ' + rel + ' (' + kb + ', ' + mime + ', model ' + model + shapeNote + sizeNote + ').' +
-            (switchNote ? '\nModel: ' + switchNote + '.' : '') + alphaNote + productNote + referenceNote + costNote +
+            besideNote + (switchNote ? '\nModel: ' + switchNote + '.' : '') + alphaNote + productNote + referenceNote + costNote +
             '\n' + where.line +
             (viewer ? '\nView: ' + viewer : '') + (caption ? '\nModel note: ' + caption : ''),
           summary: 'image → ' + rel
@@ -984,12 +1018,29 @@
     //      so a dead/broke key degrades to the model the user is already paying for, not to a key demand.
     // Only when BOTH routes are absent/fail does this throw — with an error naming what actually happened.
     function clip(text) { return text.length > ANALYZE_RETURN_CHARS ? text.slice(0, ANALYZE_RETURN_CHARS) + '\n…[truncated]' : text; }
-    async function analyzeViaAux(content) {
+    async function analyzeViaAuxRoute(content) {
       const text = String(await auxVision({ messages: [{ role: 'user', content }], timeoutMs: ANALYZE_TIMEOUT_MS }) || '').trim();
       if (!text) throw new Error('the session model returned no text for the image — it may not support vision');
       return text;
     }
-    async function analyzeImageUrl(url, question, modelOverride) {
+    /* A VISION CALL ASKS BEFORE IT SPENDS, like a generation (support 12-10: image_analyze / browser.vision went out on the
+       run's own paid model with no check at all, so a run at its PER RUN cap could keep paying for pictures). The same
+       spendStop (spend.js makeMediaSpendCheck: the run's cap, its family's pool, the day/global limits), answered by
+       spendEnd however the call ends. A vision answer is text, never an image of unknown cost: it reports unknown 0. */
+    async function analyzeImageUrl(url, question, modelOverride, call) {
+      if (!(protocol === 'openrouter-chat' && !!apiKey) && !auxVision) throw new Error('no vision route available — no OpenRouter API key is connected and no session provider is wired');
+      const stop = spendStop ? await spendStop({ signal: call && call.signal, holdTimeout: call && call.holdTimeout }) : '';
+      if (stop) {
+        const why = typeof stop === 'string' ? stop : stop.why;
+        const todo = typeof stop === 'string' ? 'The Commander can change the limit in SETTINGS › USAGE.' : stop.todo;
+        throw new Error('the image was not analyzed: ' + why + '. Nothing was sent and nothing was charged.' + (todo ? ' ' + todo : ''));
+      }
+      const scope = { charges: [], counted: !!spendStop, aux: false };
+      try { return await callScope.run(scope, () => analyzeImageUrlPaid(url, question, modelOverride, scope)); }
+      finally { if (scope.counted && spendEnd) spendEnd({ unknown: 0, charged: scope.charges.length > 0 || scope.aux }); }
+    }
+    async function analyzeImageUrlPaid(url, question, modelOverride, scope) {
+      const analyzeViaAux = content => { scope.aux = true; return analyzeViaAuxRoute(content); };   // the session route books in the host
       const model = String(modelOverride || visionModelNow());
       const q = String(question || '').trim() || 'Describe this image in detail.';
       const content = [
@@ -1032,7 +1083,7 @@
       run: async (args, ctx) => {
         const aid = (ctx && ctx.agentId) || 'agent';
         const url = await imageToUrl(aid, args.image, ctx);
-        const full = await analyzeImageUrl(url, args.prompt, args.model);
+        const full = await analyzeImageUrl(url, args.prompt, args.model, { signal: ctx && ctx.signal, holdTimeout: ctx && ctx.holdTimeout });
         const out = clip(full);
         return { content: out, fullContent: out === full ? undefined : full, summary: 'analyzed image (' + full.length + ' chars)' };
       }

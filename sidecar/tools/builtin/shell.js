@@ -2762,7 +2762,7 @@
         + 'Tests, builds, git, scripts: anything you would type in a terminal. Write it for the shell on the [RUNTIME] Shell line. '
         + 'Your working directory PERSISTS across calls (a `cd` carries over); pass cwd to run from a specific existing folder. '
         + FLOOR_FORMS + ' paths in cmd, and commands that would change the user\'s machine or screen, are refused '
-        + 'in restricted modes; Full Power may run any host command the current OS user can run. '
+        + 'in restricted modes; Full Access may run any host command the current OS user can run. '
         + 'timeoutMs: default 30s, max 10 min (timeout_ms works too). background:true returns a handle '
         + 'at once for long-running processes (dev servers): check shell.bg.status, read its log with '
         + 'shell.bg.read, answer its prompts with shell.bg.write, stop it with shell.bg.kill.',
@@ -2839,12 +2839,12 @@
         if (safetyDeny) throw new Error('refused [' + safetyDeny.kind + ']: this command ' + (sandboxed ? sandboxReason(safetyDeny.reason) : safetyDeny.reason) + '. StarNet task processes preserve the user\'s control of their computer; use browser.test_* for local UI/game verification.' + ruleTag(safetyDeny.kind, safetyDeny.rule, safetyDeny.resolved));
         const runCmd = safety.pinSearch ? PIN_SEARCH_PREFIX + cmd : cmd;   // what the shell is handed; receipts and the ledger keep cmd
         if (!environment) { try { fs.mkdirSync(cwd, { recursive: true }); } catch (_) {} }
+        // '' or the line saying that no restore point could be made; it throws, and nothing starts, while one is still being saved or after a stop (save-first.js)
         const checkpoint = typeof ctx.checkpointMutation === 'function'
-          ? Promise.resolve().then(function () { return ctx.checkpointMutation(hostCwd, 'shell.exec', { always: true }); }).catch(function () { return null; })
-          : Promise.resolve(null);
+          ? require('../../save-first.js').beforeCommand(ctx, hostCwd, 'shell.exec', args && args.background ? 'nothing was started' : 'nothing was run') : Promise.resolve('');
         // H2.2: a long-running process — hand it to the singleton bg manager (detached, ring-buffered, capped)
         // and return immediately. Inherits this run's cwd. Still consent-gated (this IS shell.exec).
-        if (args && args.background) return checkpoint.then(function () {
+        if (args && args.background) return checkpoint.then(function (unprotected) {
           if (!environment && !bg) return { content: 'Background processes are not available in this build.', summary: 'unavailable' };
           const started = environment && typeof environment.startBackground === 'function'
             // ctx.surface (host authority, from runInputContext) rides along so the backend hands this child only
@@ -2853,7 +2853,8 @@
             : bg.start({ agentId: aid, cmd: runCmd, cwd: cwd, isWin: isWin });
           return Promise.resolve(started).then(function (r) {
           const content = r.ok
-            ? 'Started background process ' + r.bgId + ' in your workspace. It keeps running while you work — check it with shell.bg.status (id "' + r.bgId + '"), read its full log with shell.bg.read, send it input with shell.bg.write, stop it with shell.bg.kill.'
+            ? unprotected + 'Started background process ' + r.bgId + ' in your workspace. Check it with shell.bg.status (id "' + r.bgId + '"), read its log with shell.bg.read, send input with shell.bg.write or request a stop with shell.bg.kill.'
+              + (environmentBackendId === 'docker' ? ' This handle tracks the Docker client. A container loopback URL alone cannot prove ownership of a host browser.test_navigate URL. Client exit does not confirm server shutdown.' : '')
             : 'Could not start a background process: ' + r.error;
           // a real handle now exists: its controls ride the next call (a no-op where they were already advertised)
           return r.ok ? { content: content, summary: 'bg started ' + r.bgId, control: { revealTools: BG_CONTROLS.slice() } }
@@ -2880,7 +2881,9 @@
            never closes what it opened. Every other command stays the station's and ends with it. */
         const forPerson = isWin && remoteOwner && (!environment || environmentBackendId === 'local') && !!opensVisibleWindow(cmd, shellDialect);
         const nonce = markerNonce();   // S1: this call's marker token — printed content cannot forge the cwd or exit code (code the command runs could; it already has shell reach)
-        const run = checkpoint.then(function () {
+        let topNote = clampNote;
+        const run = checkpoint.then(function (unprotected) {
+          topNote = unprotected + clampNote;
           return environment && typeof environment.execute === 'function'
             ? environment.execute({ agentId: aid, cmd: buildMarkedCmd(runCmd, markerIsWin, nonce), cwd: cwd, timeoutMs: timeoutMs, maxBytes: MAX_BYTES, signal: ctx.signal, clock: { now: now }, surface: ctx.surface, ledgerCmd: redact(cmd), breakaway: forPerson })
             : runCommand({ spawn: forPerson ? breakaway.spawnVia(spawn) : spawn, cmd: buildMarkedCmd(runCmd, isWin, nonce), cwd: cwd, timeoutMs: timeoutMs, maxBytes: MAX_BYTES, signal: ctx.signal, clock: { now: now }, isWin: isWin, ledger: ledger, ledgerCmd: ledger ? redact(cmd) : '', env: ownEnv || undefined });
@@ -2913,10 +2916,10 @@
             : (typeof res.fullOut === 'string' && res.fullOut ? headTail(fullText, MAX_BYTES) : redact(preview.cleanOut || '(no output)'));
           // the bounded capture (output-capture.js) dropped the middle of a huge output: say so, never imply the saved copy is whole
           const elided = Number(res.fullOutElided) > 0 ? Number(res.fullOutElided) : 0;
-          const content = clampNote + body + '\n[exit ' + exitCode + (res.truncated ? ', output truncated to ' + Math.round(MAX_BYTES / 1000) + 'KB' : '')
+          const content = topNote + body + '\n[exit ' + exitCode + (res.truncated ? ', output truncated to ' + Math.round(MAX_BYTES / 1000) + 'KB' : '')
             + (elided ? ', ' + elided + ' characters from the middle of the output were not kept' : '') + note + ']';
           const fullContent = res.truncated
-            ? clampNote + fullText + '\n[exit ' + exitCode + note + ']'
+            ? topNote + fullText + '\n[exit ' + exitCode + note + ']'
             : undefined;
           try {
             if (typeof ctx.emit === 'function') ctx.emit('shell.exec', {
@@ -2979,12 +2982,12 @@
           const saved = v.outputSpillVerified ? '\n[full output: ' + v.outputBytes + ' bytes durably appended to ' + spillPath(v.outputPath, ctx) + ']'
             : v.outputSpillCapped ? '\n[output log: the first ' + v.outputBytes + ' bytes are durably appended to ' + spillPath(v.outputPath, ctx) + '; the log stopped at its cap, later output is only in the memory ring]'
             : (v.outputSpillError ? '\n[full-output spill failed: ' + v.outputSpillError + ']' : '');
-          const state = v.running ? 'RUNNING' + killNote(v) : v.lost ? 'LOST — ' + (v.remoteBoundary || 'remote process identity is unconfirmed') : 'exited ' + v.exitCode + (v.killed ? ' (killed)' : '') + killNote(v);
-          return withLiveControls({ content: '[' + v.bgId + '] ' + state + ' · ' + v.ms + 'ms · ' + v.cmd + saved + '\n--- output tail ---\n' + redact(v.tail || '(none)'), summary: v.running ? 'running' : v.lost ? 'lost' : 'exited ' + v.exitCode }, [v]);
+          const state = backgroundState(v);
+          return withLiveControls({ content: '[' + v.bgId + '] ' + state + ' · ' + v.ms + 'ms · ' + v.cmd + saved + '\n--- output tail ---\n' + redact(v.tail || '(none)'), summary: v.clientOnly ? state : v.running ? 'running' : v.lost ? 'lost' : 'exited ' + v.exitCode }, [v]);
         }
         const list = await Promise.resolve(source ? source.statusBackground(aid) : bg.status(aid)) || [];
         if (!list.length) return { content: 'No background processes.', summary: '0' };
-        return withLiveControls({ content: list.map(function (v) { return '[' + v.bgId + '] ' + (v.running ? 'RUNNING' : v.lost ? 'LOST (identity mismatch)' : 'exited ' + v.exitCode) + killNote(v) + ' · ' + v.cmd; }).join('\n'), summary: list.length + ' process(es)' }, list);
+        return withLiveControls({ content: list.map(function (v) { return '[' + v.bgId + '] ' + backgroundState(v) + ' · ' + v.cmd; }).join('\n'), summary: list.length + ' process(es)' }, list);
       }
     };
     // a status that SHOWS a running process (one started by another run of this agent while this one ran) brings its
@@ -2995,6 +2998,12 @@
     }
     // A kill is reported only as far as it was proven (shellbg.js killState): never "(killed)" for a tree that
     // may still be running.
+    function backgroundState(v) {
+      if (v.lost) return 'LOST — ' + (v.remoteBoundary || 'remote process identity is unconfirmed');
+      const state = v.running ? 'RUNNING' : 'exited ' + v.exitCode;
+      if (v.clientOnly) return 'host client ' + state + killNote(v) + (v.running ? '' : ' (container process shutdown unverified)');
+      return state + (v.killed && !v.running ? ' (killed)' : '') + killNote(v);
+    }
     function killNote(v) {
       if (!v || !v.killState || v.killState === 'verified') return '';
       if (v.killState === 'pending') return ' (kill in progress — not yet confirmed)';
@@ -3044,7 +3053,8 @@
         const waited = Number(r.waitedMs) || 0;
         const tail = '\n--- output tail ---\n' + redact(r.tail || '(none)');
         if (r.state === 'exited') {
-          return { content: '[' + r.bgId + '] exited ' + r.exitCode + (r.killed ? ' (killed)' : '') + killNote(r) + ' · after waiting ' + waited + 'ms · ' + r.cmd + tail, summary: 'exited ' + r.exitCode };
+          const state = backgroundState(r);
+          return { content: '[' + r.bgId + '] ' + state + ' · after waiting ' + waited + 'ms · ' + r.cmd + tail, summary: r.clientOnly || r.lost ? state : 'exited ' + r.exitCode };
         }
         if (r.state === 'cancelled') {
           return { content: '[' + r.bgId + '] still RUNNING — the wait was cancelled after ' + waited + 'ms · ' + r.cmd + tail, summary: 'wait cancelled' };
@@ -3088,7 +3098,7 @@
         const opts = { offset: args && args.offset, limit: args && args.limit, grep: args && args.grep };
         const r = await Promise.resolve(source ? source.readBackground(aid, id, opts) : bg.read(aid, id, opts));
         if (!r || !r.ok) return { content: 'Could not read: ' + ((r && r.error) || 'unknown error'), summary: 'not read' };
-        const head = '[' + r.bgId + '] ' + (r.running ? 'RUNNING' : 'exited ' + r.exitCode + (r.killed ? ' (killed)' : '')) + ' · ' + r.cmd;
+        const head = '[' + r.bgId + '] ' + backgroundState(r) + ' · ' + r.cmd;
         const scope = r.grep
           ? (r.matchedLines + ' line(s) match "' + r.grep + '" of ' + r.totalLines + ' held; showing ' + r.returned + ' from match ' + (r.offset + 1))
           : ('lines ' + (r.returned ? r.firstLineNo : 0) + '–' + (r.returned ? r.firstLineNo + r.returned - 1 : 0) + ' of ' + r.totalLines + ' held');
@@ -3113,16 +3123,15 @@
        workspace for every shell.bg.* call before any registry gate ran: a status poll re-hashed the tree, and a refused
        write still snapshotted. shell.bg.write now takes its own restore point of the agent workspace (the root the hook
        used; the backend's host mirror off the local backend) through ctx.checkpointMutation, after its input screen.
-       Fail-open, like shell.exec's: a checkpoint is a safety net, never a gate on the write. */
+       The rule for a missing one is shell.exec's (save-first.js beforeCommand). */
     // THE ASSEMBLED LINE (GHSA-2hpj #4): a pipe's partial lines (submit:false), per agent and process, so the line a
     // later newline completes is screened whole, not part by part (input-lines.js; a pipe applies no line editing)
     const bgTyped = (typeof require === 'function') ? require('./input-lines.js').makeInputLines({ editing: false }) : null;
     async function bgWriteCheckpoint(ctx, aid, backendId, jailRoot) {
-      if (!ctx || typeof ctx.checkpointMutation !== 'function') return;
+      if (!ctx || typeof ctx.checkpointMutation !== 'function') return '';
       const hostRoot = environment && typeof environment.workspaceRoot === 'function' && backendId && backendId !== 'local'
         ? environment.workspaceRoot(aid) : jailRoot;
-      try { await ctx.checkpointMutation(hostRoot, 'shell.bg.write', { always: true }); }
-      catch (e) { shellFailNote('shell.bg.checkpoint', e); }
+      return require('../../save-first.js').beforeCommand(ctx, hostRoot, 'shell.bg.write', 'nothing was sent');
     }
 
     /* H2.3 — STDIN. A background process was write-only: an installer that asks one question, or a REPL, sat
@@ -3149,10 +3158,10 @@
 
         if (wantEof) {
           const eofBackendId = environment ? (typeof environment.backendIdFor === 'function' ? environment.backendIdFor(aid) : environment.backendId) : null;
-          await bgWriteCheckpoint(ctx, aid, eofBackendId, environment ? environment.ensureWorkspace(aid) : P.join(ROOT, aid));   // EOF can start the work too
+          const unprotected = await bgWriteCheckpoint(ctx, aid, eofBackendId, environment ? environment.ensureWorkspace(aid) : P.join(ROOT, aid));   // EOF can start the work too
           const c = await Promise.resolve(source && typeof source.closeBackgroundStdin === 'function' ? source.closeBackgroundStdin(aid, id) : bg.closeStdin(aid, id));
           if (bgTyped) bgTyped.clear(aid + '\u0000' + id);   // stdin closed: no part of a line waits any more
-          return { content: c.ok ? (c.alreadyClosed ? 'stdin for ' + id + ' was already closed.' : 'Closed stdin for ' + id + ' (EOF sent).') : ('Could not close stdin: ' + c.error), summary: c.ok ? 'eof' : 'not closed' };
+          return { content: c.ok ? unprotected + (c.alreadyClosed ? 'stdin for ' + id + ' was already closed.' : 'Closed stdin for ' + id + ' (EOF sent).') : ('Could not close stdin: ' + c.error), summary: c.ok ? 'eof' : 'not closed' };
         }
         const input = String((args && args.input) || '');
         if (!input) throw new Error('input is required (or pass eof:true to close stdin)');
@@ -3175,11 +3184,11 @@
             if (whole.risk) throw new Error('refused [' + whole.risk.kind + ']: with what was already sent, this input makes the line "' + line.slice(0, 200) + (line.length > 200 ? '…' : '') + '", which ' + whole.risk.reason + '. A line sent to a shell or REPL runs like a command, so it is screened whole.');
           }
         }
-        await bgWriteCheckpoint(ctx, aid, environmentBackendId, jailRoot);   // after the screen: a refused line snapshots nothing
+        const unprotected = await bgWriteCheckpoint(ctx, aid, environmentBackendId, jailRoot);   // after the screen: a refused line snapshots nothing
         const r = await Promise.resolve(source ? source.writeBackground(aid, id, { input: input, submit: args && args.submit }) : bg.write(aid, id, { input: input, submit: args && args.submit }));
         if (plan && r && r.ok) { if (plan.ok) bgTyped.commit(lineKey, plan); else bgTyped.clear(lineKey); }
         return {
-          content: r.ok ? ('Sent ' + r.bytes + ' byte(s) to ' + id + '. Read what it printed with shell.bg.read.') : ('Could not write: ' + r.error),
+          content: r.ok ? (unprotected + 'Sent ' + r.bytes + ' byte(s) to ' + id + '. Read what it printed with shell.bg.read.') : ('Could not write: ' + r.error),
           summary: r.ok ? 'wrote ' + r.bytes + 'b' : 'not written'
         };
       }
@@ -3193,7 +3202,9 @@
     const bgKillTool = {
       name: 'shell.bg.kill', capability: 'workbench', impact: 'none', scope: 'write', requiresConsent: false,
       timeoutMs: BG_KILL_BUDGET_MS + 10000,
-      description: 'Stop one of your background processes by id (from shell.bg.status). Kills the whole process tree and confirms it is gone.',
+      description: environment && (environment.backendId === 'docker' || environment.backendId === 'ssh')
+        ? 'Request a stop by id (from shell.bg.status). Check the result for confirmation or an unverified stop.'
+        : 'Stop one of your background processes by id (from shell.bg.status). Kills the whole process tree and confirms it is gone.',
       schema: { type: 'object', required: ['id'], properties: { id: { type: 'string' } } },
       run: async function (args, ctx) {
         const aid = safeAgentId((ctx && ctx.agentId) || 'agent');
@@ -3216,10 +3227,11 @@
         }
         /* 'verified' is proof about HOST processes. On a docker/ssh backend the host-side record is the docker exec /
            ssh client, so a verified verdict says nothing about the job inside the container or on the remote host. */
-        const backendId = environment
+        const backendId = r.clientOnly ? 'docker' : environment
           ? (typeof environment.backendIdFor === 'function' ? environment.backendIdFor(aid) : environment.backendId)
           : null;
         const remote = !!(environment && backendId && backendId !== 'local');
+        if (remote && r.alreadyExited) return { content: 'The ' + backendId + ' backend already reported an exit for ' + id + '. Process tree shutdown is unverified.', summary: 'kill unconfirmed' };
         const proven = remote
           ? ' — the kill was sent through the ' + backendId + ' backend, but the process tree inside it could not be confirmed gone (unverified).'
           : (r && r.verified ? ' — the whole process tree (' + (r.killedPids || []).length + ' process(es)) is confirmed gone.' : '.');

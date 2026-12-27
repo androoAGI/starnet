@@ -104,7 +104,7 @@ function boot(history, ledger) {
   const lines = ['function inRoot(projectRoot, p)', 'function deliverableLine(title, agentId, projectRoot)', 'function imageDeliverableLine(title, agentId, projectRoot)', 'function mediaPlayerLine(title, agentId, kind, projectRoot)', 'function openFallback(parent, label, title, agentId, projectRoot)', 'function wireLightbox(a, rel, aid, name, projectRoot)', 'function fileBlobUrl(title, agentId, projectRoot)']
     .map(header => A.fnBody(chat, header)).join('\n');
   const calls = [];
-  const el = () => ({ classList: { add() {} }, appendChild(n) { return n; }, addEventListener() {}, setAttribute() {}, querySelector() { return null; }, style: {} });
+  const el = () => ({ classList: { add() {} }, appendChild(n) { return n; }, addEventListener() {}, setAttribute() {}, querySelector() { return null; }, style: {}, dataset: {} });
   const c = vm.createContext({ calls, noteDeliveryLanding() {}, autoscroll() {}, tauriCore: () => ({}), String, URL, Promise,
     row: () => { const r = { d: el(), body: el() }; return r; },
     document: { createElement: () => Object.assign(el(), { appendChild(n) { return n; } }), createTextNode: () => ({}) },

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autonomy controls — StarNet Docs</title>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
-<link rel="stylesheet" href="docs.css?v=20260913-brand-nav">
+<link rel="stylesheet" href="docs.css?v=20261210-dash">
 </head>
 <body class="docs-page" data-group="Repeat &amp; automate" data-group-id="automation" data-kind="Reference" data-title="Autonomy controls">
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -62,7 +62,7 @@
     <details class="side-group" open>
     <summary class="side-title">Repeat &amp; automate</summary>
     <a href="guides/routines.html">Create repeatable work</a>
-    <a href="skills.html">Skills &amp; routines reference</a>
+    <a href="skills.html">Skills &amp; schedules reference</a>
     <a href="guides/night-shift.html">Set up autonomy</a>
     <a href="autonomy.html" class="active" aria-current="page">Autonomy controls</a>
     </details>
@@ -87,35 +87,81 @@
 <p class="doc-sub">// the station keeps working while you're away — on your leash</p>
 
 <h2 id="the-autonomy-model">The autonomy model</h2>
-<p>Autonomy in StarNet is a dial, not a switch: you set <b>initiative</b> (how proactive agents
-may be) and <b>reach</b> (what they may touch) explicitly. Nothing self-escalates. The honest
+<p>Autonomy in StarNet is a dial, not a switch. Open <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AUTONOMY</b>:</p>
+<ul>
+  <li><b>ON ITS OWN</b> — how much agents may start by themselves. <b>WAIT</b>: nothing, they work when you ask.
+    <b>SUGGEST</b> (where it starts, unless you chose something else during setup): they suggest jobs and wait for your yes.
+    <b>SMALL JOBS</b>: they do small jobs while you are away. <b>FREE</b>: they choose work toward your goals while you are away.</li>
+  <li><b>REACH</b>, under <b>Limits</b> — what such a job leaves for you. <b>OBSERVE</b>: it thinks a job through and notes the idea, with no tools and no files.
+    <b>LOCAL ONLY</b>: finished files, with orders not to send or publish anything. <b>SEND &amp; PUBLISH</b> works the same
+    and gives an agent no new permission. What an agent is able to send is decided by its
+    <a href="guides/crew.html#crew-access">Crew Access</a>.</li>
+  <li><b>JOBS PER DAY</b>, also under <b>Limits</b> — 1, 3, 6 or 12. It starts at 3.</li>
+</ul>
+<p>StarNet does not raise these by itself. The honest
 pitch: StarNet is not an "autopilot for your life" — you direct; it executes and proposes.</p>
 
 <h2 id="night-shift">While you&rsquo;re away</h2>
-<p>When you step away, autonomy takes over: agents pick up standing goals, continue queued
-work, and explore ideas — inside the leash you configured. Every away-run is <b>jailed</b>: real
-deliverables are produced in a sandboxed workshop area, and touching anything outside it
-requires a grant you gave beforehand.</p>
+<p>After 30 minutes without a click or a key you count as away. If ON ITS OWN is set to <b>SMALL JOBS</b> or <b>FREE</b>,
+your Overseer then picks a small job toward your goals, inside the limits you set. StarNet has to stay open for this.
+It builds in a separate folder of its own. Touching anything outside that folder
+needs access you gave beforehand. A finished job waits as a new chat in <b>CREW</b>, for you to keep or toss.
+<a href="guides/night-shift.html">Set up autonomy</a> walks through every setting.</p>
+<p>You can also write the list yourself, for any agent. Open <b>CREW &rsaquo; AGENTS</b>, pick the agent and press <b>AWAY WORK</b>. Tick
+<b>Do these jobs while I&rsquo;m away</b>. To add a job, type <code>/away</code> and what to build in COMMS.
+The agent looks at its list every 6 hours while StarNet is open and scheduling is on. The line under the list says when it looks next.</p>
+
+<h2 id="limits-for-unattended-work">Limits for unattended work</h2>
+<p>Some work starts with nobody at the keyboard: away jobs, schedules, goals, and workflows that start by themselves. These limits hold it back.
+They never hold back what you start yourself.</p>
+<ul>
+  <li><b>Your plan&rsquo;s last 10% stays yours.</b> When a Claude, ChatGPT or Antigravity sign-in reports that 90% of its limit is
+    used, unattended work on it waits until that limit resets. With several sign-ins for one provider, it waits only when all of them are that full.</li>
+  <li><b>A daily count for sign-ins.</b> On providers you signed in to with a plan, unattended work stops at 2 million tokens in 24 hours. Text the
+    model already had in its cache counts at a tenth. It goes on when the older use is more than 24 hours old, or when you press <b>SMALL JOBS</b> or
+    <b>FREE</b> again in AUTONOMY.</li>
+  <li><b>Your spending limits.</b> Work that is paid per use, with an API key or StarNet credits, stops at the dollar amounts in
+    <b>SYSTEM &rsaquo; SETTINGS &rsaquo; USAGE</b>, on the <b>SPENDING LIMITS</b> card. If StarNet cannot read your saved limits, that work waits until you set them again.</li>
+</ul>
+<p>A start that is held back is skipped, not saved up, so nothing rushes in at once later. A schedule that was set to run only once keeps its run.</p>
 
 <h2 id="stopping-work">Stopping work</h2>
-<p>Use Stop in COMMS to interrupt the current run. Pause routines or loops in their own panels, and set ON ITS OWN to WAIT to prevent new away-work. If an older save has automation paused by a previous global stop, use <b>RESUME AUTOMATION</b> to clear that saved pause. Recovery preserves your existing permissions and job settings.</p>
+<p>Use Stop in COMMS to interrupt the current run. Pause a schedule or a goal in <b>WORK &rsaquo; AUTOMATIONS</b>, and set ON ITS OWN to WAIT so that StarNet starts no jobs of its own. One that is already running stops too. A list under <b>AWAY WORK</b> has its own tick: untick <b>Do these jobs while I&rsquo;m away</b> to stop it.</p>
+<p>To stop everything at once, right-click the StarNet icon in the tray (the menu bar on a Mac) and choose <b>Pause Automation (E-STOP)</b>, or ask your Overseer to press the E-STOP. There is no E-STOP button in the window. It does three things:</p>
+<ul>
+  <li>Every running task stops: chats, workflows, helpers, and tasks sent from your phone or a chat app.</li>
+  <li>Schedules, goals and away-work pause, and stay paused after a restart.</li>
+  <li>Messages still waiting in COMMS go back to the message box. Messages waiting from a chat app are not run, and the chat is told.</li>
+</ul>
+<p>Press <b>RESUME AUTOMATION</b> at the top of the window to start schedules, goals and away-work again. Agents can&rsquo;t press it for you. Tasks that were stopped do not start again by themselves: ask again for what you still want. Your permissions and job settings stay the same.</p>
+<p>Quitting StarNet is not an E-STOP. Nothing runs after you quit, and your schedules carry on when you open it again.</p>
+
+<h2 id="getting-a-file-back">Getting a file back</h2>
+<p>Before an agent edits a file or runs a command, StarNet saves a restore point of the folder it works in. To go back, open
+<b>CREW &rsaquo; AGENTS</b>, pick the agent, open <b>RECORD</b> and find <b>RESTORE POINTS</b>. <b>RESTORE</b> undoes all later changes in that folder, also yours, and removes files made since.</p>
+<p>Sometimes a file is not in a restore point: saving was too slow or failed, or your <code>.gitignore</code> leaves the file out. Then the agent&rsquo;s file tools first copy the old version
+into a folder named <code>kept-originals</code> in the agent&rsquo;s workspace. If that fails too, they change nothing. Of each file, the first copy and the newest five stay there.
+A command is different: it still runs when no restore point could be made, its first line says so, and what it changes is not copied.</p>
 
 <h2 id="honest-reporting">Honest reporting</h2>
-<p>When you come back you get a digest of what actually happened: which runs executed, what they
-produced, what they cost, and what was declined or blocked. Deliverables open with one click.
-Work that landed while you were watching is shown as it lands — StarNet distinguishes
-"shown to you" from "done while nobody watched" and never blurs the two.</p>
+<p>When you come back after 30 minutes or more, with StarNet open or closed, and something happened meanwhile, a chat called <b>While you were away</b> tells you about it.
+It lists what is waiting on you, what got done, what was stopped and which ideas were drafted. Buttons under it open the work itself.
+You can reply there to change or continue any of it. If there is nothing new, there is no report.</p>
+<p>What agents started by themselves in the last 24 hours, and what they skipped and why, is always in <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AUTONOMY</b>, under
+<b>Own jobs</b>: press <b>&#9636; LAST REPORT</b>. What work cost is in <b>SYSTEM &rsaquo; SETTINGS &rsaquo; USAGE</b>.</p>
 
 <h2 id="schedules">Schedules</h2>
-<p>Cron-style routines run real agent sessions on a timer — a morning brief, a nightly digest, a
-weekly cleanup. Every scheduled run surfaces as a readable session afterwards: same transcripts,
-same ledger, same honesty as attended work. Scheduled runs can notify you through your
-connected channels when they finish.</p>
+<p>A schedule gives an agent or a workflow a job at the times you choose — a morning brief, a nightly digest, a
+weekly cleanup. Make one in <b>WORK &rsaquo; AUTOMATIONS &rsaquo; SCHEDULES</b>. Every scheduled run leaves a readable chat
+afterwards: same transcripts, same ledger, same honesty as work you watched. To get a short message in a chat app when a schedule has
+something for you, open <b>CONNECT &rsaquo; CHANNELS</b> and tick
+<b>Send completed-work updates</b>. A schedule you set up from inside a chat app sends its result back to that chat. <a href="guides/routines.html">Create repeatable
+work</a> has the steps.</p>
 
 <h2 id="quests">Quests</h2>
-<p>The quest system turns standing goals into visible, refreshing work the station proposes and
-tracks. Quests are generated from your actual dossier and interests — and like everything else,
-a quest card only ever reflects real backing state.</p>
+<p><b>CREW &rsaquo; QUESTS</b> turns your goals into small steps you can see and start. About once a day, and sooner when
+you have finished your steps, StarNet suggests up to three new ones. They come from the goals you set, your profile and your recent work.
+A step only shows as done when the work is there or you confirmed it. <a href="guides/goals.html">Goals, quests &amp; XP</a> explains them.</p>
 
 <nav class="doc-pager" aria-label="More in Repeat &amp; automate"><a class="pg prev" href="guides/night-shift.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Set up autonomy</span></a><a class="pg next" href="index.html#automation"><span class="pg-k">Explore this topic &rarr;</span><span class="pg-t">Repeat &amp; automate</span></a></nav>
   </main>

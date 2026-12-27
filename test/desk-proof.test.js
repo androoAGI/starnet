@@ -13,6 +13,7 @@
      5. the page's fetch wrapper (harness.js deskConfirmation, lifted and run) confirms once and replays with the proof,
         hands a "no" back untouched, and never replays a desktop challenge without the shell. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -85,6 +86,11 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     const blind = D.makeDeskProof({ now: () => 1, randomBytes: rnd });
     const bc = blind.issue({ action: 'grant', scope: 'x' });
     A.eq(bc.codeWhere, '', 'a station that shows its code nowhere says so');
+    let withheld;
+    const quiet = D.makeDeskProof({ now: () => 1, randomBytes: rnd, announce: note => { withheld = note; return false; } });
+    const hidden = quiet.issue({ action: 'bypass-on', scope: '' });
+    A.eq(hidden.codeWhere, '', 'a withheld secret is not advertised to a browser');
+    A.eq(quiet.consume(hidden.id, 'bypass-on', '', withheld.code).reason, 'no-code-shown', 'even the withheld digits cannot authorize a change');
     A.eq(blind.consume(bc.id, 'grant', 'x', '123456').reason, 'no-code-shown', 'and no code is ever right');
     const failing = D.makeDeskProof({ now: () => 1, randomBytes: rnd, announce: () => { throw new Error('console closed'); } });
     const fc = failing.issue({ action: 'grant', scope: 'x' });
@@ -189,7 +195,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     A.eq(gate({ headers: { 'x-starnet-token': API } }, res, 'bypass-on', '', {}), false, 'the app page with no proof does not pass…');
     A.eq(res.headers['X-StarNet-Code'], 'desk_confirm_required', '…it is asked to confirm');
     const body = JSON.parse(res.body);
-    A.ok(body.deskConfirm && body.deskConfirm.mode === 'desktop' && /FULL BYPASS/.test(body.deskConfirm.summary), 'the challenge carries the station\'s own words');
+    A.ok(body.deskConfirm && body.deskConfirm.mode === 'desktop' && /FULL ACCESS OVERRIDE/.test(body.deskConfirm.summary), 'the challenge carries the station\'s own words');
     res = fakeRes();
     A.eq(gate({ headers: { 'x-starnet-token': API, 'x-starnet-desk-proof': body.deskConfirm.id } }, res, 'bypass-on', '', {}), false, 'desktop: an unapproved challenge does not pass');
     res = fakeRes();
@@ -309,18 +315,18 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   A.ok(/if \(typeof o\.confirm === 'function' && !\(await o\.confirm\(proposedReal\)\)\)[\s\S]{0,200}const isGit = await isGitRepoOf\(proposedReal\);\s*const ok = await bless\(proposedReal/.test(read('sidecar/projectbless.js')), 'blessPath asks the desk for the real root after every check and before the grant');
   before('function handleCronCreate(', /grants\.length && !deskGate\(req, res, 'routine-grants'/, /createCronJobFromSpec\(body, \{ grantsConfirmed: grants\.length > 0, scriptDigest, grantDrive, commander: true \}\)/, 'a routine with an unattended grant asks first');
   A.ok(/if \(!\(opts && opts\.grantsConfirmed === true\)\) body = Object\.assign\(\{\}, body, \{ unattendedGrants: \[\] \}\);/.test(A.fnBody(IDX, 'async function createCronJobFromSpec(')), 'every other create path makes a routine with no unattended grant');
-  before('function handleCronUpdate(', /if \(confirm\.length\) \{[\s\S]{0,400}deskGate\(req, res, 'routine-grants'/, /await withCronWrite\(jobs => \{\s*const current = cronStore\.getJob\(jobs, id\);/, 'adding a grant to a routine asks first (removing never does)');
+  before('function handleCronUpdate(', /if \(confirm\.length\) \{[\s\S]{0,700}deskGate\(req, res, 'routine-grants'/, /await withCronWrite\(jobs => \{\s*const current = cronStore\.getJob\(jobs, id\);/, 'adding a grant to a routine asks first (removing never does)');
   {
     // review2 #2: an edit that changes what a granted routine runs keeps its grants only with the desk's yes for the new routine
     const upd = A.fnBody(IDX, 'function handleCronUpdate(');
-    A.ok(/const rewrite = cronStore\.grantsRevokedByEdit\(current, patch\)\.length > 0;[\s\S]{0,200}const stale = cronScriptStale\(current\);\s*const confirm = \(\(rewrite \|\| stale\) && keepGrants\) \? \[\.\.\.wanted\]\.sort\(\) : added;/.test(upd), 'keeping grants through a rewrite (or a changed script file) confirms every grant it keeps');
+    A.ok(/const rewrite = cronStore\.grantsRevokedByEdit\(current, patch\)\.length > 0;[\s\S]{0,200}const stale = !imagesOnly && \(cronScriptStale\(current\) \|\| access\.withheld\.length > 0\);\s*const confirm = \(\(rewrite \|\| stale\) && keepGrants\) \|\| \(stale && !rewrite && added\.length\) \? \[\.\.\.wanted\]\.sort\(\) : added;/.test(upd), 'keeping grants through a rewrite (or a changed script file) confirms every grant it keeps');
     A.ok(/const revoked = cronStore\.grantsRevokedByEdit\(current, patch\);[\s\S]{0,400}const keep = base\.filter\(g => revoked\.indexOf\(g\) < 0 \|\| confirmed\.has\(g\)\);/.test(upd), 'under the lock, a rewrite drops every grant the desk did not just confirm');
     A.ok(/routineGrantScope\(spec, confirm\), routineGrantWords\(spec, confirm, rewrite \|\| stale\)/.test(upd), 'the yes is scoped to the routine as it will run, and says it changed');
     const scope = A.fnBody(IDX, 'function routineGrantScope(');
     for (const f of ['prompt', 'script', 'workdir', 'agentId', 'noAgent', 'enabledToolsets', 'skills', 'contextFrom', 'runsLine']) A.ok(scope.indexOf('s.' + f) > 0, 'the desk scope covers ' + f);
     A.ok(/if \(cronStore\.grantsRevokedByEdit\(cronStore\.getJob\(jobs, id\), patch\)\.length\) patch\.unattendedGrants = \[\];/.test(IDX), 'an app\'s schedule save that rewrites the task drops the grants, whoever saves it');
     const fe = read('frontend/app/windows/routines.js');
-    A.ok(/holds \? \{ id, patch, keepGrants: true \} : \{ id, patch \}/.test(fe) && /response\.code === 'desk_confirm_required' \|\| response\.code === 'desk_only'/.test(fe), 'the edit form asks to keep a granted routine\'s permissions, and can save without them when the desk says no');
+    A.ok(/holds \? \{ id, patch, was, keepGrants: true \} : \{ id, patch, was \}/.test(fe) && /response\.code === 'desk_confirm_required' \|\| response\.code === 'desk_only'/.test(fe), 'the edit form asks to keep a granted routine\'s permissions, and can save without them when the desk says no');
     // review2 #3: the yes is for the script's bytes; a changed file does not run, and the run is handed the recorded digest
     const exec = A.fnBody(IDX, 'async function executeCronScript(');
     A.ok(exec.indexOf('cronScriptStale(job)') > 0 && exec.indexOf('cronScriptStale(job)') < exec.indexOf('cronScriptSpec(job)'), 'a script whose bytes changed is refused before anything runs');
@@ -330,7 +336,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     // final review #2: and the model it runs on
     A.ok(/String\(s\.model \|\| ''\), String\(s\.provider \|\| ''\), String\(s\.grantDrive \|\| ''\)\]/.test(scope), 'the desk scope covers the model, the provider and what they resolve to');
     A.ok(/scriptDigest: \(opts && opts\.grantsConfirmed === true && typeof opts\.scriptDigest === 'string'\) \? opts\.scriptDigest : null,\s*grantDrive: \(opts && opts\.grantsConfirmed === true && typeof opts\.grantDrive === 'string'\) \? opts\.grantDrive : null \}\);/.test(A.fnBody(IDX, 'async function createCronJobFromSpec(')), 'a create keeps only the station\'s own digest and drive, read at the desk\'s yes');
-    A.ok(/routineDriveMoved\(o\.cronGrantDrive, providerId, model, baseUrl, grantedInstructions\.digest\)/.test(IDX) && /cronGrantDrive: job\.grantDrive \|\| null,/.test(read('sidecar/cron-driver.js')) && /cronGrantDrive: job\.grantDrive \|\| null,/.test(IDX), 'the scheduled fire and Run Now hand the recorded drive to the run, which checks it');
+    A.ok(/stamp: o\.cronGrantDrive,[^\n]*\n\s*now: grantedInstructions && routineDriveOf\(providerId, model, baseUrl, grantedInstructions\.digest\),/.test(IDX) && /cronGrantDrive: job\.grantDrive \|\| null,/.test(read('sidecar/cron-driver.js')) && /cronGrantDrive: job\.grantDrive \|\| null,/.test(IDX), 'the scheduled fire and Run Now hand the recorded drive to the run, which checks it');
     A.ok(/workshop: \(call, tool\) => !execution\.taintedBy\(\) && workshopOf\(agentId\),/.test(IDX), 'the away-workshop grant is lifted by taint, as the terminal grant is');
     const parts = A.fnBody(IDX, 'function cronAuthorityParts(');
     A.ok(/runsLine: j\.runsLine === true, scriptDigest: typeof j\.scriptDigest === 'string' \? j\.scriptDigest : null \},/.test(parts), 'the seal covers the digest and every run field of a granted routine');
@@ -338,6 +344,17 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   }
   {
     const roster = A.fnBody(IDX, 'async function handleRoster(');
+    const { localGain } = require('../sidecar/crew-access.js');
+    for (const from of ['remote-ssh','trusted-project']) {
+      A.ok(/screen control and commands/.test(localGain(from, 'station-gear', true)), from+' to Full Station Gear gains local control');
+      A.ok(/commands blocked/.test(localGain(from, 'safe-cell', true)), from+' to Full Safe Cell gains local files but no commands');
+      A.eq(localGain(from, 'station-gear', false), '', 'ordinary ASK keeps its existing profile policy');
+    }
+    A.ok(/run local commands/.test(localGain('safe-cell','station-gear',true)), 'leaving Full Safe Cell lifts the command block');
+    A.eq(localGain('station-gear','safe-cell',true), '', 'entering Safe Cell from Full Station Gear is a narrowing');
+    A.ok(roster.includes('bypass = FULL_ACCESS || masterBypassOn()') && roster.includes("!!bypass || a.approvalMode === 'full'") &&
+      roster.includes('if (gain ||') && roster.includes('if (gains.size) question') && roster.includes('widened.map(id => [previousRoster.get(id), rowOf(id)])'),
+      'actual gains ask under agent, station and launch authority, binding old and new profiles');
     A.ok(roster.indexOf("deskGate(req, res, 'execution-profile'") > 0 && roster.indexOf("deskGate(req, res, 'execution-profile'") < roster.indexOf('replaceAgentRoster(incomingRows)'), 'a wider execution profile asks first');
     A.ok(/profileClamped = widened;[\s\S]{0,300}executionProfile: \(previousRoster\.get\(String\(a\.agentId\)\) \|\| \{\}\)\.executionProfile \|\| 'station-gear'/.test(roster), 'a push that does not ask keeps the profile the station holds');
     // review2 #6 (behaviour in test/roster-raise.http.test.js): what drives a Full Access agent is part of its Full Access
@@ -349,7 +366,9 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
       && roster.indexOf('drop.add(id)') < roster.indexOf('replaceAgentRoster(incomingRows)'), 'under the shell, the served key still cannot change what drives a Full Access agent, or its persona, without dropping it');
     const clientOnly = /const dropFull = cur\.approvalMode === 'full' && !!CLIENT_TOKEN && !apiauth\.apiTokenOk\(req, API_TOKEN\)\s*&& fullAccessDriveOf\(/;
     A.ok(clientOnly.test(A.fnBody(IDX, 'async function handleAgentPersonality(')), 'the headless personality route drops a Full Access agent only for a client-key caller under the shell');
-    A.ok(clientOnly.test(A.fnBody(IDX, 'async function handleAgentModel(')), 'and so does the headless model route');
+    // the model route hands the caller's kind to the one writer every /model shares (a chat's too, which carries no page key)
+    A.ok(/applyAgentModel\(agentId, model, provider, effort, !!CLIENT_TOKEN && !apiauth\.apiTokenOk\(req, API_TOKEN\)\);/.test(A.fnBody(IDX, 'async function handleAgentModel('))
+      && /const dropFull = cur\.approvalMode === 'full' && clientKey && fullAccessDriveOf\(/.test(A.fnBody(IDX, 'async function applyAgentModel(')), 'and so does the headless model route');
     A.ok(!/next\.approvalMode = 'ask';\s*importNotes\.push/.test(IDX), 'a config import that swaps a Full Access agent\'s model or provider leaves it at Full Access');
     A.ok(/keepFull\.length \? \{ keepFull \} : \{\}/.test(read('frontend/app/app.js')) && /settleRefusedRaise\(raise, rosterRefusalWords\(\)\)/.test(read('frontend/app/app.js')) && !/raise\.concat\(keepFull\)/.test(read('frontend/app/app.js')), 'the page still sends keepFull (older stations read it), and on a desk refusal puts back only the agents the dialog asked about (behaviour in test/declined-raise-keeps-others.test.js)');
     // review2 breakages 1 and 2 (behaviour in test/roster-raise.http.test.js)
@@ -367,7 +386,7 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   }
   {
     const acp = read('sidecar/acp/core.js');
-    A.ok(/if \(decision !== 'session' \|\| !r \|\| r\.status !== 403[\s\S]{0,300}decision: 'once' \}\)/.test(acp), 'an editor\'s "for this session" that meets the desk is allowed once');
+    A.ok(/if \(decision !== 'session' \|\| !r \|\| r\.status !== 403[\s\S]{0,300}decision: 'once' \}\)/.test(acp), 'an editor\'s "for this task" that meets the desk is allowed once');
     const sc = read('bin/lib/station-commands.js');
     A.ok(/if \(asked === 'session' && deskRefused\(r\)\)[\s\S]{0,700}decision: 'once', via: 'terminal'/.test(sc), '`starnet allow --session` that meets the desk is allowed once, and says so');
     const dash = read('bin/lib/dashboard.js');
@@ -419,11 +438,11 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
   A.eq(respond.CODES.desk_confirm_required, 403, 'desk_confirm_required is a named 403');
   A.eq(respond.CODES.desk_only, 403, 'desk_only is a named 403');
   A.eq(respond.CODES.desk_locked, 403, 'desk_locked is a named 403');
-  const rs = read('src-tauri/src/main.rs');
+  const rs = readTauriSource();
   const cmd = A.fnBody(rs, 'async fn starnet_desk_confirm(');
   A.ok(/desk_confirm_words_ok\(&id, &title, &summary, &verb\)\?;\s*if !confirm_host_launch\(&app, &title, &summary, &verb\)/.test(cmd), 'the shell checks the words, then shows them in its blocking native dialog');
   A.ok(/post_sidecar_json\(&state, "\/api\/desk\/approve"/.test(cmd), '…and only then reports the yes with its IPC token');
-  A.ok(/starnet_reveal_path,\s*starnet_desk_confirm,/.test(rs), 'the command is registered');
+  A.ok(/(?:commands_artifacts::)?starnet_reveal_path,\s*(?:commands_artifacts::)?starnet_desk_confirm,/.test(rs), 'the command is registered');
 
   // ---- 5. the page's fetch wrapper ----
   const harness = read('frontend/app/harness.js');
@@ -548,5 +567,70 @@ const rnd = n => { const b = Buffer.alloc(n); for (let i = 0; i < n; i++) b[i] =
     A.ok(/client\.onDeskNote\(\(text, kind\) => sayHere\('desk', \[text\]/.test(dash), 'the dashboard shows the codes its station sends');
   }
 
+  // A crew-wide permission is bound to the complete roster even when the
+  // desktop summary is compact. The actual writes must roll back as a unit.
+  {
+    const { applyCrewAccess } = require('../sidecar/crew-access.js');
+    const fullAccessReach = new Function('executionProfiles', A.fnBody(IDX, 'function fullAccessReach(') +
+      '\nreturn fullAccessReach;')(require('../sidecar/execution-profiles.js'));
+    const roster = new Map(Array.from({length: 55}, (_, i) => ['mate' + i,
+      { name: 'MATE', approvalMode: i ? 'ask' : 'full', executionProfile: i ? 'station-gear' : 'remote-ssh', system: 'role ' + i }]));
+    const original = JSON.stringify([...roster]);
+    const raw = new Map(roster), pending = new Set(['mate1']);
+    const body = {preset: 'open', members: [...roster].map(([agentId, a]) => ({agentId, ...a}))};
+    let writes = 0;
+    const asks = [];
+    const opts = {roster, raw, pending, fullAccessReach, fits: s => s.length <= 1200, json: (status, reply) => ({status, reply}),
+      confirm(scope, words) { asks.push({scope, words}); return false; },
+      save() { writes++; return false; }};
+    applyCrewAccess(body, opts);
+    A.ok(asks.length === 1 && asks[0].scope.length < D.CAPS.scope && /all 55 crew members/.test(asks[0].words.summary) &&
+      /Remote SSH only/.test(asks[0].words.summary) && /MATE \(mate54\)/.test(asks[0].words.summary), 'desk approval covers each identity and distinguishes local and remote reach');
+    roster.get('mate54').system = 'changed while confirming';
+    applyCrewAccess(body, {...opts, fits: () => false});
+    A.ok(asks[1].scope !== asks[0].scope && /all 55 crew members/.test(asks[1].words.summary) &&
+      /Autonomy and paused schedules/.test(asks[1].words.summary), 'a late change in a large crew invalidates the proof and limits never truncate the authority');
+    roster.get('mate54').system = 'role 54';
+    roster.get('mate54').track = '12 runs, 11 done';
+    applyCrewAccess(body, opts);
+    A.eq(asks.pop().scope, asks[0].scope, 'an agent that finishes a run while the question is open does not void the yes');
+    delete roster.get('mate54').track;
+    A.ok(!writes && JSON.stringify([...roster]) === original, 'neither pending nor cancelled consent changes a single agent');
+    const torn = applyCrewAccess(body, {...opts, confirm: () => true});
+    A.ok(torn.status === 500 && writes === 1 && JSON.stringify([...roster]) === original &&
+      JSON.stringify([...raw]) === original && pending.has('mate1'), 'a failed durable write restores every agent, raw record and upgrade marker');
+    const blocked = applyCrewAccess(body, {...opts, blocked: 'seal held'});
+    A.ok(blocked.status === 409 && writes === 1 && asks.length === 2, 'an unavailable authority store refuses before any dialog');
+    const initial = ['remote-ssh','safe-cell','station-gear','trusted-project','this-computer','trusted-project'];
+    const expected = [...initial]; expected[3] = 'this-computer';
+    for (const off of ['careful','balanced']) {
+      const crew = new Map(initial.map((executionProfile,i) => ['a'+i, {name:'Mate '+i, executionProfile, approvalMode:i===5?'full':'ask'}]));
+      const members = () => [...crew].map(([agentId, a]) => ({ agentId, ...a }));
+      const sent = [];
+      const hooks = {...opts, roster: crew, raw: new Map(crew), pending:new Set(), save:()=>true,
+        confirm: (scope, words) => {sent.push(words.summary);return true;}};
+      applyCrewAccess({preset:'open', members:members()}, hooks);
+      A.eq(members().map(m=>m.executionProfile), expected, 'only an asking project moves to this computer');
+      A.ok(members().every(m=>m.approvalMode==='full') && sent.length===1 &&
+        ['Remote SSH only','Safe Cell kept','commands blocked','Station Gear kept','Trusted Project kept','Trusted Project → THIS COMPUTER'].every(t => sent[0].includes(t)),
+        'one mixed approval identifies every effective reach and the blocked command conflict');
+      A.ok(['existing unattended jobs','Credential protections and separate confirmations','project .env and .git'].every(t => sent[0].includes(t)) &&
+        !/No approval prompts|includes protected files/.test(sent[0]), 'Full Access warns about unattended work without overstating authority');
+      applyCrewAccess({preset:off, members:members()}, hooks);
+      A.eq(members().map(m=>m.executionProfile), expected, off+' never changes reach when switching Full Access off');
+      A.ok(members().every(m=>m.approvalMode==='ask') && sent.length===1, 'turning Full Access off asks nothing');
+      // the same press again on a crew that asks: the reach the preset stands for. Narrowing asks nothing, project folders are named first
+      const back=new Map([...crew].map(([id,a])=>[id,{...a}])), rows=()=>[...back].map(([agentId,a])=>({agentId,...a})), asked=[];
+      applyCrewAccess({preset:off, members:rows()}, {...hooks, roster:back, raw:new Map(back), confirm:(scope,words)=>{asked.push(words.summary);return true;}});
+      A.eq(rows().map(m=>m.executionProfile), ['remote-ssh','safe-cell',...Array(4).fill(off==='careful'?'station-gear':'trusted-project')], off+' takes local work where it says, Remote SSH and Safe Cell stay');
+      A.ok(rows().every(m=>m.approvalMode==='ask') && asked.length===(off==='careful'?0:1), off==='careful'?'less reach needs no question':'project folders are asked about');
+      const single = {preset:'open', agentId:'a0', members:[members()[0]]};
+      A.eq(applyCrewAccess({...single,agentId:'a1'},hooks).status,409,'single-member proof must match the target');
+      applyCrewAccess(single, hooks);
+      A.ok(members().every((m,i) => m.approvalMode===(i?'ask':'full')) && sent.length===2 &&
+        sent[1].includes('Mate 0') && !sent[1].includes('Mate 1') && sent[1].includes('Remote SSH only') && !sent[1].includes('.env'),
+        'single-agent control cannot affect or authorize a peer');
+    }
+  }
   A.report();
 })().catch(e => { console.error(e); process.exit(1); });

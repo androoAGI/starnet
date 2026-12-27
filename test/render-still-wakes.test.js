@@ -174,7 +174,7 @@ function bootVoice() {
   {
     const has = (sig, re, label) => { const b = A.fnBody(code, sig); A.ok(!!b && re.test(b), label); };
     has('function noteFirstShip(p)', /firstShipPulse = \{ at: \(typeof performance !== 'undefined'\) \? performance\.now\(\) : fnow, tiles: receipt\.tiles \};[^\n]*\n\s*motionWake\(\);/, 'FIRST SHIP: the pulse set in the count read\'s answer wakes the floor (test/first-ship-receipt drives it)');
-    has('function fetchSnapshot()', /reconcileFromSnapshot\(snap\);[^\n]*\n\s*motionWake\(\);/, 'the snapshot reconcile (run clocks, glyphs, queues, lit bodies) wakes the floor');
+    has('function fetchSnapshot()', /reconcileFromSnapshot\(snap, atRequest\);[^\n]*\n\s*motionWake\(\);/, 'the snapshot reconcile (run clocks, glyphs, queues, lit bodies) wakes the floor');
     has('function pollFeedState()', /if \(changed\) \{ routingNags = buildRoutingNags\(\); motionWake\(\); \}/, 'a feed-truth change (the NO FEED callouts) wakes the floor');
     has('function pollLineJobStreams()', /lineJobStream = m;\s*motionWake\(\);/, 'the crate join (which chute a pending crate stands on) wakes the floor');
     has('function pollStepTest()', /noteStepTest\(j\.session \|\| null\); motionWake\(\);/, 'the step-test session (the PAUSED lamp) wakes the floor');

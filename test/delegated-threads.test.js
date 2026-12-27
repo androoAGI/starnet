@@ -41,7 +41,8 @@ const { makeOrchestrationTools } = require('../sidecar/tools/builtin/orchestrati
   A.ok(W.isHidden('w1') && !W.isHidden('orphan') && !W.isHidden('made'), 'isHidden: a worker with its conversation present');
   const hit = W.search('undercut');
   A.eq(hit.length + '|' + hit[0].id + '|' + hit[0].match + '|' + hit[0].workerId, '1|home|delegated|w1', 'a worker\'s words are found as its conversation\'s hit, naming whose work it was');
-  A.eq(W.search('Scan competitors').length, 0, 'a worker\'s title is never a hit of its own');
+  A.eq(W.search('scan comp').map(h => [h.id, h.match, h.workerId, h.snippet]), [['home', 'delegated', 'w1', 'Scan competitors']], 'what a worker was asked finds the conversation that asked, never the worker\'s thread');
+  A.eq(W.search('Lost work').map(h => [h.id, h.match]), [['orphan', 'title']], 'a worker whose conversation is gone is found as itself');
   W.init(JSON.parse(JSON.stringify(W.serialize())));
   A.eq(String(W.get('w1').worker) + '/' + String(W.get('made').worker), 'true/false', 'the worker mark survives a save and reload; an old saved session reads as not-a-worker');
   W.removeByAgent('researcher');
@@ -381,7 +382,7 @@ const roster = new Map([['researcher', { system: 'R', name: 'MIRA' }], ['writer'
   A.ok(/parentStreamId: parentId, worker: true,/.test(sc) && /if \(prompt && !ws\.worker\) turns\.push\(/.test(sc) && /markUnread && !ws\.worker/.test(sc), 'a worker adopted on first delivery is marked a worker, never unread on its own');
   A.ok(/Workstreams\.isHidden && Workstreams\.isHidden\(w\)\) \|\| filed/.test(rs), 'a deliverable\'s "open conversation" never adopts a worker\'s thread as a session');
   A.ok(/overseer\.threads\(\)\.filter\(w => w\.worker !== true\)\.map/.test(idx), 'the lead\'s session list never offers a worker\'s thread');
-  A.ok(/workerThreadIds: \(\) =>/.test(idx) && /workers\.has\(r\.streamId\)/.test(src('sidecar/remote/host.js')), 'nor does the phone');
+  A.ok(/workerThreadIds: \(\) =>/.test(idx) && /if \(!seesStream\(r\.streamId, \{ saved, workers \}\)\) continue;/.test(src('sidecar/remote/host.js')) && /\(read \? read\.workers : workerStreams\(\)\)\.has\(id\)\) return false;/.test(src('sidecar/remote/host.js')), 'nor does the phone');
   A.ok(/Delegated\.presentFor\(activeWs\.id\)/.test(chat), 'Chat.load mounts the card');
   A.ok(html.indexOf('app/overseer.js') >= 0 && html.indexOf('app/delegated.js') > 0, 'the page loads the card module');
   A.ok(/agentId: w\.agentId, parentRunId: w\.parentRunId \|\| '', generation: w\.generation/.test(idx), 'the overseer route carries the card\'s fields');

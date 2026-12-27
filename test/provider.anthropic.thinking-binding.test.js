@@ -134,11 +134,18 @@ function staleHistory() {
   }
 
   // ---- 2. binding generation on adaptive thinking: block_binding + the beta header travel together ----
-  for (const model of ['claude-opus-5-5', 'claude-opus-5.5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-mythos-5-1', 'claude-fable-5-2', 'claude-fable-5.2', 'claude-mythos-5-2', 'claude-mythos-5.2', 'anthropic/claude-opus-5.5', 'claude-haiku-5-5', 'claude-haiku-5.5']) {
+  for (const model of ['claude-opus-5-5', 'claude-opus-5.5', 'claude-sonnet-5-5', 'claude-fable-5-1', 'claude-mythos-5-1', 'claude-fable-5-2', 'claude-fable-5.2', 'claude-mythos-5-2', 'claude-mythos-5.2', 'anthropic/claude-opus-5.5', 'claude-haiku-5-5', 'claude-haiku-5.5',
+    'claude-opus-5-6', 'claude-opus-5.6', 'claude-sonnet-5-6', 'claude-sonnet-5.6']) {
     const up = fakeServer(() => [{ type: 'text', text: 'ok' }]);
     await collect(makeAnthropicProvider({ fetch: up.fetch, key: 'k', reasoningEffort: 'high' }), { model, messages: [{ role: 'user', content: 'hi' }] });
     A.eq(up.posts[0].body.thinking, { type: 'adaptive', block_binding: { prefix_mismatch_behavior: 'drop_block' } }, model + ' -> adaptive + drop_block binding');
     A.eq(up.posts[0].headers['anthropic-beta'], BETA, model + ' -> the binding beta header rides with it');
+  }
+  {
+    // Sonnet 5.6 refuses every OFF, Sonnet 5.5's between_tools included: its OFF is the lowest effort, bound
+    const up = fakeServer(() => [{ type: 'text', text: 'ok' }]);
+    await collect(makeAnthropicProvider({ fetch: up.fetch, key: 'k', reasoningEffort: 'off' }), { model: 'claude-sonnet-5-6', messages: [{ role: 'user', content: 'hi' }] });
+    A.eq([up.posts[0].body.thinking.type, up.posts[0].body.output_config], ['adaptive', { effort: 'low' }], 'Sonnet 5.6 OFF: adaptive at low, never disabled or between_tools');
   }
   {
     // Opus 5.5 OFF still clamps to the lowest effort (thinking cannot be disabled there) — and is bound.

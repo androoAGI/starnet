@@ -14,3 +14,9 @@ The journal this file used to hold is in `docs/archive/2026-12/NEXT-journal-to-2
 ## Repo weight
 
 - `website/app` is a tracked copy of `frontend/` (about 1.4 GB), so every fresh worktree is a 3.4 GB checkout. Serve or build the website's app from `frontend/` instead of tracking a second copy (touches the release pipeline: needs the owner's go).
+
+## Release verification
+
+2026-12-19 - watch-lines-1219 landed locally at 2fa75faba with 2,036 fast checks green. Hold the separate Work editor and required input design for review. Before release, verify that removing the final step or opening older history never shows its delivery as another agent’s reply. Repeat Guardian and installed checks on the final candidate.
+
+2026-12-19 - agy-lead-1218 landed at 030749eea with Guardian 7/7 and local Windows smoke 9/9. Verify Apple Silicon onboarding, startup and spend recovery, managed balance recovery, signed upgrades and a human first run before release.

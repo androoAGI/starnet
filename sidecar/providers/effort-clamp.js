@@ -53,8 +53,11 @@
   const NO_XHIGH_CLAUDE = ['claude-opus-4-6', 'claude-opus-4.6', 'claude-sonnet-4-6', 'claude-sonnet-4.6'];
   // Thinking is ALWAYS ON for these: an explicit {type:'disabled'} is refused at any effort, so 'none' is never
   // offered; saved OFF settings clamp to adaptive thinking at the lowest supported effort.
-  // Opus 5.5 rejects disabled thinking; Opus 5 still supports it, so do not match all Opus 5.x.
-  const ALWAYS_THINKING_CLAUDE = ['claude-fable', 'claude-mythos', 'claude-opus-5-5', 'claude-opus-5.5'];
+  // Opus 5.5 rejects disabled thinking; Opus 5 still supports it, so do not match all Opus 5.x. Opus 5.6 and Sonnet 5.6
+  // take adaptive thinking only: `disabled` and Sonnet 5.5's `between_tools` are both a 400 there (Anthropic's 5.6
+  // migration guides, read 2026-12-23).
+  const ALWAYS_THINKING_CLAUDE = ['claude-fable', 'claude-mythos', 'claude-opus-5-5', 'claude-opus-5.5',
+    'claude-opus-5-6', 'claude-opus-5.6', 'claude-sonnet-5-6', 'claude-sonnet-5.6'];
 
   const modelKey = (id) => String(id == null ? '' : id).toLowerCase();
   function hasAny(id, list) { const k = modelKey(id); for (const s of list) if (k.indexOf(s) >= 0) return true; return false; }

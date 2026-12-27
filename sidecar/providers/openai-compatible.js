@@ -10,7 +10,6 @@
   // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
   const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
 
-  const normalizeFinish = provider.normalizeFinish;
   const { note: failNote } = (typeof require === 'function') ? require('../failopen.js') : { note: function (tag, e) { console.warn('[failopen] ' + tag + ':', (e && e.message) || e); } };
   const classifyApiError = errorClass.classifyApiError;
   const timeouts = provider.timeouts;
@@ -299,19 +298,22 @@
     const text = eb.text;
     const bodyStalled = eb.stalled;
     const e = data && data.error;
-    const message = safeErrorField((e && e.message) || (data && data.message) || text || res.statusText || ('HTTP ' + res.status), 500)
+    // xAI sends a flat envelope { code: 'resource-exhausted', error: 'Too many requests…' } where `error` is a string
+    // and `code` lives at top level: unwrap it so diagnostics keep the full sentence + code instead of raw JSON syntax.
+    const errObj = (e && typeof e === 'object') ? e : null;
+    const message = safeErrorField((typeof e === 'string' ? e : (errObj && errObj.message)) || (data && data.message) || text || res.statusText || ('HTTP ' + res.status), 500)
       + (bodyStalled ? ' (error body did not finish)' : '');
-    const type = safeErrorField(e && e.type, 80);
-    const code = safeErrorField(e && e.code, 80);
+    const type = safeErrorField((errObj && errObj.type) || (data && data.type), 80);
+    const code = safeErrorField((errObj && errObj.code) || (data && data.code), 80);
     // OpenRouter places provider identity in metadata; raw metadata is deliberately ignored because it may
     // contain provider payloads or user content. The managed proxy promotes only this allowlisted field.
-    const providerName = safeErrorField((e && e.provider) || (e && e.metadata && (e.metadata.provider_name || e.metadata.provider)), 100);
+    const providerName = safeErrorField((errObj && errObj.provider) || (errObj && errObj.metadata && (errObj.metadata.provider_name || errObj.metadata.provider)), 100);
     const requestId = safeErrorField(
-      (e && (e.request_id || e.requestId)) || (data && (data.request_id || data.requestId)) ||
+      (errObj && (errObj.request_id || errObj.requestId)) || (data && (data.request_id || data.requestId)) ||
       responseHeader(res, ['x-starnet-request-id', 'x-request-id', 'x-openrouter-request-id', 'request-id']),
       120
     );
-    const upstreamRequestId = safeErrorField(e && e.upstream_request_id, 120);
+    const upstreamRequestId = safeErrorField(errObj && errObj.upstream_request_id, 120);
     const facts = [];
     if (requestId) facts.push('request ' + requestId);
     if (upstreamRequestId) facts.push('upstream ' + upstreamRequestId);
@@ -527,6 +529,7 @@
       let re; try { re = r.match instanceof RegExp ? r.match : new RegExp(String(r.match), 'i'); } catch (_) { return null; }
       return { re, efforts: declaredEffortList(r.efforts) || [], defaultLevel: canonicalEffort(r.default),
         supportsReasoning: typeof r.supportsReasoning === 'boolean' ? r.supportsReasoning : null,
+        supportsTools: typeof r.supportsTools === 'boolean' ? r.supportsTools : null,
         note: (typeof r.note === 'string' && r.note) ? r.note : null };
     }).filter(Boolean);
     function ruleFor(id) { const s = String(id || ''); return reasoningRules.find(r => r.re.test(s)) || null; }
@@ -538,6 +541,7 @@
     const replayReasoning = opts.replayReasoningContent === true;
     function declare(m) {
       if (!m) return m;
+      if (m.supportsTools == null) { const r = ruleFor(m.id); if (r) m.supportsTools = r.supportsTools; }   // the catalog's own word wins
       if (!m.reasoningEffortsDeclared) {
         const r = ruleFor(m.id);
         if (r) {
@@ -896,7 +900,7 @@
       }
       // OLLAMA NATIVE: size the window to THIS request before it leaves (the model's trained maximum is one local
       // /api/show, cached per model). requestWithRetry resizes once more if Ollama counts more tokens than estimated.
-      let wire = null;
+      let wire = opts.agentApi ? { agentBody: opts.agentApi.request(body, req.credentialProbe === true) } : null;
       if (nativeWire) {
         const facts = await factsFor(req.model);
         const modelMax = (facts && facts.contextLength) || 0;
@@ -954,7 +958,11 @@
       // the loop's re-send of a busy silence (req.localBusyResent, loop.js): this request is that ONE re-send
       if (localCall && req.localBusyResent === true) localCall.busyResent = true;
       const onWait = (((wire && wire.native) || localCall) && waitNoteMs > 0) ? w => { waits.push(w); rouse(); } : null;
-      const onSend = sent => effortSent.set(sentKey(req.model, req.reasoningEffort, req), sent);   // effortAsSent
+      let retriedWithoutImages = false;
+      const onSend = (effort, stripped) => {
+        effortSent.set(sentKey(req.model, req.reasoningEffort, req), effort);   // effortAsSent
+        retriedWithoutImages = stripped;
+      };
       const pending = requestWithRetry(body, req.signal, provider.runtime.preStreamRetries(req, RETRY_DELAYS.length), requestHeaders(req), wire, onWait, localCall, onSend);
       let noted = false;
       if (onWait) {
@@ -968,6 +976,8 @@
       let res;
       try { res = await pending; }
       catch (e) { if (isAbort(e, req.signal)) return; throw e; }
+      // After acceptance, report only actual removal, either up front or on this same-model retry.
+      if (typeof req.onImagesOmitted === 'function' && ((req.messages && sent !== req.messages) || retriedWithoutImages)) req.onImagesOmitted();
       // the model refused the images and the request went again without them (requestWithRetry): say so while it answers
       if (res && res.imagesDropped) yield { type: 'waiting', phase: 'first_byte', note: String(req.model || 'this model') + ' cannot see images, so your message was sent without them' };
       // A LOCAL /v1 stream says its idle ceiling once the headers are in (the wait line's "gives up after … of silence") —
@@ -1034,6 +1044,7 @@
         return nativeObject(j);
       }
 
+      const agentEvent = opts.agentApi && opts.agentApi.makeReader();
       function parseLine(line) {
         const t = line.replace(/\r$/, '').trim();
         if (translate) {
@@ -1050,6 +1061,10 @@
         if (!t || t.charAt(0) === ':') return null;
         if (t.indexOf('data:') !== 0) return null;
         const data = t.slice(5).trim();
+        if (agentEvent) {
+          if (data === '[DONE]') return null;
+          return agentEvent(JSON.parse(data));
+        }
         if (data === '[DONE]') return { done: true };
         try { return { json: JSON.parse(data) }; } catch (_) { return null; }
       }
@@ -1099,7 +1114,7 @@
         if (choice.finish_reason && !doneEmitted) {
           yield* flushReasoning();
           doneEmitted = true;
-          yield { type: 'done', finishReason: normalizeFinish(choice.finish_reason), truncated: false };
+          yield provider.chatFinishEvent(choice);
         }
       }
 
@@ -1168,7 +1183,7 @@
       return err;
     }
 
-    // onSend(effort) (optional): told the effort each attempt's exact payload carries as it leaves, after any heal rewrote
+    // onSend(effort, stripped) reports image removal and the effort each attempt's payload carries after any heal rewrote
     // it: the chat wire's reasoning_effort, native Ollama's think:false as 'none' (null: no effort on the wire)
     async function requestWithRetry(body, signal, maxRetries, wireHeaders, wire, onWait, localCall, onSend) {
       // maxRetries: the loop may LOWER this ladder (req.preStreamRetries = 0 once it owns the pacing — provider.js).
@@ -1186,8 +1201,9 @@
         if (wire) wire.native = native;
         const probe = (native && onWait) ? waitProbe(body, onWait, wire.openCall)   // WAIT TRUTH (#99): one per attempt
           : (!native && localCall && onWait) ? localWaitProbe(onWait, localCall) : null;
-        const payload = native ? ollamaNative.toNativeRequest(body, { numCtx: wire.numCtx, think: wire.think }) : body;
-        if (onSend) onSend(native ? (payload.think === false ? 'none' : null) : (payload.reasoning_effort || null));
+        const payload = native ? ollamaNative.toNativeRequest(body, { numCtx: wire.numCtx, think: wire.think }) : (wire && wire.agentBody) || body;
+        if (onSend) onSend(native ? (payload.think === false ? 'none' : null) : (payload.reasoning_effort || null),
+          healedImages && (native || payload === body));   // a separate agentBody did not take the rewritten body
         try {
           res = await doFetch(native ? nativeBase + '/api/chat' : baseUrl + chatPath, {
             method: 'POST',
@@ -1268,7 +1284,7 @@
            template folds it itself (projectRoles 'chat-nosystem'); when that goes through, this endpoint + model keeps
            that shape (above). A refusal of that too goes on as template_refusal, naming the template — never resent as a
            server error. */
-        if (!healedTemplate && errorClass.isTemplateRefusal(detail) && Array.isArray(body.messages) && body.messages.some(m => m && m.role === 'system')) {
+        if (!opts.agentApi && !healedTemplate && errorClass.isTemplateRefusal(detail) && Array.isArray(body.messages) && body.messages.some(m => m && m.role === 'system')) {
           healedTemplate = true;
           body.messages = provider.projectRoles(body.messages, 'chat-nosystem');
           attempt--; continue;
@@ -1276,7 +1292,7 @@
         // The endpoint NAMED the levels this model takes (or, for gpt-5.6 with tools on Chat Completions, that only
         // 'none' works): learn them for the model and resend a level it accepts. Checked BEFORE the generic drop
         // below, which would otherwise delete the param and silently run the model at its own default instead.
-        if (!healedEffort && (res.status === 400 || res.status === 422)) {
+        if (!opts.agentApi && !healedEffort && (res.status === 400 || res.status === 422)) {
           const onlyNone = toolsForceNone(detail);
           const supported = onlyNone ? ['none'] : (body.reasoning_effort !== undefined ? supportedEffortsFrom(detail) : null);
           if (supported) {
@@ -1298,14 +1314,14 @@
         // Compatibility self-heal: providers behind the "OpenAI-compatible" label reject different optional
         // params. Strip the named param and retry immediately (remembered per model, so later turns in the
         // run never pay the extra round-trip). Does not consume a transient-retry attempt.
-        if (dropUnsupportedParam(body, res.status, detail)) { attempt--; continue; }
+        if (!opts.agentApi && dropUnsupportedParam(body, res.status, detail)) { attempt--; continue; }
         /* LOW-CREDIT SELF-HEAL (402) on the StarNet Credits route, as on direct OpenRouter (lifted from bfc635062, alone): a call
            holds its whole output ceiling against the balance, so a funded-but-small wallet is refused though the reply needs a
            fraction of it (walk 11-06: a buyer with $0.37 stopped dead). Keyed on the relay's OWN balance refusal (error.code
            `insufficient_credits`, which names the ceiling it can afford: "can only afford N max_tokens"), never on an upstream
            402's words: the relay answers those as 503 `supply_unavailable` now. ONCE, at 90% of N; under 1024 the wallet is
            genuinely empty and the honest 402 stands. */
-        if (res.status === 402 && !healedLowCredit && String(upstreamError.code || '').toLowerCase() === 'insufficient_credits') {
+        if (!opts.agentApi && res.status === 402 && !healedLowCredit && String(upstreamError.code || '').toLowerCase() === 'insufficient_credits') {
           const m = /can only afford (\d+)/i.exec(String(detail));
           const afford = m ? Math.floor(Number(m[1]) * 0.9) : 0, field = body.max_completion_tokens != null ? 'max_completion_tokens' : 'max_tokens', cur = Number(body[field] || 0);
           if (afford >= 1024 && (!cur || afford < cur)) { healedLowCredit = true; body[field] = afford; attempt--; continue; }
@@ -1338,6 +1354,10 @@
         if (imageRefused && !healedImages && Array.isArray(body.messages)) {
           const stripped = provider.withoutImageParts(body.messages, body.model);
           if (stripped !== body.messages) { healedImages = true; body.messages = stripped; attempt--; continue; }
+        }
+        const envelope = upstreamError.body && (upstreamError.body.error || upstreamError.body);
+        if (res.status === 403 && envelope && (envelope.code || envelope.type) === 'chat_completions_not_available') {
+          detail = 'Perplexity requires the Agent API for this account. The legacy chat endpoint is unavailable. This does not establish whether the key is valid.';
         }
         const err = new Error(errLabel + ' http ' + res.status + ' - ' + detail);
         err.status = res.status;
@@ -1540,8 +1560,12 @@
       if (m && typeof m.supportsTools === 'boolean') return m.supportsTools;
       const f = nativeWire ? knownFacts.get(String(id || '')) : null;
       if (f && typeof f.supportsTools === 'boolean') return f.supportsTools;
+      const r = m ? null : ruleFor(id);   // before the catalog has answered, the documented row is still known
+      if (r && r.supportsTools !== null) return r.supportsTools;
       return profileSupportsTools;
     }
+    // why a model this profile documents as unable to use tools cannot, in the words the refusal shows; '' = no such row
+    function toolsNote(id) { const r = ruleFor(id); return (r && r.supportsTools === false && r.note) || ''; }
     // Image input: false once this model refused an image on this endpoint, else the catalog row's word, else null —
     // unknown, and an unknown model is sent images exactly as before.
     function supportsImages(id) {
@@ -1610,20 +1634,34 @@
       if (!staticProbe && (!proof.ok || !key || opts.modelsRequireAuth !== false)) return proof;
       // Public catalogs cannot validate an optional custom key. Prove the actual inference wire, with
       // the caller's deadline and a tiny output ceiling, before reporting an authenticated success.
+      // GH #217: never probe a CUSTOM endpoint with a foreign active model (e.g. gpt-6.2-sol) that its own /models
+      // did not list — use the requested model when listed (GH #126), else the endpoint's first listed chat model.
       try {
         let answered = false;
-        const model = staticProbe ? staticModels[0].id : (o.model || proof.models[0].id);
-        for await (const ev of stream({ model, messages: [{ role: 'user', content: 'Reply OK.' }],
-          max_tokens: 8, isTask: false, signal: o.signal })) {
-          if (ev && ev.type === 'text' && ev.delta) { answered = true; break; }
-          if (ev && ev.type === 'done' && !ev.truncated && ev.finishReason === 'stop') answered = true;
-        }
+        const listed = Array.isArray(proof.models) ? proof.models.filter(m => m && m.id) : [];
+        const reqListed = o.model && listed.find(m => m.id === o.model);
+        const chatPick = listed.find(m => !/(?:^|[\/_-])(?:embed|embedding|whisper|tts|audio|speech|rerank|moderation|dall-e|imagen|flux|sora|veo)(?:$|[\/_-])/i.test(m.id)) || listed[0];
+        const model = staticProbe ? staticModels[0].id : (reqListed ? reqListed.id : ((chatPick && chatPick.id) || o.model));
+        /* A model may think before its first word, so on the chat wire the first of its thinking proves the connection as a word
+           does: 8 tokens ran out inside it, and a working endpoint could not be saved. One that thinks unseen gets room to answer,
+           and running out of that room ('length') is still the model at work. The first output ends the check and closes the
+           request (the stream's next read cancels it), so nobody pays for, or waits behind, the rest of that room. */
+        const chat = !opts.agentApi, check = new AbortController(), stop = () => check.abort();
+        if (o.signal && o.signal.aborted) stop(); else if (o.signal) o.signal.addEventListener('abort', stop, { once: true });
+        try {
+          for await (const ev of stream({ model, messages: [{ role: 'user', content: 'Reply OK.' }],
+            max_tokens: staticProbe ? 8 : 512, isTask: false, credentialProbe: true, signal: check.signal })) {
+            if (chat && ev && ((ev.type === 'text' && ev.delta) || ev.type === 'reasoning')) { answered = true; stop(); }
+            else if (ev && ev.type === 'done' && !ev.truncated && (ev.finishReason === 'stop' || (chat && ev.finishReason === 'length'))) answered = true;
+          }
+        } finally { if (o.signal) o.signal.removeEventListener('abort', stop); }
         return Object.assign({}, proof, { ok: answered, credentialVerified: answered, reachable: true, status: answered ? 'verified' : 'unverified',
           httpStatus: answered ? 200 : proof.httpStatus, error: undefined,
           ...(answered ? {} : { error: 'the endpoint did not complete a verification response' }) });
       } catch (e) {
         const httpStatus = Number(e && e.status) || 0, rejected = classifyApiError(e, {}).reason === 'auth';
         return { ok: false, credentialVerified: false, reachable: !!httpStatus, httpStatus,
+          ...(staticProbe ? { asked: [baseUrl + modelsPath, baseUrl + chatPath] } : {}),
           status: rejected ? 'rejected' : httpStatus ? 'unavailable' : 'unreachable', error: rejected ? 'provider rejected this key (HTTP ' + httpStatus + ')' : (e && e.message || 'verification failed') };
       }
     }
@@ -1641,7 +1679,7 @@
 
     // localRuntime names the Ollama server this instance talks to, so the loop never fails a local out-of-memory
     // over to another model on the same server.
-    return { stream, listModels, verifyCredential, warmCatalog, localFit, contextLimit, outputLimit, priceOf, supportsTools, supportsImages, reasoningEfforts, effortAsSent, cacheAnchors, prefixFold, endpointFacts: endpointFactsOf, localRuntime: nativeBase || undefined };
+    return { stream, listModels, verifyCredential, warmCatalog, localFit, contextLimit, outputLimit, priceOf, supportsTools, toolsNote, supportsImages, reasoningEfforts, effortAsSent, cacheAnchors, prefixFold, endpointFacts: endpointFactsOf, localRuntime: nativeBase || undefined };
   }
 
   return { makeOpenAICompatibleProvider, _internals: { normalizeModel, reportedWindow, cleanBaseUrl, responseErrorDetail, safeErrorField, makeArgsTracker, clampToDeclared, canonicalEffort, paramNamed, supportedEffortsFrom, toolsForceNone, replayReasoningContent } };

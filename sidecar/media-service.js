@@ -8,6 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const SO = require('./speech-outcome.js');
 const SL = require('./speech-ladder.js');
+const speechHygiene = require('./speech-hygiene.js');
 
 const TTS_DEFAULT_MODEL = 'google/gemini-3.1-flash-tts-preview';
 const TTS_KEY_PROVIDERS = ['openrouter', 'gemini', 'openai'];
@@ -248,7 +249,7 @@ function makeMediaService(options) {
   const speechStatus = SO.makeSpeechStatus({ now });
   const voiceCacheDir = path.join(o.workspaces, 'voice-cache');
   const keyedInFlight = new Map();   // voice-cache key -> the one keyed synthesis running for that clip
-  const sttModels = String(env('STT_MODELS') || 'google/gemini-3.1-flash-lite-preview,google/gemini-2.5-flash')
+  const sttModels = String(env('STT_MODELS') || 'google/gemini-3.1-flash-lite,google/gemini-3.5-flash-lite')
     .split(',').map(s => s.trim()).filter(Boolean);
   // the endpoint a keyed leg dials: the one saved with the key it sends, without a trailing slash ('' = none)
   const legBase = (provider, key) => String(endpointFor(provider, key) || '').trim().replace(/\/+$/, '');
@@ -845,8 +846,11 @@ function makeMediaService(options) {
     return true;
   }
 
-  async function sttTranscribe(baseUrl, apiKey, whisperModel, audioBuf, filename, contentType, engine) {
-    const multipart = sttMultipartBody(audioBuf, filename, contentType, { model: whisperModel }, o.randomBytes);
+  async function sttTranscribe(baseUrl, apiKey, whisperModel, audioBuf, filename, contentType, engine, hint) {
+    const fields = { model: whisperModel };
+    const cleanHint = speechHygiene.sanitizeHint(hint);
+    if (cleanHint) fields.prompt = cleanHint;
+    const multipart = sttMultipartBody(audioBuf, filename, contentType, fields, o.randomBytes);
     let response;
     try {
       response = await fetchFn(baseUrl.replace(/\/+$/, '') + '/audio/transcriptions', voiceFetchOpts({
@@ -891,8 +895,9 @@ function makeMediaService(options) {
      rank: a 'primary' one (the keychain's, the branded export: what the alias covered) before the local engine, as it
      always ran; a 'gap' one (a key a page saved, a bare OPENROUTER_API_KEY) after it, so a station whose local engine
      transcribes keeps transcribing for free. Every leg dials the endpoint saved with the key it sends. */
-  async function transcribeAudioBuffer(audioBuf, format, apiKey) {
+  async function transcribeAudioBuffer(audioBuf, format, apiKey, opts) {
     const lad = SO.ladder();
+    const sttHint = speechHygiene.sanitizeHint(opts && opts.hint);
     let lastReason = 'no transcription';
     let asked = false;   // a leg asked its provider about this clip: a later leg that only refuses it HERE keeps that reason
     const failed = reason => {
@@ -900,7 +905,7 @@ function makeMediaService(options) {
       speechStatus.record(outcome, 'stt');
       return { ok: false, reason, outcome };
     };
-    const heard = (engine, text) => { speechStatus.record(SO.success(engine), 'stt'); return { ok: true, text: String(text || '') }; };
+    const heard = (engine, text) => { speechStatus.record(SO.success(engine), 'stt'); return { ok: true, text: speechHygiene.cleanTranscript(text) }; };
     if (!audioBuf || !audioBuf.length) { lad.fail(SO.leg('request', 'no_text', { detail: 'no audio' })); return failed('no audio'); }
     const pageKey = String(apiKey || '').trim();
     const station = pageKey ? null : credentialFor('openrouter');
@@ -921,7 +926,7 @@ function makeMediaService(options) {
     // a Whisper leg: the operator's transcription endpoint, else the one saved with that provider's key
     const whisper = async (engine, k, model) => {
       asked = true;
-      const result = await sttTranscribe(sttEnvBase[engine] || legBase(engine, k), k, model, audioBuf, filename, contentType, engine);
+      const result = await sttTranscribe(sttEnvBase[engine] || legBase(engine, k), k, model, audioBuf, filename, contentType, engine, sttHint);
       if (result.ok) return heard(engine, result.text);
       lastReason = engine + ': ' + result.reason;
       lad.fail(result.leg);
@@ -1090,7 +1095,7 @@ function makeMediaService(options) {
       res.end(JSON.stringify({ text: '', reason, outcome: outcome || SO.outcome([SO.leg('request', 'bad_input', { detail: reason })]) }));
     };
     const requestType = String(req.headers['content-type'] || '').toLowerCase();
-    let audioB64 = '', format = '', key = '';
+    let audioB64 = '', format = '', key = '', hint = '';
     try {
       if (requestType.startsWith('application/json')) {
         const raw = await readBodyBuffer(req, Math.ceil(STT_MAX_BYTES * 1.4)).catch(() => Buffer.alloc(0));
@@ -1098,16 +1103,18 @@ function makeMediaService(options) {
         audioB64 = String((body && body.audio) || '').replace(/^data:[^,]*,/, '');
         format = String((body && body.format) || '').trim();
         key = openRouterPageKey(body && body.key, body && body.keyProvider);
+        hint = String((body && body.hint) || '');
       } else {
         const buf = await readBodyBuffer(req, STT_MAX_BYTES);
         audioB64 = buf.toString('base64');
         const match = requestType.match(/audio\/(?:x-)?([a-z0-9]+)/);
         format = match ? match[1] : '';
         key = openRouterPageKey(req.headers['x-openrouter-key'], req.headers['x-speech-key-provider']);
+        hint = String(req.headers['x-stt-hint'] || '');
       }
     } catch (error) { return degrade('body: ' + ((error && error.message) || error)); }
     if (!audioB64) return degrade('no audio', SO.outcome([SO.leg('request', 'no_text', { detail: 'no audio' })]));
-    const result = await transcribeAudioBuffer(Buffer.from(audioB64, 'base64'), format, key);
+    const result = await transcribeAudioBuffer(Buffer.from(audioB64, 'base64'), format, key, hint ? { hint } : undefined);
     return result.ok ? ok(result.text) : degrade(result.reason, result.outcome);
   }
 

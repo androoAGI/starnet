@@ -4,10 +4,11 @@
    system owns the glass chrome, the dock rise, resizing and the roster switcher; this file lays out the body. The
    activity feed is COMMS, never repeated here. Matte, no glow; theme tokens only. */
 /* the window body is a column so the monitor FILLS it: resize the window and the screen grows with it */
-.desk-win .term-body { display: flex; flex-direction: column; }
-.desk-win .ds-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
-/* the status strip: lamp · agent · state (the lamp is drawn geometry, never a bloom) */
-.ds-strip { display: flex; align-items: baseline; gap: 10px; padding: 2px 0 6px; border-bottom: 1px solid var(--gd-edge, rgba(var(--ph-rgb),.24)); }
+.desk-win .term-body { display: flex; flex-direction: column; overflow: hidden; }
+.desk-win .ds-screen { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+/* the truthful "where was I" strip: status + proven step/file/cost facts + settled brief + touched-file jump pills */
+.ds-strip { display: flex; flex-direction: column; gap: 3px; padding: 0 0 5px; border-bottom: 1px solid var(--gd-edge, rgba(var(--ph-rgb),.24)); flex: none; }
+.ds-strip-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ds-lamp { width: 8px; height: 8px; border-radius: 50%; align-self: center; flex: none; background: var(--ph-dim); box-shadow: inset 0 0 0 1px rgba(0,0,0,.4); }
 .ds-screen[data-state="running"] .ds-lamp { background: var(--ph); }
 .ds-screen[data-state="ask"] .ds-lamp { background: var(--gold, #ffc24a); }
@@ -18,7 +19,25 @@
 .ds-st { font-size: 14px; letter-spacing: 1.2px; color: var(--ph-dim); }
 .ds-screen[data-state="running"] .ds-st { color: var(--ph); }
 .ds-screen[data-state="ask"] .ds-st { color: var(--gold, #ffc24a); }
-.ds-main { flex: 1 1 auto; min-height: 150px; display: flex; flex-direction: column; gap: 6px; }
+.ds-facts { margin-left: auto; font-size: 14px; letter-spacing: .8px; color: var(--text); opacity: .88; font-variant-numeric: tabular-nums; }
+.ds-brief { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 14px; line-height: 1.2; }
+.ds-brief-k { flex: none; font-size: 14px; letter-spacing: 1px; color: var(--ph-dim); }
+.ds-brief-v { min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-files { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ds-file { font-size: 14px; padding: 1px 7px; min-height: 22px; line-height: 1.1; border-color: var(--gd-edge, rgba(var(--ph-rgb),.24)); }
+.ds-file.is-cur { border-color: var(--ph); background: rgba(var(--ph-rgb), .16); color: var(--ph-bright); }
+.ds-file-more { font-size: 14px; color: var(--ph-dim); }
+
+/* compact clickable step rail inside the screen header */
+.ds-rail { display: flex; position: relative; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: thin; flex: none; padding: 3px 8px; border-bottom: 1px solid rgba(var(--ph-rgb), .12); background: rgba(0, 0, 0, .2); }
+.ds-rail > * { flex: none; white-space: nowrap; }
+.ds-chip { font-size: 14px; padding: 1px 6px; min-height: 22px; line-height: 1.1; opacity: .78; }
+.ds-chip.is-cur { opacity: 1; border-color: var(--ph); background: rgba(var(--ph-rgb), .16); color: var(--ph-bright); }
+.ds-chip[data-s="bad"] { border-color: color-mix(in srgb, var(--bad, #ff4a3d) 65%, transparent); color: color-mix(in srgb, var(--bad, #ff4a3d) 78%, var(--text)); }
+.ds-chip[data-s="run"] { border-color: var(--ph); }
+.ds-rail-more { font-size: 14px; color: var(--ph-dim); padding: 0 2px; }
+.ds-main { flex: 1 1 auto; min-height: 176px; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
+.ds-main .ds-app { min-height: 176px; }
 .ds-dim { color: var(--ph-dim); font-size: 14px; line-height: 1.3; margin: 2px 0; }
 .ds-job { margin: 0; font-size: 14px; color: var(--ph-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-ask { margin: 0; padding: 4px 8px; font-size: 15px; color: var(--gold, #ffc24a); border: 1px solid rgba(var(--gold-rgb, 255,194,74), .35); border-radius: 4px; background: rgba(var(--gold-rgb, 255,194,74), .06); }
@@ -33,18 +52,21 @@
 
 /* THE SCREEN: a recessed monitor well (dark glass, one hairline edge, inset shadow) holding one app */
 .ds-app { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--gd-edge, rgba(var(--ph-rgb),.24)); border-radius: 5px; background: rgba(0,0,0,.34); box-shadow: inset 0 1px 6px rgba(0,0,0,.45); overflow: hidden; }
-.ds-bar { display: flex; align-items: center; gap: 10px; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--gd-edge, rgba(var(--ph-rgb),.24)); background: linear-gradient(180deg, rgba(var(--ph-rgb),.10), rgba(var(--ph-rgb),.02)); }
-.ds-appname { font-size: 13px; letter-spacing: 2px; color: var(--ph-bright); flex: none; }
+.ds-bar { display: flex; align-items: center; gap: 10px; flex: none; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--gd-edge, rgba(var(--ph-rgb),.24)); background: linear-gradient(180deg, rgba(var(--ph-rgb),.10), rgba(var(--ph-rgb),.02)); }
+.ds-appname { font-size: 14px; letter-spacing: 2px; color: var(--ph-bright); flex: none; }
 .ds-target { font-size: 15px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 auto; }
 .ds-pager { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.ds-pos { font-size: 13px; color: var(--ph-dim); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
+.ds-pos { font-size: 14px; color: var(--ph-dim); min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
 .ds-pager .bb:disabled { opacity: .35; cursor: default; }
-.ds-status { padding: 2px 10px; font-size: 13px; color: var(--ph-dim); border-bottom: 1px solid rgba(var(--ph-rgb), .08); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-status { flex: none; padding: 2px 10px; font-size: 14px; color: var(--ph-dim); border-bottom: 1px solid rgba(var(--ph-rgb), .08); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-app[data-s="run"] .ds-status { color: var(--ph); }
 .ds-app[data-s="bad"] .ds-status { color: color-mix(in srgb, var(--bad, #ff4a3d) 70%, var(--text)); }
 .ds-app[data-s="held"] .ds-status { color: var(--ph-dim); }   /* a call the Task Brief held: not run yet, never red */
 .ds-partial { padding: 4px 10px; }
 .ds-view { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.ds-app[data-app="note"] .ds-view > .ds-page { font-size: 17px; padding: 12px; }
+.ds-detail summary { cursor: pointer; padding: 5px 12px; font-size: 16px; color: var(--ph); }
+.ds-detail summary:is(:hover,:focus-visible) { color: var(--ph-bright); }
 
 /* the apps' surfaces — all monospace station type, no syntax colour (a matte screen, not an IDE skin) */
 .ds-code { list-style: none; margin: 0; padding: 6px 0; counter-reset: ln; font-size: 15px; line-height: 1.3; }

@@ -85,7 +85,7 @@ html.hud-mode body #toast-stack { left: 8px !important; right: 8px !important; b
 
 /* ---- ACTIVITY: the feed takes the conversation's place ---- */
 html.hud-mode.hud-view-activity body #hud-activity { display: block; }
-html.hud-mode.hud-view-activity body #chat-panel :is(#chat-log, #chat-queued, #chat-inputrow, #comms-idbar, #comms-workpath, #group-chat, #comms-newpill, #chat-charcount, .ph-updates),
+html.hud-mode.hud-view-activity body #chat-panel :is(#chat-log, #cf-context, #chat-handoff, #chat-queued, #chat-inputrow, #comms-idbar, #comms-workpath, #group-chat, #comms-newpill, #chat-charcount, .ph-updates),
 html.hud-mode.hud-view-activity body #chat-panel > .project-home:not(.hud-activity) { display: none !important; }
 html.hud-mode body #hud-activity .ph-empty[hidden] { display: none; }
 /* a key the card holds back (finished work, a run the station cannot stop or steer) is GONE, whatever the silver device's
@@ -134,6 +134,94 @@ html.hud-mode.hud-view-widget body #hud-widget {
 }
 #hud-widget .hud-wrows { display: flex; flex-direction: column; }
 #hud-widget .hud-wmore[hidden] { display: none; }
+
+/* The shell can be dragged below the default picture size. Keep its status
+   rows reachable and reserve the remaining space for the camera. */
+@media (max-height: 320px) {
+  html.hud-mode.hud-view-widget body #screen-game.active {
+    grid-template-rows: minmax(0, 1fr) auto !important;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget {
+    min-height: 0; max-height: calc(60vh * var(--sn-unzoom, 1)); overflow: auto;
+    margin-block: 4px 2px; padding-block: 2px;
+  }
+}
+@media (max-width: 250px) {
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wrow {
+    grid-template-columns: 7px minmax(0,1fr) auto; padding-inline: 6px; column-gap: 4px;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wrow[data-state] .hud-wclock {
+    grid-column: 3; letter-spacing: 0; font-size: 15px; white-space: nowrap;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wstep {
+    grid-column: 2 / -1; grid-row: 2;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wrow[data-state="idle"] .hud-wstep {
+    display: none;
+  }
+  html.hud-mode.hud-view-widget body.vx:not(.vx-b) #screen-game.active #hud-widget .hud-wrow[data-state="idle"] .hud-wclock {
+    grid-column: 2 / -1; grid-row: 2;
+  }
+}
+/* Keep the station and pin controls reachable even at maximum text size. */
+html.hud-mode body #screen-game.active #chat-panel > h3 { flex-shrink: 0; }
+@media (max-width: 360px) {
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel > .hud-nav { margin: 5px 10px; gap: 2px; }
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel > .hud-nav > .btn {
+    padding-inline: 3px; letter-spacing: .3px;
+  }
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel > h3 .hud-ctl > .btn {
+    padding-inline: 5px; letter-spacing: .3px;
+  }
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel .chat-tools { zoom: var(--sn-unzoom, 1); }
+}
+@media (max-height: 480px) {
+  html.hud-mode body.vx:not(.vx-b) #screen-game.active #chat-panel #comms-idbar {
+    zoom: var(--sn-unzoom, 1);
+  }
+}
+
+/* Leave room for the actual chat transcript. At 300 × 420 the station's
+   default gutters and wrapped model bar can consume every line of the log.
+   Keep the user's message font and allow a tall draft to scroll. */
+@media (max-height: 520px) {
+  html.hud-mode:not(.hud-folded) body.vx:not(.vx-b) #screen-game.active #chat-panel {
+    & #chat-log {
+      padding: 8px 10px;
+      margin-block: 6px;
+      min-height: 80px;
+    }
+    & #chat-log .cmsg-empty { padding-block: 0; }
+    & #chat-log .cmsg-empty .cmsg-empty-line { --sn-type-section: 21px; line-height: 1.1; }
+    & #chat-log .cmsg-empty .cmsg-empty-chips { margin-top: 9px; }
+    & #chat-log .cmsg-empty .cmsg-starter { padding-block: 6px; }
+    & #chat-inputrow {
+      padding-block: 3px;
+      gap: 3px;
+      margin-bottom: 10px;
+    }
+    & #chat-inputrow .chat-editline { padding: 1px; }
+    & #chat-inputrow .chat-editline #chat-send { margin-block: 4px; }
+    & #chat-inputrow .chat-editline #chat-input {
+      padding-block: 4px;
+      line-height: 1.4; max-height: 60px;
+    }
+    & #chat-input::placeholder { --sn-type-control: 15px; letter-spacing: normal; }
+    & #chat-inputrow .chat-tools .model-dock-toggle { order: 0; flex: 1 1 62px; min-width: 62px; }
+    & #comms-idbar { padding-block: 2px; }
+    & .comms-portrait { height: 44px; }
+    & .comms-agent-portrait { height: 40px; width: auto; }
+  }
+}
+@media (max-height: 410px) {
+  /* The desktop can remember smaller heights than a full composer. Scroll
+     the whole device here so its decorative edge cannot cover its controls. */
+  html.hud-mode:not(.hud-folded) body #screen-game.active {
+    grid-template-rows: minmax(calc(410px * var(--sn-unzoom, 1)), 1fr) !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+  }
+}
 
 /* ==== THE SILVER DEVICE — the HUD's own surfaces in VECTOR's own recipes (Andrew 2026-11-28). The head, the
    transcript screen, the cards and the composer deck are VECTOR's already (the HUD is the station's COMMS);
@@ -204,6 +292,13 @@ html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3
 /* in a 400px head every pixel the keys leave is the readout's: it grows into the title's room before it gives way to an
    ellipsis (left at its own width it cut "ALL QUIET" short with 16px of the bay still empty) */
 html.hud-mode body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .comms-session { flex: 1 1 auto; }
+/* ACTIVITY's readout is there whole or not at all: "ALL Q…" beside the keys said nothing. The words are one piece that wraps onto a
+   hidden second line when they do not fit beside an empty first one; the ACTIVITY key below and the hover tip still tell. Closer
+   set, and closer to its key, the short ones fit a window of the usual width */
+html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum {
+  display: flex; flex-wrap: wrap; align-content: flex-start; height: 18px; line-height: 18px; margin-left: 8px; letter-spacing: 0; text-indent: -2ch;
+}
+html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum::before { content: ''; flex: none; width: 0; height: 18px; }
 html.hud-mode.hud-view-activity body.vx:not(.vx-b) #screen-game #chat-panel > h3 #comms-title > .hud-sum[data-tone="ask"] {
   color: color-mix(in srgb, var(--gold, #e9c46a) 80%, #fff); text-shadow: 0 0 7px rgba(var(--gold-rgb, 233, 196, 106), .7);
 }

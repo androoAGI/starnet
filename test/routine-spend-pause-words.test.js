@@ -3,11 +3,11 @@
    Stabilization plan C0-5, B1. A fire StarNet's spend check paused or refused (failureCode spend_history_unavailable: spend
    history incomplete, an open spend item) no longer counts toward the auto-pause, so the routine stays on its schedule and
    every fire ends the same way until the item is settled with COUNT AS. Two surfaces still said otherwise:
-     1. the HUD toast (frontend/app/world.js, the cron.result listener, sliced whole and run) said "✕ routine failed — error":
+     1. the HUD toast (frontend/app/world.js, the cron.result listener, sliced whole and run) said "✕ schedule failed — error":
         it now names the spend-check pause, COUNT AS and SETTINGS › USAGE; every other failure reads as before;
      2. the NEEDS YOU routine row's door read "in ROUTINES", a place that is no door any more and not where the row goes: the row
         opens the fire's own session (NeedsYou open -> App.openWorkstream), so it names that session as the SESSIONS rail does,
-        as every other session row does, and never "ROUTINES". The window that re-enables a routine is AUTOMATE › SCHEDULES, the
+        as every other session row does, and never "ROUTINES". The window that re-enables a routine is WORK › AUTOMATIONS › SCHEDULES, the
         label sidecar/cron-store.js's auto-pause note uses, which the AUTOMATE strip shows. Both trees. */
 'use strict';
 const A = require('./_assert.js');
@@ -24,7 +24,7 @@ const sliceListener = (src, head) => {
 };
 const SPEND = 'spend_history_unavailable';
 
-for (const tree of ['frontend/app', 'website/app/app']) {
+for (const tree of ['frontend/app']) {
   const t = tree + ': ';
   // ---- 1. the HUD toast ----
   {
@@ -36,12 +36,12 @@ for (const tree of ['frontend/app', 'website/app/app']) {
     const paused = toast({ jobId: 'j', runId: 'r1', outcome: 'failed', runOutcome: 'failed', failureCode: SPEND, reason: 'error' });
     A.ok(/spend check/.test(paused.txt) && /spend history is incomplete/.test(paused.txt), t + 'a spend-check fire names the pause and why: ' + paused.txt);
     A.ok(/COUNT AS/.test(paused.txt) && /SETTINGS › USAGE/.test(paused.txt), t + 'and its way out, COUNT AS, and where it is');
-    A.ok(/stays on its schedule/.test(paused.txt) && !/— error\b/.test(paused.txt), t + 'it says the routine stays on, never the bare "— error"');
+    A.ok(/the schedule stays on$/.test(paused.txt) && !/— error\b/.test(paused.txt), t + 'it says the routine stays on, never the bare "— error"');
     A.eq([paused.cls, paused.go && paused.go.ws], ['warn', 'cron-r1'], t + 'a warning, and it opens that fire\'s session (which ends on the same way out)');
     const plain = toast({ jobId: 'j', runId: 'r2', outcome: 'failed', runOutcome: 'failed', failureCode: 'run_failure', reason: 'error' });
-    A.eq(plain.txt, '✕ routine failed — error', t + 'every other failure reads as before');
+    A.eq(plain.txt, '✕ schedule failed — error', t + 'every other failure reads as before');
     const asked = toast({ jobId: 'j', runId: 'r3', outcome: 'failed', runOutcome: 'asked', reason: 'clarifying' });
-    A.ok(/^▲ routine asked a question/.test(asked.txt), t + 'and a question is still a question');
+    A.ok(/^▲ schedule asked a question/.test(asked.txt), t + 'and a question is still a question');
   }
 
   // ---- 2. the NEEDS YOU routine row's door ----
@@ -66,8 +66,8 @@ for (const tree of ['frontend/app', 'website/app/app']) {
   }
 }
 
-// ---- the window a routine is re-enabled in is AUTOMATE › SCHEDULES, the words the auto-pause note uses ----
-A.ok(/re-enable it from AUTOMATE › SCHEDULES/.test(read('sidecar/cron-store.js')), 'cron-store\'s auto-pause note names AUTOMATE › SCHEDULES');
-A.ok(/label: 'SCHEDULES'/.test(read('frontend/app/stationui.js')), 'and the AUTOMATE strip labels that window SCHEDULES');
+// ---- the window a routine is re-enabled in is WORK › AUTOMATIONS › SCHEDULES, the words the auto-pause note uses ----
+A.ok(/re-enable it from WORK › AUTOMATIONS › SCHEDULES/.test(read('sidecar/cron-store.js')), 'cron-store\'s auto-pause note names WORK › AUTOMATIONS › SCHEDULES');
+A.ok(/btn\('schedules','Schedules ›'\)/.test(read('frontend/app/workactivity.js')) && /routines: 'Schedules'/.test(read('frontend/app/windows/automation.js')), 'Automations links to the Schedules manager by its actual title');
 
 A.report('routine-spend-pause-words.test (B1 carry-overs)');

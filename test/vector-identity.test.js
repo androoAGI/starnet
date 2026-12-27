@@ -171,7 +171,7 @@ for (const [st, col] of [['unseen', 'var(--gold)'], ['working', 'var(--ph-bright
     'the chosen track keeps its ' + st + ' dot colour on the band');
 A.ok(/\.sel:not\(\.attn\) \.ws-dot\.unseen,\n[^{]*\.ws-dot\.needsyou \{ background: var\(--gold\)/.test(css), 'unseen and needs-you tracks keep --gold on the band');
 A.ok(/\.ws-dot\.unseen ~ \.ws-meta \{ color: var\(--gold\) !important/.test(css), 'an unseen track keeps its gold time token (the playlist type never repaints it)');
-A.ok(/#chat-panel #chat-log \{[^}]*background: var\(--vx-lcd\)/.test(css), 'the COMMS transcript is the same kind of LCD screen');
+A.ok(/#chat-panel :is\(#chat-log, #gc-log\) \{[^}]*background: var\(--vx-lcd\)/.test(css), 'the COMMS transcript is the same kind of LCD screen, in a group too');
 // ---- the brand well is centred on the bar's axis and holds the whole mark; the dock keys are silver keys parted by black
 // channels, each LED in a dark lamp pocket so lit vs dark reads on the bright key ----
 A.ok(/#topbar::before \{[^}]*top: calc\(50% - 22px\)[^}]*width: 202px/.test(css), 'the brand well is centred on the top bar and wide enough for the whole mark');
@@ -329,7 +329,7 @@ A.ok(/#left \{ container: vx-rail \/ inline-size; \}/.test(cssF) && /#chat-panel
 A.ok(/:is\(#left, #chat-panel\) \{ --vx-gut: 15px; --vx-gut-u: calc\(15px \/ var\(--sn-unzoom, 1\)\); \}/.test(cssF),
   'one gutter for every block in a housing, with its counter-zoomed twin for the heads and the tab strip');
 A.ok(/:is\(#left, #chat-panel\) > h3 \{\s*margin: calc\(12px \/ var\(--sn-unzoom, 1\)\) var\(--vx-gut-u\) 6px;/.test(cssF), 'the CREW and COMMS plates sit on that gutter');
-A.ok(/#chat-panel :is\(#chat-log, #chat-inputrow\) \{ margin-left: var\(--vx-gut\); margin-right: var\(--vx-gut\); \}/.test(cssF), 'the transcript and the composer sit on it too');
+A.ok(/#chat-panel :is\(#chat-log, #gc-log, #chat-inputrow\) \{ margin-left: var\(--vx-gut\); margin-right: var\(--vx-gut\); \}/.test(cssF), 'the transcript and the composer sit on it too');
 // the rail head: both tabs whole on any rail
 const tabF = (cssF.match(/\.ws-view > \.ws-tab \{[^}]*\}/) || [''])[0];
 A.ok(/flex: 1 1 0; min-width: 0;/.test(tabF) && /\.ws-head \.ws-view \{ flex: 1 1 0; min-width: 0;/.test(cssF), 'SESSIONS and PROJECTS split one seat that spans the rail');
@@ -435,6 +435,9 @@ const wkeyN = ruleN(' \\.term-head :is\\(\\.gd-window-button, \\.term-x\\)');
 A.ok(/width: 28px; min-width: 28px; height: 28px;/.test(wkeyN) && /background: var\(--vx-knob\);/.test(wkeyN) && /0 0 0 1px #050608, 0 2px 4px rgba\(0, 0, 0, \.7\)/.test(wkeyN),
   'minimise, maximise and close are the chrome dome of every other knob (28px, the CREW knobs’ size)');
 A.ok(/\.term-head :is\(\.gd-window-button, \.term-x\):is\(:hover, :focus-visible\) \{\s*background: var\(--vx-knob-hot\);/.test(cssN), 'a hovered or focused window key is the hot chrome');
+// 12-24: DOCK, on a window dragged loose, was the one key there without the metal: red letters on red metal in a red look
+const dockN = ruleN(' \\.term-head \\.gd-controls > button:not\\(\\.gd-window-button\\)');
+A.ok(/height: 28px;/.test(dockN) && /linear-gradient\(180deg, #f4f7fa 0/.test(dockN) && /color: var\(--vx-ink\);/.test(dockN), 'DOCK wears the metal of the keys beside it, with their dark letters');
 // the dossier and recruit tabs
 const seatN = ruleN(' :is\\(\\.con-toptabs, \\.mkt-recipe-detail-tabs\\)');
 A.ok(/border-radius: 21px !important;/.test(seatN) && /background: var\(--vx-seat\) !important; box-shadow: var\(--vx-seat-shadow\) !important;/.test(seatN),
@@ -455,14 +458,14 @@ A.ok(/#05070a 0, #0d1116 60%, #161b21 100%/.test(menuN) && /0 0 0 2px #c4ccd5, 0
 A.ok(new RegExp(D + '::before,\\s*' + D + '::after \\{ content: none; \\}').test(cssN), 'the dock menu’s old frame pieces are off');
 A.ok(new RegExp(D + ' \\.bb \\.bb-i \\{[^}]*background: var\\(--vx-well\\); box-shadow: var\\(--vx-well-shadow\\);').test(cssN), 'a menu row’s icon sits in a glass well');
 // every panel key
-const KEYS = ' :is\\(\\.bb, \\.settings-jumps > button, \\.consent-btn, \\.cd-addbtn, \\.cd-starter, \\.cf-nav-b, \\.fm-action, \\.q-dismiss, \\.apps-btn, \\.mkt-cta-alt, \\.mkt-lane, \\.cc-filter, \\.q-filter\\)';
+const KEYS = ' :is\\(\\.bb, \\.settings-jumps > button, \\.consent-btn, \\.cd-addbtn, \\.cd-starter, \\.cf-nav-b, \\.fm-action, \\.q-dismiss, \\.apps-btn, \\.mkt-cta-alt, \\.mkt-lane, \\.sn-menu-tabs button, \\.cc-filter, \\.q-filter\\)';
 const pkeyN = ruleN(KEYS);
 A.ok(/background: var\(--vx-cap\) border-box !important; box-shadow: var\(--vx-cap-shadow\) !important;/.test(pkeyN), 'every panel key is the glossy cap (no flat or outlined button is left in a window)');
-A.ok(new RegExp(W + KEYS + ':not\\(:is\\(\\.danger, \\.deny\\)\\) \\{\\s*color: var\\(--vx-core\\) !important;').test(cssN),
+A.ok(new RegExp(W + KEYS + ':not\\(:is\\(\\.danger, \\.deny\\)\\) \\{\\s*color: var\\(--vx-key-ink, var\\(--vx-core\\)\\) !important;').test(cssN),
   'a key’s legend is lit in the station’s hue, and a danger or deny key keeps its own warning ink');
-A.ok(new RegExp(W + KEYS + ':is\\(:hover, :focus-visible\\):not\\(:disabled\\) \\{\\s*background: var\\(--vx-cap-hot\\) border-box !important;').test(cssN),
-  'a hovered or focused key is the hot cap, and a disabled key does not answer the pointer');
-const LIT = ' :is\\(\\.bb:is\\(\\.active, \\.sel, \\.on, \\[aria-pressed="true"\\]\\), \\.mkt-lane\\.on, \\.cc-filter\\.active, \\.q-filter:is\\(\\.on, \\.active, \\[aria-pressed="true"\\]\\), \\.mkt-cta-main, \\.apps-btn\\.primary, \\.bb\\.refit-primary, \\.q-go, \\.cd-interview\\):not\\(:disabled\\)';
+A.ok(new RegExp(W + KEYS + ':where\\(:hover, :focus-visible\\):where\\(:not\\(:disabled\\)\\) \\{\\s*--vx-key-ink: color-mix\\(in srgb, var\\(--vx-core\\) 45%, #fff\\); background: var\\(--vx-cap-hot\\) border-box !important;').test(cssN),
+  'a hovered or focused key is the hot cap with whiter words, and a disabled key does not answer the pointer');
+const LIT = ' :is\\(\\.bb:is\\(\\.active, \\.sel, \\.on, \\[aria-pressed="true"\\]\\), \\.mkt-lane\\.on, \\.sn-menu-tabs button\\[aria-pressed="true"\\], \\.cc-filter\\.active, \\.q-filter:is\\(\\.on, \\.active, \\[aria-pressed="true"\\]\\), \\.mkt-cta-main, \\.apps-btn\\.primary, \\.bb\\.refit-primary, \\.q-go, \\.cd-interview\\):not\\(:disabled\\)';
 const litN = ruleN(LIT);
 A.ok(/background: var\(--vx-cap-on\) border-box !important; box-shadow: var\(--vx-cap-on-shadow\) !important;/.test(litN) && /color: #020604 !important; text-shadow: none !important;/.test(litN),
   'the chosen key and the one key a panel wants pressed are the lit cap with dark ink; a disabled key is never lit');
@@ -529,15 +532,15 @@ A.ok(!/var\(--vx-slot(-hot)?\)/.test(cssI), 'nothing inside a window wears the l
 const paneI = ruleBy('background: var(--vx-pane);');
 A.eq(named(paneI.sel), ['ag-hero', 'ag-mission', 'ag-growth-hero', 'ag-achievements', 'ag-reflection-panel', 'ag-next-challenge', 'cf-group', 'cd-sec', 'cd-overview', 'cd-brief', 'cd-record',
   'q-return-card', 'q-life-goal', 'q-commander-growth', 'q-evolution', 'q-track', 'q-progress-section', 'q-refresh-options', 'q-metric-editor', 'q-card',
-  'cc-card', 'kb-col', 'fm-route', 'fm-mission', 'ob-stage', 'ob-row', 'ds-off', 'wh-source-settings', 'mc-row',
+  'cc-card', 'ext-editor', 'up-head', 'up-card', 'rt-out', 'nf', 'nf-setting', 'kb-col', 'fm-route', 'fm-mission', 'ob-stage', 'ob-row', 'ds-off', 'wh-source-settings', 'mc-row',
   'platform-guide', 'ch-preferences', 'ch-setup', 'ch-connection', 'ch-bots', 'perm-master', 'perm-glance', 'perm-agent', 'perm-fold', 'settings-group',
   'mkt-fam', 'mkt-dossier', 'mkt-roster'].sort().join(' '),
-  'every card in every window is one pane: the dossier, the quests, the work sheets and the manual, connect and settings, the market');
+  'every card in every window is one pane: the dossier, quests, work sheets, manual, connect, notification rows and switches, settings and market');
 A.ok(/border-radius: 10px !important;/.test(paneI.body) && /box-shadow: var\(--vx-pane-shadow\);/.test(paneI.body) && !/border(-color|-width|-style)?:/.test(paneI.body),
   'a pane is fill, shadow and a 10px corner only: a card keeps its own border colour, so a gold wait, a red failure edge or an armed row still says so');
 // readouts
 const readI = ruleBy('background: var(--vx-well); box-shadow: var(--vx-read-shadow);');
-A.eq(named(readI.sel), ['perk', 'cf-card', 'cf', 'cf-body', 'cd-stat', 'cd-rec', 'cd-brief-text', 'stat-cell', 'ns-cell', 'ag-level-badge', 'ag-portrait-well', 'brief-block', 'up-mini',
+A.eq(named(readI.sel), ['perk', 'cf-card', 'cf', 'cf-body', 'cd-stat', 'cd-rec', 'cd-brief-text', 'stat-cell', 'ns-cell', 'ag-level-badge', 'ag-portrait-well', 'brief-block', 'up-mini', 'up-empty', 'fg-read',
   'bp-streak', 'bp-chal', 'q-journal-count', 'gx-well', 'gx-station',
   'fb-empty', 'dlv-head-strip', 'dlv-empty', 'empty-state', 'cc-filters', 'cc-details-body', 'ob-addr', 'fm-note', 'diag-pre',
   'key-row', 'key-mask', 'mkt-scoutlog', 'mkt-consent-strip', 'mkt-fam-consent'].sort().join(' '),
@@ -547,14 +550,15 @@ A.ok(new RegExp(W + ' \\.gx-tro\\.off:not\\(\\.q-card\\) \\{ background: var\\(-
   && new RegExp(W + ' \\.gx-tro\\.on:not\\(\\.q-card\\) \\{ background: var\\(--vx-tile\\); box-shadow: var\\(--vx-tile-shadow\\); \\}').test(cssI),
   'a trophy not yet earned sits in a recess and an earned one on a lifted tile of quiet glass (earned stays visible, and its dim words stay readable: the bright list slot took them from 6.0:1 to 4.7:1); a quest card that is also a trophy stays a pane');
 // tiles
-const TILES = ' :is\\(\\.ag-item, \\.ag-setup-row, \\.ov-vchip, \\.pp-card, \\.set-theme:not\\(\\.settings-swatch\\), \\.skin-thumb, \\.ch-sum-row, \\.mkt-card, \\.mkt-rec, \\.mkt-build, \\.wfw-tile, \\.q-mission, \\.set-bd\\)';
+const TILES = ' :is\\(\\.ag-item, \\.ag-setup-row, \\.ov-vchip, \\.pp-card, \\.set-theme:not\\(\\.settings-swatch\\), \\.skin-thumb, \\.ch-sum-row, \\.mkt-card, \\.mkt-rec, \\.mkt-build, \\.wfw-tile, \\.q-mission, \\.set-bd, \\.ext-choice, \\.lp-shape, button\\.fg-row, \\.ob-chip\\)';
 const tileI = ruleI(TILES);
 A.ok(/\{\s*background: var\(--vx-tile\);\s*box-shadow: var\(--vx-tile-shadow\);\s*\}/.test(tileI),
   'anything you press to choose is a glass tile, fill and shadow only (a colour swatch keeps its own colour, a tile its own border)');
-A.ok(new RegExp(W + TILES + ':is\\(:hover, :focus-visible\\):not\\(:is\\(\\.sel, \\.selected, \\.on, \\[aria-pressed="true"\\], \\[disabled\\]\\)\\) \\{\\s*background: var\\(--vx-tile-hot\\);\\s*\\}').test(cssI),
+A.ok(new RegExp(W + TILES + ':is\\(:hover, :focus-visible\\):not\\(:is\\(\\.sel, \\.selected, \\.on, \\[aria-pressed="true"\\], \\[aria-expanded="true"\\], \\[disabled\\]\\)\\) \\{\\s*background: var\\(--vx-tile-hot\\);\\s*\\}').test(cssI),
   'a tile brightens under the pointer or the keyboard; a chosen or disabled tile does not answer');
 A.ok(new RegExp(W + ' :is\\(\\.ag-item, \\.ov-vchip, \\.pp-card, \\.set-theme:not\\(\\.settings-swatch\\), \\.skin-thumb, \\.mkt-card, \\.q-mission, \\.set-bd\\):is\\(\\.sel, \\.selected, \\[aria-pressed="true"\\]\\),\\s*'
-  + W + ' :is\\(\\.dlv-proj, \\.wfw-tile\\)\\.on \\{\\s*background: var\\(--vx-pick\\);\\s*box-shadow: var\\(--vx-pick-shadow\\);\\s*\\}').test(cssI),
+  + W + ' :is\\(\\.dlv-proj, \\.wfw-tile, \\.lp-shape, \\.fg-row, \\.ob-chip\\)\\.on,\\s*'
+  + W + ' \\.ext-choice\\[aria-expanded="true"\\] \\{\\s*background: var\\(--vx-pick\\);\\s*box-shadow: var\\(--vx-pick-shadow\\);\\s*\\}').test(cssI),
   'the chosen tile wears the pick (its ring and lit edge over dark glass): a chosen tile never looks like its neighbours and never disappears under the tile');
 // fields
 const fieldI = ruleI(' input:is\\(\\[type="number"\\], \\[type="password"\\], \\[type="url"\\], \\[type="email"\\], \\[type="tel"\\], \\[type="date"\\], \\[type="time"\\]\\):not\\(\\[readonly\\]\\)');
@@ -565,7 +569,7 @@ A.ok(/linear-gradient\(45deg, transparent 50%, var\(--vx-core\) 50%\) right 14px
   && /padding-right: 26px;/.test(selI) && /box-shadow: var\(--vx-well-shadow\) !important;/.test(selI),
   'every select is a well that draws its own chevron in the station’s hue and keeps room for it (the OS arrow cannot be themed)');
 // switches
-const HOSTS = ' :is\\(\\.set-row, \\.mkt, \\.skm-agree, \\.ch-optin, \\.settings-toggle-row, \\.sbs-agree\\) input\\[type="checkbox"\\]';
+const HOSTS = ' :is\\(\\.set-row, \\.mkt, \\.skm-agree, \\.ch-optin, \\.settings-toggle-row, \\.sbs-agree, \\.ws-required\\) input\\[type="checkbox"\\]';
 const PERS = ' input\\[data-persona-toggle\\]';
 const swOff = (cssI.match(new RegExp(W + HOSTS + ',\\s*' + W + PERS + ',\\s*' + W + ' \\.sk-sw-track \\{[^}]*\\}')) || [''])[0];
 A.ok(/box-shadow: inset 0 0 0 1px rgba\(var\(--ph-rgb\), \.62\), inset 0 2px 3px rgba\(0, 0, 0, \.9\)/.test(swOff) && /border-color: transparent !important;/.test(swOff),
@@ -700,10 +704,14 @@ A.ok(selsL.length > 100, 'the rest is its own section (' + selsL.length + ' sele
 A.eq(selsL.filter(x => x !== LPFX && !x.startsWith(LPFX + ' ')).join(' | '), '', 'every selector in the last pass opens with the VECTOR gate: VECTOR only, never variation B');
 A.eq(stray(cssL, ':not(.vx-b)').join(' | '), '', 'no selector in the last pass slips its scope inside a one-line list');
 const ROOTS = ['#model-dock', '#chat-slash', '#gd-agent-menu', '.ws-menu', '.wg-pop.wg-library', '#toast-stack', '#screen-game #left #ws-agent-filter',
+  ':is(#model-dock, #chat-slash, #gd-agent-menu, #gc-modes, #gc-mentions)', ':is(#chat-slash .slash-head, #gc-modes .gc-pop-head, #gc-mentions .gc-pop-head)',
+  ':is(#model-dock .model-dock-row, #chat-slash .slash-item, #gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention)',
+  ':is(#gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention):is(:hover, :focus-visible):not([aria-pressed="true"], [aria-selected="true"])',
+  ':is(#model-dock .model-dock-row.sel, #chat-slash .slash-item.sel, #gd-agent-menu .gd-agent-option[aria-selected="true"], #gc-modes .gc-option[aria-pressed="true"], #gc-mentions .gc-mention[aria-selected="true"])',
   '#screen-game #terms .term:not(.pw) .q-star-map', '#screen-game #terms .term:not(.pw) .q-star:not(.q-sys-off)', '#wr-cine-hint',
   ':is(#screen-boot, #screen-splash)', '#screen-boot', '#screen-splash', '.refit-overlay'];
 A.eq(selsL.map(x => x.slice(LPFX.length).trim()).filter(x => x && !ROOTS.some(r => x === r || x.startsWith(r + ' ') || x.startsWith(r + ':'))).join(' | '), '',
-  'the last pass reaches only the surfaces it was asked to restyle: the five pop-up lists, the toasts, the crew filter, the quest tiles, the cinema hint, the boot + title screens and Build Mode');
+  'the last pass reaches only the surfaces it was asked to restyle: the pop-up lists including group replies and mentions, the toasts, the crew filter, the quest tiles, the cinema hint, the boot + title screens and Build Mode');
 A.eq(selsL.filter(x => x === LPFX).length, 1, 'the bare gate is used once, for the materials');
 A.ok(!/\.cmsg|#chat-log|#chat-panel|\.dg-line|presence|\.nudge|\.consent/.test(cssL), 'the last pass names nothing inside the conversation: speech, the nudge and the cards keep the design they have');
 A.ok(!/\.tb-status|\.tb-xp|#ctx-gauge|\.ctx-cells|#screen-connect|\.cc-tb-tag|\.ov-wordmark|\.ov-journey|\.ov-actions/.test(cssL),
@@ -719,14 +727,14 @@ A.eq((cssL.match(/--vx-[a-z-]+:/g) || []).length, 8, 'the last pass defines no m
 // the pop-up lists
 const BAY = 'border-color: transparent; border-radius: 16px; background: linear-gradient(180deg, rgba(0, 0, 0, .9) 0, rgba(0, 0, 0, 0) 6px) border-box, linear-gradient(180deg, #05070a 0, #0d1116 60%, #161b21 100%) border-box; box-shadow: var(--vx-lip2), 0 0 0 1px #000, 0 0 0 2px #c4ccd5, 0 1px 0 2px #eef2f6, 0 0 0 3px #2a3037, 0 10px 30px 3px rgba(0, 0, 0, .7); -webkit-backdrop-filter: none; backdrop-filter: none;';
 const HEAD_LIP = 'inset 0 -3px 0 var(--vx-veilc), inset 0 -1px 0 #2a3037, inset 0 -2px 0 #eef2f6, inset 0 -3px 0 #c4ccd5, inset 0 -4px 0 #000';
-A.eq(ruleL('#model-dock, #chat-slash, #gd-agent-menu, .ws-menu, .wg-pop.wg-library'), BAY,
-  'the five pop-up lists share one shell: a black bay in the chrome lip, no blur. Shell only: what opens and closes them is not touched');
-A.eq(ruleL('#model-dock .model-dock-head, #chat-slash .slash-head, .wg-pop.wg-library .wg-library-header'),
+A.eq(ruleL(':is(#model-dock, #chat-slash, #gd-agent-menu, #gc-modes, #gc-mentions), .ws-menu, .wg-pop.wg-library'), BAY,
+  'the COMMS, group, session and library menus share one shell: a black bay in the chrome lip, no blur. Shell only: what opens and closes them is not touched');
+A.eq(ruleL('#model-dock .model-dock-head, :is(#chat-slash .slash-head, #gc-modes .gc-pop-head, #gc-mentions .gc-pop-head), .wg-pop.wg-library .wg-library-header'),
   'border-color: transparent; border-radius: 0; background: linear-gradient(180deg, #05070a 0, #0d1116 100%); box-shadow: ' + HEAD_LIP + ';',
   'a pop-up’s head is the bay’s own top with the chrome lip under it, as a window’s head has');
-const ROW = '#model-dock .model-dock-row, #chat-slash .slash-item, #gd-agent-menu .gd-agent-option, .ws-menu .ws-menu-item:not(.armed), .wg-pop.wg-library :is(.wg-app-row, .wg-library-card)';
-const ROW_HOT = '#model-dock .model-dock-row:is(:hover, :focus-visible):not(.sel), #chat-slash .slash-item:hover:not(.sel), #gd-agent-menu .gd-agent-option:is(:hover, :focus-visible):not([aria-selected="true"]), .ws-menu .ws-menu-item:not(.armed):is(:hover, :focus-visible), .wg-pop.wg-library :is(.wg-app-row, .wg-library-card):is(:hover, :focus-within)';
-const ROW_PICK = '#model-dock .model-dock-row.sel, #chat-slash .slash-item.sel, #gd-agent-menu .gd-agent-option[aria-selected="true"]';
+const ROW = ':is(#model-dock .model-dock-row, #chat-slash .slash-item, #gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention), .ws-menu .ws-menu-item:not(.armed), .wg-pop.wg-library :is(.wg-app-row, .wg-library-card)';
+const ROW_HOT = '#model-dock .model-dock-row:is(:hover, :focus-visible):not(.sel), #chat-slash .slash-item:hover:not(.sel), :is(#gd-agent-menu .gd-agent-option, #gc-modes .gc-option, #gc-mentions .gc-mention):is(:hover, :focus-visible):not([aria-pressed="true"], [aria-selected="true"]), .ws-menu .ws-menu-item:not(.armed):is(:hover, :focus-visible), .wg-pop.wg-library :is(.wg-app-row, .wg-library-card):is(:hover, :focus-within)';
+const ROW_PICK = ':is(#model-dock .model-dock-row.sel, #chat-slash .slash-item.sel, #gd-agent-menu .gd-agent-option[aria-selected="true"], #gc-modes .gc-option[aria-pressed="true"], #gc-mentions .gc-mention[aria-selected="true"])';
 A.eq(ruleL(ROW), 'border-color: transparent; border-radius: 8px; background: var(--vx-tile) border-box; box-shadow: var(--vx-tile-shadow);', 'a row in a pop-up list is a glass tile');
 A.eq(ruleL(ROW_HOT), 'border-color: transparent; background: var(--vx-tile-hot) border-box; box-shadow: var(--vx-tile-shadow);', 'the row under the pointer or the keyboard lifts; the chosen row does not answer');
 A.eq(ruleL(ROW_PICK), 'border-color: transparent; background: var(--vx-pick) border-box; box-shadow: var(--vx-pick-shadow);',
@@ -854,11 +862,12 @@ A.ok(autoJs.includes("[['routines', 'routines-create'], ['loops', 'loops-start']
 A.ok(autoJs.includes('id="auto-init-change"') && autoJs.includes("H.openTerm('settings', 'autonomy')") && autoJs.includes('StationUI.initiativeLabel(sum.initiative)'), 'the strip keeps the CHANGE door and reads the rung from the confirmed posture');
 A.eq(ruleX('.quests-content .q-view-tabs::before'), 'background: color-mix(in srgb, var(--ph) 3%, #030507);', 'the band that covers scrolled quest rows is the screen’s own tone, so it never shows as a lighter block');
 // the inset: the glass shows round a screen in a roomy window and gives the room back in a narrow one (1366 wide at a large TEXT SIZE)
-const XINSET = 'clamp(0px, (100% - 640px) * .04, 11px)';
-A.eq(ruleX('.term-console-body'), 'padding: 4px ' + XINSET + ' ' + XINSET + '; gap: 11px ' + XINSET + ';', 'a two-screen window sets its screens in from the glass by a margin that is nothing at 640px and full at 915px');
+// (12-22: down to the 8px the metal edge covers. At 0 the scroll bar of every window on a laptop was hidden under that edge.)
+const XINSET = 'clamp(8px, (100% - 640px) * .04, 11px)', XGAP = XINSET.replace('8px', '0px');
+A.eq(ruleX('.term-console-body'), 'padding: 4px ' + XINSET + ' ' + XINSET + '; gap: 11px ' + XGAP + ';', 'a two-screen window sets its screens in from the glass by a margin that is 8px at 840px and full at 915px, so a scroll bar is never under the metal');
 A.eq(ruleX('.term-body:not(.term-console-body):not(.mkt-window-body)'), 'margin: 4px ' + XINSET + ' ' + XINSET + ';', 'a one-screen window takes the same inset');
 A.eq(ruleX('.mkt-stage'), 'margin: 0 ' + XINSET + ' ' + XINSET + ';', 'and so does a market window');
-A.eq((cssX.match(/clamp\(0px, [^;]*?, 11px\)/g) || []).filter(x => x !== XINSET).join(' | '), '', 'every inset is the one expression: no window keeps a fixed margin a narrow window cannot afford');
+A.eq((cssX.match(/clamp\(\d+px, [^;]*?, 11px\)/g) || []).filter(x => x !== XINSET && x !== XGAP).join(' | '), '', 'every inset is the one expression: no window keeps a fixed margin a narrow window cannot afford');
 // headings
 const XLIT = 'color: color-mix(in srgb, var(--vx-core) 80%, #fff); text-shadow: 0 0 6px rgba(var(--ph-rgb), .45);';
 A.ok(ruleX('.con-sec-head .sec-l').endsWith(XLIT) && ruleX('.ms-h') === XLIT, 'a page’s title and a group’s title are lit type on the screen');
@@ -1031,7 +1040,7 @@ A.eq(ruleX('.prov-card:not([data-provider="starnet"]) > .prov-select::before'), 
 A.eq(ruleX('.prov-card:not([data-provider="starnet"]) > .prov-select > .prov-logo'), 'grid-column: 1; grid-row: 1; place-self: center;', 'the mark is centred in its seat');
 A.eq(ruleX('.prov-card:not([data-provider="starnet"]) > .prov-select > .prov-main'), 'grid-column: 2; grid-row: 1;', 'and the name keeps the second column');
 A.eq(ruleX('.prov-logo-starnet'), 'color: var(--ph);', 'the STARNET wordmark on its card is the theme colour, as the mark in the top bar is');
-A.eq(ruleX('.prov-card > .prov-accounts'), 'margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--vx-hair); border-radius: 0;', 'a card’s accounts sit under one straight hairline');
+A.eq(ruleX('.prov-card > .prov-accounts'), 'background: var(--vx-well); box-shadow: var(--vx-read-shadow); border-radius: 8px;', 'a card’s accounts are rows in one dark tray, never a stack of boxes');
 A.eq(ruleX('.settings-pane .key-list > .key-row'), 'flex-wrap: wrap;', 'a saved key’s row may wrap');
 A.eq(ruleX('.settings-pane .key-list > .key-row > .key-main'), 'flex: 1 1 200px;', 'its name keeps 200px before the keys drop under it');
 A.eq(ruleX('.settings-pane .key-list > .key-row > .key-acts'), 'flex-direction: row; justify-content: flex-end; margin-left: auto;', 'and its actions are one row of keys at the far end, never a stack');
@@ -1083,6 +1092,7 @@ const FINDERS = '#screen-game #terms .term:not(.pw) :is(.con-search .con-search-
 A.ok(/border-radius: 999px !important;[^}]*background: var\(--vx-lcd\) !important;/.test(ruleT(FINDERS)), 'every window search is the rail’s finder: an LCD pill');
 const lensRail = (css.match(/\.ws-rail-search label::before \{[^}]*?mask: (url\("[^"]+"\))/) || [])[1] || 'none';
 A.ok(ruleT('#screen-game #terms .term:not(.pw) .con-search .con-search-i, #screen-game #terms .term:not(.pw) .mkt-search::before').includes('mask: ' + lensRail), 'with the rail finder’s own lens at its lead');
+A.ok(mktJs.includes('<div class="mkt-search"><input id="mkt-q"'), 'Recruit uses one search lens even when a fallback glyph ignores a zero font size');
 const stJs = read('frontend/app/stationui.js'), dlJs = read('frontend/app/deliverables.js');
 A.ok(stJs.includes('class="con-search-i"') && stJs.includes('class="con-search-in"') && mktJs.includes('<div class="mkt-search">') && dlJs.includes('<input id="dl-query"'), 'and those are the three search fields the windows draw');
 A.ok(/background: var\(--vx-cap-hot\) border-box; box-shadow: var\(--vx-cap-shadow\);/.test(ruleT('#screen-game #terms .term.sn-menu .con-rail-item:not(.con-toptab):is(:hover, :focus-visible):not(.active):not([aria-selected="true"])')),
@@ -1202,7 +1212,7 @@ A.ok(/img\.dataset\.portraitSet = set;/.test(read('frontend/app/agentportraits.j
 // style at all … find ANY other pieces of UI that have not been converted"). Every window had been toured; these are the pieces a
 // script hangs on the page only when it is needed ----
 const selsPop = selsOf(cssPop);
-const POPS = ['.live-voice-panel', '.lw-card', '.quit-guard-card', '.tut-coach', '.tut-brief', '.model-dock-tip', '.ov-mdl-pop', '.comms-lightbox', '.fnv-dialogue', ':is(#save-preserved-notice, #save-conflict-notice)', '#token-withheld-bar'];
+const POPS = ['.live-voice-panel', '.lw-card', '.quit-guard-card', '#nav-coach', '.tut-coach', '.tut-brief', '.model-dock-tip', '.ov-mdl-pop', '.comms-lightbox', '.fnv-dialogue', ':is(#save-preserved-notice, #save-conflict-notice)', '#token-withheld-bar'];
 A.ok(selsPop.length >= 80, 'the pop-up pieces are their own section (' + selsPop.length + ' selectors)');
 A.eq(selsPop.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
 A.eq(selsPop.filter(x => !POPS.some(p => x.slice(TPFX.length + 1).replace(/^#chat-panel /, '').startsWith(p))).join(' | '), '', 'and each is about one of the pop-up pieces, by name: nothing else on the page is restyled from here');
@@ -1226,6 +1236,8 @@ A.eq((stripRules.match(/!important/g) || []).length, 5, 'the strip needs exactly
 A.eq((cssPop.match(/!important/g) || []).length, 10, 'nothing else in the section needs !important (the save banners 5, the withheld-key strip 5)');
 A.ok(/\.tut-coach \.tut-coach-ok \{ background: var\(--vx-cap-on\);/.test(cssPop) && /\.fnv-dialogue \.fnv-custom-send \{ background: var\(--vx-cap-on\);/.test(cssPop),
   'the two keys that were flat fills ("got it", SEND) are the lit glass cap');
+A.ok(/#nav-coach, [^{]*\.tut-coach,/.test(cssPop) && /#nav-coach #nav-coach-x, [^{]*\.tut-coach \.tut-coach-ok \{ background: var\(--vx-cap-on\);/.test(cssPop) && !/#nav-coach \{[^}]*border-radius: 0/.test(css),
+  'the first tip at the dock is the tutorial coach\u2019s own card and key, not a square box of its own (12-25)');
 // the pieces the sources still write, under the names the look styles
 const srcPop = { 'frontend/app/voice-live.js': "'live-voice-panel'", 'frontend/app/cratecard.js': "'lw-card'", 'frontend/app/quitguard.js': 'class="quit-guard-card"', 'frontend/app/tutorial.js': "'tut-brief", 'frontend/app/chat.js': "'comms-lightbox'", 'frontend/app/dialogue.js': "'fnv-floating'", 'frontend/app/stationui.js': "'save-preserved-notice'", 'frontend/app/harness.js': "bar.id = 'token-withheld-bar'" };
 A.eq(Object.keys(srcPop).filter(f => !read(f).includes(srcPop[f])).join(' | '), '', 'each piece is still written by its module under the name the look styles');
@@ -1243,7 +1255,7 @@ const NOT_A_PANEL = {
   'kepler-review': 'dev tool', 'kepler-fit-audit': 'dev tool', 'projection-audit': 'dev tool', 'world-perf': 'dev tool', 'skin-study-preview': 'dev tool', 'world-lab': 'dev tool', 'crt-lab': 'dev tool', 'runtime-audit': 'dev tool',
   'tut-spot': 'the tutorial’s scrim: a dim, not a surface', 'tut-ring': 'the tutorial’s highlight ring around a real control',
   'quit-guard-backdrop': 'the close guard’s scrim: a dim behind its card (.quit-guard-card is the panel)',
-  'arrival-controls': 'the arrival film’s skip link: bare by design', 'arrival-identity': 'the arrival film’s title: bare by design',
+  'arrival-controls': 'hold and skip controls over the station canvas',
   // elements with no name to read, listed by file and variable
   'app/tutorial.js scaleProbe': 'an invisible probe that measures the TEXT SIZE scale', 'app/voice-live.js remoteAudio': 'the agent’s voice: a hidden <audio> element',
   'js/util.js ta': 'the copy fallback’s textarea: off-screen, removed at once', 'js/util.js anchor': 'a download link: clicked, removed at once',
@@ -1298,9 +1310,10 @@ for (const f of [...scriptsIn('frontend/app'), ...scriptsIn('frontend/js')]) {
     }
   });
 }
-const FOUR = { 'app/windows/connectors.js notice': 'github-device-code', 'app/bootguard.js wrap': 'bootguard-fatal', 'app/hint.js bubble': 'hint-bubble', 'app/widgets.js ghost': 'wg-drag' };
-A.eq(Object.keys(FOUR).filter(s => !hung.some(h => h.site === s && h.toks.includes(FOUR[s]))).join(' | '), '',
-  'the sweep sees the four pieces the first one missed, under the names their modules give them');
+const THREE = { 'app/bootguard.js wrap': 'bootguard-fatal', 'app/hint.js bubble': 'hint-bubble', 'app/widgets.js ghost': 'wg-drag' };
+A.eq(Object.keys(THREE).filter(s => !hung.some(h => h.site === s && h.toks.includes(THREE[s]))).join(' | '), '',
+  'the sweep sees the three pieces the first one missed that still hang on the page, under the names their modules give them');
+A.ok(!hung.some(h => h.toks.includes('github-device-code')), 'the GitHub sign-in code stands in its window since 2026-12-24, never on the page');
 A.ok(hung.length >= 35, 'and every other piece the scripts hang on the page (' + hung.length + ')');
 A.eq(hung.filter(h => h.toks.length ? !h.toks.some(t => NOT_A_PANEL[t]) && !reached(h.toks) : !NOT_A_PANEL[h.site]).map(h => h.at + ' ' + (h.toks.join('.') || '(no name: ' + h.site.split(' ')[1] + ')')).join(' | '), '',
   'every piece a script hangs on <body> is reached by the look as it hangs there, or listed in NOT_A_PANEL with its reason; an element the sweep cannot name is reported, never skipped');
@@ -1309,7 +1322,7 @@ A.eq(Object.keys(NOT_A_PANEL).filter(k => !hung.some(h => h.site === k || h.toks
 const selsMiss = selsOf(cssMiss);
 // #bootguard-startup: the startup card (GitHub #203) is built from the boot failure card's parts and wears its look
 const MISSED = ['.github-device-code', '#bootguard-fatal', '#bootguard-startup', '> .hint-bubble:not(.dock-tip)', '> .wg-drag', '#screen-game :is(#topbar, #bottombar) .widget-rail .wg'];
-A.ok(selsMiss.length >= 30, 'the missed pieces are their own section (' + selsMiss.length + ' selectors)');
+A.ok(selsMiss.length >= 24, 'the missed pieces are their own section (' + selsMiss.length + ' selectors)');
 A.eq(selsMiss.filter(x => !x.startsWith(TPFX + ' ')).length, 0, 'every selector there opens with the VECTOR gate: variation B and the classic look never see it');
 A.eq(selsMiss.filter(x => !MISSED.some(p => { const rest = x.slice(TPFX.length + 1); return rest.startsWith(p) && !/^[\w-]/.test(rest.slice(p.length)); })).join(' | '), '',
   'and each is about one of the four pieces or the widget readings on the rails, by its exact name: .wg never reaches .wg-add or the library');
@@ -1317,15 +1330,11 @@ A.eq(stray(cssMiss, ':not(.vx-b)').join(' | '), '', 'none slips its scope inside
 A.ok(!/\[class/.test(cssMiss) && !/@/.test(cssMiss) && !/[;{\s]filter:\s/.test(cssMiss) && !/#stage-wrap/.test(cssMiss), 'it has no [class] selector, no at-rule and no filter, and styles nothing under #stage-wrap');
 A.ok(!/animation|transition|display:|visibility|content: '[^']|position:|transform|opacity: (?!1;)|z-index|pointer-events/.test(cssMiss),
   'it adds no motion, writes no word and sets no display; each module keeps its own placement, dim, drag lift and fade: a piece the module hides stays hidden');
-A.eq((cssMiss.match(/font-family:[^;]*;/g) || []).join(' | '), 'font-family: inherit;', 'the one typeface it touches is the sign-in code’s, the browser’s own monospace until now: it takes the station’s face');
-A.ok(/\.github-device-code code \{[^}]*font-family: inherit;/.test(cssMiss), 'and that is the code to copy');
-A.eq((cssMiss.match(/!important/g) || []).length, 4, 'only the sign-in dialog needs !important: four paints');
-A.ok(/\.github-device-code \{[^}]*border: 0 !important;[^}]*#161b21 100%\) !important;[^}]*0 0 0 100vmax rgba\(0, 0, 0, \.6\) !important;[^}]*color: var\(--text\) !important;/.test(cssMiss),
-  'the sign-in dialog paints its card inline, so the look out-ranks an inline style there (border, fill, ring, ink) and only there; its dim still rides last in the ring');
-A.ok(/notice\.style\.cssText = '[^']*background:#17140e;[^']*border:1px solid var\(--gold[^']*box-shadow:0 0 0 100vmax #0009/.test(read('frontend/app/windows/connectors.js')),
-  'and the module still paints that card, hairline and dim inline: the reason for the four (drop them when the inline paint goes)');
-A.ok(/\.github-device-code code \{[^}]*var\(--vx-well\)/.test(cssMiss) && /\.github-device-code \[data-device-copy\] \{[^}]*var\(--vx-cap\)/.test(cssMiss) && /\.github-device-code \.mc-acts \{[^}]*var\(--vx-seat\)/.test(cssMiss) && /\.github-device-code \.mc-acts \.bb \{[^}]*var\(--vx-cap\)/.test(cssMiss),
-  'the code to copy sits in a well, COPY CODE is a cap, OPEN GITHUB and CANCEL are caps on one seat');
+A.eq((cssMiss.match(/font-family:[^;]*;/g) || []).join(' | '), '', 'it touches no typeface (the sign-in code takes the station’s face in app-windows.css, for every look)');
+A.eq((cssMiss.match(/!important/g) || []).length, 0, 'and nothing needs !important: the sign-in code no longer paints itself inline');
+A.ok(/\.github-device-code code \{[^}]*var\(--vx-well\)/.test(cssMiss), 'the code to copy sits in a well');
+A.ok(/:is\(\.cc-card, \.ext-editor, \.up-head, \.up-card, \.rt-out,/.test(read('frontend/css/vector.css')) && !/github-device-code[^\n]*style|notice\.style\.cssText/.test(read('frontend/app/windows/connectors.js')),
+  'its card is a pane of the window like the forms beside it, painted by no inline colour');
 A.ok(/#bootguard-fatal \.bgf-card \{[^}]*0 0 0 2px #c4ccd5/.test(cssMiss) && /#bootguard-fatal \.bgf-head \{[^}]*inset 0 -3px 0 #c4ccd5/.test(cssMiss) && /#bootguard-fatal \.bgf-list \{[^}]*inset 3px 0 0 var\(--warn\)/.test(cssMiss)
   && /#bootguard-fatal \.bgf-pre \{[^}]*var\(--vx-well\)/.test(cssMiss) && /#bootguard-fatal \.bgf-actions \{[^}]*var\(--vx-seat\)/.test(cssMiss) && /#bootguard-fatal \.bgf-actions \.bgf-reload \{ background: var\(--vx-cap-on\);/.test(cssMiss),
   'the boot failure card is a bay with its head on the chrome lip, what failed a tile lit in the warning colour, the report a well, its keys caps on a seat, RELOAD the lit cap');

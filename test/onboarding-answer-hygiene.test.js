@@ -23,11 +23,12 @@ const A = require('./_assert.js');
 const read = f => fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', f), 'utf8');
 
 function awakening(answerFor) {
-  const commits = [], prefills = [];
+  const commits = [], prefills = [], lines = [];
   let nodes = 0;
   let composer = null;
   const ctx = {
     console, Promise,
+    Dossier: require('../frontend/app/dossier.js'),
     Interview: require('../frontend/app/interview.js'),
     // every timer fires on a later macrotask: a stubbed brain that answers at once (microtasks) always beats its own
     // patience windows and ceilings, as a fast real reply does — and the heartbeat's self-rescheduling timer can never
@@ -36,7 +37,7 @@ function awakening(answerFor) {
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     World: {},
     Chat: {
-      beginInterview(cb) { composer = cb; }, endInterview() {}, localLine() {},
+      beginInterview(cb) { composer = cb; }, endInterview() {}, localLine(t) { lines.push(t); },
       typeLine(segs, cb) { if (cb) Promise.resolve().then(cb); return () => {}; },
       prefill(t) { prefills.push(t); }
     },
@@ -49,7 +50,7 @@ function awakening(answerFor) {
   };
   vm.createContext(ctx);
   vm.runInContext(read('onboarding.js') + '\nthis.Onboarding = Onboarding;', ctx);
-  return { ctx, commits, prefills, composer: () => composer };
+  return { ctx, commits, prefills, lines, composer: () => composer };
 }
 
 (async () => {
@@ -90,6 +91,10 @@ function awakening(answerFor) {
   A.ok(typeof typed === 'function', 'the awakening owns the composer');
   typed('teaching chemistry');
   A.eq(gate.prefills, ['teaching chemistry'], 'an answer typed at a read gate is handed back to the composer');
+  gate.ctx.Dialogue.answer = () => 'Shorten this to 2,000 characters or fewer.';
+  typed(wall);
+  A.eq([gate.prefills.pop().length, gate.lines], [wall.length, ['Shorten this to 2,000 characters or fewer.']], 'one that is too long is back in the box whole, with the reason');
+  gate.ctx.Dialogue.answer = () => false;
   typed('   ');
   A.eq(gate.prefills.length, 1, 'whitespace is not handed back');
 
@@ -126,6 +131,7 @@ function awakening(answerFor) {
       const opts = cfg.options || [];
       if (opts.some(o => o.value === 'deep')) return { value: 'deep', label: 'deep' };
       if (/set up an agent/.test(first)) return { value: 'I run a small poster shop and drown in customer email.', label: 'x', custom: true };
+      if (opts.some(o => o.value === 'yes')) return { value: 'yes' };  // explicitly accept the mission
       if (opts.some(o => o.value === 'redirect')) return mirrorPick === 'redirect' ? { value: 'redirect' } : { value: 'o0' };
       if (/what would you actually hand me/.test(first)) return { value: redirectText, label: redirectText, custom: true };
       const skip = opts.find(o => o.skip);

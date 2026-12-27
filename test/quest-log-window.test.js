@@ -16,6 +16,7 @@
    shipped source. quests.js IS pure and node-loadable, so its contract is asserted by execution. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 
@@ -23,7 +24,7 @@ const read = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const station = read('frontend/app/stationui.js');
 const journey = read('frontend/app/journeystore.js');
 const refresh = read('frontend/app/questrefreshstore.js');
-const css = read('frontend/css/app.css');
+const css = readAppCss();
 const motion = read('frontend/css/motion.css');
 
 // A successful save clears only its submitted fields, including when the store has already
@@ -292,7 +293,7 @@ A.ok(rendered.includes('Nothing open in this list'), 'a finished list says so in
 A.ok(rendered.includes('id="q-view-completed"'), 'completed quests remain accessible in TROPHIES');
 buttons['[data-quest-view]'][4].click();
 A.ok(/q-setup-done[^]*Station setup done \(1\)[^]*Recruit a specialist/.test(rendered), 'Phase 6: finished setup keeps its own TROPHIES fold, moved not dropped');
-A.ok(rendered.includes('No trophies yet'), 'no goal step done yet reads honestly');
+A.ok(rendered.includes('No finished goal steps yet') && !/No trophies yet/.test(rendered) && /q-journal-empty[^]*?data-open-trophies/.test(rendered), 'no goal step done yet reads honestly: of goal steps, beside the door to the medals already earned');
 // release audit 2026-11-28: a finished ABOUT YOU quest is not station setup. It was filed under "Station setup done";
 // it keeps its own fold, named as the open list names it.
 questRows[1].status = 'done';
@@ -302,6 +303,12 @@ ctx.buildQuests(body);
     'the setup fold holds finished station setup only, and counts only that');
   A.ok(/^<summary>About you done \(1\)<\/summary>/.test(fold('About you done')) && fold('About you done').includes('Your &lt;tools&gt;') && !fold('About you done').includes('Recruit a specialist'),
     'a finished About you quest sits in its own fold, moved not dropped'); }
+// 12-25: the page promises that a finished goal step lands here. One recorded with I DID THIS STEP never did: it was only on the GOALS track.
+questRows.push({ id: 'arc:g', kind: 'arc-goal', title: 'Run a 10 km race', status: 'open', pct: 50 }, { id: 'arc:g:1', kind: 'arc-step', title: 'done — Run 3 km', desc: 'ran it on Monday', status: 'done' },
+  { id: 'arc:g:2', kind: 'arc-step', title: 'Run 5 km', desc: 'next', status: 'open' });
+ctx.buildQuests(body);
+{ const page = rendered.slice(rendered.indexOf('id="q-view-completed"'));
+  A.ok(!page.includes('No finished goal steps yet') && page.includes('Run 3 km') && page.includes('ran it on Monday') && !page.includes('Run 5 km') && !page.includes('Run a 10 km race'), 'a finished step of one’s own goal stands in TROPHIES with its proof, an open one does not'); }
 buttons['[data-quest-view]'][1].click();
 delete body.dataset.questCategory;
 questRows = [];

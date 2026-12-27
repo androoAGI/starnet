@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const ErrorClass = require('../sidecar/providers/errorClass.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'friendlyerror.js'), 'utf8');
 const NodeF = require('../frontend/app/friendlyerror.js');
@@ -36,7 +37,7 @@ const LOCAL_SILENT_OLD = LOCAL_SILENT.replace("the server's own log (a model too
 const OLLAMA_SILENT = 'provider stream connect timed out after 300000ms with no bytes received — Ollama on this computer had qwen3:8b loaded entirely on the CPU (no part of it is on a GPU) at a 8k window but sent no response to a ~6k-token prompt. A model running on the CPU reads StarNet task prompts slowly; a smaller model, or one that fits the GPU, answers sooner.';
 A.eq(ErrorClass.classifyApiError(new Error(LOCAL_SILENT_OLD), {}).reason, 'context_overflow', 'fixture: the older wording re-read from text alone is a context overflow upstream (why COMMS must recognise the sentence)');
 // what COMMS persists for an error row (chat.js errorHistoryLine): the verdict's userMessage
-const historyLine = new Function(A.fnBody(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8'), 'function errorHistoryLine(') + '\nreturn errorHistoryLine;')();
+const historyLine = new Function(A.fnBody(readFrontendFile('frontend/app/chat.js'), 'function errorHistoryLine(') + '\nreturn errorHistoryLine;')();
 
 for (const [where, F] of [['node', NodeF], ['browser', BrowserF]]) {
   // 1. the code decides — a ChatGPT 429 the classifier called a rate limit is a rate limit (doneMeans), a spent plan stays one
@@ -70,6 +71,34 @@ for (const [where, F] of [['node', NodeF], ['browser', BrowserF]]) {
   A.eq(F.friendlyError('the agent repeated itself', null, { code: 'repeated_identical_failure' }).kind, 'loop_stuck', where + ': repeated_identical_failure');
   A.eq(F.friendlyError('spend ledger said no', null, { code: 'spend_history_unavailable' }).kind, 'spend_unknown', where + ': spend_history_unavailable');
   A.eq(F.friendlyError('no web — the DISH is gone', null, { code: 'capability_denied' }).kind, 'capdenied', where + ': capability_denied');
+  /* An OUTSIDE AGENT's failed turn (Antigravity, sidecar/agy/runner.js; 0.17 finding D1). It works with its own tools, so its message says why and
+     what had already run. It used to read "Something went wrong on that turn — try again", with a command already done. */
+  const LIST = ' It had already done: node charge-invoice.js. Trying again may repeat that.', broke = 'Antigravity stopped: its program closed (exit code 3).' + LIST;
+  for (const code of ['agy_failed', undefined]) {   // a group turn's reason and a stored one have no code beside them
+    const v = F.friendlyError(broke, null, { engineAlive: true, code });
+    A.eq([v.kind, v.retryable, v.action, v.provider, v.userMessage], ['outside_agent', true, null, 'antigravity', broke], where + ': the station\'s sentence leads, code ' + code);
+  }
+  A.eq(F.friendlyError(Object.assign(new Error(broke), { failureCode: 'agy_failed' }), null, { code: undefined }).kind, 'outside_agent', where + ': the code on the error object counts, beside an option left empty');
+  // the kind comes from the reason, never from a command in the list
+  for (const cmd of ['npm run signin with chatgpt', 'git rebase --abort', 'echo already running a task', 'curl http 403', 'node out-of-memory.js', 'echo insufficient starnet credits', 'echo managed credits are held']) {
+    const v = F.friendlyError(broke.replace('node charge-invoice.js', cmd), null, { engineAlive: true, code: 'agy_failed' });
+    A.eq([v.kind, v.userMessage.includes(cmd)], ['outside_agent', true], where + ': "' + cmd + '" is something it ran, not the cause');
+  }
+  // a reason the page has its own words and door for keeps both, with the list behind it
+  const spentPlan = F.friendlyError('Antigravity says this Google plan is out of quota for now: RESOURCE_EXHAUSTED.' + LIST, null, { engineAlive: true, code: 'quota_exhausted', provider: 'antigravity' });
+  A.eq([spentPlan.kind, spentPlan.retryable, spentPlan.userMessage.endsWith(LIST)], ['quota_exhausted', false, true], where + ': a spent plan: ' + spentPlan.userMessage);
+  const unstarted = 'Antigravity stopped: its program closed (exit code 2). Its last message was: fatal: network timeout. It had not started on this, so nothing ran.';
+  A.eq([F.friendlyError(unstarted, null, { code: 'agy_failed' }).kind, F.friendlyError(unstarted, null, { code: 'agy_failed' }).userMessage], ['outside_agent', unstarted], where + ': nothing ran, and it says so');
+  const absent = F.friendlyError('Antigravity (agy) is not installed on this computer. Install it from antigravity.google, then sign in on the ANTIGRAVITY card.', null, { engineAlive: true, code: 'agy_not_installed' });
+  A.eq([absent.kind, absent.retryable, absent.action, /not installed on this computer/.test(absent.userMessage)], ['outside_agent_missing', false, 'settings', true], where + ': not installed: its card, and no retry that fails the same way');
+  // the station's refusal before a run names what it knows: a check that did not answer is not a missing sign-in (0.17.0 review)
+  for (const [reason, kind, says] of [['checking Antigravity', 'agy_checking', /is checking your Antigravity sign-in/], ['Could not check Antigravity sign-in. Try again.', 'agy_status_unavailable', /could not check your Antigravity sign-in/],
+    ['Antigravity (agy) is not installed', 'outside_agent_missing', /not installed on this computer/], ['Antigravity is not signed in', 'auth', /isn't signed in yet/]]) {
+    const v = F.friendlyError('missing key/model — ' + reason, null, { engineAlive: true, provider: 'antigravity' });
+    A.eq([v.kind, says.test(v.userMessage), kind === 'auth' || !/signed in yet/.test(v.userMessage)], [kind, true, true], where + ': ' + reason + ' → ' + v.userMessage);
+  }
+  const other = F.friendlyError('Antigravity does not offer the model "gemini-3-pro" on this sign-in. It offers: a, b', null, { engineAlive: true, code: 'agy_model_unavailable' });
+  A.eq([other.kind, /does not offer the model/.test(other.userMessage)], ['model_unsuitable', true], where + ': a model it does not have: ' + other.userMessage);
   // 7. a code may ride the error object itself
   A.eq(F.friendlyError(Object.assign(new Error(codex429.message), { failureCode: 'rate_limit' })).kind, 'rate_limit', where + ': an error object\'s own failureCode');
   // 8. a silent LOCAL server (local_timeout, local-runtime-profile review M2) has its own words: the station's sentence leads,

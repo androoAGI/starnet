@@ -162,6 +162,7 @@ pub(crate) fn known_provider(provider: &str) -> Option<&'static str> {
         "cerebras" => "cerebras",
         "ollama" | "ollama-local" => "ollama",
         "claude-cli" | "claude-code" | "claude-code-cli" => "claude-cli",
+        "antigravity" | "agy" | "google-antigravity" => "antigravity",
         "custom" | "openai-compatible" | "local" | "vllm" | "lmstudio" => "custom",
         _ => return None,
     })
@@ -195,32 +196,54 @@ pub(crate) fn keychain_pool_entry_for(provider: &str) -> keyring::Result<keyring
     keyring::Entry::new(KEYCHAIN_SERVICE, account.as_str())
 }
 
-fn provider_key_cache() -> &'static RwLock<HashMap<String, Option<String>>> {
-    static CACHE: OnceLock<RwLock<HashMap<String, Option<String>>>> = OnceLock::new();
-    CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+/// What the keychain answered, and how often something in it changed since. A read that began before a change and ended
+/// after it carries the value from BEFORE: remembering it handed the replaced key to the next station start (12-23).
+struct Remembered<T> {
+    held: HashMap<String, T>,
+    changes: u64,
 }
 
-fn provider_pool_cache() -> &'static RwLock<HashMap<String, Vec<String>>> {
-    static CACHE: OnceLock<RwLock<HashMap<String, Vec<String>>>> = OnceLock::new();
-    CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+impl<T> Remembered<T> {
+    fn new() -> Self {
+        Remembered { held: HashMap::new(), changes: 0 }
+    }
+    fn forget(&mut self, id: Option<&str>) {
+        self.changes += 1;
+        match id {
+            Some(id) => {
+                self.held.remove(id);
+            }
+            None => self.held.clear(),
+        }
+    }
+}
+
+fn provider_key_cache() -> &'static RwLock<Remembered<Option<String>>> {
+    static CACHE: OnceLock<RwLock<Remembered<Option<String>>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(Remembered::new()))
+}
+
+fn provider_pool_cache() -> &'static RwLock<Remembered<Vec<String>>> {
+    static CACHE: OnceLock<RwLock<Remembered<Vec<String>>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(Remembered::new()))
 }
 
 pub(crate) fn invalidate_provider_cache(provider: &str) {
     let id = normalize_provider(provider);
     if let Ok(mut c) = provider_key_cache().write() {
-        c.remove(id);
+        c.forget(Some(id));
     }
     if let Ok(mut c) = provider_pool_cache().write() {
-        c.remove(id);
+        c.forget(Some(id));
     }
 }
 
 pub(crate) fn clear_provider_cache() {
     if let Ok(mut c) = provider_key_cache().write() {
-        c.clear();
+        c.forget(None);
     }
     if let Ok(mut c) = provider_pool_cache().write() {
-        c.clear();
+        c.forget(None);
     }
 }
 
@@ -234,15 +257,17 @@ pub(crate) fn read_key() -> Option<String> {
 /// every later spawn until a full quit, so a Mac keychain prompt denied once (or a keychain still locked right after
 /// an update) left a BYOK station keyless. Those reads pass through uncached and the next read asks again.
 fn read_through_cache<T: Clone>(
-    cache: &RwLock<HashMap<String, T>>,
+    cache: &RwLock<Remembered<T>>,
     id: &str,
     read: impl FnOnce() -> keyring::Result<String>,
     shape: impl FnOnce(Option<String>) -> T,
 ) -> T {
+    let mut asked_at = None;
     if let Ok(cache) = cache.read() {
-        if let Some(cached) = cache.get(id) {
+        if let Some(cached) = cache.held.get(id) {
             return cached.clone();
         }
+        asked_at = Some(cache.changes);
     }
     let (raw, answered) = match read() {
         Ok(raw) => (Some(raw), true),
@@ -252,7 +277,9 @@ fn read_through_cache<T: Clone>(
     let val = shape(raw);
     if answered {
         if let Ok(mut cache) = cache.write() {
-            cache.insert(id.to_string(), val.clone());
+            if asked_at == Some(cache.changes) {
+                cache.held.insert(id.to_string(), val.clone());
+            }
         }
     }
     val
@@ -274,16 +301,19 @@ pub(crate) fn read_key_pool_for(provider: &str) -> Vec<String> {
         provider_pool_cache(),
         id,
         || keychain_pool_entry_for(id).and_then(|entry| entry.get_password()),
-        |raw| {
-            raw.and_then(|raw| serde_json::from_str::<Vec<String>>(&raw).ok())
-                .unwrap_or_default()
-                .into_iter()
-                .map(|key| key.trim().to_string())
-                .filter(|key| !key.is_empty())
-                .take(8)
-                .collect()
-        },
+        |raw| parse_key_pool(raw.as_deref()),
     )
+}
+
+/// The spare keys in one stored pool value (a JSON list), cleaned and capped as they were saved.
+pub(crate) fn parse_key_pool(raw: Option<&str>) -> Vec<String> {
+    raw.and_then(|raw| serde_json::from_str::<Vec<String>>(raw).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|key| key.trim().to_string())
+        .filter(|key| !key.is_empty())
+        .take(8)
+        .collect()
 }
 
 /// Only channels the native shell injects may occupy the `channel:<id>` namespace.
@@ -311,24 +341,6 @@ pub(crate) fn delete_credential_honest(entry: &keyring::Entry) -> Result<(), Str
     match entry.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(error) => Err(error.to_string()),
-    }
-}
-
-pub(crate) fn restore_credential(
-    entry: &keyring::Entry,
-    previous: Option<&str>,
-) -> Result<(), String> {
-    match previous {
-        Some(value) => entry.set_password(value).map_err(|error| error.to_string()),
-        None => delete_credential_honest(entry),
-    }
-}
-
-pub(crate) fn rollback_error(primary: String, failures: Vec<String>) -> String {
-    if failures.is_empty() {
-        primary
-    } else {
-        format!("{primary}; rollback incomplete: {}", failures.join("; "))
     }
 }
 
@@ -614,16 +626,16 @@ mod tests {
     // Release prep 12-07: a locked/denied keychain read is never remembered as "no key".
     #[test]
     fn provider_cache_never_remembers_a_failed_keychain_read() {
-        let cache: RwLock<HashMap<String, Option<String>>> = RwLock::new(HashMap::new());
+        let cache: RwLock<Remembered<Option<String>>> = RwLock::new(Remembered::new());
         let shape = |raw: Option<String>| raw.filter(|k: &String| !k.trim().is_empty());
         assert_eq!(read_through_cache(&cache, "openrouter", || Err(denied()), shape), None);
-        assert!(cache.read().unwrap().get("openrouter").is_none(), "a denied read must not be cached");
+        assert!(cache.read().unwrap().held.get("openrouter").is_none(), "a denied read must not be cached");
         assert_eq!(
             read_through_cache(&cache, "openrouter", || Err(keyring::Error::PlatformFailure(Box::new(
                 std::io::Error::new(std::io::ErrorKind::Other, "synthetic locked keychain")))), shape),
             None
         );
-        assert!(cache.read().unwrap().get("openrouter").is_none(), "a platform failure must not be cached");
+        assert!(cache.read().unwrap().held.get("openrouter").is_none(), "a platform failure must not be cached");
         // The next read after the keychain unlocks finds the key and remembers it.
         assert_eq!(
             read_through_cache(&cache, "openrouter", || Ok("SYNTHETIC_KEY".into()), shape).as_deref(),
@@ -636,12 +648,33 @@ mod tests {
         );
     }
 
+    // release hold 12-23: a read that began before a save and ended after it must not bring the old key back
+    #[test]
+    fn provider_cache_never_remembers_a_read_that_a_save_overtook() {
+        let cache: RwLock<Remembered<Option<String>>> = RwLock::new(Remembered::new());
+        let old = read_through_cache(
+            &cache,
+            "openai",
+            || {
+                cache.write().unwrap().forget(Some("openai")); // the save lands while this read is out
+                Ok("OLD_SYNTHETIC".into())
+            },
+            |raw| raw,
+        );
+        assert_eq!(old.as_deref(), Some("OLD_SYNTHETIC"), "the reader gets what it read");
+        assert_eq!(
+            read_through_cache(&cache, "openai", || Ok("NEW_SYNTHETIC".into()), |raw| raw).as_deref(),
+            Some("NEW_SYNTHETIC"),
+            "the next reader asks the keychain again"
+        );
+    }
+
     #[test]
     fn provider_cache_remembers_a_real_no_entry_answer() {
-        let cache: RwLock<HashMap<String, Vec<String>>> = RwLock::new(HashMap::new());
+        let cache: RwLock<Remembered<Vec<String>>> = RwLock::new(Remembered::new());
         let shape = |raw: Option<String>| raw.map(|r| vec![r]).unwrap_or_default();
         assert!(read_through_cache(&cache, "anthropic", || Err(keyring::Error::NoEntry), shape).is_empty());
-        assert_eq!(cache.read().unwrap().get("anthropic"), Some(&Vec::new()), "NoEntry is a real answer");
+        assert_eq!(cache.read().unwrap().held.get("anthropic"), Some(&Vec::new()), "NoEntry is a real answer");
         assert!(read_through_cache(&cache, "anthropic", || -> keyring::Result<String> { panic!("cached") }, shape).is_empty());
     }
 
@@ -992,20 +1025,5 @@ mod tests {
         migrate_channel_tokens_with(&store, &ws.0);
         assert!(store.writes.borrow().is_empty());
         assert_eq!(ws.raw(), "{\"slack\":{\"token\":\"xoxb");
-    }
-
-    #[test]
-    fn rollback_errors_never_hide_incomplete_restoration() {
-        assert_eq!(
-            rollback_error("push failed".to_string(), Vec::new()),
-            "push failed"
-        );
-        assert_eq!(
-            rollback_error(
-                "push failed".to_string(),
-                vec!["keychain restore failed".to_string()],
-            ),
-            "push failed; rollback incomplete: keychain restore failed"
-        );
     }
 }

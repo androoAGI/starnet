@@ -64,20 +64,22 @@ function fixture(failQueue) {
   let queueCalls = 0, mapReads = 0;
   const context = {
     console: { error: noop, warn: noop }, failNote: (tag, error) => notes.push([tag, error.message]),
+    channelStore: { ledger: { haltKept() { events.push(['kept-messages', 'taken back']); return { kept: 0, durable: true }; } } },   // what a chat kept for later
     killAll: Halt.killAll, markFaulted: Halt.markFaulted, runTable: table,
+    triggerSources: { closed: false, close() { this.closed = true; }, async poll() { this.halted = context.cronHalted; } },
     triggerRunner: {
       haltAll() { queueCalls++; if (failQueue) throw Object.assign(new Error('fixture queued terminal write refused'), { code: 'EIO' }); return 2; },
       inflights() { mapReads++; return [triggerMap]; }
     },
     telegram: { hub: { _internals: { inflight: new Map([['ordinary-chat', unrelated]]) } } },
     discord: null, genericChannels: {}, GENERIC_CHANNEL_IDS: [], telegramBots: new Map(), devHub: null,
-    stepTest: null, sampleHub: null, sampleInFlight: null, handoffRunner: null, lineResumeInflight,
+    stepTest: null, sampleRuns: require('../sidecar/routing/manual-runs').makeManualRuns(), handoffRunner: null, lineResumeInflight,
     processFaultQuiesced: false, triggerPollTimer: 77, discoveryTimer: null, questRefreshTimer: null,
     executionCleanupTimer: null, connectorLifecycleTimer: null, livePricesRefreshTimer: null,
     clearInterval: id => cleared.push(id),
     disarmCron: noop, disarmNightshift: noop, disarmLoops: noop,
     groupSessions: { halt: () => Promise.resolve() }, pluginRuntime: { setJobsPaused: noop },
-    stationOneShots: new Set(), remoteHost: { _remoteRuns: new Map() },
+    stationOneShots: new Set(), remoteHost: { _remoteRuns: new Map(), halted: noop }, chanEmit: noop,
     cronDriver: { abortAllLeases: () => 0 }, nightshiftDriver: { abortBeat: () => 0 }, loopDriver: { abortAllLeases: () => 0 },
     nightshiftState: {}, nightshift: { engageHalt: state => Object.assign({}, state, { halted: true }) },
     saveNightshiftHalt: noop, saveCronHalted: noop, saveLoopsHalted: noop, cronHalted: false, loopsHalted: false,
@@ -91,6 +93,15 @@ function fixture(failQueue) {
   vm.runInContext(hostSource, context);
   return { context, active, prior, late, unrelated, resumed, notes, events, cleared, coreSignal,
     counts: () => [queueCalls, mapReads], close: () => core.release() };
+}
+
+{ // telling the open pages to hold what waits is a courtesy: when that feed fails, everything still stops
+  const f = fixture(false); f.context.chanEmit = () => { throw new Error('page feed down'); };
+  try {
+    f.context.handleHalt({}, { writeHead() {}, end() {} });
+    A.ok(f.active.abort.signal.aborted && f.unrelated.abort.signal.aborted && f.coreSignal.aborted, 'a page feed that fails never keeps a run alive');
+    A.eq(f.notes, [['halt.tell', 'page feed down']], 'and the fault is noted');
+  } finally { f.close(); }
 }
 
 for (const kind of ['estop', 'fault']) for (const failQueue of [false, true]) {
@@ -119,14 +130,18 @@ for (const kind of ['estop', 'fault']) for (const failQueue of [false, true]) {
       label + ': its withdrawal marker precedes the abort');
     A.ok(f.coreSignal.aborted, label + ': independent RunTable fallback remains in force');
     A.eq(f.notes.length, failQueue ? 1 : 0, label + ': only the injected storage refusal is reported');
+    // a person's E-STOP takes back what chats kept for later; the station's own fault leaves it to run after the restart
+    A.eq(f.events.filter(event => event[0] === 'kept-messages').length, kind === 'estop' ? 1 : 0, label + ': kept chat messages are taken back by an E-STOP only');
     if (failQueue) A.eq(f.notes[0] && f.notes[0][1], 'fixture queued terminal write refused', label + ': original failure is retained');
     if (kind === 'estop') {
       A.eq(response && response.halted, 6, label + ': counts include exact hub owners, the resumed walk and the fresh independent core');
       A.eq([f.context.cronHalted, f.context.loopsHalted], [true, true], label + ': automation still stands down');
+      A.ok(f.context.triggerSources.halted, label + ': mail sees the stop immediately, even on a quick resume');
       A.ok(response.nightshiftHaltPersisted && response.cronHaltPersisted && response.loopsHaltPersisted,
         label + ': unrelated durable halt receipts retain their established meanings');
     } else {
       A.eq(f.cleared, [77], label + ': folder poll is stopped');
+      A.ok(f.context.triggerSources.closed, label + ': an active mailbox check is cancelled');
       A.eq(f.context.quiesceForProcessFault(), false, label + ': repeated fault remains idempotent');
       A.eq(f.counts()[0], 1, label + ': repeated fault does not retry unrelated work');
     }

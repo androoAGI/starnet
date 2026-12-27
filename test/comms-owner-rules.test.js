@@ -169,7 +169,10 @@ const EXPECT = { ceremony: { session: 'hold', turn: 'hold', ask: 'hold' }, tour:
       const c = vm.createContext(Object.assign(base(), { Workstreams: { startSession: () => ({ id: 'cur' }), generalId: () => 'gen' } }));
       vm.runInContext(fn + '\nthis.f = newWorkstream;', c);
       picks.length = 0; c.f();
-      A.eq(picks, ['yield', 'load:cur'], '+ NEW that reuses the blank on screen still steps the panel aside, before the load');
+      A.eq(picks.filter(p => !/^focus:/.test(p)), ['yield', 'load:cur'], '+ NEW that reuses the blank on screen still steps the panel aside, before the load');
+      // with nobody picked the chat is the Overseer's: his card is lit and the model picker shows his (another agent's stayed lit, 12-24)
+      c.focusAgent = id => picks.push('focus:' + id); c.isGroupWs = w => w.conversationMode === 'group'; picks.length = 0; c.f();
+      A.eq(picks, ['yield', 'focus:agent', 'load:cur'], 'and whose chat it is, is the agent shown as chosen');
     }
     // selectAgent: the crew member whose session is already open
     {

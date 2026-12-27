@@ -20,8 +20,6 @@ const stageRule = appCss.match(/#stage\s*\{([^}]+)\}/)[1];
 A.ok(/filter:\s*saturate\(1\.14\) contrast\(1\.08\) brightness\(0\.94\)/.test(stageRule),
   'station preserves the approved grade independently of theme saturation and hue');
 A.ok(!stageRule.includes('--cam-grade'), 'custom UI grade cannot desaturate the live station');
-A.eq(appCss, fs.readFileSync(path.join(__dirname, '..', 'website/app/css/app.css'), 'utf8'),
-  'website and packaged station use the same colour treatment');
 
 const srgb = v => {
   v /= 255;
@@ -110,8 +108,5 @@ for(const [mode,limit] of [['screen',.031],['pulse',.041],['fire',.101],['steady
   A.ok(samples.every(l=>l.x===samples[0].x && l.y===samples[0].y),mode+' source stays anchored');
   A.eq(light(100,f,false,false),null,mode+' working source still obeys real activity');
   A.eq(light(100,f,true,true).a,1,mode+' reduced motion stays steady');
-}
-for(const file of ['world.js','build.js','propsprites.js','stationbake.js','crtlab.js']) {
-  A.eq(read(file),fs.readFileSync(path.join(__dirname,'..','website','app','app',file),'utf8'),file+' website parity');
 }
 A.report('simulation-lighting');

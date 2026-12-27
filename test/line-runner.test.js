@@ -189,6 +189,19 @@ function realisticRun(answer) {
       await runner.hopRunner(kinds().steptest)({ agentId: 'writer', entry: true, text: 'the job', sessionId: 's1' });
       A.eq(got[0].initialTaint, null, 'a step test\'s entry step starts untainted (it is stage one)');
     }
+    {
+      const got = [], lookups = [];
+      const runner = makeLineRunner({ runOnce: async opts => {
+        got.push(opts); return { reason:'done', outcome:'succeeded', text:'ok' };
+      }, newId: () => 'id', now: () => 5 });
+      const profile = profiles.steptest({config: () => ({model:'m',key:'k'}), persona:'private',
+        brief:(aid,dock)=>{lookups.push([aid,dock]);return 'Sort receipts';},
+        dockSystem:(p,b)=>p+' '+b,station:()=>null,emit(){}});
+      for(const entry of [true,false])await runner.hopRunner(profile)({agentId:'writer',dockId:'bay2',entry,text:'Inbox',sessionId:'s1'});
+      A.eq(lookups,[['writer','bay2']],'resolve the entry brief once at the tested dock');
+      A.eq([got[0].entryBrief,got[0].system,got[0].messages.at(-1).content,got[1].entryBrief],
+        ['Sort receipts','private Sort receipts','Inbox',undefined],'pass only the entry instruction separately, never duplicate a handoff');
+    }
     // D. a routine hop is live in the host's registry exactly while it runs, on every exit
     {
       const live = new Map();

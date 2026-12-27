@@ -20,7 +20,7 @@ const RUN_FLOOR = 0.6;       // a slot with a run open but nothing done in it (a
 const RECENT_MS = 8000;      // how long "done" / "stopped" stays on a row before it settles to idle
 // what an answered ask granted, in the app card's own words (the station echoes what it APPLIED: a fresh-consent ask's
 // "always" comes back as once)
-const GRANT_WORDS = { once: 'allowed once', always: 'always allowed', full: 'full access', session: 'allowed for this session' };
+const GRANT_WORDS = { once: 'allowed once', always: 'always allowed', full: 'full access', session: 'allowed for this task' };
 // the asks the app answers fresh every time — once or deny, no standing answer (chat.js: login windows, the station's
 // leash, a plugin install), and every COMMAND (GHSA-2hpj #4: the station never records ALWAYS for one; the app card
 // offers no Always for it either, chat.js isCommandAsk)
@@ -36,12 +36,16 @@ function sourceOf(run) {
   if (/^cli-/.test(String(r.streamId || ''))) return 'terminal';
   if (r.lineId || r.dockId) return 'flow';
   const t = String(r.trigger || ''), s = String(r.surface || r.source || '');
-  if (t === 'schedule' || t === 'manual' || t === 'loop') return 'routine';   // 'manual': a routine's Run Now
+  if (t === 'loop') return 'loop';
+  if (t === 'schedule' || t === 'manual') return 'schedule';   // 'manual': a schedule's Run Now
   if (t === 'nightshift' || s === 'nightshift') return 'autonomy';
   if (s === 'interactive' || t === 'directive') return 'desktop';
   if (t === 'event') return 'trigger';
   return s || t || 'station';
 }
+
+// the same for a script (`ls --json`): the value 0.16.0 gave stays, whatever word the screen uses today
+function sourceKey(run) { const s = sourceOf(run), t = String((run && run.trigger) || ''); return (s === 'schedule' || s === 'loop') && /^(schedule|manual|loop)$/.test(t) ? 'routine' : s; }
 
 // a tool's name as the station says it (fs.write), whether it arrived in wire form (fs_write) or not
 function toolName(n) { const s = String(n || 'tool'); return /^[a-z]+_[a-z0-9_]+$/.test(s) ? s.replace('_', '.') : s; }
@@ -91,7 +95,7 @@ function askGlance(tool, raw, nameOf) {
   }
   if (/^(?:shell|terminal)[._]/.test(t) && o) { const c = [o.cmd, o.command, o.input, o.data].find(v => typeof v === 'string' && v); if (c) return oneLine(c, 300); }
   if (/^web[._]?request$/.test(t) && o && typeof o.url === 'string') return (typeof o.method === 'string' && o.method ? o.method.toUpperCase() + ' ' : '') + oneLine(o.url, 280);
-  if (/^routine[._](?:create|manage)$/.test(t) && o) return [o.action, o.name || o.id, o.schedule].filter(v => typeof v === 'string' && v).join(' · ') || 'a routine';
+  if (/^routine[._](?:create|manage)$/.test(t) && o) return [o.action, o.name || o.id, o.schedule].filter(v => typeof v === 'string' && v).join(' · ') || 'a schedule';
   if (/^(?:station[._]|path\.trust$|browser\.login)/.test(t)) return oneLine(s.split('\n')[0], 300);
   if (o && !/^team[._]/.test(t)) {
     for (const k of ARG_KEYS) if (typeof o[k] === 'string' && o[k].trim()) return oneLine(o[k], 300);
@@ -138,7 +142,7 @@ function makeStation() {
   const st = {
     agents: new Map(), order: [], runs: new Map(), prompts: [], ended: new Map(),
     cost: { usd: null, atLeast: null, cap: null },
-    lines: new Map(), jobs: [],
+    lines: new Map(), jobs: [], held: 0,
     feed: 'connecting', lastSlotAt: 0, sent: []
   };
 
@@ -314,6 +318,7 @@ function makeStation() {
         if (run && Number(p.tokensIn) > 0) agent(run.agentId).lastTokensIn = Number(p.tokensIn);
         return;
       }
+      case 'agent.compact': if (p.reason === 'new_session' && p.note) log(agent(p.agentId), { k: 'sys', text: String(p.note), at: now }); return;   // an outside agent starts afresh, without the older messages
       case 'agent.run.error': { const a = agent(p.agentId); log(a, { k: 'bad', text: String(p.message || 'run error'), at: now }); return; }
       // (typed-outcomes) a provider-cut 'done' is not done: the screen names its outcome (cut_short), never "done"
       case 'agent.run.end': endRun(String(p.runId), RunOutcome.reasonOf(p), now, { usd: Number(p.usd) || 0, end: p }); return;
@@ -362,20 +367,22 @@ function makeStation() {
     const lines = (stats && Array.isArray(stats.lines)) ? stats.lines : [];
     const recs = Array.isArray(jobs) ? jobs : [];
     st.jobs = recs.slice(0, 50);
+    st.held = recs.filter(j => j && j.status === 'held').length;   // the station sends every held job, beside its page of newest ones
     const seen = new Set();
     for (const l of lines) {
       if (!l || !l.lineId) continue;
       seen.add(String(l.lineId));
       const cur = st.lines.get(String(l.lineId)) || { lineId: String(l.lineId) };
-      Object.assign(cur, { runs: Number(l.runs) || 0, shipped: Number(l.shipped) || 0, failed: Number(l.failed) || 0, usdToday: Number(l.usdToday) || 0 });
+      Object.assign(cur, { planName: String(l.name || ''), runs: Number(l.runs) || 0, shipped: Number(l.shipped) || 0, failed: Number(l.failed) || 0, usdToday: Number(l.usdToday) || 0 });
       st.lines.set(cur.lineId, cur);
     }
     for (const j of recs) if (j && j.line && !st.lines.has(String(j.line))) { st.lines.set(String(j.line), { lineId: String(j.line) }); seen.add(String(j.line)); }
     for (const id of [...st.lines.keys()]) if (!seen.has(id)) st.lines.delete(id);
     for (const l of st.lines.values()) {
       const mine = recs.filter(j => j && j.line === l.lineId);
-      l.name = (mine.find(j => j.name) || {}).name || '';
-      l.job = mine[0] || null;   // newest first
+      l.name = l.planName || (mine.find(j => j.name) || {}).name || '';   // the floor's name for it now, else the name its last job ran under
+      // newest first; but one held for the person's decision is said before the newer ones that ended
+      l.job = (mine[0] && mine[0].status !== 'running' && mine.find(j => j.status === 'held')) || mine[0] || null;
     }
   }
 
@@ -412,7 +419,7 @@ function makeStation() {
       if (!t || (t.role !== 'user' && t.role !== 'assistant')) continue;
       const text = typeof t.content === 'string' ? t.content : '';
       if (!text.trim()) continue;
-      lines.push({ k: t.role === 'user' ? 'you' : 'agent', text, at: Number(t.ts) || 0, history: true });
+      lines.push({ k: t.role === 'user' ? 'you' : t.sys === true ? 'sys' : 'agent', text, at: Number(t.ts) || 0, history: true });
     }
     if (!lines.length) return;
     const fresh = a.log.slice();
@@ -473,7 +480,7 @@ function makeStation() {
   function header(now) {
     let working = 0;
     for (const a of st.agents.values()) if (a.runs.size) working++;
-    return { working, needs: st.prompts.length, cost: st.cost, feed: st.feed, agents: st.order.length, now };
+    return { working, needs: st.prompts.length + st.held, cost: st.cost, feed: st.feed, agents: st.order.length, now };
   }
   function flows(now) {
     const out = [];
@@ -524,9 +531,9 @@ function makeStation() {
    a stop. key: the posture the floor and the camera feed draw ('done' · 'asked' · 'stopped' · 'unfinished' · 'failed'). */
 const TONE_STYLE = Object.freeze({ ok: 'ok', ask: 'am', stop: 'dim', warn: 'am', bad: 'bad' });
 // a line job's status (sidecar routing/linejobs.js) -> [lamp, style, words]: the WORKFLOWS window's ✓ DELIVERED · ⚠ FINISHED WITH A PROBLEM ·
-// ■ STOPPED · ⚠ INTERRUPTED · ✕ IT DIDN'T RUN, in the terminal's styles
+// ■ STOPPED · ⚠ INTERRUPTED · ✕ IT DIDN'T RUN · WAITING FOR YOU, in the terminal's styles
 const JOB_LOOK = Object.freeze({ done: ['✓', 'ok', 'delivered'], problem: ['■', 'am', 'finished with a problem'], stopped: ['■', 'dim', 'stopped'],
-  interrupted: ['■', 'am', 'interrupted'], failed: ['✗', 'am', 'it didn’t run'], unknown: ['■', 'am', 'ended'] });
+  interrupted: ['■', 'am', 'interrupted'], failed: ['✗', 'am', 'it didn’t run'], held: ['▲', 'am', 'waiting for you'], unknown: ['■', 'am', 'ended'] });
 const TONE_LOG = Object.freeze({ ok: 'ok', ask: 'warn', stop: 'sys', warn: 'warn', bad: 'bad' });
 const TONE_KEY = Object.freeze({ ok: 'done', ask: 'asked', stop: 'stopped', warn: 'unfinished', bad: 'failed' });
 function lastOutcome(last) {
@@ -555,4 +562,4 @@ function costText(cost) {
   return 'spend unknown';
 }
 
-module.exports = { makeStation, endLook, runPairOf, sourceOf, toolName, oneLine, argDigest, askGlance, askInspect, fmtDur, fmtShort, ago, costText, SLOTS, SLOT_MS, RUN_FLOOR, RECENT_MS, ONCE_ONLY_TOOLS, COMMAND_TOOLS };
+module.exports = { makeStation, endLook, runPairOf, sourceOf, sourceKey, toolName, oneLine, argDigest, askGlance, askInspect, fmtDur, fmtShort, ago, costText, SLOTS, SLOT_MS, RUN_FLOOR, RECENT_MS, ONCE_ONLY_TOOLS, COMMAND_TOOLS };

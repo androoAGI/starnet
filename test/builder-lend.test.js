@@ -194,6 +194,23 @@ const WORKER_ONLY = composeOffice({ surface: 'autonomous', lead: false });
   for (const v of ['station.plan_line', 'station.plan_room', 'station.plan_build', 'station.plan_restyle', 'station.plan_edit'])
     A.ok(new RegExp("'" + v.replace('.', '\\.') + "': (?:async )?\\(a\\) => \\{\\n      const \\{ st, env \\} = builderReady\\(a\\);").test(src), v + ' passes its request to builderReady');
   A.ok(/const by = a && a\.by \? String\(a\.by\) : '', builder = \(env\.crew \|\| \[\]\)\.find\(x => x\.id === \(by \|\| env\.heroId\)\);/.test(src), 'the build toast names the builder the sidecar passed');
+  // THE CARD'S PICTURE (12-08): the approval card finds its plan's drawing on its own lines, a lent plan's too (the "whose
+  // plan" words sit before the plan's line), and two plans whose counted lines read alike never swap pictures
+  {
+    const vm = require('vm'), from = src.indexOf('  function previewFor(cardText) {'), to = src.indexOf('  // the approval card\'s own words for a plan');
+    A.ok(from > 0 && to > from, 'previewFor is in stationcommands.js');
+    const ctx = vm.createContext({ builderPlans: new Map(), PLAN_TTL_MS: 600000, Date });
+    vm.runInContext(src.slice(from, to) + '\nthis.previewFor = previewFor;', ctx);
+    const now = Date.now(), head = '4 edits: 4 moves. One UNDO in Build mode takes all of it back.';
+    ctx.builderPlans.set('a', { at: now - 2000, plan: { summary: 'BUILD MODE, 4 edits, in order: …A', headline: head, edits: ['1. GYM moved to (2, 2)', '2. a'], preview: 'PIC-A' } });
+    ctx.builderPlans.set('b', { at: now - 1000, plan: { summary: 'BUILD MODE, 4 edits, in order: …B', headline: head, edits: ['1. LAB moved to (9, 9)', '2. b'], preview: 'PIC-B' } });
+    ctx.builderPlans.set('c', { at: now - 500, plan: { summary: 'Remove GYM (18 × 11).', preview: 'PIC-C' } });
+    A.eq(ctx.previewFor(head + '\n1. GYM moved to (2, 2)\n2. a'), 'PIC-A', 'the older of two alike-counted plans keeps its own picture (matched on its edit lines)');
+    A.eq(ctx.previewFor(head + '\n1. LAB moved to (9, 9)\n2. b'), 'PIC-B', 'and the newer keeps its own');
+    A.eq(ctx.previewFor('FORGE\'s plan, on the builder NOVA lent it: ' + head + '\n1. GYM moved to (2, 2)\n2. a'), 'PIC-A', 'a lent plan\'s card finds its picture behind the "whose plan" words');
+    A.eq(ctx.previewFor('Remove GYM (18 × 11).'), 'PIC-C', 'a plan with no card words still matches on its summary');
+    A.eq(ctx.previewFor(head + '\n1. DEN moved to (1, 1)\n2. x'), null, 'a card no parked plan wrote draws no picture');
+  }
 }
 
 A.report('builder-lend.test');

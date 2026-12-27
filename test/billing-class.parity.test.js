@@ -151,6 +151,26 @@ const loopPart = (async () => {
     const back = await drive(plan2, { billingClassOf: classifierOf('codex'), fallbacks: [{ provider: key2, providerId: 'openrouter', model: 'o/m', billingClassOf: classifierOf('openrouter') }] }, { maxSubscriptionTokens: 60000 });
     A.eq([back.r.reason, back.r.billingClasses], ['max_iters', ['subscription', 'metered']], 'a plan run that falls back onto a key: the plan\'s failed attempt is a sign-in attempt, the key\'s are metered');
   }
+  // WHO PAYS (refusal-payer lane, Andrew 12-10): a $ stop names the route's payer from its classifier, never a guess
+  {
+    const keyRun = await drive(toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.01 })), { billingClassOf: classifierOf('openrouter') }, { maxCostUsd: 0.025 });
+    A.eq([keyRun.r.reason, keyRun.end.budgetScope, keyRun.end.budgetPayer, keyRun.end.budgetProvider], ['budget', 'run', 'metered', 'openrouter'],
+      'a key run stopped by its $ cap says it pays with the Commander\'s own key, on the route it ran on');
+    const plain = await drive(toolProvider(Object.assign({}, CODEX_USAGE, { cost: 0.01 })), {}, { maxCostUsd: 0.025 });
+    A.eq([plain.r.reason, 'budgetPayer' in plain.end, 'budgetProvider' in plain.end], ['budget', false, false], 'with no classifier the stop names no payer (never a guess)');
+    A.eq([keyRun.r.budgetPayer, keyRun.r.budgetProvider, 'budgetPayer' in plain.r], ['metered', 'openrouter', false], 'the loop\'s return carries the payer too (routines, loops and background summaries read it)');
+    const plan = await drive(toolProvider(CODEX_USAGE), { billingClassOf: classifierOf('codex') });
+    A.eq([plan.r.reason, 'budgetPayer' in plan.end], ['budget', false], 'a sign-in plan\'s token stop names no dollar payer');
+  }
+  // WHOSE ACCOUNT REFUSED (prerun-refusals lane, Andrew 12-11): an error end names the route its failing call ran on
+  {
+    const broke = { calls: () => 0, priceOf: () => null, contextLimit: () => 0, supportsTools: () => true,
+      stream: async function* () { throw Object.assign(new Error('openai-compatible http 402 - Insufficient credits'), { status: 402 }); } };
+    const keyed = await drive(broke, { billingClassOf: classifierOf('openai') });
+    A.eq([keyed.r.reason, keyed.end.failureProvider], ['error', 'openai'], 'a key route that runs out of credit names its route on the end');
+    const bare = await drive(broke, {});
+    A.eq([bare.r.reason, 'failureProvider' in bare.end], ['error', false], 'with no classifier the end names no route (never a guess)');
+  }
   // no classifier (every other caller): the legacy rule, and the result is unchanged
   {
     const p = toolProvider(CODEX_USAGE);
@@ -351,7 +371,7 @@ const governorPart = ledgerPart.then(async () => {
       const t = rig({ verdict: null, tokensReached: true }).governor.admit(kind, { providerId: id, agentId: 'a' });
       const meets = BACKGROUND.includes(kind) && billing.auxCeilingRoute(id);
       A.eq(t ? t.gate : null, meets ? 'tokens' : null, where + ': ' + (meets ? 'the token ceiling stops it' : 'the token ceiling never applies'));
-      if (meets) A.ok(/background token ceiling is reached on this route \(250,000 of 200,000 tokens\)/.test(t.why) && /BACKGROUND TOKEN CEILING/.test(t.exit), where + ': the token stop names its figure and its knob');
+      if (meets) A.ok(/background token ceiling is reached on this route \(250,000 of 200,000 tokens\)/.test(t.why) && /TOKEN LIMIT FOR LEARNING/.test(t.exit), where + ': the token stop names its figure and its knob');
       A.eq(rig({ verdict: null, tokensReached: true }).governor.admit(kind, { providerId: id, agentId: 'a', trigger: 'commander' }), null, where + ': a call the Commander triggered runs past the token ceiling');
       // ONE ERROR RULE: a check that throws refuses as unknown spend, never "not blocked", and names its exit
       const thrown = rig({ throwCheck: true });

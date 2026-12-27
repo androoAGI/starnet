@@ -7,7 +7,7 @@
 
 const http = require('node:http');
 const core = require('./cli-core.js');
-const { makeStation, sourceOf, fmtDur, costText, toolName, oneLine, argDigest, askGlance, COMMAND_TOOLS } = require('./station-model.js');
+const { makeStation, sourceOf, sourceKey, fmtDur, costText, toolName, oneLine, argDigest, askGlance, COMMAND_TOOLS } = require('./station-model.js');
 const { clean, trunc } = require('./tui.js');
 const RunOutcome = require('../../frontend/app/runoutcome.js');   // TYPED OUTCOMES: a run's end prints its outcome-aware reason
 
@@ -46,7 +46,7 @@ function lsRows(model, now) {
     let status = 'idle', nowText = '-';
     if (asks.length) { status = 'needs-you'; nowText = asks[0].question ? 'asks: ' + asks[0].question.text : 'asks: ' + asks[0].tool + (asks[0].summary ? ' ' + asks[0].summary : ''); }
     else if (runs.length) { status = 'working'; const r = runs[0]; nowText = sourceOf(r) + ' run · ' + fmtDur(now - r.startedAt) + (runs.length > 1 ? ' · ' + runs.length + ' runs' : ''); }
-    return { agentId: id, name: a.name, model: a.model, provider: a.provider, status, now: nowText, runs: runs.map(r => ({ runId: r.runId, source: sourceOf(r), startedAt: r.startedAt })), asks: asks.map(q => ({ promptId: q.promptId, runId: q.runId, tool: q.tool, summary: q.summary, question: q.question ? q.question.text : undefined })) };
+    return { agentId: id, name: a.name, model: a.model, provider: a.provider, status, now: nowText, runs: runs.map(r => ({ runId: r.runId, source: sourceKey(r), startedAt: r.startedAt })), asks: asks.map(q => ({ promptId: q.promptId, runId: q.runId, tool: q.tool, summary: q.summary, question: q.question ? q.question.text : undefined })) };
   });
 }
 function formatLs(rows, cost, width) {
@@ -98,16 +98,16 @@ async function answerCommand(opts, station, io) {
       downgraded = true;
     }
   }
-  if (downgraded && r.ok && r.json && r.json.ok) io.err('starnet: "for this session" is confirmed in the StarNet window, so this was allowed once\n');
+  if (downgraded && r.ok && r.json && r.json.ok) io.err('starnet: "for this task" is confirmed in the StarNet window, so this was allowed once\n');
   // final review B8: a command too long to show whole in a confirmation is never allowed for the session
   else if (r.ok && r.json && r.json.ok && r.json.tooLongForSession === true) io.err('starnet: this command is too long to show whole in a confirmation, so it was allowed once\n');
   const name = (model.state.agents.get(q.agentId) || { name: q.agentId }).name;
   const what = q.tool + (q.summary ? ' ' + oneLine(clean(q.summary), 100) : '');
   if (r.ok && r.json && r.json.ok) {
     const applied = r.json.decision || decision;
-    // a command's "for this session" covers that exact command only (GHSA-2hpj #4)
+    // a command's "for this task" covers that exact command only (GHSA-2hpj #4)
     const exact = applied === 'session' && (q.onceOnly || COMMAND_TOOLS.indexOf(q.tool) >= 0) ? ' (this exact command)' : '';
-    io.out((applied === 'deny' ? 'denied · ' : applied === 'session' ? 'allowed for this session' + exact + ' · ' : 'allowed once · ') + name.toLowerCase() + ' · ' + what + '\n');
+    io.out((applied === 'deny' ? 'denied · ' : applied === 'session' ? 'allowed for this task' + exact + ' · ' : 'allowed once · ') + name.toLowerCase() + ' · ' + what + '\n');
     return core.EXIT.OK;
   }
   if (r.ok && r.json && r.json.gone) { io.err('that ask is no longer waiting (answered elsewhere, expired, or its run ended)\n'); return core.EXIT.NOTHING; }

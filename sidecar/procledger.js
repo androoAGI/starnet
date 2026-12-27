@@ -38,6 +38,7 @@
   const WIN = (typeof process !== 'undefined' && process.platform) === 'win32';
   const MAX_ENTRIES = 100;
   const { makeWin32ProcessTable, ownedTree, confirmGone } = require('./proctree.js');
+  const { createJsonStore } = require('./persist/json-store.js');
   const { note: trackFailNote } = require('./failopen.js');
   // An unpinned receipt's floor: startedAt is stamped just AFTER spawn returns, so the root (and a child it launched
   // at once) can be created slightly before it. Pinned receipts use the exact creation time instead.
@@ -149,19 +150,18 @@
     let live = [];    // entries recorded by THIS process life
     let stale = [];   // entries a previous life left behind (consumed by sweep)
     const pinning = new Map();
-    try {
-      const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
-      stale = (raw && Array.isArray(raw.procs) ? raw.procs : []).filter(r => r && Number(r.pid) > 0 && r.cmd);
-    } catch (_) { stale = []; }
+    const store = createJsonStore({
+      fs, path: P, file, tag: 'procledger',
+      defaults: () => ({ procs: [] }),
+      normalize: raw => ({ procs: raw && Array.isArray(raw.procs) ? raw.procs : [] })
+    });
+    stale = store.load().procs.filter(r => r && Number(r.pid) > 0 && r.cmd);
 
     function save() {
       let lastError;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          fs.mkdirSync(P.dirname(file), { recursive: true });
-          const tmp = file + '.' + (typeof process !== 'undefined' ? process.pid : 'p') + '.tmp';
-          fs.writeFileSync(tmp, JSON.stringify({ procs: stale.concat(live) }));
-          fs.renameSync(tmp, file);
+          store.save({ procs: stale.concat(live) });
           return true;
         } catch (e) { lastError = e; }
       }

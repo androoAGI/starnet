@@ -142,7 +142,7 @@ async function runCases(cases, title) {
         try {
           if (op === 'send' || op === 'repeatSend' || op === 'sendSecret') await page.send(op === 'repeatSend' ? 'yes' : op === 'sendSecret' ? 'use ' + SECRET : WORDS[Math.floor(opRng() * WORDS.length)]);
           else if (op === 'sendFailRetry') {
-            fx.failNext = true; const failed = await page.send('hello retry this message');
+            fx.failNext = 'hello retry this message'; const failed = await page.send(fx.failNext);
             assert.ok(failed.ended && RunOutcome.ofEnd(failed.ended).outcome !== 'succeeded', 'controlled upstream failure reached real terminal outcome');
             await page.load(); const retry = await page.send('', { retry: true }); assert.equal(retry.turnId, failed.turnId, 'retry retains admitted turn');
           } else if (op === 'idempotentResend') {

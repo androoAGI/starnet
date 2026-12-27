@@ -70,6 +70,17 @@ function freshStore() {
     A.ok(g4.granted === true && g4.changed === false && s2.read('hero').grantExplicit === true, 'an explicit ON is untouched by the dial');
   }
 
+  // ---- 1c. a grant that was SAVED is told once, whoever gave it; one that could not be saved is not (12-24: the crew page's key follows it) ----
+  {
+    const told = []; let full = false;
+    const s = makeWorkshopStore({ fs: memFs(), path, workspaces: '/ws', writeDurable: (o, file, data) => { if (full) throw new Error('disk full'); writeDurable(o, file, data); }, onGrant: (id, on) => told.push([id, on]) });
+    await s.grantIfUndecided('agent'); await s.grantIfUndecided('agent');
+    await s.setGrant('agent', false); await s.grantIfUndecided('agent'); await s.setGrant('rhea', true);
+    A.eq(told, [['agent', true], ['agent', false], ['rhea', true]], 'the dial, the switch off, the switch on: each change is told once');
+    full = true; try { await s.setGrant('rhea', false); } catch (_) {}
+    A.eq(told.length, 3, 'a change that was not saved is not told');
+  }
+
   // ---- 2. queue: idempotent by id, denylisted ids refused, FIFO order preserved, returns { item, reason } ----
   {
     const s = freshStore();
@@ -273,6 +284,29 @@ function freshStore() {
 
     // a LIVE buildingRunId is respected — it is NOT reaped, so a second concurrent claim still skips it.
     A.eq(await s.claimNext('hero', 'run-4', (rid) => rid === 'run-3' || rid === 'run-4'), null, 'a LIVE claim is respected (not reaped)');
+  }
+
+  // ---- 9b. a build cut off on an OUTSIDE agent (closedNote has words for its run) is never started again by itself ----
+  {
+    const fs = memFs(), words = 'Interrupted: it had already done: git push.';
+    const open = () => makeWorkshopStore({ fs, path, workspaces: '/ws', writeDurable, closedNote: id => /^out-/.test(id) ? words : '' });
+    let s = open();
+    const cut = async (id, run) => { await s.queue('nova', { id, title: 'Build ' + id }, 1); await s.claimById('nova', id, run, () => true); };
+    const row = id => s.read('nova').backlog.find(b => b.id === id);
+    await cut('o1', 'out-1'); await cut('own', 'own-1');
+    s = open();   // the station died and is back
+    await s.sweepStaleClaims('nova', () => false);
+    A.eq([row('o1').buildingRunId, row('o1').cutRunId, row('o1').cutNote], [undefined, 'out-1', words], 'the boot sweep parks it, with its run and what had been done');
+    A.eq([row('own').attempts, row('own').cutNote], [undefined, undefined], 'StarNet\'s own cut-off build is freed uncounted, as before');
+    A.eq((await s.claimNext('nova', 'r2', () => false)).id, 'own', 'the next shift takes the other one');
+    A.eq([await s.claimNext('nova', 'r3', () => true), await s.claimById('nova', 'o1', 'r3', () => true)], [null, null], 'and nothing takes the cut-off one');
+    await cut('o2', 'out-2'); await cut('o3', 'out-3');   // no boot sweep in between: the claims reap a dead run themselves
+    A.eq([await s.claimNext('nova', 'r4', id => id === 'r2'), row('o2').cutNote, row('o3').cutNote], [null, words, words], 'a shift that finds the dead claim parks it too');
+    A.eq(await s.claimById('nova', 'o2', 'r5', () => false), null, 'and so does a claim by name');
+    A.eq([(await s.queue('nova', { id: 'x1', title: 'build O1', source: 'nightshift' }, 2)).reason, !!row('o1').cutNote], ['duplicate', true], 'the night shift thinking of it again does not un-park it');
+    await s.queue('nova', { id: 'o1', title: 'Build o1' }, 3); await s.queue('nova', { id: 'x2', title: 'build O2', source: 'queued' }, 3);
+    A.eq(['o1', 'o2'].map(id => [row(id).attempts, row(id).cutRunId, row(id).cutNote]), [[undefined, undefined, undefined], [undefined, undefined, undefined]], 'the person asking again does, by its id or its title');
+    A.eq((await s.claimNext('nova', 'out-9', id => id === 'r2')).id, 'o1', 'and it is built');
   }
 
   // ---- 10. sweepStaleClaims: the boot sweep clears every dead-run stamp; a fresh boot (all-dead) frees them all ----

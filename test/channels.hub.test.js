@@ -154,6 +154,20 @@ async function run() {
     A.eq((store.hist.get('tg_555') || []).filter(m => m.role === 'assistant').length, 0, 'no assistant turn persisted on error');
   }
 
+  // ---- C2. a money or key refusal reads as COMMS reads it, naming whose account (prerun-refusals lane, Andrew 12-11) ----
+  {
+    const say = async (message, failureCode) => {
+      const store = fakeStore(); const sends = [];
+      const runOnce = async (o) => { o.emit('agent.run.start', { agentId: o.agentId, runId: o.runId, trigger: 'event', model: o.model }); o.emit('agent.run.error', { agentId: o.agentId, runId: o.runId, message, transient: false, failureCode }); o.emit('agent.run.end', { agentId: o.agentId, runId: o.runId, reason: 'error', turns: 1, usd: 0, failureCode, failureProvider: 'xai' }); };
+      const hub = makeChannelHub({ runOnce, store, send: (c, t) => { sends.push(t); return Promise.resolve({ ok: true }); }, secrets: () => ({ key: 'k', model: 'm' }), classify: () => false, newId: idGen() });
+      await hub.onInbound(dm('hi'));
+      return sends[0];
+    };
+    A.eq(await say('openai-compatible http 402 - Insufficient credits', 'billing'), '⚠ Your xAI account is out of credit — top it up, then try again.', 'a dry key names its account on the channel too');
+    A.ok(/^⚠ xAI rejected your API key/.test(await say('openai-compatible http 401 - Incorrect API key provided', 'auth')), 'a rejected key names its provider on the channel');
+    A.eq(await say('boom', ''), '⚠ boom', 'any other error keeps its own words');
+  }
+
   // ---- D. endReason != done appends a note ----
   {
     const store = fakeStore(); const sends = [];
@@ -183,7 +197,7 @@ async function run() {
     const hub = makeChannelHub({ runOnce: async () => { ran = true; }, store, send: (c, t) => { sends.push(t); return Promise.resolve({ ok: true }); }, secrets: () => ({}), classify: () => false, newId: idGen() });
     await hub.onInbound(dm('hi'));
     A.eq(ran, false, 'runOnce not called when unconfigured');
-    A.ok(/Messaging tab/.test(sends[0]), 'tells the user to connect in the app');
+    A.ok(/SYSTEM › SETTINGS › AI & MODELS/.test(sends[0]), 'names the page in the app where a model is connected');
   }
 
   // ---- G. one run per chat: a new message ABORTS the in-flight run; only the latest is answered ----

@@ -19,14 +19,27 @@ const slice = (from, to) => {
 };
 
 const delSrc = slice('  function agDeleteRow(a) {', '\n  // COMMANDER CONTROLS');
-const render = (crew, agent) => vm.runInNewContext(delSrc + '\n agDeleteRow;', {
-  access: { config: { crewCount: () => crew } }, present: [], esc: String
-})(agent);
+const page = (crew, jobs) => vm.runInNewContext(delSrc + '\n({ row: agDeleteRow, done: agDeletedText });', {
+  access: { config: { crewCount: () => crew } }, present: [], esc: String, World: { startFacts: () => jobs ? { cron: { jobs } } : null }
+});
+const render = (crew, agent, jobs) => page(crew, jobs).row(agent);
 
 const live = render(3, { id: 'scout', role: 'researcher' });
 A.ok(/id="ag-del-card"/.test(live), 'the delete row is its own card');
 A.ok(/<button class="bb sm ag-del" id="ag-del-btn" title=[^>]*>✕ DELETE AGENT<\/button>/.test(live), 'a crew agent gets a live DELETE AGENT button');
 A.ok(!/disabled/.test(live), 'a crew agent’s delete is not disabled');
+
+// its schedules go with it: said beside the button before the delete, and with the station's own count after it
+const scout = { id: 'scout', role: 'researcher' }, one = { agentId: 'scout' }, other = { agentId: 'vex' };
+const gone = 'its chats leave the list, its files stay in a folder on this computer';   // what the station does with them (12-24)
+A.ok(live.includes(gone + '</span>'), 'schedules not read yet: nothing is claimed about them');
+A.ok(render(3, scout, [other]).includes(gone + '</span>'), 'no schedule of its own: nothing to add');
+A.ok(render(3, scout, [one, other]).includes(gone + ', its 1 schedule is deleted</span>'), 'one schedule is said before deleting');
+A.ok(render(3, scout, [one, other, one]).includes(gone + ', its 2 schedules are deleted</span>'), 'and so are several');
+A.eq([0, 1, 3].map(schedules => page(3).done('scout', { schedules, files: false })), ['', ', its 1 schedule is deleted', ', its 3 schedules are deleted'].map(s => 'SCOUT deleted — its chats left the list' + s), 'nothing was moved: no folder is named (review of 12-24)');
+A.eq([0, 1, 3].map(schedules => page(3).done('scout', { schedules, files: true })), ['', ', its 1 schedule is deleted', ', its 3 schedules are deleted'].map(s => 'SCOUT deleted — its chats left the list, its files are in the _archive folder of StarNet’s workspaces' + s), 'the notice after it says how many went');
+A.eq([true, false].map(files => page(3).done('scout', { schedules: 0, files, stayed: true })), Array(2).fill('SCOUT deleted — its chats left the list, some of its files are in use and stay in its folder in StarNet’s workspaces'), 'a file a program still holds is not called archived');
+A.ok(/notify\(agDeletedText\(nm, ok\), 'warn'\);/.test(source), 'the DELETE button gives that notice');
 
 const hero = render(3, { id: 'agent', role: 'orchestrator' });
 A.ok(/id="ag-del-btn" disabled/.test(hero), 'the overseer’s delete is disabled');

@@ -33,7 +33,7 @@ function delegatedCommandGap(lead) {
 function routineCommandGap() {
   return {
     why: 'this is an unattended routine run and the routine has no terminal grant',
-    enable: 'the Commander grants this routine terminal access in the ROUTINES panel, or runs the command in a watched conversation'
+    enable: 'the Commander grants this routine terminal access in WORK › AUTOMATIONS › SCHEDULES, or runs the command in a watched conversation'
   };
 }
 

@@ -8,11 +8,14 @@
       "afterTokens",
       "agentId",
       "beforeTokens",
+      "kept",
       "new",
+      "note",
       "reason",
       "removed",
       "reused",
-      "runId"
+      "runId",
+      "streamId"
     ]
   },
   "agent.cost": {
@@ -57,8 +60,11 @@
     "properties": [
       "agentId",
       "budgetCapUsd",
+      "budgetPayer",
+      "budgetProvider",
       "budgetScope",
       "failureCode",
+      "failureProvider",
       "finishReason",
       "outcome",
       "reason",
@@ -93,6 +99,7 @@
       "agentId",
       "directiveRowId",
       "model",
+      "outside",
       "runId",
       "trigger",
       "turnId"
@@ -107,6 +114,7 @@
     "properties": [
       "agentId",
       "delta",
+      "notice",
       "runId"
     ]
   },
@@ -715,6 +723,14 @@
       "verb"
     ]
   },
+  "station.halted": {
+    "required": [
+      "ts"
+    ],
+    "properties": [
+      "ts"
+    ]
+  },
   "stats": {
     "required": [],
     "properties": []
@@ -844,6 +860,16 @@
       "decision",
       "destPath",
       "runId"
+    ]
+  },
+  "workshop.grant": {
+    "required": [
+      "agentId",
+      "on"
+    ],
+    "properties": [
+      "agentId",
+      "on"
     ]
   },
   "worldChange": {

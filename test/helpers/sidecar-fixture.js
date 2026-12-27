@@ -7,6 +7,7 @@ const path = require('node:path');
 const { bootToken } = require('../_httpToken.js');
 const { allocatePort, portBindable, BIND_REFUSED } = require('./ports.js');
 const { makeDeskCodeReader } = require('./desk-code.js');
+const homeNetwork = require('../../scripts/lib/home-network.cjs');
 
 const HOST = '127.0.0.1';
 const DEFAULT_ENTRY = path.resolve(__dirname, '..', '..', 'sidecar', 'index.js');
@@ -109,14 +110,16 @@ class SidecarFixture {
     // operator's choice outright (scripts/run-test-list.mjs buildStepEnv does the same for every gate step). It is set after
     // the test's own env: many tests blank every STARNET_/SKYNET_ variable they find (their hermeticEnv), the gate's included;
     // a test that wants the station's own rule passes '0'.
-    const quiet = { SKYNET_EDGE_TTS_PROBE: '0', STARNET_CLAUDE_BIN: path.join(this.profile, 'fixture-cli-absent.cmd') };
-    const env = Object.assign({}, process.env, hermeticProfile, quiet, this.env, extraEnv || {}, {
+    const quiet = { SKYNET_EDGE_TTS_PROBE: '0', STARNET_CLAUDE_BIN: path.join(this.profile, 'fixture-cli-absent.cmd'), STARNET_AGY_BIN: path.join(this.profile, 'fixture-agy-absent.cmd') };
+    let env = Object.assign({}, process.env, hermeticProfile, quiet, this.env, extraEnv || {}, {
       SKYNET_PORT: String(this.port),
       STARNET_PORT: String(this.port),
       SKYNET_WORKSPACES: this.workspace,
       STARNET_WORKSPACES: this.workspace
     });
     if (!env.STARNET_DESK_CODE_TO_LOG && !env.SKYNET_DESK_CODE_TO_LOG) env.STARNET_DESK_CODE_TO_LOG = '1';
+    // inside a guarded run (this computer only) the station stays in it, also when the test hands it NODE_OPTIONS of its own
+    if (homeNetwork.carried()) env = homeNetwork.carry(env);
     this._childEnv = env;
     const child = spawn(process.execPath, [this.entry].concat(this.args), {
       env,

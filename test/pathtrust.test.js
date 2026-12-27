@@ -180,7 +180,7 @@ function scriptPrompt(decision) {
     A.ok(ok && ok.abs, 'a file merely NAMED like a credential store still reads (segment match, not substring)');
     let msg = '';
     try { await h.pt.guard(path.join(home, '.ssh', 'id_ed25519'), { scope: 'read', surface: 'autonomous', fullAccess: true }); } catch (e) { msg = e.message; }
-    A.ok(/credential floor/.test(msg) && /no setting reaches it, Full Power included/.test(msg), 'the refusal names the floor and says no switch reaches it — got: ' + msg);
+    A.ok(/credential floor/.test(msg) && /no setting reaches it, Full Access included/.test(msg), 'the refusal names the floor and says no switch reaches it — got: ' + msg);
     // Full Power does not reach the CREDENTIAL floor (GHSA-2hpj #2), on the named path or a link's target...
     await rejects(h.pt.guard(path.join(home, '.ssh', 'id_ed25519'), { scope: 'read', surface: 'autonomous', unrestrictedHost: true }),
       'Full Power does not reach the credential floor');

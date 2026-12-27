@@ -64,8 +64,10 @@ function isDefault(s) {
   return !c.model && c.reasoningEffort === DEFAULT_EFFORT;
 }
 
-/* POST body -> { ok, setting|null, error? }. { clear:true } or { setting:null } = back to the shipped default. */
-function validatePatch(body) {
+/* POST body -> { ok, setting|null, error? }. { clear:true } or { setting:null } = back to the shipped default. The model (with its
+   provider) and the effort are two choices: the one the body leaves out stays as it is in `now`, the setting in force, so a page that
+   changes one of them never writes back an old copy of the other. */
+function validatePatch(body, now) {
   const b = (body && typeof body === 'object') ? body : null;
   if (!b) return { ok: false, error: 'expected a JSON object' };
   if (b.clear === true || b.setting === null) return { ok: true, setting: null };
@@ -75,7 +77,8 @@ function validatePatch(body) {
   if (src.reasoningEffort != null && src.reasoningEffort !== '' && EFFORT_LADDER.indexOf(str(src.reasoningEffort).toLowerCase()) < 0 && str(src.reasoningEffort).toLowerCase() !== 'off') {
     return { ok: false, error: 'reasoningEffort must be one of: ' + EFFORT_LADDER.join(', ') + ' (or "" to keep the typed effort)' };
   }
-  return { ok: true, setting: cleanSetting(src) };
+  const has = k => Object.prototype.hasOwnProperty.call(src, k), kept = cleanSetting(now), named = has('model') || has('provider') ? src : kept;
+  return { ok: true, setting: cleanSetting({ provider: named.provider, model: named.model, reasoningEffort: has('reasoningEffort') ? src.reasoningEffort : kept.reasoningEffort }) };
 }
 
 /* The effort a voice turn sends. want '' -> null (no override). allowed = the model's offered levels when the

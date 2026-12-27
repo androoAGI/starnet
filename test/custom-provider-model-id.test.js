@@ -11,7 +11,8 @@
         real onWakeAttempt / validateAndSetKey / handleProviderValidate / CUSTOM adapter.
      2. A CUSTOM endpoint refusing a vendor/model id never gets the routed-catalog hint; the error names the id sent.
         A direct vendor endpoint keeps the hint (it is right there).
-     3. The onboarding Model button shows a typed id verbatim; a catalog display name still reads as a name. */
+     3. The onboarding Model button shows a typed id verbatim; a catalog display name still reads as a name.
+     4. (0.17.0 review, D9) an endpoint whose model thinks before it answers can be saved, at WAKE and in Settings. */
 'use strict';
 const { readSidecarSource, functionSourceIn } = require('./helpers/source');
 const A = require('./_assert.js');
@@ -31,13 +32,13 @@ const FIRST_LISTED = 'catalog-org/first-listed-model';
 const BASE = 'https://hive.test/v3';
 
 // A Hive-shaped endpoint: /models lists a model this key cannot chat with FIRST; the id the Commander typed works.
-function fakeEndpoint(chatModels) {
+function fakeEndpoint(chatModels, delta = { content: 'OK' }, finish = 'stop') {
   return async (url, init) => {
     if (String(url).endsWith('/models')) return new Response(JSON.stringify({ data: [{ id: FIRST_LISTED }, { id: TYPED }] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     const body = JSON.parse((init && init.body) || '{}');
     chatModels.push(body.model);
     if (body.model !== TYPED) return new Response(JSON.stringify({ error: { message: 'Invalid Model Name' } }), { status: 400, headers: { 'Content-Type': 'application/json' } });
-    return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: 'OK' }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    return new Response('data: ' + JSON.stringify({ choices: [{ delta, finish_reason: finish }] }) + '\n\ndata: [DONE]\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
   };
 }
 
@@ -68,14 +69,15 @@ function sidecarValidate(endpointFetch) {
 // The REAL browser key check (validateAndSetKey + postKeyCheck + keyCheckFailure) over a localStorage-shaped store.
 function browserHarness(store, validate, sent) {
   const kcSrc = /function keyCheckFailure\(status, j, text, code\) \{[\s\S]*?\n  \}/.exec(harness)[0];
-  const H = new Function('normalizeProviderId', 'getProv', 'getModel', 'getBaseUrl', 'setKey', 'fetch', 'hasStoredCredential',
-    "const cleanKey = k => String(k == null ? '' : k).replace(/[\\s\\u200b-\\u200d\\u2060\\ufeff]+/g, '');\n"
+  const H = new Function('normalizeProviderId', 'getProv', 'getModel', 'getBaseUrl', 'setKey', 'fetch', 'hasStoredCredential', 'writeScoped',
+    "let selectionRevision = 0; const LS = { baseUrl: 'baseUrl' }, readinessCache = { invalidate() {} };\n"
+    + "const cleanKey = k => String(k == null ? '' : k).replace(/[\\s\\u200b-\\u200d\\u2060\\ufeff]+/g, '');\n"
     + kcSrc + '\n' + A.fnBody(harness, 'function keyCharProblem(') + '\n' + A.fnBody(harness, 'function keyCheckLine(') + '\n' + A.fnBody(harness, 'async function postKeyCheck(') + '\n' + A.fnBody(harness, 'async function validateAndSetKey(')
     + '\nreturn { validateAndSetKey };')(
     p => registry.normalizeProviderId(p, 'openrouter'), () => store.prov, () => store.model, p => store.baseUrl[p] || '',
     async (k, p) => { store.keys[p] = k; return {}; },
     async (route, init) => { const body = JSON.parse(init.body); sent.push(body); const out = await validate(body); return { ok: true, status: 200, text: async () => JSON.stringify(out) }; },
-    p => !!store.keys[p]);
+    p => !!store.keys[p], (slot, p, u) => { store[slot][p] = u; });
   return Object.assign(H, {
     refreshProviderReadiness: async () => {}, readiness: () => ({ unattendedReady: true }), configured: () => true, hasStoredCredential: () => false, setTotals: () => {},
     getModel: () => store.model, setModel: m => { store.model = m; },
@@ -85,9 +87,9 @@ function browserHarness(store, validate, sent) {
 }
 
 // The REAL onboarding WAKE (02 Connect a brain → CUSTOM): endpoint + key + typed model id. Preflight stops it after the key check.
-async function wake(store) {
+async function wake(store, ...reply) {
   const sent = [], chatModels = [];
-  const Harness = browserHarness(store, sidecarValidate(fakeEndpoint(chatModels)), sent);
+  const Harness = browserHarness(store, sidecarValidate(fakeEndpoint(chatModels, ...reply)), sent);
   const elements = {};
   for (const id of ['in-name', 'connect-msg', 'in-base-url', 'in-model', 'in-key']) elements[id] = { value: '', textContent: '', innerHTML: '', className: '' };
   elements['in-base-url'].value = BASE; elements['in-model'].value = TYPED; elements['in-key'].value = 'test-only-placeholder-key';
@@ -117,6 +119,17 @@ async function wake(store) {
     A.eq(r.store.model, TYPED, label + ': the typed id is stored verbatim, dashes, dots and slash intact');
     A.eq(r.store.prov, 'custom', label + ': on the CUSTOM provider');
     A.eq(r.store.keys.custom, 'test-only-placeholder-key', label + ': and the proven key is stored');
+  }
+  // ---- 4. a model that is still thinking when the check's allowance runs out: the connection works, so it is saved ----
+  {
+    const thinking = [{ reasoning_content: 'The user wants me to reply' }, 'length'];
+    const r = await wake({ prov: 'openrouter', model: '', baseUrl: {}, keys: {} }, ...thinking);
+    A.ok(!r.error, 'WAKE takes an endpoint whose model thinks first (got ' + (r.error && r.error.message) + ')');
+    A.eq([r.store.prov, r.store.keys.custom, r.preflight], ['custom', 'test-only-placeholder-key', 1], 'its key is stored and WAKE goes on to the wire test');
+    const store = { prov: 'custom', model: TYPED, baseUrl: { custom: BASE }, keys: {} };
+    const H = browserHarness(store, sidecarValidate(fakeEndpoint([], ...thinking)), []);
+    const refused = await H.validateAndSetKey('test-only-placeholder-key', 'custom').then(() => '', e => String(e && e.message));
+    A.eq([refused, store.keys.custom], ['', 'test-only-placeholder-key'], 'and Settings saves it too');
   }
   // Settings' key saves pass no model and keep the old rule: the active provider's current pick.
   {

@@ -33,15 +33,130 @@ html body #terms .ezp-card > button.ez-head:focus-visible { outline: 2px solid v
 .fm-body .ezp-book-h { margin: 0 0 6px; font-size: 14px; font-weight: normal; letter-spacing: 1.6px; color: var(--ph-dim); }
 .fm-body .fm-ask-back { margin: 0 0 10px; }
 
-/* ── NOTIFICATIONS: an empty list says what lands here; two doors to the places it connects to ── */
-.ezp-nf-empty { display: grid; gap: 6px; padding: 2px 0; }
-.ezp-nf-empty > b { margin: 0 0 2px; font-size: 16px; font-weight: normal; letter-spacing: .3px; color: var(--ph-bright); }
-.ezp-nf-empty > span { font-size: 14px; color: var(--ph-dim); }
-.ezp-nf-kind {
-  display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 11px; padding: 6px 12px 6px 13px;
-  border: 1px solid rgba(var(--ph-rgb), .3); border-radius: 10px; background: rgba(0, 0, 0, .3);
+/* Body-level alerts use the tray's type scale and clear space for the clock. */
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast .toast-lamp { width: 32px; color: var(--sev); background: none; box-shadow: none; text-shadow: none; font-size: 17px; }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast-body { padding: 10px 4px; }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast-kind { font-size: 14px; color: var(--ph); }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast-txt { font-size: 17px; letter-spacing: .25px; color: var(--ph-bright); text-shadow: none; }
+html body.vx:not(.hud-mode):not(.vx-b) #toast-stack .toast-ts { position: static; align-self: center; white-space: nowrap; transform: none; padding: 0 10px; font-size: 14px; letter-spacing: 0; opacity: 1; color: var(--ph); }
+
+/* The notification tray keeps its filter and navigation in reach while the
+   feed scrolls. Shared VECTOR panes paint rows and the station switches. */
+#screen-game #terms .term.notifs-win {
+  min-width: 0;
+  /* Start small when there is no history. A saved size always wins. */
+  &.gd-docked:not(.gd-sized):has(.nf-feed:first-child > .nf-empty) { height: 340px !important; }
+  & > .gd-pull { top: auto; bottom: 0; }
+  & .term-body {
+    container: bell / inline-size; padding: 12px 14px 16px; overflow: auto;
+    color: var(--ph-bright); font-size: 18px;
+  }
+  & .nf-inbox { height: 100%; min-height: 158px; display: flex; flex-direction: column; gap: 8px; }
+  & :is(.nf-toolbar, .nf-actions, .nf-filters) {
+    display: flex; align-items: center; gap: 8px; flex: none;
+  }
+  & .nf-toolbar { justify-content: space-between; }
+  & .nf-filters { padding: 4px; gap: 4px; border-radius: 10px; flex: 1; background: var(--vx-seat); box-shadow: var(--vx-seat-shadow); }
+  & .term-body button {
+    display: inline-flex; gap: 8px; align-items: center; justify-content: center; min-width: 0;
+    min-height: 36px; padding: 5px 10px; margin: 0; font-size: 16px; line-height: 1.12;
+    letter-spacing: .4px; text-transform: uppercase; text-shadow: none !important;
+    border: 0; border-radius: 8px; color: var(--ph-bright); cursor: pointer;
+    background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+    &:is(:hover, :focus-visible):enabled { background: var(--vx-cap-hot); }
+    &:disabled { opacity: .48; cursor: default; }
+    & .rail-ico { margin: 0; width: 18px; height: 18px; flex: none; }
+  }
+  & :is(button, input, .nf-door):focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 1px; }
+  & .nf-filters button {
+    flex: 1; min-height: 32px; border-radius: 7px; padding-inline: 4px;
+    &[aria-pressed=true] { background: var(--vx-cap-on) !important; color: var(--vx-ink-hot) !important; box-shadow: var(--vx-cap-on-shadow); }
+  }
+  & .nf-actions { border-top: 1px solid rgba(var(--ph-rgb), .2); padding-top: 12px; }
+  & .nf-actions button { flex: 1; min-height: 40px; white-space: normal; }
+  & .nf-feed {
+    min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain;
+    margin: 0 -5px; padding: 4px 5px; scrollbar-width: thin;
+  }
+  & .nf-list { display: grid; gap: 6px; max-height: none; overflow: visible; margin: 0; }
+  & .ms-h {
+    display: flex; align-items: center; gap: 8px; margin: 0 0 7px;
+    font-size: 17px; letter-spacing: 1.6px; font-weight: normal; color: var(--ph-bright);
+    & .dim { color: var(--ph); font-size: 16px; letter-spacing: .2px; }
+  }
+  & .nf-needs + .ms-h { margin-top: 15px; }
+  & .nf, & .nf-prefs .set-row {
+    display: grid; grid-template-columns: 36px minmax(0,1fr) auto; align-items: center;
+    padding: 10px; gap: 10px; margin: 0; min-width: 0; border-radius: 10px;
+    border: 1px solid rgba(var(--ph-rgb), .13); color: var(--ph-bright);
+    opacity: 1; animation: none; background: var(--vx-pane, rgba(var(--ph-rgb),.07));
+    box-shadow: var(--vx-pane-shadow);
+  }
+  & .nf-list-needs .nf { border-inline-start: 3px solid var(--warn); padding-left: 8px; }
+  & :is(.nf-door,.set-row) {
+    cursor: pointer;
+    &:is(:hover,:focus-within,:focus-visible) { border-color: var(--ph); }
+  }
+  & .nf-sev, & .nf-emblem {
+    grid-area: 1 / 1; display: grid; place-items: center;
+    width: 36px; height: 36px; padding: 0; opacity: 1; color: var(--ph-bright);
+    background: var(--vx-well,rgba(0,0,0,.25)); box-shadow: var(--vx-read-shadow); border-radius: 8px;
+    & svg { width: 21px; height: 21px; margin: 0; }
+  }
+  & .nf-list-needs .nf-sev { color: var(--warn); }
+  & .sev-bad .nf-sev { color: var(--bad); }
+  & .nf-copy { grid-area: 1 / 2; min-width: 0; overflow-wrap: anywhere; }
+  & .term-body .nf-open {
+    display: block; width: 100%; min-width: 0; min-height: 0; height: auto; text-align: left;
+    font: inherit; color: inherit; text-transform: none; letter-spacing: inherit;
+    white-space: normal; overflow-wrap: anywhere; cursor: pointer;
+    padding: 0; margin: 0; border: 0; background: none; box-shadow: none;
+  }
+  & .nf-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; line-height: 1; margin-bottom: 5px; }
+  & .nf-kind { text-transform: uppercase; font-size: 16px; letter-spacing: 1px; color: var(--ph); }
+  & .nf-ts { margin-left: auto; color: var(--deck-muted,var(--ph)); font-size: 15px; letter-spacing: 0; opacity: 1; }
+  & .nf-unread { color: var(--ph-bright); font-size: 15px; }
+  & .nf-unread::before { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 5px 2px 0; border-radius: 50%; background: var(--ph); }
+  & .nf-txt { font-size: 19px; line-height: 1.12; color: var(--ph-bright); }
+  & .read .nf-txt { color: var(--deck-screen,var(--ph)); }
+  & .nf-full { margin-top: 6px; font-size: 17px; line-height: 1.2; color: var(--text); }
+  & .nf-full summary { cursor: pointer; color: var(--ph); width: fit-content; }
+  & .nf-full summary:is(:hover,:focus-visible) { color: var(--ph-bright); }
+  & .nf-full div { margin-top: 6px; white-space: pre-wrap; cursor: text; user-select: text; }
+  & .nf-go { float: right; margin-left: 10px; font-size: 15px; letter-spacing: 1px; color: var(--ph); }
+  & .term-body .nf-x {
+    grid-area: 1 / 3; width: 32px; min-height: 34px; padding: 0; color: var(--deck-muted,var(--ph));
+    background: none; box-shadow: none; position: static; opacity: 1;
+    &:is(:hover,:focus-visible) { color: var(--ph-bright); }
+  }
+  & .term-body .nf-key { grid-area: 1 / 3; min-height: 36px; margin: 0; }
+  & .nf-empty {
+    min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 7px; text-align: center; padding: 14px; line-height: 1.15;
+    & .nf-emblem { width: 68px; height: 68px; margin-bottom: 8px; border-radius: 50%; box-shadow: var(--vx-well-shadow); }
+    & svg { width: 32px; height: 32px; }
+    & b { font-size: 24px; font-weight: normal; }
+    & span:last-child { max-width: 30ch; color: var(--deck-screen,var(--ph)); font-size: 18px; text-wrap: balance; }
+  }
+  & .nf-prefs {
+    display: grid; gap: 6px;
+    & .nf-toolbar { margin-bottom: 6px; }
+    & .ms-h { margin: 0; }
+    & .set-row { grid-template-columns: minmax(0,1fr) auto; padding: 10px 14px; font-size: 20px; line-height: 1.1; }
+    & .nf-setting > span { font-size: 19px; color: var(--ph-bright); }
+    & input { grid-column: 2; grid-row: 1; margin: 0; }
+    & small { display: block; font-size: 16px; color: var(--deck-screen,var(--ph)); line-height: 1.16; margin-top: 3px; }
+    & .nf-actions { margin-top: 7px; }
+    & .msg { font-size: 16px; }
+  }
+  @container bell (max-width: 350px) {
+    & .nf-actions button { gap: 5px; padding-inline: 4px; }
+    & .nf-actions .rail-ico { display: none; }
+    & .nf-toolbar { gap: 5px; }
+    & #nf-clear { padding-inline: 6px; }
+    & .nf { gap: 7px; padding-inline: 7px; }
+  }
 }
-.ezp-doors { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 
 /* ── QUESTS: the current quest leads the log ── */
 .quests-win .q-journal-header.ezq-header { align-items: stretch; gap: 10px; margin: 0 0 10px; }
@@ -53,7 +168,7 @@ html body #terms .ezp-card > button.ez-head:focus-visible { outline: 2px solid v
 .ezq-hero::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, var(--gold) 0 62%, rgba(var(--ph-rgb), .25)); pointer-events: none; }
 .ezq-eyebrow { display: block; font-size: 13px; letter-spacing: 1.6px; color: var(--gold); }
 .quests-win .q-journal-header .ezq-title { margin: 2px 0 2px; font-size: 22px; line-height: 1.12; font-weight: normal; letter-spacing: .2px; color: var(--ph-bright); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.ezq-line { margin: 0 0 8px; font-size: 14px; line-height: 1.25; color: var(--ph-dim); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ezq-line { margin: 0 0 8px; font-size: 14px; line-height: 1.25; color: var(--ph-dim); overflow-wrap: anywhere; max-height: 5em; overflow-y: auto; }
 .ezq-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 9px; }
 .ezq-bar-track { flex: 1 1 0; height: 10px; border: 1px solid rgba(var(--ph-rgb), .4); border-radius: 5px; background: rgba(0, 0, 0, .4); overflow: hidden; }
 .ezq-bar-track > i { display: block; height: 100%; background: var(--gold); }

@@ -2,7 +2,8 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const M=require('../frontend/app/worldmodel.js');
 const context=vm.createContext({module:{exports:{}},PropRemaster:{isProjection:()=>true,ready:{then(){}}},U:{hash:()=>1,shade:c=>c}});
-vm.runInContext(fs.readFileSync('frontend/app/propsprites.js','utf8'),context);
+const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+vm.runInContext(readPropSpritesSource(),context);
 const P=context.module.exports,spec=P.spec('bridge_tacticaltable');
 assert.equal(spec.w,5);assert.equal(spec.h,3);assert.equal(P.CATALOG.find(p=>p.id===spec.id).w,5);
 M.setPropRules(t=>P.spec(t));

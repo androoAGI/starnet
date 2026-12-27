@@ -83,7 +83,7 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   fns = panelOn(st);
   html = card(fns, st, a.outbox);
   const warn = strip((/id="send-blocked">([\s\S]*?)<\/p>/.exec(html) || [])[1] || '');
-  A.ok(/^LINE B has no agent on its first BAY yet — nothing is sent on until it has one\.$/.test(warn), 'an uncrewed target line is said on the card — ' + warn + ' :: ' + strip(html).slice(0, 400));
+  A.ok(/^LINE B has no agent on its first step yet — nothing is sent on until it has one\.$/.test(warn), 'an uncrewed target line is said on the card — ' + warn + ' :: ' + strip(html).slice(0, 400));
   for (const id of b.bays) st.assignPropAgent(id, 'ag_' + id);
   // the target line's daily limit is spent (the LINE BUDGET ledger the floor reads)
   const planB = P.compileRoutingPlan(st.projectGeometry()), toLine = planB.sendTo[a.outbox].toLine;
@@ -153,8 +153,8 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   const say = strip(fns.onwardNote());
   A.ok(/^ When it finishes cleanly it is sent on to LINE B: that line’s crew starts a job of its own on the result, at its own cost\.$/.test(say), 'the send box says the job goes on to LINE B, at that line\'s own cost — ' + say);
   const box = strip(fns.sendDynHTML(null));
-  A.ok(/lands in this line’s OUTBOX and is also filed in DELIVERABLES\. When it finishes cleanly it is sent on to LINE B/.test(box), 'SEND IT DOWN THE LINE says it — ' + box);
-  A.ok(/body = '<p class="wf-help">Your test job runs through the line for real, end to end: real agents, real cost, and the result lands in this line’s <b>OUTBOX<\/b> and is also filed in <b>DELIVERABLES<\/b>, like any job\.' \+ onwardNote\(\) \+ '<\/p>'/.test(A.fnBody(panel, 'function testPickerHTML(s)')), 'RUN ONE REAL JOB says it too');
+  A.ok(/lands in this line’s OUTBOX and is also filed in FILES &amp; REVIEWS\. When it finishes cleanly it is sent on to LINE B/.test(box), 'SEND IT DOWN THE LINE says it — ' + box);
+  A.ok(/body = '<p class="wf-help">Your test job runs through the line for real, end to end: real agents, real cost, and the result lands in this line’s <b>OUTBOX<\/b> and is also filed in <b>FILES &amp; REVIEWS<\/b>, like any job\.' \+ onwardNote\(\) \+ '<\/p>'/.test(A.fnBody(panel, 'function testPickerHTML(s)')), 'RUN ONE REAL JOB says it too');
   // the result card
   const key = compA.key, view = { ok: true, stages: ['AG'], usd: 0.01, reply: 'x' }, runs = [{ runId: 'r1', dockId: a.bays[1], agentId: 'ag', reason: 'done', usd: 0.01 }];
   const world = { lineName: id => (id === plan0.lineOfProp[b.intake] ? 'LINE B' : null) };
@@ -162,9 +162,14 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   A.ok(/Sent on to LINE B — that line works on this result next, at its own cost\. OPEN ITS JOB/.test(res({ sentTo: { line: plan0.lineOfProp[b.intake], jobId: 'job-2', name: '' } })), 'a job the record says was sent on says SENT ON TO, named by the floor, with its job');
   A.ok(/NOT sent on to LINE B — LINE B reached its \$1\.00 daily limit\./.test(res({ sentTo: { line: 'x', name: 'B', refused: 'LINE B reached its $1.00 daily limit' } })), 'a refused hand-off says NOT sent on, with why');
   const onlyPtr = res({ sentTo: null, onward: [{ lineId: plan0.lineOfProp[b.intake] }] });
-  A.ok(/This line sends its finished work on to LINE B \(SEND TO\) — WORKFLOWS › LAST JOBS shows that line’s job, or why it was not sent\./.test(onlyPtr) && !/Sent on to/.test(onlyPtr), 'with no record yet it says only that the line sends on — never "sent" — ' + onlyPtr);
+  A.ok(/This line sends its finished work on to LINE B \(SEND TO\)\. To see its job, or why it was not sent, open that line in WORK and press ••• for its run history\./.test(onlyPtr) && !/Sent on to/.test(onlyPtr), 'with no record yet it says only that the line sends on — never "sent" — ' + onlyPtr);
   A.ok(!/sent on/i.test(res({ sentTo: null, onward: [] })), 'a line that sends nowhere says nothing about it');
   A.ok(!/sent on/i.test(strip(panelOn(st, { comp: compA, world }).jobResultHTML({ key, view: { ok: false, stages: [], usd: 0.01 }, runs, output: '', stamp: 1, sentTo: { line: 'x', name: 'B' } }, null))), 'a job that did not finish cleanly is never said to be sent on');
+  // a step the station never started for want of a desk: the reason and the remedy, never "Sending it again often works"
+  const failed = code => res({ view: { ok: false, stages: [], usd: 0.01 }, runs: [{ runId: 'r2', dockId: a.bays[1], agentId: 'ag', reason: 'error', failureCode: code, usd: 0 }, { runId: 'r1', dockId: a.bays[0], agentId: 'ag', reason: 'done', usd: 0.01 }] });
+  A.ok(/has no desk in this room, so this job did not finish cleanly and was not put in the OUTBOX\. Add the desk, then send it again\./.test(failed('capability_denied')) && !/often works/.test(failed('capability_denied')), 'a missing desk is named, with what to do — ' + failed('capability_denied'));
+  A.ok(/, so this job did not finish cleanly and was not put in the OUTBOX\. Sending it again often works\./.test(failed('provider_failure')) && !/desk/.test(failed('provider_failure')), 'any other failed step keeps its words — ' + failed('provider_failure'));
+  A.ok(/not put in the OUTBOX\. Set your spending limits again in SETTINGS › USAGE, then send it again\./.test(failed('spend_limits_unread')) && !/often works/.test(failed('spend_limits_unread')), 'saved limits that could not be read: sending it again never helps — ' + failed('spend_limits_unread'));
   // build.js keeps what the sample answered
   const run = build.slice(build.indexOf('  function finRunSample(c, options = {}) {'), build.indexOf('  function finStopSample() {'));
   A.ok(run.length > 200 && run.length < 6000, 'sliced finRunSample (' + run.length + ' chars)');
@@ -183,10 +188,10 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   for (const id of b.bays) st.assignPropAgent(id, '');
   let fns = panelOn(st, { comp: compA });
   let say = strip(fns.onwardNote());
-  A.ok(/^ Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first BAY yet\.$/.test(say), 'an uncrewed target: the send box says nothing will be sent on, and why — ' + say);
+  A.ok(/^ Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first step yet\.$/.test(say), 'an uncrewed target: the send box says nothing will be sent on, and why — ' + say);
   A.ok(!/starts a job of its own/.test(say), '…never the promise of a paid job the station would refuse');
-  A.ok(/lands in this line’s OUTBOX and is also filed in DELIVERABLES\. Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first BAY yet\./.test(strip(fns.sendDynHTML(null))), 'SEND IT DOWN THE LINE says it too');
-  A.ok(/LINE B has no agent on its first BAY yet — nothing is sent on until it has one\./.test(strip(card(fns, st, a.outbox))), 'the OUTBOX card says the same refusal (one predicate)');
+  A.ok(/lands in this line’s OUTBOX and is also filed in FILES &amp; REVIEWS\. Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first step yet\./.test(strip(fns.sendDynHTML(null))), 'SEND IT DOWN THE LINE says it too');
+  A.ok(/LINE B has no agent on its first step yet — nothing is sent on until it has one\./.test(strip(card(fns, st, a.outbox))), 'the OUTBOX card says the same refusal (one predicate)');
   for (const id of b.bays) st.assignPropAgent(id, 'ag_' + id);
   // the target's daily limit is spent
   say = strip(panelOn(st, { comp: compA, world: { lineStatsFor: id => (id === toLine ? { usdToday: 2, capUsdPerDay: 1.5 } : null) } }).onwardNote());
@@ -217,8 +222,8 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   // the route lists every SEND TO of the line (onwardDestinations): the card must not read that as THIS job's hand-off
   const res = dock => strip(fns.jobResultHTML({ key: compS.key, view, runs: [{ runId: 'r1', dockId: dock, agentId: 'ag', reason: 'done', usd: 0.01 }], output: 'R', stamp: 1, sentTo: null, onward: [{ lineId: toLine }] }, null));
   A.ok(!/LINE B/.test(res(sb[1])) && !/sends? (its finished work )?on/.test(res(sb[1])), 'a job that landed in the OUTBOX that sends nowhere says nothing about a hand-off — ' + res(sb[1]).slice(0, 200));
-  A.ok(/This line sends its finished work on to LINE B \(SEND TO\) — WORKFLOWS › LAST JOBS shows that line’s job, or why it was not sent\./.test(res(sb[0])), 'a job that landed in the sending OUTBOX says the line sends it on');
-  A.ok(/An OUTBOX on this line sends on to LINE B \(SEND TO\) — if this job was handed on, WORKFLOWS › LAST JOBS shows that line’s job, or why it was not sent\./.test(res('p-gone')), 'where the job landed is not on the floor: said conditionally, never "sent" — ' + res('p-gone').slice(0, 200));
+  A.ok(/This line sends its finished work on to LINE B \(SEND TO\)\. To see its job, or why it was not sent, open that line in WORK and press ••• for its run history\./.test(res(sb[0])), 'a job that landed in the sending OUTBOX says the line sends it on');
+  A.ok(/An OUTBOX on this line sends on to LINE B \(SEND TO\)\. If this job was handed on, open that line in WORK and press ••• for its run history: it shows the job, or why it was not sent\./.test(res('p-gone')), 'where the job landed is not on the floor: said conditionally, never "sent" — ' + res('p-gone').slice(0, 200));
   // RUN ONE REAL JOB on a two-OUTBOX line says which jobs are sent on
   A.ok(/^ When it finishes cleanly in an OUTBOX that sends on, it goes on to LINE B: that line’s crew starts a job of its own on the result, at its own cost\.$/.test(strip(fns.onwardNote())), 'the send box says only a job in the sending OUTBOX goes on — ' + strip(fns.onwardNote()));
 }
@@ -240,14 +245,14 @@ const card = (fns, st, outboxId) => { const b = { innerHTML: '', querySelector: 
   let f = finOn(world);
   A.eq(f.finOnwardPromise(compA()), 'When it finishes cleanly it is sent on to LINE B: that line’s crew starts a job of its own on the result, at its own cost.', '③ RUN ONE REAL JOB says the job starts LINE B\'s own paid job, in the panel\'s words');
   for (const id of b.bays) st.assignPropAgent(id, '');
-  A.eq(finOn(world).finOnwardPromise(compA()), 'Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first BAY yet.', '…and a target that would refuse it says so instead');
+  A.eq(finOn(world).finOnwardPromise(compA()), 'Its SEND TO LINE B is set, but nothing will be sent on: LINE B has no agent on its first step yet.', '…and a target that would refuse it says so instead');
   for (const id of b.bays) st.assignPropAgent(id, 'ag_' + id);
   f = finOn(world);
   const key = compA().key, view = { ok: true, stages: ['AG'], usd: 0.01, reply: 'x' }, runs = [{ runId: 'r1', dockId: a.bays[1], agentId: 'ag', reason: 'done', usd: 0.01 }];
   const out = sr => strip(f.finOnwardHTML(Object.assign({ key, view, runs }, sr)));
   A.ok(/^SENT ON to LINE B — its crew works this result next, at its own cost$/.test(out({ sentTo: { line: lineB(), jobId: 'job-2', name: '' } })), 'the FINISH card says SENT ON from the job\'s record — ' + out({ sentTo: { line: lineB(), jobId: 'job-2' } }));
   A.ok(/^NOT SENT ON to LINE B — LINE B reached its \$1\.00 daily limit$/.test(out({ sentTo: { line: 'x', name: 'B', refused: 'LINE B reached its $1.00 daily limit' } })), '…NOT SENT ON with why');
-  A.ok(/^SEND TO this line sends its finished work on to LINE B — WORKFLOWS › LAST JOBS shows that line’s job, or why it was not sent$/.test(out({ sentTo: null, onward: [{ lineId: lineB() }] })), '…and with no record yet, only that the line sends on');
+  A.ok(/^SEND TO this line sends its finished work on to LINE B\. To see its job, or why it was not sent, open that line in WORK and press ••• for its run history\.$/.test(out({ sentTo: null, onward: [{ lineId: lineB() }] })), '…and with no record yet, only that the line sends on');
   A.eq(out({ sentTo: null, onward: [] }), '', 'a line that sends nowhere says nothing');
   A.eq(strip(f.finOnwardHTML({ key, view: { ok: false, stages: [], usd: 0 }, runs, sentTo: { line: 'x', name: 'B' } })), '', 'a job that did not finish cleanly is never said to be sent on');
   // the card wires both: the promise in ③'s tip and under it (before a result), the outcome beside RAN / COST / SAID

@@ -18,6 +18,7 @@ const path = require('path');
 const P = require('../frontend/app/pipeline.js');
 const WM = require('../frontend/app/worldmodel.js');
 const LE = require('../frontend/app/lineedit.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const FROM_OUTBOX = 'An OUTBOX ends its line — no belt leaves it. To hand this line’s finished work to another line, drag the OUTBOX onto that line’s INBOX (SEND TO).';
 const INTO_INBOX = 'An INBOX is where a line starts — no belt runs into it. To feed it another line’s finished work, drag that line’s OUTBOX onto it (SEND TO).';
@@ -127,7 +128,7 @@ const snap = st => JSON.stringify({ props: st.props(), belts: st.belts(), links:
 
 /* ---------- THE WIRING: REFIT says it where the click was ---------- */
 {
-  const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+  const build = readFrontendFile('frontend/app/build.js');
   A.ok(/const no = station\.connectRefusal \? station\.connectRefusal\(pid, null\) : null;\s*if \(no\) \{ sfx\('bad'\); flashTip\(ev, no\.msg, false\); return; \}/.test(build), 'the BELT tool\'s first click asks connectRefusal and says any refusal at the click, in the refusal\'s own words (an OUTBOX may be armed: its second click on an INBOX is a SEND TO)');
   A.ok(/\(pv && !pv\.ok\) \? \(pv\.short \|\| 'NO ROUTE — '/.test(build), 'hovering an INBOX mid-connect captions the refusal, not "NO ROUTE"');
   A.ok(/if \(g\.v && g\.v\.short\) return g\.v\.short;/.test(build), 'a hand-drawn run\'s ghost carries the refusal\'s caption');

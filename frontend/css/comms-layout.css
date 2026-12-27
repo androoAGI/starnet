@@ -2,6 +2,21 @@
    Cabinet dimensions are visual px, so retain the shared text-zoom reciprocal. */
 #chat-panel { min-width: 0; }
 #chat-panel > h3 .h3-right { align-items: center; }
+/* THE LINK IS LOST: the red words may not take the room of the panel's own name (a laptop's half-wide title bar drew them over
+   COMMS). The name stays whole, the chat's name steps aside, and where "station unreachable" does not fit beside the HUD key
+   its first word is drawn out of the box, as the lead dot of a chat's name is. The HUD's title bar has its own summary. */
+html:not(.hud-mode) #chat-panel > h3:has(#chat-status.status-down) {
+  & #comms-title:has(> .comms-session) { flex: 0 0 auto; }
+  & #comms-title > .comms-session { display: none !important; }
+  & .h3-right { flex: 1 1 0; max-width: none; justify-content: flex-end; gap: 4px; container: cf-link / inline-size; }
+  & #chat-status.status-down { letter-spacing: .2px; }
+}
+@container cf-link (max-width: 191px) {
+  #chat-panel > h3 #chat-status.status-down { text-indent: calc(-8ch - 1.6px); }
+}
+@container cf-link (max-width: 130px) {
+  html:not(.hud-mode) #chat-panel > h3 #chat-status.status-down { font-size: 14px; letter-spacing: 0; text-indent: -8ch; }
+}
 #comms-expand {
   flex: 0 0 auto; padding: 3px 7px; min-height: 26px;
   font: 13px/1 'VT323', monospace; letter-spacing: .6px;
@@ -15,11 +30,28 @@
 @media (min-width: 861px) and (max-width: 1440px), (min-width: 861px) and (max-height: 740px) {
   body #screen-game.active {
     --comms-auto-width: clamp(360px, 38vw, 520px);
-    grid-template-columns: calc(var(--crew-w, 200px) * var(--cz)) minmax(0, 1fr) calc(var(--chat-w, var(--comms-auto-width)) * var(--cz));
+    grid-template-columns: calc(var(--crew-w, clamp(200px, 17.6vw, 232px)) * var(--cz)) minmax(0, 1fr) calc(var(--chat-w, var(--comms-auto-width)) * var(--cz));
   }
   body.crew-rail-off #screen-game.active {
     grid-template-columns: minmax(0, 1fr) calc(var(--chat-w, var(--comms-auto-width)) * var(--cz));
   }
+}
+
+/* A LAPTOP KEEPS A SLIM FRAME (2026-12-10, the bulky-laptop report). The rails and gutters were drawn for a 1080p desk:
+   64 + 44px of rail and 40px of gutter are a fifth of a 720px-tall laptop window before one row of work shows. On a
+   laptop-sized window (under 880px tall: a 1366x768, 1536x864 or 1440x900 screen less its taskbar; or under 1440px
+   wide) the rails drop to 50 and 40px and the gutters to 5px, which hands 42px of height and 16px of width back to the
+   station, COMMS and every docked window. The art in both rails is centred on their axis, so it re-seats itself.
+   Still cabinet: every px rides --cz. Phones (860px and under) and the folded HUD keep their own grids. */
+@media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {
+  body #screen-game.active {
+    grid-template-rows: calc(50px * var(--cz)) minmax(0, 1fr) calc(40px * var(--cz));
+    padding: calc(5px * var(--cz)) calc(6px * var(--cz)); gap: calc(5px * var(--cz));
+  }
+  /* the two wells in the top rail (readout, brand) are sized for this rail in css/laptop.css, on this same query */
+  /* ...and the rail carries the 24px mark at every laptop width. style.css gives it only under 1480px wide, so a
+     1536-wide laptop kept the 30px desk mark, rim to rim in a 36px well. The mark is a <body> child: no #screen-game here */
+  #logo .logo-img { height: 24px; }
 }
 
 /* One frame around a question, not a card nested inside another padded card. */
@@ -48,7 +80,7 @@
   #screen-game #chat-panel .comms-overline { display: none; }
   #screen-game #chat-panel #chat-inputrow { padding: 5px; gap: 5px; margin-top: 4px; flex-shrink: 0; }
   #screen-game #chat-panel .chat-editline { padding: 6px; }
-  #screen-game #chat-panel #chat-input { min-height: 32px; max-height: 96px; }
+  #screen-game #chat-panel #chat-input { min-height: 32px; max-height: clamp(96px, 20vh, 168px); }
   #screen-game #chat-panel #chat-log { padding: 7px; }
 }
 @media (max-width: 860px) {
@@ -70,8 +102,555 @@ body #screen-game.active.comms-expanded {
   grid-template-rows: calc(64px * var(--cz)) minmax(0, 1fr) minmax(44px, auto);
   grid-template-areas: "top" "chat" "bot";
 }
+@media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {
+  body #screen-game.active.comms-expanded { grid-template-rows: calc(50px * var(--cz)) minmax(0, 1fr) minmax(40px, auto); }   /* the slim laptop rails, in reading focus too */
+}
 body #screen-game.comms-expanded :is(#left, #stage-wrap, #crew-resizer, #comms-resizer, .crew-show) { display: none; }
 body #screen-game.comms-expanded #chat-panel { min-height: 0; }
 @media (max-height: 740px) {
   body #screen-game.active.comms-expanded { grid-template-rows: calc(42px * var(--cz)) minmax(0, 1fr) minmax(38px, auto); }
+}
+
+/* The shortcuts are specific to VECTOR. Every other view retains the full cards. */
+#chat-panel .cf-detail { display: none; }
+/* Focus • Keep message text bright and the controls quiet. Limit these
+   rules to the main VECTOR transcript. Cards, group speakers and the HUD
+   retain their own hierarchy and status colours. */
+html body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-panel {
+  --focus-copy: color-mix(in srgb, var(--vx-core) 45%, white);
+  --focus-meta: color-mix(in srgb, var(--focus-copy) 64%, var(--ink));
+  --focus-agent: color-mix(in srgb, var(--ph) 56%, var(--focus-copy));
+  --focus-commander: color-mix(in srgb, var(--gold) 46%, var(--focus-copy));
+
+  & .cf-detail {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    color: var(--focus-agent);
+    cursor: pointer;
+    &:is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .14); }
+    &:focus-visible { outline: 1px solid currentColor; }
+    &:is(.cf-run, .cf-request)::after {
+      content: '';
+      width: 6px;
+      height: 6px;
+      border-bottom: 1px solid;
+      border-right: 1px solid;
+      transform: translate(-3px,-2px) rotate(45deg);
+    }
+    &[aria-expanded="true"]::after { transform: translate(-3px,2px) rotate(225deg); }
+  }
+  & #cf-context.cf-request-only.cf-keyed:not(.cf-shown) { display: none; }
+  & #comms-title .comms-session:has(.cf-request) {
+    position: relative;
+    padding-right: 18px;
+    & .cf-request { position: absolute; inset: 0; width: 100%; justify-content: flex-end; }
+  }
+
+  & #chat-log {
+    padding: 22px clamp(14px, 4.6cqi, 32px);
+    gap: 0;
+    & > .cmsg-timebreak:first-child { display: none; }
+
+    & > .cmsg-timebreak {
+      margin: 0 0 14px;
+      &::before, &::after { border: 0; }
+      & .tb-when {
+        font-size: 14px;
+        letter-spacing: 1px;
+        color: var(--focus-meta);
+        opacity: 1;
+        text-shadow: none;
+      }
+    }
+
+    & > .cmsg:is(.agent, .user):not(.turnin, .tool, .consent, .nudge, .deliverable, .reply, .err, .brief) {
+      & > .cmsg-head {
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 2px 10px;
+        margin: 0;
+        min-height: 20px;
+        & .who {
+          --sn-type-control: 17px;
+          color: var(--focus-agent);
+          line-height: 1.15;
+          letter-spacing: .08em;
+          overflow-wrap: anywhere;
+          text-shadow: none;
+          opacity: 1;
+        }
+        & .cmsg-ts { color: var(--focus-meta); text-shadow: none; letter-spacing: 0; opacity: 1; }
+      }
+      & > .body {
+        --sn-type-prose: 20px;
+        background: none;
+        color: var(--focus-copy);
+        line-height: 1.36;
+        text-shadow: none;
+        & .md-b { color: var(--focus-agent); text-shadow: none; }
+      }
+
+      /* The right rail and prompt identify the Commander. Keep the name
+         accessible and leave delegated briefs on their original side. */
+      &.user {
+        max-width: 90%;
+        margin-top: 25px;
+        & > .cmsg-head {
+          position: absolute;
+          top: -21px;
+          right: 0;
+          padding: 0 2px;
+          pointer-events: none;
+          & .who { position: absolute; clip-path: inset(50%); }
+          & .cmsg-ts { color: var(--focus-commander); }
+        }
+        & > .body {
+          padding: 0 12px 0 0;
+          border-right-color: rgba(var(--gold-rgb), .55);
+          color: var(--focus-commander);
+          text-align: right;
+          line-height: 1.24;
+        }
+        & > .body::before { color: var(--focus-commander); opacity: 1; }
+        & > .cmsg-copy { top: 0; left: -28px; right: auto; }
+      }
+      &.agent {
+        &:not(.ts-repeat) { margin-top: 14px; }
+        & > .cmsg-head { padding-left: 0; margin-bottom: 4px; gap: 6px; min-height: 26px;
+          & .who { --sn-type-control: 18px; letter-spacing: .065em; } }
+        & > .body { padding: 0 0 0 13px; border-left: 1px solid rgba(var(--ph-rgb), .55); }
+        /* The next paragraph of the same answer: a paragraph's space, and one unbroken rail. */
+        &.ts-repeat { margin-top: 0; & > .body { padding-top: .5em; } }
+      }
+
+      & > .cmsg-repeat {
+        color: var(--focus-meta);
+        background: none;
+        border: 0;
+        box-shadow: none;
+        padding: 2px 6px;
+        border-radius: 3px;
+        font-size: 15px;
+        margin: 2px 0 0 10px;
+        &:is(:hover, :focus-visible) {
+          color: var(--focus-copy);
+          background: rgba(var(--ph-rgb), .12);
+        }
+      }   /* one key for each finished job, below its last words (repeatwork.js) */
+      /* Beside a mouse only the newest job's key stands there. An older one keeps its room, so nothing moves, and shows while the pointer
+         or the keyboard is on its message. Touch and small panels show them all. */
+      @media (hover: hover) and (pointer: fine) {
+        @container vx-comms (min-width: 400px) {
+          &.agent:not(:hover, :focus-within) > .cmsg-repeat.older { opacity: 0; }
+        }
+      }
+    }
+    & > .cmsg-timebreak + .cmsg.user:not(.brief) { margin-top: 6px; }
+    & > .tool-rail { margin: 14px 0 0; }
+    & > .choice-row { margin-top: 10px; }
+    & > .cmsg.agent > .body {
+      & .md-p + .md-p { margin-top: .5em; }
+      & .md-pre-wrap { margin-block: 12px; }
+      & .md-pre { padding: 12px 42px 12px 14px; border-radius: 4px; line-height: 1.4; background: rgba(var(--ph-rgb), .055); }
+      & .md-table-scroll { margin: 14px 0; border: 0; border-radius: 0; }
+      & .md-table :is(th, td) { padding: 5px 8px; line-height: 1.3; }
+      & .md-table th { background: rgba(var(--ph-rgb), .1); color: var(--focus-agent); }
+      & .md-table .num:nth-child(n+2) { text-align: right; }   /* a column of numbers (chat.js); words read from the left */
+      @container vx-comms (max-width: 400px) {
+        & .md-table :is(th, td) { padding: 6px 3px; }
+        & .md-pre { padding: 9px 40px 9px 9px; }   /* the copy key's room, as pipglass.css gives it */
+      }
+    }
+    & > .comms-presence.resolved.tone-ok {
+      align-self: flex-start;
+      margin: 0 0 0 16px;
+      font-size: 14px;
+      color: var(--focus-meta);
+      opacity: .84;
+      letter-spacing: .4px;
+      line-height: 1.3;
+      &:is(:hover, :focus-visible, .open) { color: var(--focus-copy); opacity: 1; }
+    }
+    & > .cmsg.broadcast { margin-block: 4px; }
+    & > .cmsg.broadcast .bc-line.bc-gold {
+      font-size: 14px;
+      color: var(--focus-commander);
+      letter-spacing: 1px;
+      text-shadow: none;
+    }
+
+    & > .cmsg.user:not(.brief):not(:hover,:focus-within) > .cmsg-head,
+    & > .cmsg.agent:not(:hover,:focus-within) > .cmsg-head:has(.cf-run) .cmsg-ts { opacity: 0; }
+    & > .cmsg.agent .cmsg-head:has(.cf-run) .cmsg-ts { order: 1; }
+    & > .cmsg.agent > .cmsg-head .who:has(.cf-run) {
+      position: relative;
+      display: inline-block;
+      padding-right: 19px;
+      max-width: 100%;
+    }
+    & .cf-run {
+      position: absolute;
+      inset: -3px 0;
+      justify-content: flex-end;
+    }
+    & .cf-trophy { width: 24px; height: 24px; color: var(--focus-commander); }
+    & .cf-trophy::before {
+      content: '';
+      width: 15px;
+      height: 15px;
+      background: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='black' stroke-width='1.5' d='M4 2h8v3q0 5-4 5T4 5zM4 3H1q0 4 4 4m7-4h3q0 4-4 4m-3 3v4m-3 0h6'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    /* A later broadcast can join this stack. Only a lone trophy may fold. */
+    /* comms-convo pins the station line to display:flex !important. */
+    & > .broadcast.cf-linked:not(.open):has(.bc-line[data-trophies]:only-child) { display: none !important; }
+    & > .comms-presence.cf-linked:not(.open),
+    & .tool-chip.ok:not(.open) .tc-stat { display: none; }
+    & .tool-chip.ok .tc-exp { margin-left: auto; }
+    & .comms-presence.cf-linked.open { margin-block: 8px; }
+    /* open under the speaker line: on the answer's own text edge. !important: at the end of the chat the receipt can hold spare
+       room inline (steadyview.js); that room is not wanted here, and it is back when the receipt goes back. */
+    & > .cmsg > .comms-presence.cf-linked.open { margin: 0 0 2px 14px !important; }
+    & > .cmsg > .run-fold { margin: 0 0 8px 14px !important; }
+    & .run-fold .rt-run-head { font-size: 16px; color: var(--focus-meta); }
+
+    & .cmsg-empty {
+      width: 100%;
+      max-width: 414px;
+      flex: none;
+      padding: 8px 0;
+      margin: auto;
+      text-align: left;
+      overflow-wrap: anywhere;
+      & .cmsg-empty-line {
+        --sn-type-section: 30px;
+        color: var(--focus-copy);
+        text-shadow: none;
+        letter-spacing: .02em;
+        text-wrap: balance;
+      }
+      & .cmsg-empty-hint:not(.said) { display: none; }
+      & .cmsg-empty-chips { margin-top: 24px; gap: 0; }
+      & .cmsg-starter-row { display: block; width: 100%; border-top: 1px solid rgba(var(--ph-rgb), .24); }
+      & .cmsg-starter {
+        width: 100%;
+        margin: auto;
+        padding: 11px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 30px;
+        &::before, &::after { flex: none; }   /* its brackets keep their one line beside a suggestion of two */
+        border: 0;
+        border-radius: 4px;
+        /* VECTOR sets both properties with !important. */
+        background: none !important;
+        box-shadow: none !important;
+        &:is(:hover, :focus-visible) { background: rgba(var(--ph-rgb), .1) !important; }
+      }
+      & .cmsg-starter-title {
+        flex: 1 1 auto; min-width: 0;   /* the brackets are flex items too: unclaimed air spread the words and arrows apart, row by row */
+        color: var(--focus-agent);
+        letter-spacing: .02em;
+        text-shadow: none;
+        white-space: normal;
+        text-align: left;
+      }
+      & .cmsg-starter-arrow { opacity: 1; color: var(--focus-agent); }
+    }
+  }
+
+  & #chat-inputrow {
+    background: var(--deck-channel);
+    box-shadow: var(--vx-lcd-shadow);
+    & .chat-editline {
+      background: rgba(var(--ph-rgb), .05);
+      box-shadow: inset 0 0 0 1px rgba(var(--ph-rgb), .28);
+      border-radius: 6px;
+      &:focus-within { box-shadow: inset 0 0 0 1px var(--focus-agent); }
+    }
+    & #chat-input::placeholder { color: var(--focus-copy); opacity: .86; }
+    & .chat-tools { gap: 6px; }
+    @container comms-composer (max-width: 250px) {
+      & .chat-editline .prompt { display: none; }
+      & .chat-editline #chat-input { padding-inline: 6px 2px; }
+      & .chat-tools { gap: 3px; }
+    }
+    @container comms-composer (max-width: 390px) {
+      & #chat-slash .slash-item {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 2px 6px;
+        & .slash-name { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
+        & .slash-cat { color: var(--focus-meta); opacity: 1; }
+      }
+    }
+  }
+}
+
+/* The rest of the Comms panel, including the composer and group tray,
+   keeps the station defaults. Inherit these tokens inside the logs only. */
+html:not(.hud-mode) body.vx.glass-demo:not(.hud-mode):not(.vx-b) #screen-game.active #chat-panel :is(#chat-log, #gc-log) {
+  --focus-text: 20px;
+  --focus-label: 18px;
+  --focus-key: 17px;
+  --focus-rule: rgba(var(--ph-rgb), .32);
+  --focus-over: rgba(var(--ph-rgb), .09);
+  --focus-pick: rgba(var(--ph-rgb), .17);
+  --focus-aside: color-mix(in srgb, var(--warn) 76%, var(--focus-copy));
+  --focus-aside-rule: 1px solid color-mix(in srgb, var(--focus-aside) 58%, transparent);
+
+  &#chat-log {
+    /* A beat owns its rail. Questions and workshop sections inside it do
+       not add a second frame. Success and failure still come from the run. */
+    & > .cmsg:is(.nudge, .turnin, .consent, .tb-read, .deliverable, .recap):not(.rate-inline),
+    & > .dg-line {
+      --sn-type-prose: var(--focus-text);
+      --sn-type-control: var(--focus-key);
+      --sn-type-title: var(--focus-label);
+      --sn-type-meta: 16px;
+      --accent-line: var(--focus-agent);
+      margin: 19px 0 4px; padding: 0 0 0 13px;
+      border: 0; border-left: 1px solid color-mix(in srgb, var(--accent-line) 58%, transparent);
+      border-radius: 0; box-shadow: none; background: none;
+      color: var(--focus-copy); text-shadow: none; letter-spacing: 0;
+      min-width: 0; max-width: 100%; overflow-wrap: anywhere;
+      &:first-child { margin-top: 0; }
+      &:is(.nudge,.rec,.consent[data-live-ask]) { --accent-line: var(--focus-aside); }
+      &:is(.err,.bad) { --accent-line: var(--bad); }
+      & > .body {
+        margin: 0; padding: 0; border: 0; box-shadow: none; border-radius: 0;
+        background: none; color: var(--focus-copy); text-shadow: none;
+        font-size: var(--sn-type-prose); line-height: 1.36; letter-spacing: 0; gap: 8px;
+      }
+      & :is(.turnin-title,.consent-title,.rec-kind,.cq-who,.tc-caption,.ws-who,.cf-aside-title,.tb-read-cap) {
+        --sn-type-meta: var(--focus-label);
+        font-size: var(--focus-label); font-weight: normal; line-height: 1.22;
+        letter-spacing: .06em; text-transform: uppercase; color: var(--accent-line); text-shadow: none;
+      }
+      & :is(.turnin-text,.ws-line,.ws-v,.cq-text,.tc-question,.tb-read-objective,.lr-copy,.lr-text,.nl-t) {
+        font-size: var(--focus-text); line-height: 1.36; letter-spacing: 0; text-shadow: none;
+      }
+      & :is(.cq-text,.tc-question,.turnin-text,.lr-copy) { color: var(--focus-copy); }
+      & .ws-capture-warn {
+        margin-block: 7px; padding: 6px 0; border: 0; border-block: 1px solid var(--focus-rule);
+        border-radius: 0; box-shadow: none; background: none; color: var(--focus-aside);
+        font-size: var(--focus-key); text-shadow: none;
+      }
+      & :is(.consent-hint,.turnin-evidence,.ws-when,.tq-hint,.tq-reason,.cq-hint,.rec-who,.tb-read-meta) {
+        color: var(--focus-meta); opacity: 1; text-shadow: none; line-height: 1.3;
+      }
+      & :is(.turnin-queue,.turnin-kind,.ws-kindchip,.rec-kind,.lr-box,.ws-pane,.task-conversation,.tc-understanding,.tc-sample) {
+        border: 0; border-radius: 0; background: none; box-shadow: none; padding: 0;
+      }
+      & .turnin-item { padding: 6px 0; gap: 6px; min-width: 0; }
+      & .receipt-item {
+        display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px;
+        & .turnin-kind { font-size: var(--focus-label); letter-spacing: .06em; }
+        & .receipt-text { flex: 1 1 100%; font-size: var(--focus-text); line-height: 1.36; }
+        &:not(.vetoed) .receipt-text { color: var(--focus-copy); }
+      }
+      & :is(.turnin-slot,.turnin-rate,.consent-btns,.consent-payload,.ws-files,.ws-try,.ws-line) { min-width: 0; max-width: 100%; }
+      & :is(.consent-btns,.turnin-rate,.tc-actions) { margin: 6px 0 0; gap: 4px 14px; flex-wrap: wrap; }
+      & :is(.ws-pane,.ws-vcmd,.lr-row,.tc-understanding,.tc-sample) { border-top: 1px solid var(--focus-rule); padding-block: 6px; }
+      & :is(.consent-payload pre,.ws-fview,.dg-inspect pre) {
+        margin: 6px 0; padding: 8px 10px; border: 0; border-radius: 2px; box-shadow: none;
+        background: rgba(var(--ph-rgb), .055); white-space: pre-wrap; overflow-wrap: anywhere;
+      }
+      /* VECTOR pins form wells with !important. Leave native focus outlines intact. */
+      & :is(.turnin-edit,.tb-read-in,.tc-answer) {
+        border-radius: 3px; background: var(--focus-over) !important;
+        border-color: var(--focus-rule) !important; box-shadow: none !important;
+        color: var(--focus-copy); max-width: 100%; min-width: 0;
+        &:focus { border-color: var(--focus-agent) !important; }
+      }
+      &.err > .body { color: var(--bad); }
+    }
+    & > .cmsg.nudge:not(.rate-inline) {
+      margin-bottom: 0;
+      &:has(.cf-aside-title) { padding-left: 0; border-left: 0; }
+      & .cf-aside-title { display: block; margin: 0 0 6px; }
+      & .cf-aside-dash { display: none; }
+      & .cf-aside-copy { display: block; border-left: var(--focus-aside-rule); padding-left: 13px; }
+    }
+    /* Choices are siblings of the prompt and retire independently. */
+    & > .choice-row {
+      --sn-type-control: var(--focus-key);
+      flex-wrap: wrap; gap: 4px 14px; padding: 0; margin: 8px 0 6px;
+      border: 0; background: none; box-shadow: none; border-radius: 0;
+    }
+    & > .cmsg.nudge + .choice-row {
+      margin-top: 0; padding: 7px 0 0 13px; border-left: var(--focus-aside-rule);
+    }
+    /* Unranked forks have no recommendation. Only accent the lead
+       action of an explicitly captioned suggestion. */
+    & > .cmsg.nudge:has(.cf-aside-title) + .choice-row {
+      & .choice:first-child:not(.quiet) { --key-ink: var(--focus-aside); }
+      & .choice:not(:first-child,.suggested) { --key-ink: var(--focus-meta); }
+    }
+    & > .cmsg.system:not(.trim-marker), & > .cmsg.system + .choice-row {
+      --sn-type-control: var(--focus-key);
+      padding: 3px 0 3px 13px; margin: 0;
+      border: 0; border-left: 1px solid var(--focus-rule); border-radius: 0; background: none; box-shadow: none;
+    }
+    & > .cmsg.system:not(.system + .system,.trim-marker) { margin-top: 16px; }
+    & > .cmsg.system > .who { color: var(--focus-meta); margin-bottom: 4px; font-size: 16px !important; }
+    & > .cmsg.system:is(.err,.warn) { border-left-color: var(--warn); }
+    & > .cmsg.system.err { border-left-color: var(--bad); }
+    & > .cmsg.agent.err:not(.tool) > .body { border: 0; border-left: 1px solid var(--bad); padding: 0 0 0 13px; border-radius: 0; color: var(--bad); }
+    & > .dg-line {
+      &:has(.dg-line-sum.waiting) { --accent-line: var(--gold); }
+      & .dg-line-head { padding: 3px 0; color: var(--focus-copy); }
+      & :is(.dg-line-list,.dg-receipt-row) { border-top-color: var(--focus-rule); }
+      & .dg-li { padding-inline: 0; }
+      & .dg-work-answer { --sn-type-control: var(--focus-text); border-left: 0; padding-left: 0; line-height: 1.36; color: var(--focus-copy); }
+      & .dg-receipt { padding: 7px 0; border: 0; border-top: 1px solid var(--focus-rule); box-shadow: none; background: none; }
+      & :is(.dg-receipt-head,.dg-keys) { min-width: 0; flex-wrap: wrap; gap: 4px 10px; }
+    }
+  }
+
+  & .tool-rail { min-width: 0; }
+  & :is(.tool-chip,.tr-sum,.tc-head) { background: none; border-radius: 0; box-shadow: none; border: 0; text-shadow: none; }
+  & :is(.tc-head,.tr-sum) {
+    padding: 4px 0; min-height: 28px; font-size: var(--focus-key);
+    &:is(:hover,:focus-visible) { background: var(--focus-over); }
+  }
+  & :is(.tc-args,.tr-names) { color: var(--focus-meta); opacity: 1; }
+  & :is(.tc-detail,.tc-d-args,.tc-d-res) { border-radius: 0; box-shadow: none; overflow-wrap: anywhere; }
+  & .tool-rail:not(.open) > .tr-sum.ok .tr-stat, & .tool-chip.ok:not(.open) .tc-stat { display: none; }
+  & :is(.tool-chip.ok .tc-exp,.tr-sum.ok .tr-exp) { margin-left: auto; }
+  & :is(.tc-stat,.tr-stat) { font-size: 16px; max-width: 50%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+  /* Participants keep their individual speaker colours. */
+  &#gc-log {
+    --sn-type-prose: var(--focus-text);
+    --sn-type-control: var(--focus-key);
+    --sn-type-meta: 16px;
+    padding: 22px clamp(14px, 4.6cqi, 32px); gap: 0;
+    & > .gc-masthead { margin: 0 0 14px; }
+    & .gc-message {
+      &:not(.ts-repeat,.gc-cont) { margin-top: 14px; }
+      & > .cmsg-head { margin: 0 0 4px; min-height: 24px; }
+      & .who { --sn-type-control: var(--focus-label); letter-spacing: .065em; text-shadow: none; }
+      /* Older group messages have no timestamp wrapper. Restore the name
+         after a different agent, just as the stamped rows already do. */
+      &.agent:not(.gc-cont) > .who { display: inline-block; margin-bottom: 4px; }
+      &.user > .who, &.user > .cmsg-head .who { position: absolute; clip-path: inset(50%); }
+      /* Match direct COMMS. Keep the copy key beside the line and the timestamp above it. */
+      &.user { max-width: min(90%, 100% - 28px); margin-top: 25px; }
+      &.user > .cmsg-copy { top: 0; left: -28px; right: auto; }
+      &.user > .cmsg-head { position: absolute; top: -21px; right: 0; pointer-events: none; }
+      & .cmsg-ts { color: var(--focus-meta); text-shadow: none; letter-spacing: 0; }
+      &:not(:hover,:focus-within) .cmsg-ts { opacity: 0; }
+      & > .body { color: var(--focus-copy); background: none; border: 0; border-radius: 0; padding: 0; line-height: 1.36; text-shadow: none; }
+      &.agent > .body { padding-left: 13px; border-left: 1px solid color-mix(in srgb, var(--gc-c, var(--ph)) 55%, transparent); }
+      &.user > .body { color: var(--focus-commander); padding-right: 12px; border-right: 1px solid rgba(var(--gold-rgb), .55); text-align: right; line-height: 1.24; }
+    }
+    & :is(.gc-transfer,.gc-asked,.gc-partial) { font-size: var(--sn-type-meta); color: var(--focus-meta); overflow-wrap: anywhere; }
+    & .gc-transfer { margin-top: 6px; }
+    & .gc-retired {
+      margin: 10px 0; padding: 0 0 0 13px; border: 0; border-left: 1px solid var(--bad);
+      border-radius: 0; box-shadow: none; background: none;
+    }
+    & :is(.gc-attachments .gc-file,.gc-attachment-image) {
+      max-width: 100%; background: none; border: 0; box-shadow: none; border-radius: 0; font-size: var(--sn-type-control);
+    }
+  }
+
+  /* VECTOR pins the material on command keys. Keep their focus and disabled states. */
+  & :is(.consent-btn:not(.thumb),.choice,.dg-key,.tb-read-assump,.gc-transfer button,
+        .lr-undo,.sys-door,.receipt-veto,.deliverable-folder) {
+    --sn-type-control: var(--focus-key);
+    --key-ink: var(--focus-agent);
+    max-width: 100%; min-width: 0; min-height: 30px; padding: 2px 0;
+    font-size: var(--focus-key); letter-spacing: .035em; line-height: 1.25; text-transform: uppercase;
+    white-space: normal; overflow-wrap: anywhere; text-align: left;
+    border: 0 !important; border-radius: 0; background: none !important;
+    box-shadow: none !important; text-shadow: none; color: var(--key-ink) !important;
+    &::before { content: '[\00a0'; color: inherit; opacity: .82; }
+    &::after { content: '\00a0]'; color: inherit; opacity: .82; }   /* a space that cannot break: no bracket alone on a line */
+    &:is(.quiet,.skip,.tc-skip) { --key-ink: var(--focus-meta); }
+    &:is(.primary,.suggested,.lit,.confirm,.consent-confirm) { --key-ink: var(--focus-aside); }
+    &:is(.danger,.deny) { --key-ink: var(--bad); }
+    &.deliverable-folder {
+      margin-inline: 8px 0; gap: 4px; max-width: calc(100% - 8px);
+      & .fb-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+    }
+    &:is(:hover,:focus-visible):not(:disabled) { background: var(--focus-over) !important; text-decoration: underline; }
+    &:focus-visible { outline: 1px solid var(--focus-agent); outline-offset: 2px; }
+    &:is(.sel,.chosen,[aria-pressed="true"]) { background: var(--focus-pick) !important; text-decoration: underline; }
+    &:disabled { opacity: .55; }
+    @media (pointer: coarse) { min-height: 44px; }
+  }
+}
+
+/* The pinned return chat. Each entry remains a real message with its own copy
+   button and date. The line connects only adjacent reports from one speaker. */
+html body #screen-game.active #chat-panel #chat-log {
+  & > .cmsg-timebreak.away-divider { display: none; }
+  & > .cmsg.agent.away-report {
+    --away-ink: var(--focus-copy, var(--text));
+    --away-accent: var(--focus-agent, var(--ph));
+    --away-meta: var(--focus-meta, color-mix(in srgb, var(--text) 72%, var(--ink)));
+    --away-line: rgba(var(--ph-rgb), .5);
+    min-width: 0;
+    & > .cmsg-head { justify-content: flex-start; }
+    & > .cmsg-head > .cmsg-ts { display: none; }
+    /* Reset the regular Focus message rail here. The timeline draws the only rail. */
+    & > .body { padding-left: 0 !important; border-left: 0 !important; color: var(--away-ink); white-space: normal; overflow-wrap: anywhere; }
+    & .away-heading {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 23px; line-height: 1.15; margin: 0 0 20px;
+    }
+    & .away-heading::before {
+      content: ''; width: 14px; height: 14px; flex: none;
+      border-radius: 50%; background: var(--away-accent);
+      mask: radial-gradient(circle at 80% 25%, transparent 55%, black 61%);
+    }
+    & .away-entry { display: block; margin-left: 5px; padding-left: 20px; border-left: 1px solid var(--away-line); }
+    & .away-when {
+      position: relative; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px;
+      margin-bottom: 8px; line-height: 1.2; min-height: 18px; padding-right: 34px;
+      color: var(--away-accent); font-size: 18px; letter-spacing: .035em;
+    }
+    & .away-when::before {
+      content: ''; position: absolute; left: -25px; top: 6px;
+      width: 9px; height: 9px; box-sizing: border-box;
+      background: var(--away-accent); border: 1px solid var(--away-accent);
+    }
+    & .away-since, & .away-count { color: var(--away-meta); font-size: 17px; letter-spacing: normal; }
+    @container vx-comms (min-width: 460px) { & .away-since { margin-left: auto; } }
+    & .away-title, & .away-section, & .away-summary, & .away-line { display: block; }
+    & .away-title { font-size: 21px; line-height: 1.18; }
+    & .away-summary, & .away-line { margin-top: 5px; }
+    & .away-section { color: var(--away-accent); font-size: 18px; text-transform: uppercase; letter-spacing: .055em; }
+    & :is(.away-title, .away-summary, .away-line) + :is(.away-title, .away-section) { margin-top: 15px; }
+    & .away-foot, & .briefing-links {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0;
+    }
+    & .away-foot:has(> .briefing-links, > .away-count:not([hidden])) {
+      border-top: 1px solid rgba(var(--ph-rgb), .22); margin-top: 14px; padding-top: 9px;
+    }
+    & .briefing-links { margin: 0; padding: 0; max-width: 100%; border: 0; box-shadow: none; background: none; }
+    & .briefing-links .choice { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    & .briefing-links .away-earlier {
+      --key-ink: var(--away-meta) !important; text-transform: none !important; letter-spacing: normal; font-size: 17px;
+    }
+    & .briefing-links .away-earlier::before, & .briefing-links .away-earlier::after { content: none !important; }
+    &.away-more {
+      margin-bottom: 0; padding-bottom: 0;
+      & .away-entry { padding-bottom: 24px; }
+      & .away-when::before { background: var(--panel); }
+    }
+    &.away-cont {
+      margin-top: 0 !important; padding-top: 0;
+      & > .cmsg-head, & > .who, & .away-heading { display: none; }
+    }
+  }
 }

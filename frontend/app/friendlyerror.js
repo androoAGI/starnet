@@ -70,7 +70,8 @@
 
   // kind -> beginner-facing copy + whether a plain retry helps + where to send them instead.
   // action: 'settings' (fix the model key) · 'refit' (place the missing gear) · 'skills' (toggle a skill
-  //   family) · 'store' (top up managed credit) · 'budget' (SETTINGS › USAGE) · null (just retry / nothing).
+  //   family) · 'store' (top up managed credit) · 'budget' (SETTINGS › USAGE) · 'newchat' (an empty chat with the
+  //   same agent) · null (just retry / nothing).
   const KINDS = {
     // ONLY for a fault PROVEN local: the raw carries "sidecar http 5xx" (our own service answered 500). A
     // provider's 5xx/overloaded must never land here — a message naming a component owes proof it is at fault,
@@ -98,6 +99,8 @@
     auth:          { retryable: false, action: 'settings', msg: 'No model is connected yet — add a provider key (or sign in with ChatGPT) to let it run.' },
     claude_cli_checking: { retryable: true, action: null, msg: 'StarNet is checking your local Claude Code sign-in. Try again once the check finishes.' },
     claude_cli_status_unavailable: { retryable: true, action: null, msg: 'StarNet could not check your local Claude Code sign-in. Try again in a moment.' },
+    agy_checking: { retryable: true, action: null, msg: 'StarNet is checking your Antigravity sign-in. Try again once the check finishes.' },
+    agy_status_unavailable: { retryable: true, action: null, msg: 'StarNet could not check your Antigravity sign-in. Try again in a moment.' },
     claude_cli_missing: { retryable: false, action: 'settings', msg: 'Claude Code is not installed. Open its card in AI & MODELS to set it up.' },
     claude_cli_signed_out: { retryable: false, action: 'settings', msg: 'Claude Code is not signed in. Open its card in AI & MODELS to sign in.' },
     // a provider is connected but no MODEL is picked: the fix is the model dock, not a key or a sign-in
@@ -114,6 +117,8 @@
     // The balance check FAILED (the account service was slow, erroring or unreachable) — the balance is unknown, NOT
     // $0. Reading this as managed_credit told a customer holding $79.24 to top up (2026-10-06). Retry is the door.
     managed_credit_unavailable: { retryable: true, action: null, msg: "StarNet couldn't check your credit balance just now — your credits are safe and nothing was charged. Try again in a moment." },
+    managed_credit_pending: { retryable: true, action: 'store', msg: "Another run just reserved the remaining StarNet credits on this station. Try again in a moment." },
+    managed_credit_funded: { retryable: true, action: 'store', msg: "This run started with a positive StarNet balance, but no credits were available for this call. Other calls may still be using them. Refresh your balance under SETTINGS → AI & MODELS before retrying." },
     // The service reported $0 because THIS station's running StarNet runs hold the balance (each reserves up to its PER
     // RUN limit and refunds what it doesn't spend; budgetcaps.managedRefusalMessage). Waiting is the first fix (retry),
     // then lowering PER RUN so runs can share the balance (the USAGE door); topping up stays the last
@@ -132,13 +137,13 @@
     managed_credit_empty: { retryable: false, action: 'store', msg: "Your StarNet credits can't cover this call — nothing was charged. Top up under SETTINGS → AI & MODELS, or connect your own provider key. If you just added credits and they show there, part may still be held by calls that haven't finished on your account; it comes back as they end." },
     // The account service ANSWERED and refused this station's token (unlinked on the account page, or linked to a
     // different account). Topping up fixes nothing; relinking does — same PROVIDERS door as the STARNET card.
-    managed_credit_link: { retryable: false, action: 'store', msg: "Your StarNet account didn't accept this station's link (it was unlinked, or it belongs to another account) — your credits are safe. Relink it under SETTINGS → AI & MODELS → STARNET MANAGED." },
+    managed_credit_link: { retryable: false, action: 'store', msg: "Your StarNet account didn't accept this station's link (it was unlinked, or it belongs to another account) — your credits are safe. Relink it under SETTINGS → AI & MODELS → STARNET CREDITS." },
     // capdenied copy is REBUILT per-error in friendlyError() to name the exact power + gear; this is the fallback
     // when the capability can't be parsed. The door is BUILD MODE (place the gear), NOT the SKILLS list.
     capdenied:     { retryable: false, action: 'refit',    msg: "This task needed a tool this agent doesn't have on station yet — open BUILD MODE to place the gear it's missing." },
     timeout:       { retryable: true,  action: null,       msg: 'That took too long and timed out — try again.' },
     user_abort:    { retryable: false, action: null,       msg: 'Stopped.' },
-    context_overflow: { retryable: false, action: null,    msg: 'This conversation got too long for the model — start a fresh chat or shorten it.' },
+    context_overflow: { retryable: false, action: 'newchat', msg: 'This conversation got too long for the model — start a fresh chat or shorten it.' },
     model_not_found:  { retryable: false, action: 'settings', msg: "That model isn't available — pick a different one from the model dock in COMMS." },
     /* The StarNet credit relay refused this call's price: its ESTIMATE for the prompt ALONE is over its per-call ceiling
        ($10 by default at starnet-cloud b5582dd, and configurable there — sidecar/providers/errorClass.js
@@ -180,6 +185,8 @@
        refusal until the cause is fixed. The copy is REBUILT per cause in friendlyError() (spendUnknownMessage); this is
        the fallback. The door is SETTINGS › USAGE, where the cause and its fix are listed. */
     spend_unknown: { retryable: false, action: 'budget',   msg: "Your spending limits can't be checked because StarNet's spend history is unknown, so this run was stopped — open SETTINGS › USAGE to fix it." },
+    // the saved limits themselves could not be read (loop.js, code spend_limits_unread): workflows, and work that starts by itself, wait until they are set again
+    limits_unread: { retryable: false, action: 'budget',   msg: 'Your saved spending limits could not be read, so this did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.' },
     /* HARNESS STOPS (2026-10-11 — "they start a task and then stop repeatedly with no explanation"). The loop's own
        stop messages (loop guard, loop breaker, unkept promises, output-limit cuts, hooks, checkpoints) fell through to
        `unknown` and led with "Something went wrong on that turn". Each now leads with what happened + what to do;
@@ -221,13 +228,18 @@
        STUDIO. Each names its own failureCode at the refusal (sidecar/index.js runOnceCore), so COMMS words it from the code instead of
        a text ladder that read most of them "Something went wrong — try again" (and "too many agents" as the provider's rate limit).
        The station's own sentence leads (it names the script, the skill, the limit, the model); these msgs are only the fallback. */
-    routine_precheck:   { retryable: false, action: null, msg: "This routine's pre-check script did not pass, so its agent never ran. Fix the script in ROUTINES, then run it again." },
-    routine_skill:      { retryable: false, action: null, msg: 'A skill this routine requires is missing or withheld, so the routine did not run. Restore the skill, or edit the routine in ROUTINES.' },
+    routine_precheck:   { retryable: false, action: null, msg: "This schedule's pre-check script did not pass, so its agent never ran. Fix the script in WORK › AUTOMATIONS › SCHEDULES, then run it again." },
+    routine_skill:      { retryable: false, action: null, msg: 'A skill this schedule requires is missing or withheld, so it did not run. Restore the skill, or edit the schedule in WORK › AUTOMATIONS › SCHEDULES.' },
     agent_deleting:     { retryable: false, action: null, msg: 'This agent is being deleted and cannot start new work.' },
     concurrency_limit:  { retryable: true,  action: null, msg: 'Too many agents are working at once, so this run did not start — wait for one to finish, then send it again.' },
     model_unsuitable:   { retryable: false, action: 'settings', msg: "This model can't run tasks here (it can't call tools, or it only makes images) — pick a different one from the model dock in COMMS." },
     image_blocked:      { retryable: false, action: null, msg: 'The image task could not start: it needs a STUDIO, MEDIA STUDIO turned on and a media connection. Nothing was marked done.' },
     image_not_produced: { retryable: true,  action: null, msg: 'The image task ended without producing an image, so nothing was marked done. Check the STUDIO route, then try again.' },
+    /* AN OUTSIDE AGENT'S FAILED TURN (Antigravity; sidecar/agy/runner.js). It works with its own tools, so the station's sentence leads:
+       the real reason, then what had already run and may run twice. ↻ Try again stays: with the list beside it, it is an informed
+       choice. These msgs are only the fallback. */
+    outside_agent:      { retryable: true,  action: null, msg: 'Antigravity stopped before it finished. Check what it had already done before you try again.' },
+    outside_agent_missing: { retryable: false, action: 'settings', msg: 'Antigravity is not installed on this computer. Open its card in AI & MODELS to set it up.' },
     tls_certificate:    { retryable: false, action: 'settings', msg: "This computer doesn't trust the AI provider's security certificate (a corporate proxy or an antivirus HTTPS scan can cause this), so StarNet could not connect. Point NODE_EXTRA_CA_CERTS at that proxy's root certificate and restart StarNet, or use another provider." },
     unknown:      { retryable: true,  action: null,       msg: 'Something went wrong on that turn — try again.' }
   };
@@ -252,7 +264,7 @@
   const CODE_TO_KIND = Object.assign({}, REASON_TO_KIND, {
     format_error: null, unknown: null, output_cap: null, local_error: null, local_timeout: 'local_timeout', provider_stalled: 'timeout',
     oneshot_unusable: null,   // a session title's small-model reply was unusable: the run model took the turn over (W3.5) — never a run's end
-    spend_history_unavailable: 'spend_unknown', capability_denied: 'capdenied', output_limit_tool_cut: 'output_limit',
+    spend_history_unavailable: 'spend_unknown', spend_limits_unread: 'limits_unread', capability_denied: 'capdenied', output_limit_tool_cut: 'output_limit',
     memory_write_unverified: 'memory_unverified', incomplete_work: 'incomplete_work', repeated_identical_failure: 'loop_stuck',
     unknown_tools: 'unknown_tools', repeated_tool_failure: 'tool_keeps_failing', no_progress: 'no_progress',
     checkpoint_failed: 'checkpoint_failed', hook_blocked: 'hook_blocked',
@@ -261,8 +273,11 @@
     routine_skill_unavailable: 'routine_skill', routine_skill_missing: 'routine_skill', routine_skill_withheld: 'routine_skill',
     agent_deleting: 'agent_deleting', concurrency_limit: 'concurrency_limit', model_unsuitable: 'model_unsuitable', model_no_tools: 'model_unsuitable',
     image_route_blocked: 'image_blocked', image_not_produced: 'image_not_produced',
+    // an outside agent's own failures (sidecar/agy/runner.js) and the station's refusal to give one a job it cannot do
+    agy_failed: 'outside_agent', agy_empty_reply: 'outside_agent', external_agent_only: 'outside_agent', agy_not_installed: 'outside_agent_missing',
+    agy_model_unavailable: 'model_unsuitable', agy_attachment: 'model_unsuitable',
     managed_credit: 'managed_credit', managed_credit_held: 'managed_credit_held', managed_credit_link: 'managed_credit_link',
-    managed_credit_unavailable: 'managed_credit_unavailable'
+    managed_credit_unavailable: 'managed_credit_unavailable', managed_credit_pending: 'managed_credit_pending'
   });
   /* THE STATION'S OWN REFUSAL CODES (truthful acks, 2026-11-03): every failure the station answers names itself in X-StarNet-Code
      (sidecar/respond.js CODES — one row here per code there), and Harness.chat's pre-stream throw carries it as err.stationCode.
@@ -312,20 +327,20 @@
      registry label ("connect a OPENROUTER API key", "configure the CUSTOM base URL"), or the provider's own
      console host in the body. An "openai-compatible http …" error with no host names nobody, so it returns null
      and the copy stays provider-neutral. Ids are the AI & MODELS card ids (.prov-card[data-provider]). */
-  const PROVIDER_IDS = ['starnet', 'openrouter', 'codex', 'grok', 'kimi', 'openai', 'anthropic', 'gemini', 'xai', 'groq',
+  const PROVIDER_IDS = ['starnet', 'openrouter', 'codex', 'grok', 'kimi', 'antigravity', 'openai', 'anthropic', 'gemini', 'xai', 'groq',
     'mistral', 'deepseek', 'together', 'fireworks', 'perplexity', 'cerebras', 'ollama', 'custom'];
-  const PROVIDER_WORDS = { codex: 'CHATGPT', grok: 'GROK', kimi: 'KIMI', starnet: 'STARNET' };
+  const PROVIDER_WORDS = { codex: 'CHATGPT', grok: 'GROK', kimi: 'KIMI', antigravity: 'ANTIGRAVITY', starnet: 'STARNET' };
   function providerWord(id) { return PROVIDER_WORDS[id] || String(id || '').toUpperCase(); }
   // a provider's name inside a SENTENCE (org P03): the brand's own case, like the sibling rows' 'No ChatGPT sign-in yet'.
   // Key labels keep providerWord's capitals; an id with no prose name keeps the provider-neutral copy.
-  const PROVIDER_PROSE = { openrouter: 'OpenRouter', codex: 'ChatGPT', grok: 'Grok', kimi: 'Kimi', starnet: 'StarNet', openai: 'OpenAI',
+  const PROVIDER_PROSE = { openrouter: 'OpenRouter', codex: 'ChatGPT', grok: 'Grok', kimi: 'Kimi', antigravity: 'Antigravity', starnet: 'StarNet', openai: 'OpenAI',
     anthropic: 'Anthropic', gemini: 'Gemini', xai: 'xAI', groq: 'Groq', mistral: 'Mistral', deepseek: 'DeepSeek', together: 'Together AI',
     fireworks: 'Fireworks', perplexity: 'Perplexity', cerebras: 'Cerebras' };
   /* A SIGN-IN SUBSCRIPTION HAS NO WALLET (org P03, final round). The keyless sign-ins — ChatGPT (codex), Grok on SuperGrok /
-     X Premium+, Kimi for Coding — are PLANS (sidecar/providers/registry.js: oauth_device_code + unmetered), so a billing or
+     X Premium+, Kimi for Coding, Antigravity — are PLANS (sidecar/providers/registry.js: oauth_device_code / external harness + unmetered), so a billing or
      quota verdict on one is a spent plan allowance that resets on the provider's own schedule: never "out of credit — top
      it up" (there is no balance to top up). */
-  const SUBSCRIPTION_IDS = ['codex', 'grok', 'kimi'];
+  const SUBSCRIPTION_IDS = ['codex', 'grok', 'kimi', 'antigravity'];
   /* bug 06331054: a ChatGPT plan has a short rolling window (hours) AND a weekly one, so "resets weekly" sent a user whose
      short window was spent away for days. Name both, and quote the provider's own reset time when the error carries one
      ("Resets in 3 days", "try again in 4h 12m") — only its numbers and units, never other words from the error. */
@@ -409,6 +424,13 @@
       + (provider === 'codex' ? ' (a few hours for the short window, up to a week for the weekly one)' : ', not in seconds')
       + '. ' + said + 'To keep working now, switch to another provider or key under SETTINGS → AI & MODELS.';
   }
+  /* WHOSE KEY (prerun-refusals lane, 2026-12-11): the provider an out-of-credit or rejected-key refusal is about: the
+     error's own words first, else the run's route (agent.run.end failureProvider, passed as opts.provider) when it is a
+     named wallet provider. StarNet credits, a sign-in plan and an unnamed endpoint never borrow a name. */
+  function keyRoute(raw, opts) {
+    const route = String((opts && opts.provider) || '').toLowerCase();
+    return providerFromRaw(raw) || (PROVIDER_PROSE[route] && route !== 'starnet' && SUBSCRIPTION_IDS.indexOf(route) < 0 ? route : null);
+  }
   function providerFromRaw(raw) {
     const low = String(raw || '').toLowerCase();
     // (the ChatGPT adapter signs its failures 'codex http <status> — …': sidecar/providers/codex.js)
@@ -422,6 +444,7 @@
     if (/\bconsole\.x\.ai\b|\bapi\.x\.ai\b/.test(low)) return 'xai';
     if (/\bopenrouter\.ai\b/.test(low)) return 'openrouter';
     if (/\bplatform\.openai\.com\b/.test(low)) return 'openai';
+    if (/\bantigravity\b/.test(low)) return 'antigravity';
     return null;
   }
 
@@ -448,8 +471,8 @@
       text: () => 'The agent said it saved (or would remember) something, but nothing was written to memory — it will not remember this next time. Ask it again to save it.' },
     { kind: 'output_limit', re: /hit the model's output limit while writing a large (\S+) call/i,
       text: m => 'The reply hit the model’s output limit while writing a large ' + m[1] + ' call, so it never ran and nothing from it was saved. Ask for it in smaller parts (for example "write it section by section"), or switch to a model with a larger output limit.' },
-    { kind: 'checkpoint_failed', re: /run checkpoint failed/i,
-      text: () => 'StarNet couldn’t save this run’s progress to disk, so it stopped rather than risk losing work. Check free disk space, then try again.' },
+    { kind: 'checkpoint_failed', re: /(?:run checkpoint failed|recovery journal could not be persisted)(?:[\s\S]*?\b(EPERM|EACCES|EROFS)\b)?/i,
+      text: m => 'StarNet couldn’t save this run’s progress to disk, so it stopped rather than risk losing work. ' + (m[1] ? 'Its folder refused the write. Check its permissions, then try again.' : 'Check free disk space, then try again.') },
     { kind: 'hook_blocked', re: /blocked by your hook(?: `([^`]*)`)?: ?(.*)$/i,
       text: m => 'Your hook' + (m[1] ? ' `' + m[1] + '`' : '') + ' blocked this run' + (m[2] ? ': ' + m[2].replace(/\.\s*$/, '') : '') + '. Change or turn off that hook to let it run.' },
     { kind: 'context_overflow', re: /context still too large after compacting/i,
@@ -642,6 +665,26 @@
     const m = /the (['"])([a-z0-9][a-z0-9._/-]{0,119})\1 model is not supported when using codex/i.exec(String(raw || ''));
     return "ChatGPT won't run " + (m ? m[2] : 'this model') + ' on your account — pick a different model from the model dock in COMMS.';
   }
+  /* mirrored from errorClass.js (ZERO_RATE_LIMIT_RE) — keep the two in step: a 429 whose ceiling is 0 (xAI
+     "Requests per Minute (actual/limit): 0/0", Gemini "limit: 0") never clears by waiting. Name the provider and
+     model when the error proves them, say waiting won't clear it, and route to the model dock / AI & MODELS. */
+  // Require a provider rate or model quota metric. A bare "limit: 0" can be a spending or input limit.
+  const ZERO_RATE_LIMIT_RE = /(?:(?:\b(?:requests?|tokens?) per (?:minute|second|hour|day)|\brate[- ]?limit(?:ed)?)\s*\(actual\/limit\)\s*:\s*\d+\s*\/|\brate[- ]?limit(?:\s+(?:is|of)|\s*[:=])|\bquota exceeded for (?:quota )?metric:\s*[\w./-]+,\s*limit\s*[:=])\s*0(?!\.\d|\w)/;
+  const ZERO_LIMIT_STOPWORDS_RE = /^(?:is|are|was|were|has|have|for|on|in|to|of|the|this|that|your|its|not|no|cannot|can|rate|limit|quota|tier)$/i;
+  function zeroLimitModel(raw) {
+    const m = /\b(?:(?:and|for)\s+)?model(?:\s*[:=]\s*|\s+)(['"`]?)([a-z0-9][a-z0-9._/-]{0,119})\1/i.exec(String(raw || ''));
+    const slug = m ? m[2].replace(/[.,;:]+$/, '') : '';
+    return slug && !ZERO_LIMIT_STOPWORDS_RE.test(slug) ? slug : '';
+  }
+  function zeroLimitMessage(raw) {
+    const provider = providerFromRaw(raw);
+    const nm = provider && PROVIDER_PROSE[provider] ? PROVIDER_PROSE[provider] : 'The model provider';
+    const model = zeroLimitModel(raw);
+    const tierOwner = provider && PROVIDER_PROSE[provider] ? PROVIDER_PROSE[provider] : 'provider';
+    return nm + ' gave this account a rate limit of 0 for ' + (model || 'this model')
+      + " — waiting won't clear it. Pick a different model from the model dock in COMMS, or check your "
+      + tierOwner + ' tier under SETTINGS → AI & MODELS.';
+  }
   /* mirrored from errorClass.js (namesUpstream): a 403 that names the UPSTREAM provider ("[…; provider xAI]" from the
      openai-compatible adapter, or OpenRouter's "Provider returned error") is that provider refusing this request — the
      router accepted our key (a rejected key is a 401 naming nobody). xai-403-1023. */
@@ -738,6 +781,9 @@
     }
     if (kind === 'template_refusal') m = /\bthe chat template of [\s\S]+$/i.exec(s);
     else if (kind === 'unreachable') {
+      // a name that was not found is almost always this computer's own connection: say that, in words
+      m = /the name (\S+) (?:did not resolve|could not be looked up)/i.exec(s);
+      if (m) return 'This computer could not find ' + m[1] + '. Check the internet connection, or the address in SETTINGS › AI & MODELS, then try again.';
       m = /(?:nothing is listening at |the connection to \S+ was refused|the name \S+ (?:did not resolve|could not be looked up)|the name of the provider's server)[\s\S]*$/i.exec(s);
       return m ? 'StarNet is running, but ' + m[0].replace(/[.\s]*$/, '') + '.' : '';
     } else if (kind === 'tls_certificate') m = /\btls certificate verification failed[\s\S]*$/i.exec(s);
@@ -754,6 +800,10 @@
     if (/local sign-in status unavailable for Claude Code/.test(text)) return 'claude_cli_status_unavailable';
     if (/Claude Code is not installed/.test(text)) return 'claude_cli_missing';
     if (/Claude Code is not signed in/.test(text)) return 'claude_cli_signed_out';
+    // the same for Antigravity (index.js providerReadiness): a check that has not answered is never "isn't signed in"
+    if (/(?:^|— )checking Antigravity(?:$| for | to )/.test(text)) return 'agy_checking';
+    if (/(?:^|— )Could not check Antigravity sign-in\./.test(text)) return 'agy_status_unavailable';
+    if (/— Antigravity \(agy\) is not installed/.test(text)) return 'outside_agent_missing';
     return null;
   }
   function kindFromRaw(raw, status) {
@@ -782,7 +832,7 @@
     // MUST precede isTransportLoss: that predicate also matches `fetch failed`, and whichever runs first owns the
     // verdict. Upstream is the more specific (and provable) reading, so it wins.
     if (isUpstreamFetchFailure(low)) return 'provider_unreachable';
-    // the sidecar is unreachable (fetch threw — Harness throws "cannot reach the STARNET sidecar…")
+    // the sidecar is unreachable (fetch threw — Harness throws "Cannot reach the station.")
     if (isTransportLoss(low)) return 'network';
     // content / policy beats a status
     if (/content[ _]?policy|moderation|flagged|safety|content_filter/.test(low)) return 'content_policy_blocked';
@@ -811,6 +861,7 @@
       if (s === 429) {
         if (quotaSpent(low)) return 'quota_exhausted';
         if (TERMINAL_BILLING_RE.test(low)) return 'billing';
+        if (ZERO_RATE_LIMIT_RE.test(low)) return 'model_not_found';
         return 'rate_limit';
       }
       /* 5xx: WHO answered it decides the copy, and the BODY outranks the prefix. In-band adapter labels name
@@ -837,6 +888,7 @@
     // in-band provider overload phrasing, mirrored from sidecar/providers/errorClass.js — keep the two in step
     if (/overloaded|over capacity|temporarily unavailable|try again later/.test(low)) return 'provider_server_error';
     if (quotaSpent(low)) return 'quota_exhausted';
+    if (ZERO_RATE_LIMIT_RE.test(low)) return TERMINAL_BILLING_RE.test(low) ? 'billing' : 'model_not_found';
     if (/rate limit|too many requests|rate-limit/.test(low)) return 'rate_limit';
     // (kept in step with sidecar/providers/errorClass.js; a sign-in SUBSCRIPTION's "quota"/"insufficient" is re-read as its
     // spent plan allowance in friendlyError, which knows the provider — never "out of credit")
@@ -852,20 +904,63 @@
      caller has it separately. opts.engineAlive: MEASURED local-engine liveness (true/false), or omitted when
      the caller did not probe — it only ever changes the `network` (transport-loss) wording, never the kind, so
      every existing consumer keeps its behavior. Returns a complete, well-typed verdict — never throws. */
+  /* What an outside agent had already done, as the station ends that agent's failure (sidecar/agy/steps.js failed): the reason, then
+     this. The reason ALONE is classified: a command in the list ("npm run signin", "git rebase --abort") is never read as the cause.
+     Whatever words the reason gets, the list stays behind them. */
+  const OUTSIDE_DID_RE = /^(Antigravity\b[\s\S]*?)\s+((?:It had (?:already done: |only looked things up\.|not started on this\b)|StarNet has no record of it running anything\.)[\s\S]*)$/;
+  // the same failures with no code beside them (a group turn's reason, a stored reason read again)
+  const OUTSIDE_FAILED_RE = /^Antigravity (?:stopped: |returned no reply\b|did not confirm how this task ended\b)/;
+  /* A schedule or a message whose workflow cannot start says StarNet's own sentence (sidecar/routing/saved-hold.js, workflow-edit.js):
+     it is not a provider's failure and needs no other words. A record written before those sentences existed holds the router's text. */
+  const WORKFLOW_SAID = [
+    [/Saved routing authority is held: workflow-changed/, 'This workflow has changed: it was archived, or one of its agents or computers is gone. Open it in WORK to put it right.'],
+    [/this workflow has changed: it was archived, or one of its agents or computers is gone\. Open it in WORK to put it right/i],
+    [/The workflow or schedule changed\. Reopen it in Work and review the steps\./],
+    [/This schedule names another agent than the first step of its workflow has now\. Open its MANAGE › EDIT TASK in SCHEDULES and save to put that right\./],
+    [/The workflow of this schedule is not on the station any more\. Press Redo in Build Mode to bring it back, or delete the schedule\./],
+    [/The saved station could not be read, so the steps of this workflow could not be checked\./],
+    [/[^.]+ (?:has|have) no desk or computer on the station, so this workflow cannot run\. Open it in WORK: a button there adds one\./],
+    [/The belts on the station send work round in a circle, so no workflow can run\. Open Build Mode and cut the circle it marks\./],
+    [/The agent of step \d+ is not on the station any more, so this workflow cannot run\. Open it in WORK and choose another agent for that step\./],
+    // a scheduled run that ended before its last step
+    [/[^.]+, so the rest was not started\. (?:Open the workflow in WORK|Press Redo in Build Mode|Open Build Mode)[^.]*/]
+  ];
+  function workflowSaid(raw) {
+    for (const [re, words] of WORKFLOW_SAID) {
+      const m = re.exec(raw);
+      if (m) return words || m[0].charAt(0).toUpperCase() + m[0].slice(1).replace(/\.?$/, '.');
+    }
+    return '';
+  }
   function friendlyError(err, status, opts) {
     const engineAlive = (opts && typeof opts.engineAlive === 'boolean') ? opts.engineAlive : null;
     const raw = rawText(err);
     // TYPED OUTCOMES: the station's own failure code (opts.code — Harness.chat's errorCode — or a code the error object carries)
     // decides the kind through CODE_TO_KIND, in place of re-classifying the words; null when it names nothing specific
-    const coded = codeKind((opts && opts.code) || (err && typeof err === 'object' ? err.failureCode : ''));
+    const code = (opts && opts.code) || (err && typeof err === 'object' ? err.failureCode : ''), coded = codeKind(code);
     // the station's own name for a refusal it answered (opts.stationCode, or err.stationCode from Harness.chat): STATION_CODE_TO_KIND
     const station = stationCodeOf(err, opts), stationRefusal = stationKind(station);
+    const outside = stationRefusal ? null : OUTSIDE_DID_RE.exec(raw);
+    if (outside) {
+      const why = friendlyError(outside[1], status, Object.assign({}, opts, { code }));
+      return Object.assign({}, why, { userMessage: why.userMessage + ' ' + outside[2], raw });
+    }
+    const workflow = stationRefusal ? '' : workflowSaid(raw);
+    if (workflow) return { userMessage: workflow, kind: 'workflow_changed', retryable: false, action: null, raw };
+    if (coded === 'outside_agent' || coded === 'outside_agent_missing' || (!coded && !stationRefusal && OUTSIDE_FAILED_RE.test(raw))) {
+      const kind = coded || 'outside_agent', k = KINDS[kind];
+      return { userMessage: raw || k.msg, kind, retryable: k.retryable, action: k.action, provider: 'antigravity', raw };
+    }
     // This prefix is minted only by the Ollama adapter after a concrete allocation failure. A server on another
     // machine keeps the adapter's own sentence (it names that machine); local advice would be untrue there.
     if (MEMORY_RE.test(raw)) {
       const k = KINDS.local_model_memory;
       const msg = /^local model/i.test(raw) ? k.msg : raw.replace(/\s*\[[\s\S]*$/, '');
       return { userMessage: msg, kind: 'local_model_memory', retryable: k.retryable, action: k.action, raw };
+    }
+    // An explicit wire error has a station-authored sentence with an optional bounded native code.
+    if (!stationRefusal && !coded && /^The provider stopped this reply with an error(?: \([A-Z][A-Z0-9_]{0,63}\))?\.$/.test(raw)) {
+      return { userMessage: raw + ' Try a smaller step or switch models.', kind: 'provider_server_error', retryable: false, action: null, raw };
     }
     // The adapter's own sentence names the server it reached and the card that speaks to it: that is the headline (its
     // bracketed server words stay in raw), and the door lands on that CUSTOM card. Before this, COMMS led with "Something
@@ -905,6 +1000,10 @@
       kind = /refused this station'?s link|relink/.test(raw.toLowerCase()) ? 'managed_credit_link' : 'managed_credit_unavailable';
     } else if (/managed credits? (?:are |is )?held|balance is held by \d+ running starnet run/.test(raw.toLowerCase())) {
       kind = 'managed_credit_held';   // the balance sits in this station's own running runs' holds — never "out of credit"
+    } else if (/another run just reserved the remaining starnet credits/i.test(raw)) {
+      kind = 'managed_credit_pending';
+    } else if (/insufficient starnet credits\. this run started with a positive starnet balance/i.test(raw)) {
+      kind = 'managed_credit_funded';
     } else if (/insufficient starnet credits/.test(raw.toLowerCase())) {
       // #182: the relay's own refusal — StarNet credit, never a provider's billing. "this call holds up to $X" is the refusal
       // that may be credit held by open calls (wait, or top up a low balance); the bare sentence is nothing free (top up first)
@@ -956,6 +1055,8 @@
       // would offer "🔑 Add a key", the wrong door (EL-11 FIX 2). The only fix is the fresh boot token → reload.
       // Only for a station that names no refusal: one that does said which 403 this was (the gate's code is read above).
       kind = 'stale_session';
+    } else if (/^your saved spending limits could not be read/.test(raw.toLowerCase())) {
+      kind = 'limits_unread';   // the station's own sentence, where no code rides with it (a schedule's record)
     } else if (SPEND_UNKNOWN_RE.test(raw.toLowerCase())) {
       // StarNet's own spend ledger refused the run (UI-level: the provider classifier would call it `unknown` and
       // offer a doomed RETRY) — caught before delegating so both paths open USAGE.
@@ -997,6 +1098,10 @@
       } catch (_) { kind = kindFromRaw(raw, status); }
     } else {
       kind = kindFromRaw(raw, status);
+    }
+    // A provider's own zero-limit ceiling (0/0, limit: 0) never clears by waiting, even if an older station coded it rate_limit.
+    if (kind === 'rate_limit' && ZERO_RATE_LIMIT_RE.test(raw.toLowerCase())) {
+      kind = TERMINAL_BILLING_RE.test(raw.toLowerCase()) ? 'billing' : 'model_not_found';
     }
     /* A sign-in subscription's spent plan (org P03, final round), on BOTH ladders: the fallbacks read any "insufficient" /
        "quota" / 402 as billing, and a ChatGPT plan 429 can read like any rate limit ("Codex quota exceeded" — its decisive
@@ -1075,7 +1180,7 @@
       const named = raw.match(/connect an? (.+?) api key\b/i);   // the sidecar guard: providerCredentialError()
       let userMessage = k.msg;
       if (/link this station to a starnet account/.test(low)) {
-        userMessage = "This station isn't linked to StarNet credits yet — link it under SETTINGS → AI & MODELS → STARNET MANAGED, or connect your own provider key.";
+        userMessage = "This station isn't linked to StarNet credits yet — link it under SETTINGS → AI & MODELS → STARNET CREDITS, or connect your own provider key.";
       } else if (named) {
         userMessage = 'No ' + named[1].trim().replace(/\s+api$/i, '') + ' API key is connected yet — add it under SETTINGS → AI & MODELS, or pick a model from a provider you have already connected.';
       } else if (/configure the (.+?) base url/i.test(raw)) {
@@ -1088,10 +1193,14 @@
         // refused, never "no model is connected" — the door beside it reads ⏼ RECONNECT CHATGPT (actionButton), and this copy
         // holds for an expired token (401) and a refused account (403) alike
         userMessage = 'ChatGPT refused this sign-in — reconnect it (or add a provider key instead).';
+      } else if (providerFromRaw(raw) === 'antigravity' || String((opts && opts.provider) || '').toLowerCase() === 'antigravity') {
+        userMessage = "Antigravity isn't signed in yet — press SIGN IN on the ANTIGRAVITY card under SETTINGS → AI & MODELS, then send this again.";
       } else if (!/sidecar http|chatgpt|codex/.test(low) && (REJECTED_KEY_RE.test(low) || /\bhttp (?:400|401|403)\b/.test(low))) {
-        userMessage = 'The provider rejected the API key — check it, or paste a new one under SETTINGS → AI & MODELS.';
+        const who = PROVIDER_PROSE[keyRoute(raw, opts)];   // whose key: 'xAI rejected your API key'
+        userMessage = (who ? who + ' rejected your API key' : 'The provider rejected the API key') + ' — check it, or paste a new one under SETTINGS → AI & MODELS.';
       }
-      return { userMessage: userMessage, kind: kind, retryable: k.retryable, action: k.action, provider: providerFromRaw(raw), raw: raw };
+      const authProvider = keyRoute(raw, opts) || (String((opts && opts.provider) || '').toLowerCase() === 'antigravity' ? 'antigravity' : null);
+      return { userMessage: userMessage, kind: kind, retryable: k.retryable, action: k.action, provider: authProvider, raw: raw };
     }
     /* an UPSTREAM provider's 403 (xai-403-1023): the router (StarNet Cloud or OpenRouter) passed the request on, so the
        account and credits checks were met, and the provider behind it refused this request (xAI's safety check answers
@@ -1109,7 +1218,7 @@
     // billing: name the account that is out of credit when the error proves which provider it was (org P03) — a wallet
     // provider only: a sign-in subscription was turned into quota_exhausted above
     if (kind === 'billing') {
-      const provider = providerFromRaw(raw);
+      const provider = keyRoute(raw, opts);
       // OpenRouter's per-KEY credit limit: the key and the account may both be fine — the limit set on the key is the lever
       const nm = PROVIDER_PROSE[provider] || 'provider';
       const userMessage = /key limit exceeded/.test(raw.toLowerCase())
@@ -1119,7 +1228,8 @@
     }
     // a spent plan allowance names the plan when it is a sign-in subscription's (quotaMessage); otherwise the neutral copy
     if (kind === 'quota_exhausted') {
-      const provider = providerFromRaw(raw);
+      const route = String((opts && opts.provider) || '').toLowerCase();
+      const provider = providerFromRaw(raw) || (SUBSCRIPTION_IDS.indexOf(route) >= 0 ? route : null);
       // OpenRouter's free-model daily cap is not a plan: the levers are a paid model, credits, or tomorrow
       const msg = DAILY_FREE_CAP_RE.test(raw.toLowerCase())
         ? "OpenRouter's daily limit for free models is used up — it resets tomorrow (UTC), not in seconds. To keep working now, pick a paid model in the COMMS model dock, or add credits on OpenRouter to raise the free limit."
@@ -1135,7 +1245,7 @@
     // a routine's pre-check: the script's own words are its detail (they name what failed, not what happened to the routine)
     if (kind === 'routine_precheck') {
       const detail = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-      return { userMessage: "This routine's pre-check script did not pass" + (detail ? ' (' + detail + ')' : '') + ', so its agent never ran. Fix the script in ROUTINES, then run it again.', kind: kind, retryable: k.retryable, action: k.action, raw: raw };
+      return { userMessage: "This schedule's pre-check script did not pass" + (detail ? ' (' + detail + ')' : '') + ', so its agent never ran. Fix the script in WORK › AUTOMATIONS › SCHEDULES, then run it again.', kind: kind, retryable: k.retryable, action: k.action, raw: raw };
     }
     // the station's own refusal sentence leads (typed outcomes: the kind came from its code), the kind's msg is only the fallback
     if (STATION_SENTENCE_KINDS[kind] === 1) {
@@ -1160,7 +1270,20 @@
     if (kind === 'model_not_found' && ACCOUNT_MODEL_RE.test(raw.toLowerCase())) {
       return { userMessage: accountModelMessage(raw), kind: kind, retryable: k.retryable, action: k.action, raw: raw };
     }
+    // Provider reported a rate limit of 0 for this model on this account/tier: name both, never suggest waiting
+    if (kind === 'model_not_found' && ZERO_RATE_LIMIT_RE.test(raw.toLowerCase())) {
+      return { userMessage: zeroLimitMessage(raw), kind: kind, retryable: k.retryable, action: k.action, provider: providerFromRaw(raw) || undefined, raw: raw };
+    }
     return { userMessage: k.msg, kind: kind, retryable: k.retryable, action: k.action, raw: raw };
+  }
+
+  // The wire test runs before SETTINGS is available. Classify the whole refusal before
+  // the desktop and terminal shorten provider diagnostics to 160 characters.
+  function wakeCreditLine(raw, retry) {
+    const kind = friendlyError(raw).kind;
+    if (kind === 'managed_credit_pending') return 'Another run just reserved the remaining StarNet credits on this station. Wait a moment, then ' + retry + '.';
+    if (kind === 'managed_credit_funded') return 'StarNet could not cover this call. Check your balance and wait for any other calls to finish, then ' + retry + '.';
+    return '';
   }
 
   /* ---- Why a STARNET account-link start failed, from facts only (link-down 2026-10-07). Every failure used to read
@@ -1330,6 +1453,9 @@
         // spend_unknown: SETTINGS › USAGE lists the interrupted runs to settle (or says restart) — the
         // only surface that clears the refusal. No retry chip rides with it: a retry hits the same refusal.
         return { label: '$ OPEN USAGE', run: () => openSettings('budget') };
+      case 'newchat':
+        // context_overflow: an empty chat where the long one is (its agent, project and room). What was typed in the long one stays there.
+        return { label: '+ New chat', run: () => { try { const w = Workstreams.active(); App.openWorkstream(Workstreams.startSession({ activate: false, agentId: w.agentId || 'agent', projectRoot: w.projectRoot, roomId: w.roomId }).id); } catch (_) {} } };
       case 'skills':
         return { label: '✦ OPEN SKILLS', run: () => { try { if (typeof StationUI !== 'undefined' && StationUI.openTerm) StationUI.openTerm('skills'); } catch (_) {} } };   // 'skills' aliases into ABILITIES ▸ SKILLS (NAV CONDENSE 2)
       default:
@@ -1337,7 +1463,34 @@
     }
   }
 
-  return { friendlyError, actionButton, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
-    CODE_TO_KIND, codeKind, STATION_CODE_TO_KIND,
+  /* THE BUTTON A FAILED REPLY KEEPS (0.17 review, D10). Drawn again after a switch or a restart, a failed reply offered only a plain
+     retry, or nothing once something came after it. COMMS files with the reply what actionButton reads of its verdict (door); a reply
+     saved before that is known by its words. RELOAD is not kept: the page drawing the reply may be the reloaded one, and a try from a
+     page that is still stale offers it anew. Returns what actionButton takes, or null. */
+  function keptVerdict(turn) {
+    if (!turn || !turn.error) return null;
+    const said = String(turn.content || '').replace(/^⚠ /, ''), kind = Object.keys(KINDS).find(k => KINDS[k].msg === said);
+    const v = turn.door || (kind ? { action: KINDS[kind].action, kind: kind } : null);
+    return v && v.action && v.action !== 'reload' ? v : null;
+  }
+
+  /* WHO PAYS, in words (2026-12-10, refusal-payer lane): a spend-cap stop says whose money the run spends next to the cap
+     that fired, from the additive agent.run.end budgetPayer / budgetProvider the loop stamps (billing-class.js names the
+     payer). 'managed' = StarNet credits; 'metered' = the Commander's own key, named when the provider is known. Anything
+     else (a plan, a local model, an older station) is '' — never a guessed payer. COMMS (chat.js budgetStopLine) and the
+     channels (sidecar/channels/hub.js budgetNote) both read this one copy. */
+  function payerWords(payer, providerId) {
+    if (payer === 'managed') return 'StarNet credits';
+    if (payer !== 'metered') return '';
+    const nm = PROVIDER_PROSE[String(providerId || '').toLowerCase()];
+    return nm && nm !== 'StarNet' ? 'your ' + nm + ' key' : 'your own API key';
+  }
+  function payerClause(payer, providerId) {
+    const w = payerWords(payer, providerId);
+    return w ? ' (' + w + ')' : '';   // short so the 56-char toast (chat.js brief) keeps it whole
+  }
+
+  return { friendlyError, actionButton, keptVerdict, connectorDoor, connectorChipLabel, routeConsoleSearch, linkStartFailure, wakeCreditLine, explainStop, stopLine, STOP_EXPLAINERS, KINDS, CAP_INFO,
+    CODE_TO_KIND, codeKind, STATION_CODE_TO_KIND, payerWords, payerClause,
     _internals: { providerFromRaw, kindFromRaw, isTransportLoss, isTransportThrow, isUpstreamFetchFailure, isUserAbort, REASON_TO_KIND, capFromRaw, capdeniedMessage, codexConnected, transportMessage, stationSentence } };
 });

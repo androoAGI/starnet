@@ -51,8 +51,8 @@ function boot(o) {
   }, o.globals || {});
   vm.createContext(context);
   const S = vm.runInContext(commands + '\nStationCommands;', context);
-  const tools = makeStationTools({ station: { request: async (verb, args) => { await S.run('r' + acks.length, verb, args); return acks.at(-1); } },
-    layoutFacts: o.facts === undefined ? FACTS : o.facts, now: o.now === undefined ? () => Date.now() : o.now });
+  const tools = makeStationTools(Object.assign({ station: { request: async (verb, args) => { await S.run('r' + acks.length, verb, args); return acks.at(-1); } },
+    layoutFacts: o.facts === undefined ? FACTS : o.facts, now: o.now === undefined ? () => Date.now() : o.now }, o.deps));
   return { tools, calls };
 }
 async function layout(o, args, ctx) {
@@ -227,11 +227,11 @@ const detail = async (o, line) => (await layout(o, { line: line || 'draft & revi
     A.eq(halted.r.automation, { scheduler: 'stopped by E-STOP' }, 'the answer says the scheduler is stopped by E-STOP');
     A.eq([H.starts.schedules, H.starts.channels, H.starts.events], [[], [], []], 'nothing starts it right now');
     A.eq(H.starts.paused, ['its folder trigger (C:\\Drops) is waiting: automation is stopped (E-STOP) — resume it and this trigger fires again',
-      'its routine "Morning run" (daily 09:00) is saved but the scheduler is stopped (E-STOP)', 'its Telegram channel answers as its first step but is not connected'], 'each paused start is named with its reason');
-    A.ok(/^Nothing starts it right now \(its folder trigger .*E-STOP.*; its routine "Morning run" .* stopped \(E-STOP\); its Telegram channel .* not connected\); it runs when you send it a job\./.test(H.howItRuns), 'the sentence says why nothing starts it: ' + H.howItRuns);
+      'its schedule "Morning run" (daily 09:00) is saved but the scheduler is stopped (E-STOP)', 'its Telegram channel answers as its first step but is not connected'], 'each paused start is named with its reason');
+    A.ok(/^Nothing starts it right now \(its folder trigger .*E-STOP.*; its schedule "Morning run" .* stopped \(E-STOP\); its Telegram channel .* not connected\); it runs when you send it a job\./.test(H.howItRuns), 'the sentence says why nothing starts it: ' + H.howItRuns);
     A.ok(H.hints.some(h => /^nothing starts it right now: /.test(h)) && !H.hints.some(h => /no schedule, channel, folder or webhook/.test(h)), 'the hint names the pause, never "no schedule"');
     const off = (await layout({ app: app(st, agents), server: { '/api/cron': { enabled: false, halted: false, jobs: [job] }, '/api/channels/status': {}, '/api/routing/triggers': { triggers: [] } } })).r;
-    A.eq([off.automation, off.lines[0].starts.paused], [{ scheduler: 'off' }, ['its routine "Morning run" (daily 09:00) is saved but the scheduler is off']], 'a disabled scheduler reads "off"');
+    A.eq([off.automation, off.lines[0].starts.paused], [{ scheduler: 'off' }, ['its schedule "Morning run" (daily 09:00) is saved but the scheduler is off']], 'a disabled scheduler reads "off"');
   }
 
   /* ---- 8. an UNREAD fact is said, never turned into "nothing starts it" ---- */
@@ -534,6 +534,98 @@ const detail = async (o, line) => (await layout(o, { line: line || 'draft & revi
     // the tool's own summary line names it the same way (repair: its head said '"unnamed line": …' while its word said LINE F)
     const said = (await layout({ app: app(s, []) }, { line: shown.toLowerCase() })).out.summary;
     A.ok(said.indexOf('"' + shown + '": ') === 0, 'the one-line summary names the unnamed line ' + shown + ' — ' + said);
+  }
+
+  /* ---- 22. A WORKFLOW MADE IN WORK (12-22): it has no machines and no belts, so every reader above missed it. The manual says the lead can
+     read, test and schedule it: the layout lists it, its name or id finds it, and the test and the schedule go to that very workflow ---- */
+  {
+    const WorkRoutes = require('../frontend/app/workroutes.js'), StationBuilder = require('../frontend/app/stationbuilder.js');
+    const { crewedDocksOnLine } = require('../sidecar/routing/trigger-runner.js');
+    const { st } = creative(['drafter', 'reviewer'], true);
+    const agents = [{ id: 'drafter', name: 'Ada' }, { id: 'reviewer', name: 'Rex' }, { id: 'kai', name: 'Kai' }];
+    const id = c => 'wf_' + c.repeat(24), env = { WorldModel, Pipeline }, room = st.rooms().find(r => r.name === 'DRAFT & REVIEW');
+    const save = (key, name, tasks, mode) => { const r = WorkRoutes.change(st, env, { name, room: room.id, tasks }, mode || 'saved', key); A.ok(r.ok, 'fixture: ' + name + ' ' + (r.msg || '')); return r.row; };
+    const etsy = save(id('a'), 'Weekly Etsy ideas', [{ aid: 'drafter', text: 'Find Etsy trends.' }, { aid: 'reviewer', text: 'Turn them into three designs.' }]);
+    save(id('b'), 'Posters', [{ aid: 'kai', text: 'Lay out a poster.' }]);   // Kai has no computer
+    save(id('c'), 'Old one', [{ aid: 'drafter', text: 'Not used now.' }], 'archived');
+    const first = etsy.tasks[0].id, second = etsy.tasks[1].id;
+    const cron = { enabled: true, halted: false, jobs: [{ id: 'j1', name: 'Etsy', agentId: 'drafter', dockId: first, runsLine: true, enabled: true, scheduleDisplay: 'daily 09:00', prompt: 'x' }] };
+    const sent = [], started = [];
+    const work = { app: app(st, agents), server: Object.assign({}, QUIET, { '/api/cron': cron, '/api/channels/status': { telegram: { configured: true, connected: true, agentName: 'Ada' } } }),
+      globals: { WorkRoutes, StationBuilder }, deps: {
+        sampleLineJob: async body => { sent.push(body); return { code: 200, obj: { ok: true, totalUsd: 0.01, jobId: 'job-1', replies: ['Three designs.'], runs: [{ dockId: second, reason: 'done' }, { dockId: first, reason: 'done' }] } }; },
+        startLine: async spec => { started.push(spec); return { ok: true, kind: spec.kind, id: 'cron_1', when: 'daily at 09:00', armed: true }; } } };
+    const { r } = await layout(work);
+    const W1 = r.lines.find(l => l.lineId === id('a')), W2 = r.lines.find(l => l.lineId === id('b'));
+    A.ok(W1 && W2 && !r.lines.some(l => l.name === 'Old one'), 'the layout lists the workflows made in WORK, never an archived one: ' + JSON.stringify(r.lines.map(l => l.name)));
+    A.eq([W1.name, W1.madeIn, W1.status, W1.ready], ['Weekly Etsy ideas', 'WORK', 'READY TO RUN', true], 'by its own name, said to be made in WORK, ready');
+    A.eq(W1.steps.map(s => [s.step, s.agent]), [[1, 'Ada'], [2, 'Rex']], 'its steps and who works them, in order');
+    A.eq([W1.starts.schedules, W1.starts.channels], [['daily 09:00'], []], 'its own schedule starts it; a chat channel never does');
+    A.ok(/^Daily 09:00, ADA works on it then REX works on it; the result goes to the OUTBOX\.$/.test(W1.howItRuns), 'and the sentence says how it runs: ' + W1.howItRuns);
+    A.eq([W2.ready, W2.blocking], [false, ['STEP 1 needs a desk']], 'a step whose agent has no computer is named, never READY');
+    const D = (await layout(work, { line: 'weekly etsy ideas' })).r.line;
+    A.eq([D.lineId, D.steps.map(s => s.brief), refs(D.steps[0].sendsTo), refs(D.steps[1].sendsTo)], [id('a'), ['Find Etsy trends.', 'Turn them into three designs.'], ['2:REX'], ['OUTBOX']], 'line= reads one in full: each step\'s instructions and hand-off');
+    A.ok(D.steps[0].tools.indexOf('computer') >= 0, 'with the tools its run gets');
+    const unknown = (await layout(work, { line: 'nope' })).out.content;
+    A.ok(/there is no line called "nope"/.test(unknown) && /Weekly Etsy ideas/.test(unknown) && /Posters/.test(unknown), 'a name nobody has lists the workflows that exist: ' + unknown);
+
+    const { tools } = boot(work);
+    const call = (t, args) => tools[t].run(args, {});
+    for (const line of ['Weekly Etsy ideas', 'the weekly etsy ideas workflow', 'etsy', id('a'), second]) {
+      sent.length = 0;
+      const t = await call('testLineTool', { line, job: 'Find Etsy trends for mugs.' });
+      A.eq(sent.map(x => [x.line, x.text, x.name]), [[id('a'), 'Find Etsy trends for mugs.', 'Weekly Etsy ideas']], 'test_line finds it by "' + line + '": ' + t.content.slice(0, 160));
+    }
+    A.eq(sent[0].expectedSteps, etsy.tasks.map(t => ({ id: t.id, aid: t.aid, text: t.text })), 'the test names the steps it was asked for, as WORK\'s own Run does, so a workflow that just changed is never run by mistake');
+    const T = JSON.parse((await call('testLineTool', { line: id('a'), job: 'x' })).content.split('\n')[0]);
+    A.eq(T.steps.map(s => s.at), ['Step 1 (Ada)', 'Step 2 (Rex)'], 'each step is told apart in the answer');
+    // the harness\'s own core takes that id: its first step is where a test and a schedule enter
+    A.eq(crewedDocksOnLine(Pipeline.compileRoutingPlan(st.projectGeometry()), id('a')), [first], 'the plan the station holds enters this workflow at its first step');
+    const s1 = await call('startLineTool', { line: 'Weekly Etsy ideas', schedule: 'daily at 9am', job: 'Find Etsy trends.' });
+    A.eq(started.map(x => [x.kind, x.lineId, x.name, x.schedule]), [['schedule', id('a'), 'Weekly Etsy ideas', 'daily at 9am']], 'start_line schedules that workflow');
+    A.ok(/now runs daily at 09:00/.test(s1.content) && /WORK/.test(s1.content), 'and says where the schedule shows: ' + s1.content);
+    for (const start of [{ folder: 'C:/Drops' }, { webhook: true }]) {
+      const n = started.length, no = await call('startLineTool', Object.assign({ line: 'Weekly Etsy ideas', job: 'x' }, start));
+      A.ok(started.length === n && /^REFUSED: "Weekly Etsy ideas" was made in WORK, where a workflow starts by hand or on a schedule\./.test(no.content), 'a start WORK cannot show or switch off is refused in plain words: ' + no.content.slice(0, 200));
+    }
+    for (const t of ['testLineTool', 'startLineTool']) {
+      const n = sent.length + started.length;
+      const no = await call(t, { line: 'Posters', job: 'x', schedule: t === 'startLineTool' ? 'daily' : undefined });
+      A.ok(sent.length + started.length === n && /^REFUSED: The workflow "Posters" cannot run yet: Kai has no computer\./.test(no.content), t + ': a workflow that cannot run says who is missing what: ' + no.content);
+      agents.pop();   // Kai is deleted: nobody can be given a desk
+      const gone = await call(t, { line: 'Posters', job: 'x', schedule: t === 'startLineTool' ? 'daily' : undefined });
+      A.ok(sent.length + started.length === n && /^REFUSED: The workflow "Posters" cannot run yet: step 1 has no agent on the crew\. Choose another agent for that step in WORK first\./.test(gone.content), t + ': a deleted agent is said, never "give that agent a desk": ' + gone.content);
+      agents.push({ id: 'kai', name: 'Kai' });
+      const miss = await call(t, { line: 'Sales digest', job: 'x', schedule: t === 'startLineTool' ? 'daily' : undefined });
+      A.ok(/^REFUSED: There is no line called "Sales digest"\. Lines: CREATIVE · DRAFT & REVIEW\. Workflows made in WORK: /.test(miss.content) && /Weekly Etsy ideas/.test(miss.content) && /Posters/.test(miss.content) && !/Old one/.test(miss.content), t + ': the refusal lists both kinds: ' + miss.content);
+    }
+    // a line on the floor keeps answering to its own name, and two of one name are told apart
+    sent.length = 0;
+    await call('testLineTool', { line: 'CREATIVE · DRAFT & REVIEW', job: 'x' });
+    A.eq([sent[0].line, 'expectedSteps' in sent[0]], [lineKeyOf(st), false], 'a line on the floor is sent its job exactly as before');
+    save(id('d'), 'Creative draft and review', [{ aid: 'drafter', text: 'Same name.' }]);
+    const two = await call('testLineTool', { line: 'creative · draft & review', job: 'x' });
+    A.ok(sent.length === 1 && /^REFUSED: Two match "creative · draft & review"/.test(two.content) && two.content.indexOf(id('d')) >= 0, 'one name on the floor and in WORK is asked about, never guessed: ' + two.content);
+
+    // half a name that fits both kinds is asked about; a name in any alphabet is found
+    const half = await call('testLineTool', { line: 'review', job: 'x' });
+    A.ok(sent.length === 1 && /^REFUSED: Two match "review": /.test(half.content), 'half a name that a line and a workflow both have is asked about: ' + half.content);
+    save(id('e'), 'Новости дня', [{ aid: 'drafter', text: 'Собери новости.' }]);
+    sent.length = 0;
+    await call('testLineTool', { line: 'новости дня', job: 'x' });
+    A.eq(sent.map(x => x.line), [id('e')], 'a name in another alphabet is found too');
+
+    // the builder edits machines: a workflow made in WORK has none, and no other line is touched in its place
+    const LE = require('../frontend/app/lineedit.js');
+    st.setPropLabel(st.props().find(p => p.t === 'intake').id, 'Etsy ideas');   // a floor line whose words sit inside the workflow\'s name
+    const spots = Object.assign({}, work, { globals: Object.assign({}, work.globals, { LineEdit: LE, PropSprites: Sprites }) });
+    const bt = boot(spots).tools, was = JSON.stringify(st.serialize());
+    for (const req of [{ remove: { line: 'Weekly Etsy ideas' } }, { staff: { line: 'Weekly Etsy ideas', steps: [{ step: 1, agent: 'Rex' }] } }, { refit: [{ op: 'delete', line: 'Weekly Etsy ideas' }] }, { refit: [{ op: 'budget', line: id('a'), maxUsdPerDay: 1 }] }]) {
+      const no = await bt.planTool.run(req, {});
+      A.ok(/^REFUSED: "Weekly Etsy ideas" is a workflow made in WORK/.test(no.content) && /changed in WORK/.test(no.content), JSON.stringify(req) + ' is refused in clear words: ' + no.content.slice(0, 220));
+    }
+    A.eq(JSON.stringify(st.serialize()), was, 'and nothing was planned over it');
+    A.ok(/plan-/.test((await bt.planTool.run({ remove: { line: 'Etsy ideas' } }, {})).content), 'the floor line of that shorter name still plans');
   }
 
   A.report('station-layout');

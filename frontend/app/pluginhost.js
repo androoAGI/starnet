@@ -1,7 +1,7 @@
 /* frontend/app/pluginhost.js — PLUGIN WINDOWS (plugin extensions phase 1, 2026-09-29).
 
    An approved plugin's `screens` (plugin.json) become real StarNet windows. Each one is registered through the
-   ordinary window registry (StationUI.registerWindow), so it opens, drags, docks, minimizes and rises in as a glass
+   ordinary window registry (StationUI.registerWindow), so it opens, drags, docks and rises in as a glass
    sheet exactly like CONNECTORS or the TASK BOARD — the station's chrome, the plugin's content.
 
    The content is a SANDBOXED FRAME served by the sidecar's /plugin-ui/ route with an opaque origin: it cannot read
@@ -280,8 +280,8 @@
       const pid = keyPlugin.get(key);
       const p = pid ? plugins.find((x) => x.id === pid) : null;
       const why = String(key).indexOf(APP_PREFIX) === 0 ? 'This app was deleted.' : !p ? 'This plugin was removed.'
-        : (p.pending ? (p.name || p.id) + ' changed since you approved it, so its window is closed until you approve the new code in ABILITIES → EXTENSIONS.'
-          : (p.name || p.id) + ' is turned off. Turn it on in ABILITIES → EXTENSIONS.');
+        : (p.pending ? (p.name || p.id) + ' changed since you approved it, so its window is closed until you approve the new code in CONNECT › ABILITIES › EXTENSIONS.'
+          : (p.name || p.id) + ' is turned off. Turn it on in CONNECT › ABILITIES › EXTENSIONS.');
       const note = document.createElement('div');
       note.className = 'plugin-gone';
       note.textContent = why;
@@ -374,7 +374,7 @@
     const key = keyOf(id, want.id, true);
     // every open window of this draft moves to the new code (rerender swaps frames whose digest changed)
     for (const f of Array.from(frames)) if (f.draft && f.plugin.id === id && ui.rerender) ui.rerender(f.key);
-    ui.openTerm(key);   // opens it, or restores it when minimized
+    ui.openTerm(key);   // opens it, or resumes it when suspended
     const opened = Array.from(frames).some((f) => f.key === key);
     if (!opened) throw new Error('the preview window did not open');
     return { title: plainTitle(want.title || want.id) };
@@ -425,7 +425,7 @@
   function openApp(a) {
     const key = registerApp(a);
     if (!key) return false;
-    const ui = UI(); if (ui && ui.openTerm) ui.openTerm(key);
+    const ui = UI(); if (ui && ui.showTerm) ui.showTerm(key); else if (ui && ui.openTerm) ui.openTerm(key);
     return true;
   }
   // the crew rewrote the page: move every open window of it onto the new code (a new digest = a new page URL)
@@ -448,7 +448,7 @@
   function renameApp(id, name) {
     const key = APP_PREFIX + id, def = screens.get(key);
     if (def) { def.plugin.name = name; def.screen.title = name; registerApp({ id, name, digest: def.plugin.digest }); }
-    for (const f of frames) if (f.key === key) { const t = f.iframe.closest('.term') && f.iframe.closest('.term').querySelector('.term-title'); if (t) t.textContent = plainTitle(name); }
+    for (const f of frames) if (f.key === key) { const w = f.iframe.closest('.term'), t = w && w.querySelector('.term-title'), x = w && w.querySelector('.term-x'); if (t) t.textContent = plainTitle(name); if (x) x.setAttribute('aria-label', 'Close ' + plainTitle(name)); }
   }
 
   function init() {

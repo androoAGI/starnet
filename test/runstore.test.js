@@ -316,6 +316,7 @@ const clock = { now: () => clk };
   const s = makeRunStore({ io: memIo(), clock });
   A.eq(s.record({ runId: 'c1', cronJobId: 'job-1' }).cronJobId, 'job-1', 'a scheduled run records its routine id');
   A.ok(!('cronJobId' in s.record({ runId: 'i1' })), 'a non-scheduled run has no cronJobId key');
+  A.ok(s.record({ runId: 'c2', cronJobId: 'job-1', runsLine: true }).runsLine === true && !('runsLine' in s.record({ runId: 'c3', cronJobId: 'job-2', runsLine: false })) && !('runsLine' in s.record({ runId: 'i2', runsLine: true })), 'only a workflow\'s own schedule is marked as a run of it');
 }
 
 // ---- #57: delegatedBy (additive) — who delegated a worker run; absent on every other row, survives a replay ----

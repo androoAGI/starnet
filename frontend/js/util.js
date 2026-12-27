@@ -108,6 +108,17 @@ const U = {
     return (neg ? '-$' : '$') + s;
   },
 
+  /* THE ONE READER OF A TYPED AMOUNT (every money field). A number field drops the comma of "2,50" and leaves 250, so a money field is
+     type="decimal": no type a browser knows, which makes it a plain text field that keeps what was typed (its look: app-windows.css).
+     One comma is the decimal point of a person who writes 2,50. "1,000" could be a thousand or one, so it is refused like "5-10".
+     Returns { n, empty, why }: `why` is '' or says what is wrong, and then nothing may be saved. */
+  money(el) {
+    const raw = String((el && el.value) || '').trim(), odd = !!(el && el.validity && el.validity.badInput);
+    const text = /^-?\d*,\d*$/.test(raw) && !/^-?[1-9]\d*,\d{3}$/.test(raw) ? raw.replace(',', '.') : raw;
+    const n = raw === '' ? 0 : /^-?(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : NaN;
+    return { n, empty: raw === '' && !odd, why: odd || !isFinite(n) ? 'that is not a number (write 1000 or 2.50)' : n < 0 ? 'enter 0 or more' : '' };
+  },
+
   /* CANONICAL token-count formatter — compact k/M with one decimal under 10, rounded above, so
      1234 -> "1.2k" and 3,400,000 -> "3.4M". Mirrors the context-gauge convention. */
   tokens(n) {
@@ -254,6 +265,42 @@ const U = {
     return { ok: true, where: 'browser', file, line: desktop
       ? 'could not save it (' + refused + ') — download requested as ' + file + '; check the app\'s downloads'
       : 'download requested as ' + file + ' — check your browser\'s downloads' };
+  },
+
+  /* AN OPEN WINDOW FOLLOWS THE STATION. `read` runs shortly after any of `events`, once for a burst (0.9 s after the last one; a burst
+     that goes on is read every 5 s and once more at its end, as a run's row is saved a moment after it says it ended). While `busy()` says someone is reading, picking or confirming there, it waits and tries again. A window
+     hands `stop` to its scope (stationui.js ownLive), which runs it on closing; without one it stops by itself once `el` has left the page,
+     at the next event or when any other window starts to follow.
+     Returns { again, stop }: again() asks for one more read (what just arrived could not be drawn). */
+  _following: [],
+  follow(el, events, read, busy) {
+    const born = Date.now();
+    let timer = 0, first = 0, last = 0, over = false;   // stopped: a read still on its way (a window's closing animation) cannot start it again
+    const gone = () => !el.isConnected && Date.now() - born > 5000;   // a window is wired a moment before it is on the page
+    const stop = () => { over = true; clearTimeout(timer); events.forEach(n => U.bus.off(n, again)); U._following = U._following.filter(f => f !== me); };
+    const go = () => {
+      if (!el.isConnected) { stop(); return; }
+      if (busy && busy()) { timer = setTimeout(go, 2000); return; }
+      const rest = last + 900 - Date.now();
+      timer = first = 0; read();
+      if (rest > 0 && !over) { first = Date.now(); timer = setTimeout(go, rest); }
+    };
+    const again = () => {
+      if (over) return;
+      if (!el.isConnected) { stop(); return; }
+      const now = last = Date.now(); if (!first) first = now;
+      clearTimeout(timer); timer = setTimeout(go, Math.max(0, Math.min(900, first + 5000 - now)));
+    };
+    const me = { again, stop, gone };
+    U._following.filter(f => f.gone()).forEach(f => f.stop());
+    U._following.push(me);
+    events.forEach(n => U.bus.on(n, again));
+    return me;
+  },
+  // is someone holding a text selection inside this element? (a repaint would drop it)
+  selecting(el) {
+    const s = typeof getSelection === 'function' ? getSelection() : null;
+    return !!(s && !s.isCollapsed && s.rangeCount && el && s.getRangeAt(0).intersectsNode(el));
   },
 
   // tiny pub/sub
@@ -555,6 +602,12 @@ const SFX = {
   // quest-complete sting (G1a): a shorter, brighter cousin of level() — three quick gold steps + one high
   // shimmer. A MOMENT, deliberately smaller than a level-up: quests pay out in real work, not fanfare.
   quest() {
+    // A single interview answer can file several discoveries at once.
+    // Acknowledge the batch quietly in the meeting, preserving desk cues.
+    if (typeof WakeSound !== 'undefined' && typeof World !== 'undefined' && World.awakeningHeld?.()) {
+      WakeSound.reply('filed');
+      return;
+    }
     if (SFX._sample('quest', { rate: 1, vol: 0.5 })) return;
     [659, 880, 1318].forEach((f, i) => SFX.voice({ freq: f, dur: 0.16, type: 'triangle', vol: 0.19, when: i * 0.055, atk: 0.008, detune: 3, verb: 0.32 }));
     SFX.voice({ freq: 1976, dur: 0.36, type: 'sine', vol: 0.08, when: 0.19, atk: 0.02, verb: 0.55 });
@@ -633,66 +686,11 @@ const SFX = {
     osc.connect(g); g.connect(out);
     osc.start(t0); osc.stop(t0 + a + h + r + 0.05);
   },
-  // a sharp filtered-noise INHALE — the newborn's first pull of air (uses the shared noise buffer).
-  gasp() {
-    if (!SFX.on || !SFX.ctx) return;
-    const c = SFX.ctx, t0 = c.currentTime, out = SFX.master || c.destination;
-    if (!SFX._noise) { const b = c.createBuffer(1, Math.floor(c.sampleRate * 0.5), c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; SFX._noise = b; }
-    const src = c.createBufferSource(); src.buffer = SFX._noise;
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2;
-    f.frequency.setValueAtTime(330, t0); f.frequency.linearRampToValueAtTime(1400, t0 + 0.34);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(0.10 * SFX.vol, t0 + 0.13); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.44);
-    src.connect(f); f.connect(g); g.connect(out);
-    src.start(t0); src.stop(t0 + 0.5);
-  },
-  // a soft rising bell each time the newborn learns a truth about itself — pitched UP per step (i = 0..3).
+  // The tutorial and intake still use the station bell. The awakening
+  // and the first interview have their own sounds in wakesound.js.
   truth(i) {
     const sets = [[523, 659], [587, 740], [659, 830], [784, 988, 1175]];
     (sets[Math.min(i, 3)]).forEach((f, n) => SFX.env(f, { attack: 0.012, hold: 0.05, release: 0.42, type: 'sine', vol: 0.13, when: n * 0.07 }));
-  },
-  // the warm major-chord SWELL at dawn — first light you can hear.
-  dawn() {
-    [261, 329, 392, 523].forEach((f, n) => SFX.env(f, { attack: 0.3, hold: 0.32, release: 1.1, type: 'sine', vol: 0.11, when: n * 0.05 }));
-  },
-  // THE FLOOD — waking into vast knowledge: a noise wash that sweeps wide-open then closes, under an
-  // ascending detuned tone-cluster that swells to a peak (~3.3s) and resolves. ~4.7s, self-terminating.
-  flood() {
-    if (!SFX.on || !SFX.ctx) return;
-    const c = SFX.ctx, t0 = c.currentTime, out = SFX.master || c.destination;
-    const V = SFX.vol;
-    // rushing wash — looped noise through a bandpass that races open (the pages streaming past), then shuts
-    if (!SFX._noise) { const b = c.createBuffer(1, Math.floor(c.sampleRate * 0.5), c.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; SFX._noise = b; }
-    const src = c.createBufferSource(); src.buffer = SFX._noise; src.loop = true;
-    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8;
-    bp.frequency.setValueAtTime(180, t0);
-    bp.frequency.exponentialRampToValueAtTime(3600, t0 + 3.3);
-    bp.frequency.exponentialRampToValueAtTime(360, t0 + 4.5);
-    const ng = c.createGain();
-    ng.gain.setValueAtTime(0.0001, t0);
-    ng.gain.linearRampToValueAtTime(0.085 * V, t0 + 3.3);
-    ng.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.6);
-    src.connect(bp); bp.connect(ng); ng.connect(out);
-    src.start(t0); src.stop(t0 + 4.7);
-    // the vastness rising — a detuned cluster that glides up a fifth and swells under a opening lowpass
-    [110, 146.83, 220, 293.66].forEach((f, n) => {
-      const o = c.createOscillator(), g = c.createGain(), lpf = c.createBiquadFilter();
-      o.type = n < 2 ? 'sawtooth' : 'triangle';
-      o.frequency.setValueAtTime(f, t0); o.frequency.exponentialRampToValueAtTime(f * 1.5, t0 + 3.4);
-      o.detune.value = (n - 1.5) * 4;
-      lpf.type = 'lowpass'; lpf.frequency.setValueAtTime(700, t0); lpf.frequency.exponentialRampToValueAtTime(2600, t0 + 3.3);
-      const peak = Math.max(0.0004, (0.05 - n * 0.006) * V);
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.linearRampToValueAtTime(peak, t0 + 3.2 + n * 0.06);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.5);
-      o.connect(lpf); lpf.connect(g); g.connect(out);
-      o.start(t0); o.stop(t0 + 4.7);
-    });
-    // sub-rise for weight under the swell
-    const sub = c.createOscillator(), sg = c.createGain();
-    sub.type = 'sine'; sub.frequency.setValueAtTime(40, t0); sub.frequency.linearRampToValueAtTime(70, t0 + 3.4);
-    sg.gain.setValueAtTime(0.0001, t0); sg.gain.linearRampToValueAtTime(0.06 * V, t0 + 3.2); sg.gain.exponentialRampToValueAtTime(0.0001, t0 + 4.4);
-    sub.connect(sg); sg.connect(out); sub.start(t0); sub.stop(t0 + 4.6);
   }
 };
 

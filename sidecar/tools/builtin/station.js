@@ -107,7 +107,11 @@
     const steps = (e.steps || []).map(s => 'Step ' + s.step + ' ' + s.role + ' (' + (s.agent || 'nobody yet') + '): ' + String(s.instructions || '').slice(0, 160)).join('\n');
     // a LENT plan (team.dispatch builder:true) says whose plan it is and who lent the builder, on the card's first line
     const lent = e.lentTo ? e.lentTo + '\'s plan, on the builder ' + (e.lentBy || 'the lead') + ' lent it: ' : '';
-    return lent + e.summary + (steps ? '\n' + steps : '');
+    // a refit's card words (stationbuilder.js planRefit): its edits counted by kind on the first line, then the edits the
+    // summary names, one per line, which the card folds under its keys (the page's PlanPreview matches the same lines)
+    const card = e.card && typeof e.card.headline === 'string' && e.card.headline ? e.card : null;
+    const edits = card && Array.isArray(card.edits) ? card.edits.map(t => String(t).replace(/\s*\n\s*/g, ' ')).join('\n') : '';
+    return lent + (card ? card.headline : e.summary) + (edits ? '\n' + edits : '') + (steps ? '\n' + steps : '');
   }
 
   function makeStationTools(deps) {
@@ -261,8 +265,9 @@
       description: 'Add one durable card to the Commander\'s task board when they say “add this to my board”, “make a task”, or equivalent. This does not start work and does not create a chat session. Repeating the same title returns the existing card instead of creating a duplicate.',
       schema: { type: 'object', required: ['title'], properties: { title: { type: 'string' }, agentId: { type: 'string' } } },
       run: async (args) => {
-        const title = String((args && args.title) || '').trim().slice(0, 80);
+        const title = String((args && args.title) || '').trim();
         if (!title) return refuse('a task needs a title');
+        if (title.length > 100000) return refuse('Task exceeds 100,000 characters. Shorten it before adding.');
         const out = await ask('station.new_task', { title, agentId: String((args && args.agentId) || '').trim() || undefined });
         if (!out.ok) return refuse(out.error);
         const r = out.result || {};
@@ -292,12 +297,23 @@
       }
     };
 
+    // The Antigravity link's crew_list can read the local roster without an attached page. The host
+    // decides when that is allowed. It can never satisfy a document lookup or a refused page request.
+    async function agentConfig(args) {
+      const agentId = args && args.agentId;
+      const rows = !agentId && deps.crewRoster && deps.crewRoster();
+      if (rows) {
+        const agents = Array.from(rows, ([id, a]) => ({ id: String(id), name: String(a.name || id) }));
+        return { ok: true, result: { agents } };
+      }
+      return ask('station.agent_config', { agentId });
+    }
     const agentConfigTool = {
       name: 'team.config', capability: 'orchestrator', impact: 'none', scope: 'read', requiresConsent: false,
       description: 'List crew IDs and names, or pass an exact agentId to read that agent\'s current Dossier documents: identity, purpose, manual (standing orders), and context. Read the target before changing it with team.configure. Notebook memory does not edit these documents.',
       schema: { type: 'object', properties: { agentId: { type: 'string' } } },
       run: async (args) => {
-        const out = await ask('station.agent_config', { agentId: args && args.agentId });
+        const out = await agentConfig(args);
         // revealTools: reading a Dossier is the step before editing it — team.configure is one call away even where a
         // tool budget holds it deferred (a no-op wherever it is already advertised; loop.js reveal)
         return out.ok ? { content: JSON.stringify(out.result), summary: 'crew configuration', control: { revealTools: ['team.configure'] } } : refuse(out.error);
@@ -426,6 +442,7 @@
         const x = { lineId: L.lineId, name: L.name, status: L.status, ready: L.ready, howItRuns: L.howItRuns, blocking: L.blocking, hints: L.hints,
           starts: { schedules: L.starts.schedules, channels: L.starts.channels, events: L.starts.events, paused: L.starts.paused } };
         if (L.startsUnread) x.startsUnread = L.startsUnread;
+        if (L.madeIn) x.madeIn = L.madeIn;   // a workflow made in WORK: it has no machines on the floor
         // an unnamed line: the word its plate shows (LINE F — final floor lane M25), which line= also takes
         if (!L.name && L.word) x.word = L.word;
         // SEND TO (2026-10-10): where every finished job goes next / which lines hand theirs to this one — never "it ends at the OUTBOX"
@@ -525,6 +542,7 @@
       if (!p || !p.planId) return;
       for (const [id, e] of planMemo) if (clock && clock() - e.at > 10 * 60 * 1000) planMemo.delete(id);
       planMemo.set(p.planId, Object.assign({ summary: String(p.summary || ''), steps: p.steps || [], at: clock ? clock() : 0 },
+        p.card && typeof p.card === 'object' ? { card: { headline: String(p.card.headline || ''), edits: Array.isArray(p.card.edits) ? p.card.edits.slice(0, 120) : [] } } : {},
         lentBy ? { lentTo: builderName || 'a crew member', lentBy: lenderName } : {}));
     }
     const kitMenu = typeof deps.kitMenu === 'function' ? deps.kitMenu : () => [];
@@ -636,7 +654,8 @@
         const rooms = (p.rooms || []).map(r => r.name).join(', '), h = (p.hallways || []).length;
         const what = route.verb === 'station.plan_line' ? ((p.line && p.line.name) || 'a line') + (p.ready ? ' (ready once built)' : ' (' + ((p.blocking || []).length) + ' to do)')
           : route.verb === 'station.plan_restyle' ? 'a restyle' : route.verb === 'station.plan_edit' ? 'an edit' : route.verb === 'station.plan_undo' ? 'an undo' : (rooms || 'a build') + (h ? ' + ' + h + ' hallway' + (h > 1 ? 's' : '') : '');
-        return { content: JSON.stringify(p), summary: 'planned ' + what, control: { revealTools: BUILDER } };
+        const forModel = Object.assign({}, p); delete forModel.card;   // the card's words are the Commander's; the model has the summary
+        return { content: JSON.stringify(forModel), summary: 'planned ' + what, control: { revealTools: BUILDER } };
       }
     };
     const buildTool = {
@@ -763,7 +782,8 @@
         const L = ref.result || {};
         if (!L.crewed) return refuse('Nobody works the line ' + L.name + ' yet: give its steps agents (a refit { op: "agent" }, or { staff }) and test again.');
         let r;
-        try { r = await sampleLineJob({ line: L.lineId, text: job, name: L.name }, ctx && ctx.signal); }
+        // a workflow made in WORK is sent its job as WORK's own Run sends it: with the steps it was read with, so one that just changed is refused
+        try { r = await sampleLineJob(Object.assign({ line: L.lineId, text: job, name: L.name }, L.workflow ? { expectedSteps: L.expectedSteps } : {}), ctx && ctx.signal); }
         catch (e) { return refuse('The test job could not be sent: ' + String((e && e.message) || e).slice(0, 200)); }
         const o = (r && r.obj) || {};
         if (r && r.code === 409) return refuse(String(o.error || 'the line could not take a job right now'));
@@ -780,7 +800,7 @@
             { usd: typeof x.usd === 'number' ? Math.round(x.usd * 1000) / 1000 : null })),
           // (GitHub #122) the route's own unapproved mark — a publisher after the loop leaves no LOOP note in what was said
           verdict: o.ok ? ((o.unapproved || /LOOP — exhausted/.test(said)) ? 'The job reached the OUTBOX, but its review loop ran out of passes without an approval: the reviewer never said VERDICT: approved. Read what it delivered below; tighten the step it reviews or the reviewer\'s brief, or allow more passes.' : 'The job reached the OUTBOX: read what it delivered below and judge whether the line did the job well.')
-            : o.stopped ? (o.stoppedBy === 'fault' ? 'The station hit an internal fault and stopped the job.' : 'The Commander stopped the job.') : String(o.error || 'The job did not finish').replace(/[.\s]*$/, '.') + ' Look at which step ended badly, fix the line, and test again.',
+            : o.stopped ? (o.stoppedBy === 'fault' ? 'The station hit an internal fault and stopped the job.' : 'The Commander stopped the job.') : String(o.error || 'The job did not finish').replace(/[.\s]*$/, '.') + (L.workflow ? ' Look at which step ended badly. Its steps are changed in WORK; then test again.' : ' Look at which step ended badly, fix the line, and test again.'),
           jobId: o.jobId || null
         };
         // Only the durable job link proves that work was sent onward. A configured destination is not a running job.
@@ -839,12 +859,14 @@
         const ref = await ask('station.line_ref', Object.assign({ line: String(a.line == null ? '' : a.line).slice(0, 80) }, a.room != null ? { room: String(a.room).slice(0, 60) } : {}));
         if (!ref.ok) return refuse(ref.error);
         const L = ref.result || {};
+        // WORK shows a workflow's schedules and nothing else that starts it: a folder or a webhook could never be seen or switched off there
+        if (L.workflow && (kind === 'folder' || kind === 'webhook')) return refuse('"' + L.name + '" was made in WORK, where a workflow starts by hand or on a schedule. Give it a schedule, or build a line on the floor (station.plan) for a ' + kind + ' start.');
         let r;
         try { r = await startLine({ kind, lineId: L.lineId, name: L.name, job, schedule: a.schedule != null ? String(a.schedule).slice(0, 120) : undefined, tz: a.tz != null ? String(a.tz).slice(0, 60) : undefined,
           folder: a.folder != null ? String(a.folder).slice(0, 1024) : undefined, maxPerHour: a.maxPerHour, id: a.off != null ? String(a.off).slice(0, 60) : undefined }); }
         catch (e) { return refuse('The start could not be saved: ' + String((e && e.message) || e).slice(0, 200)); }
         if (!r || !r.ok) return refuse(String((r && r.error) || 'the start was not saved').replace(/[.\s]*$/, '.'));
-        const said = kind === 'schedule' ? 'The line ' + L.name + ' now runs ' + r.when + (r.halted ? ', but automation is stopped (E-STOP): nothing fires until the Commander resumes it' : r.armed ? '' : ', once the Commander turns the scheduler on') + '. Its routine is ' + r.id + ' (routine.manage pauses or removes it).'
+        const said = kind === 'schedule' ? 'The ' + (L.workflow ? 'workflow ' : 'line ') + L.name + ' now runs ' + r.when + (r.halted ? ', but automation is stopped (E-STOP): nothing fires until the Commander resumes it' : r.armed ? '' : ', once the Commander turns the scheduler on') + '. Its routine is ' + r.id + ' (routine.manage pauses or removes it).' + (L.workflow ? ' WORK shows it on this workflow.' : '')
           : kind === 'folder' ? 'The line ' + L.name + ' now starts whenever a new file lands in ' + r.path + ' (files already there never fire)' + (r.blockedBy ? '; it is waiting on: ' + r.blockedBy : '') + '. Its trigger is ' + r.id + '.'
           : kind === 'webhook' ? 'The line ' + L.name + ' now starts whenever its webhook is called. Tell the Commander to open the line\'s Workflow panel and press NEW KEY on this trigger for its address and key (StarNet shows a key once, to the Commander only). Its trigger is ' + r.id + '.'
           : 'The ' + (r.was || '') + ' trigger ' + r.id + ' on ' + L.name + ' is off.';

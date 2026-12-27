@@ -97,7 +97,7 @@ function makeWidgetsAppsRoutes(deps) {
 
   async function handleAppsCreate(req, res) {
     const body = await appsBody(req, res); if (!body) return;
-    try { const made = await apps.create({ name: body.name, description: body.description }); return appsJson(res, 200, { ok: true, app: await apps.describe(made.id) }); }
+    try { const made = await apps.create({ name: body.name, description: body.description, workflowResults: body.workflowResults === true }); return appsJson(res, 200, { ok: true, app: await apps.describe(made.id) }); }
     catch (e) { return appsJson(res, 400, { ok: false, error: (e && e.message) || String(e) }); }
   }
 
@@ -121,12 +121,30 @@ function makeWidgetsAppsRoutes(deps) {
     catch (e) { return appsJson(res, 400, { ok: false, error: (e && e.message) || String(e) }); }
   }
 
+  async function handleAppsDeliver(req, res) {
+    const body = await appsBody(req, res, 4096); if (!body) return;
+    try {
+      const delivery = await deps.workflowDelivery.deliver(body);
+      return appsJson(res, 200, { ok: true, delivery });
+    } catch (e) { return appsJson(res, 400, { ok: false, error: (e && e.message) || String(e) }); }
+  }
+
   async function handleAppsStore(req, res) {
     const body = await appsBody(req, res, 512 << 10); if (!body) return;
     let id;
-    try { id = (await apps.need(body.id)).id; } catch (e) { return appsJson(res, 404, { ok: false, error: (e && e.message) || String(e) }); }
+    try {
+      const app = await apps.need(body.id);
+      if (body.appCreatedAt !== undefined && body.appCreatedAt !== app.meta.createdAt)
+        return appsJson(res, 409, { ok: false, error: 'The selected app has changed. Choose it again.' });
+      id = app.id;
+    } catch (e) { return appsJson(res, 404, { ok: false, error: (e && e.message) || String(e) }); }
     const op = String(body.op || '');
-    if ((op === 'set' || op === 'delete') && body.key === apps.META_KEY) return appsJson(res, 400, { ok: false, error: 'that key is kept by the station' });
+    if (op !== 'keys' && typeof body.key !== 'string') return appsJson(res, 400, { ok: false, error: 'a store key must be text' });
+    if (op === 'get' && body.key === apps.RESULTS_KEY) {
+      try { return appsJson(res, 200, { ok: true, value: await apps.dataGet(id, body.key) }); }
+      catch (e) { return appsJson(res, 500, { ok: false, error: 'Could not read the workflow results.' }); }
+    }
+    if ((op === 'set' || op === 'delete') && (body.key === apps.META_KEY || body.key === apps.RESULTS_KEY)) return appsJson(res, 400, { ok: false, error: 'that key is kept by the station' });
     if (op === 'clear') return appsJson(res, 400, { ok: false, error: 'unknown store operation' });
     const store = makePluginStore({ store: appDataStore });
     let r;
@@ -148,6 +166,7 @@ function makeWidgetsAppsRoutes(deps) {
       { m: 'POST', exact: '/api/apps/delete', h: handleAppsDelete },
       { m: 'POST', exact: '/api/apps/rename', h: handleAppsRename },
       { m: 'POST', exact: '/api/apps/schedule', h: handleAppsSchedule },
+      { m: 'POST', exact: '/api/apps/deliver', h: handleAppsDeliver },
       { m: 'POST', exact: '/api/apps/store', h: handleAppsStore }
     ],
     routes: [
@@ -161,6 +180,7 @@ function makeWidgetsAppsRoutes(deps) {
       { m: 'POST', exact: '/api/apps/delete', h: handleAppsDelete },
       { m: 'POST', exact: '/api/apps/rename', h: handleAppsRename },
       { m: 'POST', exact: '/api/apps/schedule', h: handleAppsSchedule },
+      { m: 'POST', exact: '/api/apps/deliver', h: handleAppsDeliver },
       { m: 'POST', exact: '/api/apps/store', h: handleAppsStore }
     ]
   };

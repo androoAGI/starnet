@@ -7,6 +7,7 @@
        commit for a session that wasn't built from any binary — and resolves the line when a Tauri core is present.
    Pure/DOM-free: we stub window.__TAURI__.core.invoke; no real shell needed. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const Diag = require('../frontend/app/diagnostics.js');
@@ -16,7 +17,7 @@ const { formatBuild } = Diag._internals;
 // that the running command actually carries them.
 {
   const buildRs = fs.readFileSync(require.resolve('../src-tauri/build.rs'), 'utf8');
-  const mainRs = fs.readFileSync(require.resolve('../src-tauri/src/main.rs'), 'utf8');
+  const mainRs = readTauriSource();
   A.ok(/STARNET_BUILD_TREE/.test(buildRs) && /HEAD\^\{tree\}/.test(buildRs), 'build.rs stamps the exact Git source tree');
   A.ok(/STARNET_BUILD_PROVENANCE_KIND/.test(buildRs), 'build.rs stamps the base provenance kind');
   A.ok(/source_tree:[\s\S]*provenance_kind:/.test(mainRs) && /STARNET_BUILD_TREE/.test(mainRs), 'starnet_build_info exposes sourceTree + provenanceKind');

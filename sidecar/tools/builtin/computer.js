@@ -177,7 +177,7 @@
   }
   function assertPhysicalInputAllowed(deps, ctx) {
     if (!physicalInputAllowed(deps, ctx)) {
-      throw new Error('physical input is disabled: Full Power or an authenticated remote-owner desktop lease is required');
+      throw new Error('physical input is disabled: Full Access or an authenticated remote-owner desktop lease is required');
     }
   }
 
@@ -228,7 +228,7 @@
          (release hunt 2026-11-27). On top, not instead: the driver's limit fires first, so the agent reads the driver's
          own error (part of the text may already be in the app), and this one only backstops it. */
       timeoutMs: args => ACTION_TIMEOUT_MS + (args && String(args.action || '').trim() === 'type' ? win32.typeTimeoutMs(args.text) : 0),
-      description: 'PHYSICAL mouse/keyboard/screen control on ' + facts.desktop + '. Available under host-minted Full Power or to a locally paired Telegram owner; restricted runs remain synthetic-only.',
+      description: 'PHYSICAL mouse/keyboard/screen control on ' + facts.desktop + '. Available under host-minted Full Access or to a locally paired Telegram owner; restricted runs remain synthetic-only.',
       schema: {
         type: 'object',
         required: ['action'],

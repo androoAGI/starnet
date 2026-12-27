@@ -179,6 +179,21 @@ function boot(port, workspaces, attemptsLeft, extraEnv) {
     await sleep(400);
     A.ok(getOut().indexOf('cron tick armed') >= 0, 'ARM-AT-BOOT: the timer armed at boot from the persisted flag alone (no env var)');
 
+    // ---- A DAMAGED SWITCH (12-24): neither the file nor its backup can be read: off, as ever, and the page is told why until it is set again ----
+    A.eq(bootList.body.switchUnread, undefined, 'a switch that was read says nothing');
+    const again = async () => { booted = await boot(await allocatePort(), ws, 20, { SKYNET_CRON_TICK_MS: '300' }); child = booted.child; port = booted.port; getOut = booted.out; await refreshToken(); return (await j('GET', '/api/cron')).body; };
+    try { child.kill(); } catch (_) {} await sleep(250);
+    fs.writeFileSync(ARMED_FILE, '{"version":1,"arm'); fs.writeFileSync(ARMED_FILE + '.bak', '\u0000\u0000');
+    const torn = await again();
+    A.eq([torn.enabled, torn.switchUnread], [false, true], 'both copies torn: off, and it says that the switch could not be read');
+    try { child.kill(); } catch (_) {} await sleep(250);
+    A.eq((await again()).switchUnread, true, 'it still says so after another start');
+    await j('POST', '/api/cron/arm', { enabled: true });
+    const set = (await j('GET', '/api/cron')).body;
+    A.eq([set.enabled, set.switchUnread], [true, undefined], 'once it is set again there is nothing left to say');
+    await j('POST', '/api/cron/arm', { enabled: false });
+    A.eq((await j('GET', '/api/cron')).body.switchUnread, undefined, 'and an off that a person chose is only an off');
+
     // ---- FIRST SAVE ARMS (org P16): a FRESH workspace (no cron.armed.json) — the first save with arm:true turns scheduling on ----
     try { child.kill(); } catch (_) {} await sleep(250);
     const ws2 = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-cronarm2-'));

@@ -4,10 +4,10 @@ slug: paired-device-speech-ends-the-rest-of-a-reply-on
 title: Paired-device speech ends the rest of a reply on one failed later sentence, with no retry
 surface: voice
 severity: P2
-status: open
+status: fixed
 found: 2026-10-20
 lane: sweep/voice
-fix:
+fix: 7fa1440b6
 origin: audit
 ---
 
@@ -30,4 +30,4 @@ _Found by the `sweep/voice` lane, 2026-10-20._
 
 ## Verdict
 
-_Filled in when the bug leaves the backlog: what was true, and why it is closed._
+Checked on 0.17.0: a refused sentence is asked again twice and the whole reply is spoken; three refusals in a row still end with a named error.

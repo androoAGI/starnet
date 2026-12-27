@@ -648,7 +648,7 @@
     lines.push('- Do the real work with your tools (web read/search, files). Ground factual claims in what the tools return. Write every file for this deliverable UNDER "' + dir + '/" (use paths like "' + dir + '/<file>").');
     // token-burn audit 2026-10-17: this used to say "You cannot run commands or tests" while shell_exec was wired, so the
     // act wrote its report first and verify-on-stop then bought a second pass to check it (16 of 29 real shifts, ~18M tokens).
-    lines.push('- LOCAL ONLY: never send, publish, spend, or message. If you have a shell, CHECK the work BEFORE you write the manifest (a patch: `git apply --check` from the repo root; code: a syntax check or its test) and claim only what that check proved; list what a human still needs to verify.');
+    lines.push('- LEAVE THE RESULT HERE: never send, publish, spend, or message. If you have a shell, CHECK the work BEFORE you write the manifest (a patch: `git apply --check` from the repo root; code: a syntax check or its test) and claim only what that check proved; list what a human still needs to verify.');
     lines.push('- When finished, write a manifest to "' + dir + '/deliverable.json" with EXACTLY this shape:');
     lines.push('  { "v": 1, "runId": "' + String(ctx.runId || '') + '", "agentId": "<your id>", "backlogId": "' + backlogId + '",');
     // 'patch' MUST be listed here: the PROJECT PATCH rule above tells the agent to set it, and the apply path
@@ -657,6 +657,7 @@
     // file copy AND skipped the savedOnly honesty line (which is keyed on the same kind). Never drop it again.
     lines.push('    "title": "<short name>", "kind": "tool|fix|draft|doc|patch|other",');
     lines.push(planOnlyFieldFor(ctx.initiative));
+    lines.push('    "ready": "<ONE plain line, under 16 words, the Commander reads first: what is ready and the one thing they do next, in their terms (e.g. \\"A faster movement patch for your parkour game. Apply it, then play one run.\\"). No jargon, no file names>",');
     lines.push('    "summary": "<2-3 SHORT plain sentences a busy person absorbs in ten seconds: what it IS and what it does for them. NEVER an inventory — no inline lists of categories, failure modes, or counts, and no sentence over ~25 words; the deliverable itself holds the detail>",');
     lines.push('    "files": [{ "path": "<relative to ' + dir + '>", "bytes": <number> }],');
     lines.push('    "howToUse": "<ONE short sentence — at most the single run command. The station gives the Commander an Open link and a one-click Implement action (a patch is applied for them), so NEVER write multi-step setup or git instructions here>",');

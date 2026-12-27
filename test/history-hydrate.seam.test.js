@@ -32,7 +32,7 @@ const { readSidecarSource } = require('./helpers/source');
 const { harnessApi, answer } = require('./helpers/harness-api');
 const Store = require('../sidecar/transcriptstore.js'), History = require('../sidecar/transcript-history.js'), Dual = require('../sidecar/turn-dual.js');
 
-const ROOTS = ['frontend/app', 'website/app/app'];
+const ROOTS = ['frontend/app'];
 const clone = v => JSON.parse(JSON.stringify(v));
 const deepEq = (a, b, msg) => { try { assert.deepStrictEqual(a, b); A.ok(true); } catch (e) { A.ok(false, msg + ' — ' + String(e.message).split('\n').slice(0, 6).join(' | ')); } };
 const flush = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)); };
@@ -158,7 +158,7 @@ async function makeEnv(root) {
 function page(env, opts) {
   const o = opts || {}, { W, HR, TM, Fit } = env.m, root = env.root;
   W.init(clone(env.doc));
-  const busy = new Set(), persisted = [], renders = { n: 0 }, polls = [], notes = [], copied = [];
+  const busy = new Set(), persisted = [], renders = { n: 0, searches: 0 }, polls = [], notes = [], copied = [];
   const api = harnessApi(env.tp.fetch);
   const ctx = vm.createContext({ TurnMerge: TM, HistoryFit: Fit, HistoryRef: HR, stationModes: {}, stationCaps: {}, Workstreams: W, Harness: { api },
     fetch: env.tp.fetch, Channels: { isBusy: id => busy.has(id), anyBusy: () => busy.size > 0 }, App: { persist() { persisted.push(clone(W.serialize().workstreams)); } },
@@ -182,7 +182,8 @@ function page(env, opts) {
   vm.runInContext(app.slice(receiptAt, receiptEnd) + '\nthis.railReceipt = railReceipt;', rail);
   const passAt = app.indexOf('  const HYDRATE_PER_TICK'), passEnd = app.indexOf('  let unsubscribeStationSave', passAt);
   const pass = vm.createContext({ Workstreams: W, Chat: { hydrateHistory: (ws, op) => ctx.api.hydrateHistory(ws, op) }, Channels: { anyBusy: () => busy.size > 0 }, renderRail() { renders.n++; },
-    PollGate: { every(fn, op) { const loop = { fn, op, stopped: false, stop() { loop.stopped = true; } }; polls.push(loop); return loop; } }, Date, Map, Promise });
+    el: id => id === 'ws-search' ? { value: 'pending query' } : null, renderSessionSearch() { renders.searches++; },
+    PollGate: { every(fn, op) { const loop = { fn, op, stopped: false, stop() { loop.stopped = true; } }; polls.push(loop); return loop; } }, Date: { now: () => Date.now() + (env.ahead || 0) }, Map, Promise });
   if (passAt > 0 && passEnd > passAt) vm.runInContext(app.slice(passAt, passEnd) + '\nthis.arm = armHistoryHydration; this.tick = hydrateTick;', pass);
   const open = id => { const ws = W.get(id); ctx.activeWs = ws; return ws; };
   return { W, HR, api: ctx.api, ctx, busy, persisted, renders, polls, notes, copied, receipt: w => rail.railReceipt(w), arm: () => pass.arm && pass.arm(), tick: () => pass.tick && pass.tick(), hasPass: !!pass.arm, open,
@@ -431,6 +432,7 @@ async function scenarios(root) {
       assert.equal(await p.tick(), false, 'no read while a run is live'); assert.equal(env.tp.rowsCalls().length, 0);
       p.busy.clear();
       assert.equal(await p.tick(), true);
+      assert.equal(p.renders.searches, 1, 'an active search refreshes once per batch of loaded chats');
       const readNow = STREAMS.concat(MANY).filter(id => !W.needsHydration(id));
       assert.deepEqual(readNow.slice().sort(), MANY.slice(-20).sort(), 'exactly twenty sessions were taken, the twenty most recently active (m05…m24)');
       assert.ok(W.needsHydration('m00') && W.needsHydration('m04') && STREAMS.every(id => W.needsHydration(id)), 'the older ones wait for the next tick');
@@ -447,6 +449,19 @@ async function scenarios(root) {
       const pass = q.tick(); q.busy.add('inline');
       await pass;
       assert.ok(env.tp.rowsCalls().length - before < 20, 'a run that began during the tick stopped it before the twentieth session (' + (env.tp.rowsCalls().length - before) + ' read)');
+    });
+
+    // ================================================================================================================
+    await run('a chat the station could not vouch for right after a restart is in the search a few seconds later, not a minute', async () => {
+      const p = page(env), W = p.W; p.arm(); env.ahead = 0;
+      env.tp.status = 503; assert.equal(await p.tick(), true); env.tp.status = 0;
+      assert.ok(W.needsHydration('m24') && W.searchIncomplete(() => true), 'the station could not prove its rows yet: search says some history has not loaded');
+      env.ahead = 6000; for (let i = 0; i < 6; i++) await p.tick();
+      assert.deepEqual([W.needsHydration('m24'), W.search('needle-m24-0').length], [false, 1], 'six seconds later it was asked again, and is found');
+      const goneAsked = () => env.tp.rowsCalls().filter(c => c.body.streams[0].streamId === 'gone').length;
+      let n = goneAsked(); for (env.ahead = 6000; env.ahead < 3600000; env.ahead += 1000) await p.tick();
+      assert.ok(goneAsked() - n >= 5 && goneAsked() - n <= 14, 'one that never comes is asked ever less often, a dozen times in an hour (' + (goneAsked() - n) + ')');
+      env.ahead = 0;
     });
 
     // ================================================================================================================

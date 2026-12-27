@@ -99,7 +99,7 @@ A.ok(!build({}).providerHasCredential('custom', 'k', ''), 'a base-URL provider w
   const { readSidecarSource } = require('./helpers/source');
   const text = readSidecarSource();
   const a = text.indexOf('auto-start a previously-connected Telegram bot');
-  const b = text.indexOf('Restore EVERY saved connector into the manager', a);
+  const b = text.indexOf('cron (OPT-IN): the scheduler arms', a);
   A.ok(a > 0 && b > a, 'found the boot channel auto-start block');
   const boot = text.slice(a, b);
   // every saved channel is judged on the pair its messages run (RCR-001: channelFollowsReady is stationHubRunConfig's own

@@ -7,10 +7,30 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 const CtxGauge = require('../frontend/app/ctxgauge.js');
+const { guardTextLimit } = require('../frontend/app/inputlimits.js');
+{
+  const messages = [];
+  const field = { value:'abcd', maxLength:6, selectionStart:1, selectionEnd:3, tagName:'TEXTAREA',
+    reportValidity(){ messages.push(this.warning); }, setCustomValidity(text){ this.warning = text; } };
+  const insert = (text, paste=false) => {
+    let stopped = false;
+    guardTextLimit({target:field, type:paste?'paste':'beforeinput', inputType:'insertText',
+      data:paste?null:text, clipboardData:paste?{getData:()=>text}:null, cancelable:true, preventDefault(){stopped=true;}});
+    return stopped;
+  };
+  A.ok(!insert('12\r\n3',true), 'selected text and normalized line breaks count correctly');
+  A.ok(!insert('🚀🚀'), 'two surrogate pairs fit the available space');
+  A.ok(insert('🚀🚀!'), 'reject the entire overlong insert');
+  A.ok(insert('12345', true), 'stop the clipboard prefix from reaching the field');
+  A.eq(messages.length,1,'repeated refused edits do not stack warnings');
+  A.eq(field.value,'abcd','the existing value is untouched');
+  A.ok(html.includes('src="app/inputlimits.js"'), 'input limit guard is loaded in the station');
+}
 
 const textarea = /<textarea\s+id="chat-input"[^>]*>/i.exec(html);
 A.ok(textarea, 'COMMS still renders the chat textarea');

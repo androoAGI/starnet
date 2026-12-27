@@ -166,7 +166,9 @@ async function rejects(p, re, msg) {
     A.eq(reg.list().length, 0, 'answered approval is gone');
     const done2 = reg.add({ runId: 'r2', promptId: 'p2', agentId: 'scout', surface: 'remote', tool: 'brief.ask', argsSummary: '{}', finish: (v) => decided.push(v) });
     A.eq(reg.answer('r2', 'p2', 'once').ok, false, 'a question is not approved, it is answered');
-    A.eq(reg.reply('r2', 'p2', '  use the blue one ').ok, true, 'a question takes a text reply');
+    const rejected = reg.reply('r2', 'p2', 'a'.repeat(4000) + '!');
+    A.ok(!rejected.ok && /4,000/.test(rejected.error), 'an overlong reply is refused without taking the question');
+    A.eq(reg.reply('r2', 'p2', '  use the blue one ').ok, true, 'a question takes a corrected text reply');
     A.eq(decided[1], { __clarify: true, text: 'use the blue one' }, 'the clarify waiter gets the text shape the desk sends');
     done2();
     const done3 = reg.add({ runId: 'r3', promptId: 'p3', agentId: 'a', finish: () => {} });

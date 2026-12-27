@@ -58,18 +58,25 @@ const A = require('./_assert.js');
   W.switch('cron-q3');
   await I.completeSession('q3', 'silent', '');
   A.ok(!!W.get('cron-q3'), 'a quiet fire the Commander has open stays');
+  A.eq(W.get('cron-q3').history.at(-1).content, '— schedule ran, nothing to report —', 'its note calls the schedule a schedule');
+  A.ok(/^⚠ Schedule failed — /.test(W.get('cron-f1').history.at(-1).content), 'and so does the note of a failed run: ' + W.get('cron-f1').history.at(-1).content);
 
   // ---- 2. boot: older quiet sessions are cleared; real content and a person's touch are kept ----
-  const quietRow = sid => ({ id: sid, title: 'Inbox check', agentId: 'agent', lane: 'active', kind: 'chat', runIds: [sid.slice(5)], lastRunOk: true,
+  const NOW = '— schedule ran, nothing to report —', OLD = '— routine ran, nothing to report —';   // 12-24: a schedule is called a schedule; what 0.16 and older saved is still read
+  const quietRow = (sid, mark) => ({ id: sid, title: 'Inbox check', agentId: 'agent', lane: 'active', kind: 'chat', runIds: [sid.slice(5)], lastRunOk: true,
     automation: { kind: 'routine', id: 'job1', name: 'Inbox check' },
-    history: [prompt(sid), { role: 'system', sys: true, content: '— routine ran, nothing to report —' }] });
+    history: [prompt(sid), { role: 'system', sys: true, content: mark || OLD }] });
   const saved = [];
-  for (let i = 0; i < 40; i++) saved.push(quietRow('cron-old' + i));
+  for (let i = 0; i < 40; i++) saved.push(quietRow('cron-old' + i, i % 2 ? NOW : OLD));
   saved.push(Object.assign(quietRow('cron-arch'), { archived: true }));
   saved.push(Object.assign(quietRow('cron-pin'), { pinned: true }));
   saved.push(Object.assign(quietRow('cron-renamed'), { title: 'Mine', titleAuto: false }));
   saved.push(Object.assign(quietRow('cron-followup'), { history: quietRow('cron-followup').history.concat([{ role: 'user', content: 'why nothing?' }]) }));
   saved.push(Object.assign(quietRow('cron-failed'), { lastRunOk: false, history: [prompt('cron-failed'), { role: 'system', sys: true, content: '⚠ Routine failed — error', error: true, marker: 'fire-end' }] }));
+  saved.push(Object.assign(quietRow('cron-failed-now'), { lastRunOk: false, history: [prompt('cron-failed-now'), { role: 'system', sys: true, content: '⚠ Schedule failed — error', error: true, marker: 'fire-end' }] }));
+  saved.push(Object.assign(quietRow('cron-unnamed'), { title: 'Routine', automation: { kind: 'routine', id: 'job1', name: '' }, history: [prompt('cron-unnamed'), { role: 'assistant', content: 'Found two.' }] }));
+  saved.push(Object.assign(quietRow('cron-unnamed-now'), { title: 'Schedule', automation: { kind: 'routine', id: 'job1', name: '' }, history: [prompt('cron-unnamed-now'), { role: 'assistant', content: 'Found two.' }] }));
+  saved.push(Object.assign(quietRow('cron-mine'), { title: 'Routine', titleAuto: false, automation: { kind: 'routine', id: 'job1', name: '' }, history: [prompt('cron-mine'), { role: 'assistant', content: 'Found two.' }] }));
   saved.push(Object.assign(quietRow('cron-reply'), { history: [prompt('cron-reply'), { role: 'assistant', content: 'Found one.' }, { role: 'system', sys: true, content: '— routine ran, nothing to report —' }] }));
   // packed (save v7): the prompt alone packed is still quiet; two packed rows may hold a reply, so it is kept
   saved.push(Object.assign(quietRow('cron-packed1'), { history: [{ $ref: '1' }, { role: 'system', sys: true, content: '— routine ran, nothing to report —' }] }));
@@ -81,7 +88,10 @@ const A = require('./_assert.js');
   for (let i = 0; i < 40; i++) if (W.get('cron-old' + i)) A.ok(false, 'cron-old' + i + ' should have been cleared at boot');
   A.eq(W.get('cron-arch'), null, 'an ARCHIVED quiet session is cleared too (archiving no longer leaves it in the save)');
   A.eq(W.get('cron-packed1'), null, 'a packed quiet session (only its prompt packed) is cleared');
-  for (const keep of ['cron-pin', 'cron-renamed', 'cron-followup', 'cron-failed', 'cron-reply', 'cron-packed2', 'ws_chat']) A.ok(!!W.get(keep), keep + ' is kept');
+  for (const keep of ['cron-pin', 'cron-renamed', 'cron-followup', 'cron-failed', 'cron-failed-now', 'cron-reply', 'cron-packed2', 'ws_chat']) A.ok(!!W.get(keep), keep + ' is kept');
+  await I.loadRoutines();
+  A.eq(['cron-unnamed', 'cron-unnamed-now', 'cron-mine'].map(id => W.get(id).title), ['Inbox check', 'Inbox check', 'Routine'],
+    'a chat still called by the stand-in, the old "Routine" or the new "Schedule", takes its schedule\'s name; a title somebody gave it stays');
   A.ok(!JSON.stringify(W.serialize()).includes('cron-old'), 'the cleared quiet sessions are gone from the saved document');
 
   // the boot backfill never forms a session for a quiet while-away run, and still forms one for a run that said something
@@ -99,6 +109,12 @@ const A = require('./_assert.js');
   A.eq(transcriptReads, 2, 'each finished run is read once at boot (no persistence-race retries on a run already done)');
   await I.backfill();
   A.eq(W.get('cron-away-q'), null, 'a second boot does not bring the quiet run back');
+
+  // ---- a run's chat saved under the old stand-in reads "Schedule"; one a person called "Routine" keeps its name ----
+  W.adopt({ id: 'cron-oldname', title: 'Routine', agentId: 'agent', lane: 'active' });
+  W.adopt({ id: 'cron-named', title: 'x', agentId: 'agent', lane: 'active' }); W.rename('cron-named', 'Routine');
+  const mine = W.create('Routine', { agentId: 'agent' });
+  A.eq([W.titleOf('cron-oldname'), W.titleOf('cron-named'), W.titleOf(mine)], ['Schedule', 'Routine', 'Routine'], 'the old stand-in name of a run reads Schedule, a name somebody gave stays');
 
   // ---- 3. deleted sessions stay deleted past 500 ----
   W.init({});

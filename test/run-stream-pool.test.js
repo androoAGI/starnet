@@ -140,7 +140,7 @@ function makeStation(opts) {
     if (url === '/api/cron/run') {   // a routine's Run now / Retry: refused, or a run whose lines end with its outcome
       const body = JSON.parse(init.body);
       st.log.push({ phase: 'routine', viaStream: !!body.stream });
-      if (body.id === 'busy') { release(); return json(409, { error: 'this routine is already running — wait for it to finish' }); }
+      if (body.id === 'busy') { release(); return json(409, { error: 'this schedule is already running — wait for it to finish' }); }
       const lines = [['agent.run.start', { runId: 'routine-run', agentId: 'crew1' }], ['agent.token', { runId: 'routine-run', delta: 'digest' }], ['agent.run.end', { runId: 'routine-run', reason: 'done' }]];
       if (body.stream) {
         const sink = st.rs.attach(body.stream.id, body.stream.key);
@@ -293,11 +293,21 @@ async function answer(st, c, decision) {
     A.ok(c.error && c.error.name === 'AbortError', 'a Stop rejects with the AbortError, as an aborted fetch did');
     A.ok(c.error && !c.error.starnetTransport, 'a Stop is never marked as a transport loss');
     A.ok(await until(() => st.withdraws.length === 1), 'the page withdrew the stopped run on the station');
+    A.eq(st.withdraws[0].stop, undefined, 'a run let go without a Stop is not called one');
     const run = [...st.runs.values()].find(r => r.agentId === 'crew1');
     A.ok(run && run.gone, 'the station let the stopped run go (the page-gone path its own response closing took)');
     A.ok(!other.settled, 'the other run on the stream is untouched');
     await answer(st, other, 'once');
     A.ok(await until(() => other.settled) && other.result && other.result.text === 'reply from crew2', 'the other run finishes normally');
+  }
+
+  // ================= the person's own Stop, before the page knows the run's id, is named as one =================
+  {
+    const st = makeStation(), pg = page(st), ac = new AbortController(), c = converse(pg, 'crew1', ac.signal);
+    A.ok(await until(() => c.prompt), 'a run paused');
+    ac.signal.byYou = true; ac.abort();
+    A.ok(await until(() => c.settled && st.withdraws.length === 1), 'it is withdrawn');
+    A.eq(st.withdraws[0].stop, true, 'and the station is told it was a Stop, not a page that went away');
   }
 
   // ================= a Stop that beats the station: no run is sent at all =================
@@ -308,7 +318,7 @@ async function answer(st, c, decision) {
     const c = converse(pg, 'crew1', ac.signal);
     ac.abort();
     A.ok(await until(() => c.settled), 'a run stopped while connecting settles');
-    A.ok(c.error && /cannot reach the STARNET sidecar/.test(c.error.message) && !c.error.starnetTransport, 'it keeps the old Stop-while-connecting words, unmarked');
+    A.ok(c.error && /Cannot reach the station\./.test(c.error.message) && !c.error.starnetTransport, 'it keeps the old Stop-while-connecting words, unmarked');
     for (let i = 0; i < 20; i++) await tick();
     A.eq(st.sent('/api/run'), 0, 'no POST /api/run left the page');
   }
@@ -320,7 +330,7 @@ async function answer(st, c, decision) {
     st.loseAnswer = true;
     const c = converse(pg, 'crew1');
     A.ok(await until(() => c.settled), 'the run whose answer was lost settles');
-    A.ok(c.error && c.error.starnetTransport === 'fetch' && /cannot reach the STARNET sidecar/.test(c.error.message), 'as the old lost POST: cannot reach the sidecar, a transport loss');
+    A.ok(c.error && c.error.starnetTransport === 'fetch' && /Cannot reach the station\./.test(c.error.message), 'as the old lost POST: cannot reach the sidecar, a transport loss');
     A.ok(await until(() => st.withdraws.length === 1), 'the page withdrew it');
     const run = [...st.runs.values()].find(r => r.agentId === 'crew1');
     A.ok(run && run.gone, 'the station let it go (the lost connection used to stop it)');

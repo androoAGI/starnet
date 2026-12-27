@@ -7,7 +7,7 @@
      - THE DOOR LAW: the moment anything routes the Commander to a system (a window opens, a bay opens, an
        agent's reply names it in capitals), that system comes online — the app never points at a hidden door;
      - QUESTS › Progress lists every system, offline ones included, and any of them can be brought online
-       with one click; SHOW EVERYTHING (here, in SETTINGS › LOOK & SOUND, on the first dock hint) brings all of
+       with one click; SHOW EVERYTHING (there and on the first dock hint) brings all of
        them online at once.
    A station that already existed when this shipped opens with EVERYTHING online — taking buttons away from
    someone who already uses them would be its own confusion. Only a station whose awakening starts after this
@@ -27,22 +27,22 @@ const Systems = (() => {
      jobs = finished jobs after which it comes online on its own; how = the one short line QUESTS shows while it
      is offline; tip = what it is (the hover tip, never a sentence under a tile). */
   const LIST = [
-    { id: 'agents', label: 'AGENTS', group: 'crew', sel: '.bb[data-term="agents"]', terms: ['agents', 'logbook', 'rewind'], start: true, tip: 'Each crew member’s dossier — config, memory, record' },
-    { id: 'recruit', label: 'RECRUIT', group: 'crew', sel: '#bb-recruit', words: ['RECRUIT', 'RECRUITMENT BAY'], start: true, tip: 'Pick a class, or re-spec your agent' },
-    { id: 'commander', label: 'YOU', group: 'crew', sel: '.bb[data-term="commander"]', terms: ['commander'], start: true, tip: 'What the station has learned about you' },
-    { id: 'stepin', label: 'STEP-IN', group: 'crew', sel: '.bb[data-term="stepin"]', terms: ['stepin'], words: ['STEP-IN'], how: 'when an agent needs you to take its browser', tip: 'Take an agent’s browser when it needs you to sign in' },
+    { id: 'agents', label: 'AGENTS', group: 'crew', sel: '#bb-crew', terms: ['agents', 'logbook', 'rewind'], start: true, tip: 'Each crew member’s dossier — config, memory, record' },
+    { id: 'recruit', label: 'RECRUIT', group: 'crew', words: ['RECRUIT', 'RECRUITMENT BAY'], start: true, tip: 'Pick a class, or re-spec your agent' },
+    { id: 'commander', label: 'YOU', group: 'crew', terms: ['commander'], start: true, tip: 'What the station has learned about you' },
+    { id: 'stepin', label: 'STEP-IN', group: 'crew', terms: ['stepin'], words: ['STEP-IN'], how: 'when an agent needs you to take its browser', tip: 'Take an agent’s browser when it needs you to sign in' },
     // ONE MENU (2026-10-01): MY WORK / AUTOMATE / CONNECT are each one dock button over several windows (stationui
     // FAMILIES) — every member window's key is listed in terms, so opening any of them by any door counts.
-    { id: 'mywork', label: 'MY WORK', group: 'work', sel: '#bb-mywork', terms: ['tasks', 'work', 'deliverables', 'outbox'], start: true, tip: 'Tasks, finished work, work to rate, and ready-made jobs' },
-    { id: 'automate', label: 'AUTOMATE', group: 'work', sel: '#bb-automate', terms: ['workflows', 'automation', 'routines', 'loops'], words: ['AUTOMATE', 'AUTOMATION', 'WORKFLOWS', 'WORKFLOW', 'ROUTINE', 'ROUTINES', 'CONVEYOR'], jobs: 3, crew: 2, how: 'when you ask for something on a schedule', tip: 'Workflows, schedules, goal loops and away work' },
-    { id: 'quests', label: 'QUESTS', group: 'work', sel: '.bb[data-term="quests"]', terms: ['quests'], start: true, tip: 'Small steps toward your goals, and your progress' },
+    { id: 'mywork', label: 'WORK', group: 'work', sel: '#bb-work', terms: ['tasks', 'work', 'deliverables', 'outbox'], start: true, tip: 'Tasks, finished work, work to rate, and ready-made jobs' },
+    { id: 'automate', label: 'AUTOMATIONS', group: 'work', terms: ['workflows', 'automation', 'routines', 'loops'], words: ['AUTOMATE', 'AUTOMATION', 'AUTOMATIONS', 'WORKFLOWS', 'WORKFLOW', 'ROUTINE', 'ROUTINES', 'CONVEYOR'], jobs: 3, crew: 2, how: 'when you ask for something on a schedule', tip: 'Check schedules and review work toward a goal' },
+    { id: 'quests', label: 'QUESTS', group: 'crew', terms: ['quests'], start: true, tip: 'Small steps toward your goals, and your progress' },
     { id: 'refit', label: 'BUILD MODE', group: 'build', sel: '#bb-build', start: true, tip: 'Rooms, gear and workflow lines' },
-    { id: 'connect', label: 'CONNECT', group: 'build', sel: '#bb-connect', terms: ['connectors', 'skills', 'messaging'], words: ['ABILITIES', 'CHANNELS'], start: true, tip: 'Services your agents use, and where you message them' },
-    { id: 'newapp', label: 'NEW APP', group: 'build', sel: '#bb-newapp-build', start: true, tip: 'Describe anything and your crew builds it in its own window' },
-    { id: 'manual', label: 'FIELD MANUAL', group: 'system', sel: '.bb[data-term="manual"]', terms: ['manual'], start: true, tip: 'First mission, controls and the station handbook' },
-    { id: 'settings', label: 'SETTINGS', group: 'system', sel: '.bb[data-term="settings"]', terms: ['settings'], start: true, tip: 'Models, keys, permissions, spending & more' },
-    { id: 'updates', label: 'UPDATES', group: 'system', sel: '.bb[data-term="updates"]', terms: ['updates'], start: true, tip: 'Version and release notes' },
-    { id: 'notifs', label: 'NOTIFICATIONS', group: 'system', sel: '.bb[data-term="notifs"]', terms: ['notifs'], start: true, tip: 'Alerts and unread events' }
+    { id: 'connect', label: 'CONNECT', group: 'connect', sel: '#bb-connect', terms: ['connectors', 'skills', 'messaging'], words: ['ABILITIES', 'CHANNELS'], start: true, tip: 'Services your agents use, and where you message them' },
+    { id: 'newapp', label: 'APPS', group: 'apps', sel: '#bb-apps', terms: ['apps'], words: ['NEW APP', 'APPS'], start: true, tip: 'Describe anything and your crew builds it in its own window' },
+    { id: 'manual', label: 'FIELD MANUAL', group: 'system', terms: ['manual'], start: true, tip: 'First mission, controls and the station handbook' },
+    { id: 'settings', label: 'SETTINGS', group: 'system', sel: '#bb-system', terms: ['settings'], start: true, tip: 'Models, keys, permissions, spending & more' },
+    { id: 'updates', label: 'UPDATES', group: 'system', terms: ['updates'], start: true, tip: 'Version and release notes' },
+    { id: 'notifs', label: 'NOTIFICATIONS', group: 'top bar', terms: ['notifs'], start: true, tip: 'Alerts and unread events' }
   ];
   const BY_ID = new Map(LIST.map(s => [s.id, s]));
   const BY_TERM = new Map();
@@ -96,7 +96,7 @@ const Systems = (() => {
     if (!state || state.mode !== 'staged') return true;
     return state.online.includes(id);
   }
-  const itemOf = s => (typeof document !== 'undefined' && s && s.sel) ? document.querySelector('#bottombar ' + s.sel) : null;
+  const itemOf = s => (typeof document !== 'undefined' && s && s.sel) ? document.querySelector(s.sel) : null;
 
   /* paint the dock: an offline system's button carries data-offline (CSS hides it; navdock's keyboard walk skips
      it). A separate attribute from `hidden`, so apps.js (which hides BUILD's NEW APP once the APPS dock exists)
@@ -108,16 +108,17 @@ const Systems = (() => {
       if (isOnline(s.id)) b.removeAttribute('data-offline'); else b.setAttribute('data-offline', '');
       if (state && state.fresh.includes(s.id) && isOnline(s.id)) b.setAttribute('data-fresh', ''); else b.removeAttribute('data-fresh');
     });
-    document.querySelectorAll('#bottombar .bb-group').forEach(g => {
-      g.classList.toggle('has-fresh', !!g.querySelector('.bb-menu .bb[data-fresh]:not([hidden])'));
+    document.querySelectorAll('#screen-game .bb-group').forEach(g => {
+      g.classList.toggle('has-fresh', LIST.some(item => item.group === g.dataset.group && state && state.fresh.includes(item.id) && isOnline(item.id)));
     });
     const coachAll = document.getElementById('nav-coach-all');
-    if (coachAll) coachAll.hidden = !staged();
+    if (coachAll) coachAll.hidden = !staged() || LIST.every(s => isOnline(s.id));
     if (typeof StationUI !== 'undefined' && StationUI.refreshSystems) { try { StationUI.refreshSystems(); } catch (_) {} }
   }
 
   /* bring one system online. why = 'door' (something routed the Commander there — quiet, no fanfare beyond the
-     NEW marker, because they are already looking at it) | 'grow' (a milestone — the level-up beat). */
+     NEW marker, because they are already looking at it) | 'grow' (a milestone). Neither is announced: the dock's six
+     buttons are always there, so nothing new appeared. */
   function online(id, why) {
     const s = BY_ID.get(id);
     if (!s || !state || isOnline(id)) return false;
@@ -125,16 +126,7 @@ const Systems = (() => {
     if (why !== 'opened') state.fresh.push(id);
     save();
     apply();
-    if (why === 'grow') announce([s]);
     return true;
-  }
-  function announce(list) {
-    if (!list.length || typeof StationUI === 'undefined' || !StationUI.notify) return;
-    const names = list.map(s => s.label);
-    const msg = (list.length === 1 ? 'NEW SYSTEM ONLINE — ' : 'NEW SYSTEMS ONLINE — ') + names.join(' · ')
-      + ' · find ' + (list.length === 1 ? 'it' : 'them') + ' in the ' + Array.from(new Set(list.map(s => s.group.toUpperCase()))).join(' / ') + ' dock';
-    try { StationUI.notify(msg, 'gold', undefined, { key: 'systems-online', transient: true, onClick: () => { if (StationUI.openTerm) StationUI.openTerm('quests', 'progress'); } }); } catch (_) {}   // a toast, not inbox history
-    try { if (typeof SFX !== 'undefined' && SFX.level) SFX.level(); } catch (_) {}
   }
   function growTo(ids) {
     const fresh = [];
@@ -144,7 +136,7 @@ const Systems = (() => {
       state.online.push(id); state.fresh.push(id); fresh.push(s);
     });
     if (!fresh.length) return;
-    save(); apply(); announce(fresh);
+    save(); apply();
   }
 
   /* the Commander opened a system (any path): it is online, and no longer NEW */
@@ -168,18 +160,6 @@ const Systems = (() => {
     state.fresh = [];
     save(); apply();
   }
-  // the Commander ASKED for the small dock: back to the day-one buttons plus every system whose milestone this
-  // station has already reached (the job counter runs in both modes, so a long-running station keeps those)
-  function growWithMe() {
-    if (!state) return;
-    state.mode = 'staged';
-    state.online = LIST.filter(s => s.start).map(s => s.id);
-    state.fresh = [];
-    const crew = (() => { try { return Number(crewCount()) || 0; } catch (_) { return 0; } })();
-    LIST.forEach(s => { if (!s.start && ((s.jobs && state.jobs >= s.jobs) || (s.crew && crew >= s.crew))) state.online.push(s.id); });
-    save(); apply();
-  }
-
   /* milestones: jobs finished (this module's own counter) and crew size */
   function checkMilestones() {
     if (!staged()) return;
@@ -240,10 +220,15 @@ const Systems = (() => {
   function openSystem(id) {
     const s = BY_ID.get(id); if (!s) return;
     opened(id);
+    if (id === 'quests' && typeof StationUI !== 'undefined') return StationUI.openTerm('quests');
+    if (id === 'automate' && typeof WorkflowsWindow !== 'undefined') return WorkflowsWindow.openActivity();
+    if (id === 'recruit' && typeof App !== 'undefined') return App.openSummonBay();
+    if (id === 'newapp' && typeof AppsUI !== 'undefined') return AppsUI.openNew();
+    if (['commander', 'stepin', 'manual', 'updates', 'notifs', 'settings', 'agents'].includes(id) && typeof StationUI !== 'undefined') return StationUI.showTerm(id);
     const b = itemOf(s);
     if (b) { try { b.click(); } catch (_) {} }
   }
 
-  return { init, apply, online, opened, growTo: ids => { if (staged()) growTo(ids || []); }, openedTerm, showEverything, growWithMe, checkMilestones, noticeText, noticeReply, snapshot, openSystem, isOnline, staged, LIST };
+  return { init, apply, online, opened, growTo: ids => { if (staged()) growTo(ids || []); }, openedTerm, showEverything, checkMilestones, noticeText, noticeReply, snapshot, openSystem, isOnline, staged, LIST };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Systems;

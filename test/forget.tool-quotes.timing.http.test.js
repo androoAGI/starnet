@@ -124,7 +124,7 @@ const recall = (query, then) => ctx => ctx.made('recall_conversation') === 0 ? {
       A.eq(again.status, 200, '(3) control: the other one is prepared as before');
       // the display view hides the forgotten run now, so the record is read from the station's own run file
       const interrupted = fs.readFileSync(path.join(rig.fx.workspace, 'runs.jsonl'), 'utf8').split('\n').map(l => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(r => r && r.runId === ra.runId).pop();
-      A.ok(interrupted && interrupted.reason === 'interrupted' && Array.isArray(interrupted.quotes) && interrupted.quotes[0] === 's3', '(3) the interrupted run\'s record names the session it read (taken from its journal)');
+      A.ok(interrupted && interrupted.reason === 'interrupted' && Array.isArray(interrupted.quotes) && interrupted.quotes.includes('s3'), '(3) the interrupted run\'s record names the session it read (taken from its journal): ' + JSON.stringify(interrupted && interrupted.quotes));   // t3b asks about the same animal at the same moment: its question can be a find of this recall too, and is then named first
       A.ok(!rowsText(await rowsOf('t3')).includes(WORD.three), '(3) display: nothing of S in T');
       A.ok(rig.mentionedSince(del.at, WORD.three).length === 0, '(3) no upstream body after the restart holds S\'s word');
     });

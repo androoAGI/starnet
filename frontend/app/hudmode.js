@@ -20,7 +20,7 @@
        surface) stops the asking at once; an ask the harness let run out (expired:true) leaves "No answer in time —
        denied" on that work's card, where it used to read "Working" again as though nothing had happened.
      · delegated work is GET /api/subagents (the worker ledger the project feed reads); finished work is
-       GET /api/runs (the run history), with the harness's own self-talk (internal) left out.
+       GET /api/runs (the run history), with the station's own errands (housekeeping) left out; scheduled work counts.
      · a failing poll says so; before the first answer lands the feed claims nothing.
    Everything is event/interval driven; the HUD adds no animation loop of its own.
 
@@ -43,6 +43,7 @@
   const PREF_KEY = 'starnet.hud';          // { pinned, rect } — per machine, a convenience only
   const POLL_MS = 4000;                    // live cadence while the HUD is up (local sidecar, tiny JSON)
   const HISTORY_MS = 12000;                // finished-work cadence (run history + worker ledger)
+  const READ_MS = 7000;                    // bound both response and body, before the next two live polls
   const START_GRACE_MS = 8000;             // an event-only run the snapshot has not caught up with yet
   const SETTLED_KEEP_MS = 60000;           // an answered ask is remembered this long against a poll that left before the answer
   const RECENT_MAX = 12;                   // finishes this page saw (one per run)
@@ -331,7 +332,7 @@
           kind: 'live', runId: r.runId, agentId: r.agentId, name: name(r.agentId), color: color(r.agentId),
           waiting,
           step: waiting ? 'NEEDS YOUR OK' : r.tool ? toolLabel(r.tool) : r.writing ? 'WRITING REPLY' : 'RUNNING',
-          trigger: r.trigger === 'schedule' ? 'ROUTINE' : r.trigger === 'manual' ? 'RUN NOW' : r.trigger === 'nightshift' ? 'AUTONOMY' : r.trigger === 'loop' ? 'LOOP' : '',
+          trigger: r.trigger === 'schedule' ? 'SCHEDULE' : r.trigger === 'manual' ? 'RUN NOW' : r.trigger === 'nightshift' ? 'AUTONOMY' : r.trigger === 'loop' ? 'LOOP' : '',
           elapsed: r.startedAt ? fmtElapsed(now - r.startedAt) : '',
           queued: feed.queues.get(r.agentId) || 0
         };
@@ -363,11 +364,11 @@
 
   const arr = v => (Array.isArray(v) ? v : []);
   const SOURCE_WORDS = {
-    cron: 'Scheduled routine', nightshift: 'Autonomy', workshop: 'Workshop build', host: 'Work line step',
+    cron: 'Schedule', nightshift: 'Autonomy', workshop: 'Workshop build', host: 'Work line step',
     telegram: 'Message from Telegram', discord: 'Message from Discord', slack: 'Message from Slack',
     matrix: 'Message from Matrix', signal: 'Message from Signal'
   };
-  const TRIGGER_WORDS = { schedule: 'Scheduled routine', manual: 'Routine run by hand', nightshift: 'Autonomy', loop: 'Loop' };
+  const TRIGGER_WORDS = { schedule: 'Schedule', manual: 'Schedule run by hand', nightshift: 'Autonomy', loop: 'Loop' };
   // a finished run's reason, in the project feed's words: [state, status]. Review 9.1: a run that did not finish (a limit, a refusal, an empty or
   // a cut reply) is the 'unfinished' card (the warn tone, hudmode.css), never the failure's fault red, and never worded "Stopped …" (the stop's word)
   const FINISH = {
@@ -422,6 +423,10 @@
     .filter(Boolean).map(p => String(p).split(/[\\/]/).pop());
   const uniq = list => Array.from(new Set(list));
 
+  /** What a card says a piece of work is: a later workflow step by its number and the workflow's request, never the station's framing. */
+  const jobWords = text => kinds().jobWords(text);
+  const kinds = () => (typeof TurnKinds !== 'undefined' ? TurnKinds : require('./turnkinds.js'));
+
   /** What a live run is about: the Commander's words in the conversation that owns it (its stream lists
       the run), else that conversation's title. '' when no conversation on this page owns the run. */
   function taskOfRun(runId, streams, streamId) {
@@ -432,11 +437,11 @@
         if (h[i] && h[i].role === 'user') {
           // a goal-loop step is not the Commander's words: the run's task is the GOAL it works toward (org P29-sys wiring)
           const step = (typeof GoalLoop !== 'undefined' && GoalLoop.stepOfTurn) ? GoalLoop.stepOfTurn(h[i]) : null;
-          const t = oneLine(step != null ? step : textOf(h[i].content), 200);
+          const t = oneLine(step != null ? step : jobWords(textOf(h[i].content)), 200);
           if (t) return { task: t, streamId: s.id || '' };
         }
       }
-      return { task: oneLine(s.title || '', 200), streamId: s.id || '' };
+      return { task: oneLine(jobWords(s.title), 200), streamId: s.id || '' };
     }
     return { task: '', streamId: '' };
   }
@@ -474,7 +479,8 @@
   }
 
   /** The feed. input = { feed, workers (GET /api/subagents records), finished (GET /api/runs rows),
-      briefs (GET /api/task-briefs?status=clarifying briefs; null = unread), agents (roster), streams (Workstreams), now }.
+      briefs (GET /api/task-briefs?status=clarifying briefs; null = unread), agents (roster), streams (Workstreams), now,
+      groups (the group chats that wait on the Commander, { id, approvals, questions }: GroupChat's own list, the snapshot has none) }.
       Returns cards in the order a glance needs them:
       needs your OK, then working (oldest first), then finished (newest first). A run appears once:
       a delegated worker's run is its worker card, a live run is never also a finished one. */
@@ -496,18 +502,21 @@
     // a run whose open asks are all questions (brief.ask) is asking a question, not for an OK
     const questionOnly = id => { const on = Array.from((feed.asks || new Map()).values()).filter(a => a.runId === id || a.workerRunId === id); return on.length > 0 && on.every(a => a.question); };
     const askStatus = id => (questionOnly(id) ? 'Asks you a question' : 'Needs your OK');
+    // a group's asks never pass through COMMS, so no prompt lists them. A group runs one turn at a time: its live run is the one that asks
+    const groups = new Map(arr(i.groups).filter(g => g && g.id && (g.approvals || g.questions)).map(g => [String(g.id), g]));
 
     for (const r of feed.runs.values()) {
       // the harness's own self-talk (a post-reply pass, a reflection) is real but it is not the Commander's work
       if (!r || r.internal || workerRuns.has(r.runId) || r.source === 'subagent') continue;
-      const asking = feed.prompts.has(r.runId);
+      const group = feed.prompts.has(r.runId) ? null : groups.get(String(r.streamId || ''));
+      const asking = !!group || feed.prompts.has(r.runId);
       const found = taskOfRun(r.runId, streams, r.streamId);
       for (const sid of [r.streamId, found.streamId]) if (sid) liveIn.add(String(sid));
       const w = who(r.agentId);
       out.push({
         key: 'run:' + r.runId, kind: 'run', runId: r.runId, agentId: r.agentId, name: w.name, color: w.color, running: true,
         state: asking ? 'ask' : 'live',
-        status: asking ? askStatus(r.runId) : r.tool ? 'Using ' + toolLabel(r.tool) : r.writing ? 'Writing reply' : 'Working',
+        status: group ? (group.approvals ? 'Needs your OK' : 'Asks you a question') : asking ? askStatus(r.runId) : r.tool ? 'Using ' + toolLabel(r.tool) : r.writing ? 'Writing reply' : 'Working',
         asked: askLineOf(feed, r.runId, r.agentId, nameOf, t),
         time: r.startedAt ? fmtElapsed(t - r.startedAt) : '', sortAt: r.startedAt || t,
         task: found.task || TRIGGER_WORDS[r.trigger] || SOURCE_WORDS[r.source] || 'Working on a task',
@@ -536,7 +545,7 @@
         asked: wk.runId ? askLineOf(feed, String(wk.runId), wk.agentId, nameOf, t, !running) : null,
         time: running ? (wk.startedAt ? fmtElapsed(t - wk.startedAt) : '') : (endAt ? fmtAgo(t - endAt) : ''),
         sortAt: running ? (wk.startedAt || t) : endAt,
-        task: oneLine(wk.prompt, 200) || 'Delegated work',
+        task: oneLine(jobWords(wk.prompt), 200) || 'Delegated work',
         result: readableText(wk.result || ''), tools: [], outputs: artifactNames(wk.artifacts),
         directions: arr(wk.steerHistory).map(s => (s && s.status === 'applied' ? 'Direction applied: ' : 'Direction queued: ') + ((s && s.text) || '')),
         canSteer: running && !!wk.canInterrupt, canStop: running && !!wk.canInterrupt,
@@ -545,10 +554,23 @@
       if (wk.runId) seen.add(wk.runId);
     }
 
+    // a group's question outlives the run that asked it: its chat, when no run is live there, is the card (only one this page holds)
+    for (const [id, g] of groups) {
+      const s = liveIn.has(id) ? null : streams.find(x => x && x.id === id);
+      if (!s) continue;
+      const w = who(s.agentId || 'agent');
+      out.push({
+        key: 'group:' + id, kind: 'done', runId: '', agentId: s.agentId || 'agent', name: w.name, color: w.color, running: false,
+        state: FINISH.clarifying[0], status: g.approvals ? 'Needs your OK' : FINISH.clarifying[1], time: '', sortAt: t, asked: null,
+        task: oneLine(s.title, 200) || 'Group chat', result: '', tools: [], outputs: [], directions: [], canSteer: false, canStop: false, streamId: id
+      });
+    }
+
     let shown = 0;
     const rows = finished.slice().sort((a, b) => ((b && (b.endedAt || b.ts)) || 0) - ((a && (a.endedAt || a.ts)) || 0));
     for (const row of rows) {
-      if (!row || !row.runId || row.internal || row.stepTest || seen.has(row.runId) || workerRuns.has(row.runId)) continue;
+      // `internal` on a history row also marks scheduled and overnight work: a routine's live card vanished at its end (0.17 list)
+      if (!row || !row.runId || row.housekeeping || row.stepTest || seen.has(row.runId) || workerRuns.has(row.runId)) continue;
       const endAt = row.endedAt || row.ts || 0;
       if (!endAt) continue;
       // (typed-outcomes) keyed on the row's OUTCOME: a provider-cut 'done' reads cut short, and a reason this deck has no words for (or none at
@@ -566,7 +588,7 @@
         key: 'done:' + row.runId, kind: 'done', runId: row.runId, agentId: row.agentId, name: w.name, color: w.color, running: false,
         state: f[0], status: f[1], time: fmtAgo(t - endAt), sortAt: endAt,
         asked: askLineOf(feed, String(row.runId), row.agentId, nameOf, t, true),
-        task: oneLine(row.title || row.deliveryPrompt || row.sessionTitle, 200) || 'Task',
+        task: oneLine(jobWords(row.title || row.deliveryPrompt || row.sessionTitle), 200) || 'Task',
         result: readableText(row.deliveryText || '') || replyOfRun(row.runId, row.streamId, streams),
         tools: uniq(arr(row.toolTrace).map(x => x && x.name && toolLabel(x.name)).filter(Boolean)),
         outputs: artifactNames(row.artifacts), directions: [],
@@ -593,7 +615,7 @@
         out.push({
           key: 'brief:' + (b.id || b.streamId), kind: 'done', runId: '', agentId: b.agentId || 'agent', name: w.name, color: w.color, running: false,
           state: FINISH.clarifying[0], status: FINISH.clarifying[1], time: at ? fmtAgo(t - at) : '', sortAt: at || t, asked: null,
-          task: oneLine(b.originalDirective, 200) || 'Task',
+          task: oneLine(jobWords(b.originalDirective), 200) || 'Task',
           result: [text].concat(arr(q.options).map(o => String(o == null ? '' : o).trim()).filter(Boolean).map(o => '- ' + o)).join('\n'),
           tools: [], outputs: [], directions: [], canSteer: false, canStop: false, streamId: b.streamId
         });
@@ -623,6 +645,24 @@
     if (live) parts.push(live + ' WORKING');
     if (!parts.length) return { text: 'ALL QUIET', tone: 'dim' };
     return { text: parts.join(' · '), tone: ask ? 'ask' : 'live' };
+  }
+
+  // Cards stay mounted while the HUD is closed so a typed direction survives.
+  // On return, neither an old ask nor an old run clock is proof of current work.
+  // The title, navigation key and accessible card names all use this same view.
+  function activityView(items, feed, histOk) {
+    if (feed.snapOk === true && histOk === true) return { items, summary: feedSummary(items, feed, histOk) };
+    const down = feed.snapOk === false || histOk === false;
+    return {
+      summary: down ? { text: 'NO LINK', tone: 'bad' } : { text: '…', tone: 'dim' },
+      items: items.map(it => {
+        if (!it.running && it.state !== 'ask') return it;
+        return {
+          ...it, state: down ? 'fault' : 'checking', status: down ? 'No link · status unknown' : 'Checking activity',
+          task: it.task === 'Working on a task' ? 'Last activity' : it.task, time: '', asked: null
+        };
+      })
+    };
   }
 
   /* ---------------- preferences (localStorage is a convenience; failures read as defaults) ---------------- */
@@ -720,10 +760,9 @@
   }
 
   async function post(url, body) {
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    let j = null; try { j = await r.json(); } catch (_) {}
-    if (!r.ok || (j && j.ok === false)) throw new Error((j && (j.error || j.reason)) || ('HTTP ' + r.status));
-    return j;
+    const r = await Harness.api.post(url, body);
+    if (!r.ok) throw new Error((r.j && (r.j.error || r.j.reason)) || Harness.api.why(r) || ('HTTP ' + r.status));
+    return r.j;
   }
 
   // One card, built once and patched in place, so an open card keeps its place and a half-typed direction
@@ -836,7 +875,8 @@
     // its LAST finish: the newest end, never the first in the deck's order (which puts the oldest waiting question first:
     // "Asked you a question · 8h ago" over a run that completed an hour ago, seen 11-28)
     const last = arr(items).filter(it => it.agentId === a.id).sort((x, y) => (y.sortAt || 0) - (x.sortAt || 0))[0];
-    return { tiles: [{ agentId: a.id, name: String(a.name || a.id).toUpperCase(), color: a.color || '', working: false, state: 'idle', startedAt: 0,
+    const asks = arr(items).some(it => it.agentId === a.id && it.state === 'ask');   // an open question is never "ALL QUIET"
+    return { tiles: [{ agentId: a.id, name: String(a.name || a.id).toUpperCase(), color: a.color || '', working: false, state: 'idle', asks, startedAt: 0,
       step: last ? last.status + (last.time ? ' · ' + last.time : '') : 'Nothing running' }], more: 0 };
   }
 
@@ -962,13 +1002,14 @@
     const w = S.widget; if (!w || S.view !== 'widget') return;
     const t = now();
     const agents = roster();
-    const plan = widgetTiles(S.lastItems || [], onLineId(), agents);
+    const plan = widgetTiles(S.widgetItems || [], onLineId(), agents);
     // whom the camera watches: the Commander's pick while that agent is still listed, else the top row
     if (S.followPinned && !plan.tiles.some(x => x.agentId === S.followPinned)) S.followPinned = '';
     const watch = S.followPinned || (plan.tiles[0] && plan.tiles[0].agentId) || '';
     follow(watch);
     // the station stopped answering: what the rows last knew may be over, so no clock keeps counting it
-    const down = S.feed.snapOk === false;
+    const down = S.feed.snapOk === false || S.histOk === false;
+    const checking = !down && (S.feed.snapOk == null || S.histOk == null);
     const keep = new Set();
     let prev = null;
     for (const tile of plan.tiles) {
@@ -983,22 +1024,25 @@
         w.map.set(tile.agentId, v);
       }
       v.node.setAttribute('data-agent', tile.agentId);
-      v.node.dataset.state = down ? 'fault' : tile.state;
+      v.node.dataset.state = down ? 'fault' : checking ? 'idle' : tile.state;
       v.node.classList.toggle('on', tile.agentId === watch);
-      v.dot.className = 'dot' + (tile.state === 'ask' ? ' alert' : '');
+      v.dot.className = 'dot' + (!down && !checking && tile.state === 'ask' ? ' alert' : '');
       setText(v.name, tile.name);
       if (tile.color) v.name.style.color = tile.color; else v.name.style.removeProperty('color');
-      setText(v.clock, down ? 'NO LINK' : tile.working ? fmtClock(t - tile.startedAt) : 'ALL QUIET');
-      setText(v.step, down ? 'The station is not answering' : tile.step);
-      v.node.setAttribute('aria-label', tile.name + (tile.working ? ' · ' + tile.step + ' · running ' + fmtClock(t - tile.startedAt) : ' · all quiet · ' + tile.step) + '. Watch');
+      setText(v.clock, down ? 'NO LINK' : checking ? '…' : tile.working ? fmtClock(t - tile.startedAt) : tile.asks ? 'NEEDS YOU' : 'ALL QUIET');
+      setText(v.step, down ? 'Status unknown' : checking ? 'Checking activity' : tile.step);
+      const status = !down && !checking && tile.working ? 'running ' + v.clock.textContent : v.clock.textContent;
+      v.node.setAttribute('aria-label', tile.name + ' · ' + status + ' · ' + v.step.textContent + '. Watch');
       v.node.title = 'Watch ' + tile.name;
       const want = prev ? prev.nextSibling : w.rows.firstChild;
       if (want !== v.node) w.rows.insertBefore(v.node, want);
       prev = v.node;
     }
     for (const [id, v] of w.map) if (!keep.has(id)) { v.node.remove(); w.map.delete(id); }
-    w.more.hidden = !plan.more;
-    if (plan.more) { setText(w.more, '+' + plan.more + ' MORE WORKING'); w.more.setAttribute('aria-label', plan.more + ' more agents working. Open activity'); }
+    w.more.hidden = down || checking || !plan.more;
+    setText(w.more, w.more.hidden ? '' : '+' + plan.more + ' MORE WORKING');
+    if (w.more.hidden) w.more.removeAttribute('aria-label');
+    else w.more.setAttribute('aria-label', plan.more + ' more ' + (plan.more === 1 ? 'agent' : 'agents') + ' working. Open activity');
     fitWidget();
   }
 
@@ -1122,16 +1166,20 @@
     t.setAttribute('data-tip', 'All the work on the station: ' + sum.text);
   }
 
+  function groupAsks() {
+    return typeof GroupChat !== 'undefined' && GroupChat.attentionIds ? GroupChat.attentionIds().map(id => Object.assign({}, GroupChat.stateOf(id), { id })) : [];
+  }
   function render() {
     if (!S.els || !S.active) return;
     const t = now();
-    const items = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, briefs: S.briefs, agents: roster(), streams: streams(), now: t });
+    S.widgetItems = workItems({ feed: S.feed, workers: S.workers, finished: S.finished, briefs: S.briefs, agents: roster(), streams: streams(), now: t, groups: groupAsks() });
+    const { items, summary: sum } = activityView(S.widgetItems, S.feed, S.histOk);
     S.lastItems = items;
-    const sum = feedSummary(items, S.feed, S.histOk);
     hudClass().toggle('hud-asking', sum.tone === 'ask');
     if (S.view === 'activity') paintActivityTitle(sum);
-    setText(S.els.notice, sum.text === 'NO LINK' ? 'The station is not answering. What is shown may be out of date.' : '');
-    S.els.empty.hidden = items.length > 0 || S.feed.snapOk == null;
+    setText(S.els.notice, sum.text === 'NO LINK' ? 'The station is not answering. What is shown may be out of date.'
+      : sum.text === '…' ? 'Checking current activity…' : '');
+    S.els.empty.hidden = items.length > 0 || S.feed.snapOk !== true || S.histOk !== true;
     const have = new Map(S.cards);
     let prev = null;
     for (const it of items) {
@@ -1150,28 +1198,46 @@
 
   /* ---------------- polling ---------------- */
 
+  function hudRead(url) {
+    // A transport can ignore abort, and a 200 can stall mid-body. Release the
+    // poll slot in either case and never let a late answer overwrite a retry.
+    const controller = new AbortController();
+    let timer;
+    // Desk confirmations can extend the client's timeout. They must not extend a live status claim.
+    const read = Harness.api.get(url, { signal: controller.signal, timeoutMs: READ_MS }).then(j => {
+      if (!j || j.ok === false) throw new Error('HUD read declined');
+      return j;
+    });
+    const deadline = new Promise((_, reject) => {
+      timer = root.setTimeout(() => { reject(new Error('HUD read timed out')); controller.abort(); }, READ_MS);
+    });
+    return Promise.race([read, deadline]).finally(() => root.clearTimeout(timer));
+  }
+
   function poll() {
-    if (!S.active || S.fetching || typeof fetch !== 'function') return;
-    S.fetching = true;
+    if (!S.active || S.fetching) return;
     const sent = now();
-    fetch('/api/state/snapshot', { cache: 'no-store' })
-      .then(r => (r.ok ? r.json() : null))
-      .then(snap => { if (!applySnapshot(S.feed, snap, now(), askWords, sent)) snapshotFailed(S.feed); })
-      .catch(() => snapshotFailed(S.feed))
-      .then(() => { S.fetching = false; render(); });
+    const read = S.fetching = hudRead('/api/state/snapshot');
+    return read.then(snap => {
+      if (S.fetching !== read) return;
+      if (!applySnapshot(S.feed, snap, now(), askWords, sent)) snapshotFailed(S.feed);
+    }).catch(() => { if (S.fetching === read) snapshotFailed(S.feed); })
+      .finally(() => { if (S.fetching === read) { S.fetching = false; render(); } });
   }
 
   function pollHistory() {
-    if (!S.active || S.fetchingHist || typeof fetch !== 'function') return;
-    S.fetchingHist = true;
-    const get = url => fetch(url, { cache: 'no-store' }).then(r => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))));
+    if (!S.active || S.fetchingHist) return;
+    const get = hudRead;
     // the questions still waiting on you, from the station's own record (questionOpen): a failed read claims none (null)
     // and never fails the history beside it
-    const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);
-    Promise.all([get('/api/subagents'), get('/api/runs?agent=*&limit=40'), open])
-      .then(([w, h, b]) => { S.workers = arr(w && w.records); S.finished = arr(h && h.runs); S.briefs = b; S.histOk = true; })
-      .catch(() => { S.histOk = false; })
-      .then(() => { S.fetchingHist = false; render(); });
+    const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => Array.isArray(j.briefs) ? j.briefs : null, () => null);
+    const read = S.fetchingHist = Promise.all([get('/api/subagents'), get('/api/runs?agent=*&limit=40'), open]);
+    return read.then(([w, h, b]) => {
+      if (S.fetchingHist !== read) return;
+      if (!Array.isArray(w.records) || !Array.isArray(h.runs)) throw new Error('Incomplete activity history');
+      S.workers = w.records; S.finished = h.runs; S.briefs = b; S.histOk = true;
+    }).catch(() => { if (S.fetchingHist === read) S.histOk = false; })
+      .finally(() => { if (S.fetchingHist === read) { S.fetchingHist = false; render(); } });
   }
 
   // a run just ended: its history row lands a moment later, so look again soon rather than in 12s
@@ -1250,7 +1316,8 @@
         S.els.title.textContent = S.titleWas; S.titleWas = null;
         // ORG P26: the session may have changed under ACTIVITY — the one title writer repaints the open session's name
         S.els.title.removeAttribute('data-session');
-        if (typeof Chat !== 'undefined' && Chat.paintTitle) Chat.paintTitle();
+        if (typeof ProjectHome !== 'undefined' && ProjectHome.owns()) ProjectHome.paintTitle();
+        else if (typeof Chat !== 'undefined' && Chat.paintTitle) Chat.paintTitle();
       }
     }
   }
@@ -1285,6 +1352,7 @@
     S.desktop = !!tauriCore(root);
     S.active = true;
     bindBus();
+    S.restoreSheets = typeof StationUI !== 'undefined' && StationUI.parkForHud ? StationUI.parkForHud() : null;
     hudClass().add('hud-mode');
     applyView();
     // the COMMS header is the HUD's drag handle. The title is 'deep': since org P26 it holds the session name in a child
@@ -1322,6 +1390,10 @@
       })
       .finally(() => {
         S.active = false;
+        // Invalidate in-flight reads from this session even if the user
+        // immediately opens the HUD again.
+        S.fetching = S.fetchingHist = false;
+        S.feed.snapOk = S.histOk = null;
         root.clearInterval(S.pollT); root.clearInterval(S.histT); root.clearInterval(S.tickT); root.clearTimeout(S.histSoon);
         S.pollT = S.histT = S.tickT = S.histSoon = 0;
         S.view = 'chat'; applyView();
@@ -1334,6 +1406,9 @@
         unfollow();
         S.followId = S.followPinned = '';
         if (inGame()) worldStart(false);   // the full station always gets its world back, uncapped
+        const restoreSheets = S.restoreSheets;
+        S.restoreSheets = null;
+        if (inGame() && restoreSheets) restoreSheets();
         announceLayout();
         S.busy = false;
       });
@@ -1369,6 +1444,10 @@
         toggle();
       }
     });
+    // Nothing here can be printed: Ctrl+P (Cmd+P) put the browser engine's own print page with an empty sheet over the station.
+    root.addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.keyCode === 80 || String(e.key).toLowerCase() === 'p')) e.preventDefault();
+    }, true);
     // The tray's HUD Mode / Open StarNet items (hud_mode.rs) ask the page to switch.
     try {
       const ev = root.__TAURI__ && root.__TAURI__.event;
@@ -1396,7 +1475,7 @@
     active: () => S.active, currentView: () => S.view, pinned: () => S.pinned,
     // pure model — exported for tests
     createFeed, onRunStart, onToolCall, onToolResult, onToken, onRunEnd, onRunError, applySnapshot, snapshotFailed, onAskSettled, askGlance, askWords,
-    view: view, workItems, feedSummary, taskOfRun, replyOfRun, commandReceipt, widgetTiles, fmtClock, oneLine, toolLabel, fmtElapsed, fmtAgo, readPrefs, writePrefs,
+    view: view, workItems, feedSummary, activityView, jobWords, taskOfRun, replyOfRun, commandReceipt, widgetTiles, fmtClock, oneLine, toolLabel, fmtElapsed, fmtAgo, readPrefs, writePrefs,
     _feed: () => S.feed, _render: render, _poll: poll, _pollHistory: pollHistory
   };
 });

@@ -21,12 +21,13 @@ function slice(from, to) {
   return SRC.slice(a, b);
 }
 const initSrc = slice('  async function init() {', '  async function refreshCreditsConfigured() {');
+const queueSrc = slice('  const lastStore = new Map();', '  // DEV fast-path');   // key saves go to the shell one after another
 const poolSrc = slice('  function setKeyPool(keys, provider) {', '  /* #89 THE STATION KEEPS A COPY.');
 
 function page(shell) {
   const asked = [], repaints = [];
   const scope = {
-    Promise, Object, Array, Math, Number, String, JSON, Set,
+    Promise, Object, Array, Math, Number, String, JSON, Set, Map, setTimeout,
     DESKTOP: true,
     _alternateCountByProvider: Object.create(null),
     bootNotices() {}, ensureApiToken: async () => 'tok', refreshProviderReadiness: async () => {},
@@ -36,7 +37,7 @@ function page(shell) {
     stationUI: (m, args) => repaints.push([m, args]),
     invoke: (cmd, args) => { asked.push(cmd); return shell(cmd, args); }
   };
-  const api = vm.runInNewContext(initSrc + poolSrc + '\n({ init, setKeyPool, counts: () => _alternateCountByProvider, keyPoolSize: p => Math.max(0, Number(_alternateCountByProvider[p]) || 0) })', scope);
+  const api = vm.runInNewContext(initSrc + queueSrc + poolSrc + '\n({ init, setKeyPool, counts: () => _alternateCountByProvider, keyPoolSize: p => Math.max(0, Number(_alternateCountByProvider[p]) || 0) })', scope);
   return { api, asked, repaints };
 }
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r)); };

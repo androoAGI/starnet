@@ -44,11 +44,12 @@
 const RunOutcome = require('../../frontend/app/runoutcome.js');   // the line's stop codes and outcomes (LINE_STOPS / LINE_OUTCOMES)
 const Continuation = require('./line-continuation.js');
 const Accounting = require('./line-accounting.js');
+const Verdict = require('./verdict.js');
 const owns = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const PRESERVED_SOURCE = Symbol('line-jobs original non-rewriteable rows');
 
 const MAX_JOBS = 120;       // newest kept; an older record drops off (its runs and transcripts stay in the logbook)
-const MAX_TEXT = 2000;       // the job as sent (the route reads at most 2000 characters)
+const MAX_TEXT = 2000;       // sample input and saved history. Schedules may execute longer prompts.
 const MAX_OUTPUT = 12000;    // what the line delivered
 const MAX_RUNS = 40;
 const MAX_HELD = 40;        // jobs waiting for a person at once: a held job carries its whole saved walk and is never trimmed, so the count is bounded
@@ -77,7 +78,28 @@ function normRun(r) {
   if (FAILURE_CODE_RE.test(str(r.failureCode, 80))) out.failureCode = str(r.failureCode, 80);
   if (r.finishReason === 'length' || r.finishReason === 'content_filter') out.finishReason = r.finishReason;
   if (r.clarifying === true) out.clarifying = true;
+  if (r.unmetered === true) out.unmetered = true;         // (0.17 sweep F10) what a $0 is: a sign-in plan's run…
+  if (r.spendUnknown === true) out.spendUnknown = true;   // …or one whose spend nobody settled
   return out;
+}
+// a job written before its steps kept that, as its page reads it: a $0 step takes the word its own run row still proves (rowOf(runId))
+function withBill(job, rowOf) {
+  return !job || !Array.isArray(job.runs) ? job : Object.assign({}, job, { runs: job.runs.map(r => {
+    const row = r.usd > 0 || r.unmetered || r.spendUnknown ? null : rowOf(r.runId);
+    return row && (row.unmetered || row.spendUnknown) ? Object.assign({}, r, row.spendUnknown ? { spendUnknown: true } : { unmetered: true }) : r;
+  }) });
+}
+/* A SCHEDULE'S HISTORY lists the run each fire began with. For a workflow that is step 1 alone, so the line said step 1's cost and time as if
+   they were the fire's (12-24). ofFire(state, runId, rowOf) -> what the job of that run says of the whole: cost, time, tools, files, and
+   `working` while its steps still go on. { firstStep: true } where no job of it is kept any more: the row is step 1's, and says so. */
+function ofFire(state, runId, rowOf) {
+  const steps = j => j.runs.length ? j.runs : j.stages || [], id = String(runId || '');
+  const j = id && state && Array.isArray(state.jobs) ? state.jobs.filter(x => steps(x).some(r => r.runId === id)).pop() : null;
+  if (!j) return { firstStep: true };
+  const rows = steps(j).map(r => rowOf(r.runId)).filter(Boolean), sum = f => rows.reduce((n, r) => n + (Number(f(r)) || 0), 0), working = j.status === 'running';
+  return Object.assign({ usd: working ? sum(r => r.usd) : j.usd, spendUnknown: rows.some(r => r.spendUnknown), unmetered: rows.length > 0 && rows.every(r => r.unmetered),
+    toolsOk: sum(r => r.toolsOk), artifacts: sum(r => (r.artifacts || []).length) },
+    working ? { working } : null, j.endedAt > j.startedAt ? { durationMs: j.endedAt - j.startedAt, at: j.endedAt } : null, j.error ? { error: j.error } : null);
 }
 function normNote(n) {
   if (!n || typeof n !== 'object' || !NOTE_KINDS[n.kind]) return null;
@@ -127,6 +149,29 @@ function normEnd(e) {
   if (ua) out.unapproved = ua;
   return out;
 }
+// An app destination is a captured identity, not just a mutable slug. Never
+// replay a pending write into a different app created under the same name.
+function appDestination(d) {
+  if (!d || typeof d.appId !== 'string' || !/^[a-z0-9][a-z0-9-]{0,47}$/.test(d.appId)
+      || !Number.isSafeInteger(d.appCreatedAt) || d.appCreatedAt <= 0) return null;
+  return { appId: d.appId, appCreatedAt: d.appCreatedAt };
+}
+function appReceipt(d) {
+  const target = appDestination(d);
+  if (!target || !['pending', 'failed', 'saved'].includes(d.state)) return null;
+  if (d.state === 'pending') return { ...target, state: 'pending' };
+  if (!num(d.at)) return null;
+  if (d.state === 'failed') return { ...target, state: 'failed', at: d.at, error: str(d.error, 200) };
+  return { ...target, state: 'saved', at: d.at };
+}
+function canDeliverToApp(j) {
+  // Work's manual Run and Run once go through the live 'sample' route.
+  // A floor simulation has no settled job and a step test is never a delivery.
+  return !!(j && j.status === 'delivered' && j.outcome === 'delivered' && j.endedAt
+    && ENTRIES[j.entry] && j.entry !== 'steptest' && !j.stop && !j.error
+    && !j.unapproved && !(j.from && j.from.unapproved) && !j.entryIssue && !j.continuationIssue
+    && j.runs.length && j.output.trim() && !pendingContinuation(j));
+}
 function normJob(j) {
   if (!j || typeof j !== 'object' || !ID_RE.test(String(j.id || '')) || !key(j.line)) return null;
   const job = {
@@ -156,6 +201,13 @@ function normJob(j) {
   if (rep > 1) job.repeats = Math.min(rep, 1e6);
   // (additive, line-job-runner) the door it came in by, how it ended and where its walk stopped (header)
   if (ENTRIES[j.entry]) job.entry = j.entry;
+  // Preserve provenance across every mutation and restart. A legacy scheduled
+  // job exactly at the storage limit might have lost its tail, unlike a new
+  // run where we can check the original length before keeping a preview.
+  if (j.inputStatus === 'preview' || String(j.text ?? '').length > MAX_TEXT) job.inputStatus = 'preview';
+  else if (job.text.length === MAX_TEXT && ['schedule', 'manual', 'channel', 'trigger'].includes(job.entry)) {
+    job.inputStatus = j.inputStatus === 'full' ? 'full' : 'review';
+  }
   if (RunOutcome.LINE_OUTCOMES.indexOf(j.outcome) >= 0) job.outcome = j.outcome;
   const stop = normStop(j.stop);
   if (stop) job.stop = stop;
@@ -213,6 +265,9 @@ function normJob(j) {
       job.error = p.issue.message; job.stop = { code: 'restart', why: p.issue.message };
     }
   }
+  const receipt = appReceipt(j.appDelivery);
+  if (receipt && (receipt.state !== 'pending' || !job.endedAt || canDeliverToApp(job))) job.appDelivery = receipt;
+  if (Array.isArray(j.appSaves)) job.appSaves = j.appSaves.slice(0, 64).map(appReceipt).filter(d => d && d.state === 'saved');
   return job;
 }
 function pendingContinuation(j) {
@@ -309,7 +364,7 @@ function start(state, o) {
   writable(state);
   const existing = get(state, o.id);
   if (existing && (owns(existing, 'continuation') || owns(existing, 'entryAdmission'))) throw new Error('line job paid-work authority cannot be replaced by a new admission');
-  const job = normJob({ id: o.id, line: o.line, name: o.name, text: o.text, streamId: o.streamId, status: 'running', outcome: 'running', startedAt: o.at, retryOf: o.retryOf, from: o.from, handedIn: o.handedIn, entry: o.entry, delivery: o.delivery, intakeId: o.intakeId });
+  const job = normJob({ id: o.id, line: o.line, name: o.name, text: o.text, inputStatus: 'full', streamId: o.streamId, status: 'running', outcome: 'running', startedAt: o.at, retryOf: o.retryOf, from: o.from, handedIn: o.handedIn, entry: o.entry, delivery: o.delivery, intakeId: o.intakeId, appDelivery: o.appDelivery });
   if (!job) return { state, job: null };
   const jobs = (state && Array.isArray(state.jobs) ? state.jobs : []).filter(j => j.id !== job.id).concat([job]);
   return { state: withJobs(state, retain(jobs)), job };
@@ -419,9 +474,18 @@ function note(state, id, n) {
 }
 /* the station (re)started: nothing is riding a line any more — a job left "running" is said as interrupted (outcome interrupted, code
    restart). A PAUSED record is a step-through test waiting on you: its session comes back paused, so its record stays as it is (the
-   step test's own boot finishes one whose session is gone). */
-const BOOT_WHY = 'the station stopped while this job was out — send it again';
-function boot(state, at, ownedIds) {
+   step test's own boot finishes one whose session is gone).
+   closedNote(runId) -> text (optional): a stage an OUTSIDE AGENT was working on has perhaps done part of its job with its own tools, so the
+   job says what the station recorded of it instead of a bare "send it again" ('' = any other stage; sidecar/agy/steps.js). */
+const SEND_AGAIN = ' — send it again';   // sidecar/schedule-rerun.js takes it back while the job's own schedule runs it again
+const BOOT_WHY = 'the station stopped while this job was out' + SEND_AGAIN;
+/* A job the station restarted under before any stage of it was on record (a stage is written down BEFORE its run starts): what a webhook
+   answers when its Idempotency-Key comes again, or '' for every other job. */
+function cutBeforeStart(j) {
+  return j && j.status === 'interrupted' && j.stop && j.stop.code === 'restart' && !(j.stages || []).length && !(j.runs || []).length && !owns(j, 'entryAdmission') && !owns(j, 'continuation')
+    ? 'StarNet restarted before any step of this job was on record, and the job will not run any more. Look at it in Workflows, then send the work with a new key if it is still needed.' : '';
+}
+function boot(state, at, ownedIds, closedNote) {
   // Do not replace original bytes while boot-normalizing another row beside an
   // oversized/uncapturable payload. Every public mutation helper refuses it too.
   try { writable(state); } catch (error) { return { state, changed: false, issue: error.message }; }
@@ -451,13 +515,15 @@ function boot(state, at, ownedIds) {
        that was working (the last of them when a split had several out), keeps the ones that finished, and counts what those cost. A
        record written before the ledger names none and says what it always said. */
     const ledger = continued ? [] : (Array.isArray(j.stages) ? j.stages : []);
-    const cut = ledger.filter(x => x.state === 'running'), at0 = cut[cut.length - 1] || null;
+    const cut = ledger.filter(x => x.state === 'running');
+    const told = typeof closedNote === 'function' ? cut.map(x => ({ x, note: str(closedNote(x.runId), 300) })).filter(t => t.note).pop() : null;
+    const at0 = told ? told.x : cut[cut.length - 1] || null;
     const stages = ledger.map(x => x.state === 'running' ? normStage(Object.assign({}, x, { state: 'interrupted', endedAt: num(at) || x.at, outcome: 'interrupted' })) : x);
     const saved = continued ? Continuation.inspect(j.continuation, j) : null;
     const open = saved && saved.ok && saved.value.phase === 'intent' ? saved.value.attempts.filter(a => a.state === 'intent').pop() : null;
     const why = open ? 'the station stopped while ' + open.node.agentId + ' was working on this job, so it is not known whether that stage was paid for and nothing runs it again — STOP closes the job; what already ran is counted'
       : continued ? 'the station stopped during this saved walk; its exact run receipts must be reconciled before continuing'
-      : at0 ? ('the station stopped while ' + (at0.name || at0.agentId) + ' was working on this job — send it again') : BOOT_WHY;
+      : at0 ? ('the station stopped while ' + (at0.name || at0.agentId) + ' was working on this job' + (told ? '. ' + told.note : SEND_AGAIN)) : BOOT_WHY;
     const where = open ? { agentId: open.node.agentId, dockId: open.node.dockId } : at0 ? { agentId: at0.agentId, dockId: at0.dockId } : null;
     const stop = Object.assign({ code: 'restart', why }, where && where.agentId ? { agentId: where.agentId } : null, where && where.dockId ? { dockId: where.dockId } : null);
     /* (line-hold lane, S4) a resumed job's stage was written down as an INTENT before it was bought. If the station died before its result
@@ -480,10 +546,12 @@ function boot(state, at, ownedIds) {
 // the window's list: newest first, the heavy output cut to a glance (the full record is one GET away)
 function summary(j) {
   const s = { id: j.id, line: j.line, name: j.name, text: j.text.slice(0, 240), status: j.status, startedAt: j.startedAt, endedAt: j.endedAt,
-    usd: j.usd, steps: j.runs.length, preview: j.output.replace(/\s+/g, ' ').trim().slice(0, 240), error: j.error, retryOf: j.retryOf,
+    usd: j.usd, steps: j.runs.length, preview: glance(j.output, 240), error: j.error, retryOf: j.retryOf,
     streamId: j.streamId, notes: j.notes.length, from: j.from || null, sentTo: j.sentTo || null };
+  if (s.text.length < j.text.length || j.inputStatus === 'preview') s.inputStatus = 'preview';
   if (j.repeats > 1) s.repeats = j.repeats;
   if (j.unapproved) s.unapproved = j.unapproved;
+  if (j.appDelivery) s.appDelivery = j.appDelivery;
   // (additive, line-job-runner) the door, the job's end and where it stopped — the WORKFLOWS rows and card read them
   if (j.entry) s.entry = j.entry;
   if (j.outcome) s.outcome = j.outcome;
@@ -499,7 +567,7 @@ function summary(j) {
       if (j.resumeRefused) s.hold.refused = { action: j.resumeRefused.action, why: j.resumeRefused.why, at: j.resumeRefused.at };
       const live = c.value.decisions.find(d => d.token === c.value.activeDecision);
       if (live) s.hold.deciding = { action: live.action, state: live.state };   // a decision was recorded and is not carried out yet
-    }
+    } else if (c.ok && c.value.decisions.some(d => d.state !== 'refused')) s.decided = true;   // it was held, and a person's decision took it on
   }
   return s;
 }
@@ -531,6 +599,24 @@ function list(state, o) {
 }
 function get(state, id) { const i = idx(state, id); return i < 0 ? null : state.jobs[i]; }
 const isId = id => ID_RE.test(String(id || ''));
+/* Was this job under way before `at` (the moment an update began to wait for the station)? One that came in by then is; so is one a
+   workflow handed on (SEND TO), since only a job that was itself allowed to finish can have sent it. */
+function underWay(state, id, at) {
+  const job = get(state, id);
+  return !!job && (!!job.from || (job.startedAt > 0 && job.startedAt <= at));
+}
+
+// Retry is a new full run. Only offer it for a known job on this line
+// whose input can be supplied by the person at the Inbox.
+function sampleRetryError(job, line, text) {
+  if (!job || !line || job.line !== line) return 'Could not verify the original job on this workflow. Reopen it in Work.';
+  if (job.entry === 'steptest') return 'Reopen the workflow and use Test to here. A step test cannot be retried as a full run.';
+  if (job.from || job.entry === 'sendto') return 'Run the sending workflow again to supply this step’s input.';
+  if (job.inputStatus === 'preview') return 'Only a preview was saved. Run the original workflow or supply a new job in the Inbox.';
+  if (job.inputStatus === 'review') return 'This older job may be incomplete. Review the saved text in the Inbox and send it as a new job.';
+  if (text !== undefined && text !== String(job.text ?? '').trim()) return 'The input differs from the original job. Send edited text as a new job.';
+  return '';
+}
 
 /* Pure mutations only. No host route calls these yet; the next slice must persist and
    read back before publishing their state or using an accepted decision. */
@@ -679,6 +765,81 @@ function forgetVia(mutate, bound, why, at) {
   return ids.length;
 }
 
-module.exports = { start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, normalizeAll, normJob, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
+// The latest attempt is all the UI needs. Keep prior successes too so an
+// explicit second destination cannot reinsert an evicted result in the first.
+function recordAppDelivery(state, id, attempt) {
+  writable(state);
+  const i = idx(state, id), j = state.jobs[i], receipt = appReceipt(attempt);
+  if (!canDeliverToApp(j) || !receipt || receipt.state === 'pending') throw new Error('No confirmed app delivery to record.');
+  const appSaves = (j.appSaves || []).slice();
+  if (receipt.state === 'saved' && !appSaves.some(x => x.appId === receipt.appId && x.appCreatedAt === receipt.appCreatedAt)) {
+    if (appSaves.length >= 64) throw new Error('This result has reached its app limit.');
+    appSaves.push(receipt);
+  }
+  const jobs = state.jobs.slice(), job = { ...j, appDelivery: receipt, appSaves };
+  jobs[i] = job;
+  return { state: withJobs(state, jobs), job };
+}
+/* THE WHOLE RESULT (12-24). A record keeps the first MAX_OUTPUT characters of what the line delivered: the store is one file, written again at
+   every step. A longer result is read back from the reply it was, in the logbook, whenever a job leaves for a page or an app; when that is not
+   found, the text says that it is cut. Cut in the middle of a word it used to say nothing.
+   WHOSE REPLY (chain.js): not always the last step's. A reviewer who only approves hands on the work it was handed; a review loop out of passes
+   puts its own line above the reply; a merge puts one above each branch. So the steps are read newest first, and past those lines.
+   rowsOf(streamId, runId) -> the run's display rows; left out (a list of many jobs), nothing is read and the text says where the rest is. */
+const STATION_LINE = /(?:^|\n)(?:\[LOOP — [^\n]*\]|=== BRANCH (\d+) of (\d+) — [^\n]* ===)\n/g;
+function replyOf(job, rowsOf) {
+  const head = job.output.trim(), found = [], is = job.output.length < MAX_OUTPUT ? (t, x) => t === x : (t, x) => t.startsWith(x);   // (a short result is all there)
+  let at = 0, branch = null, unread = false;
+  for (const m of head.matchAll(STATION_LINE)) { at = m.index + m[0].length; if (m[1]) branch = { last: m[1] === m[2] }; }
+  const tail = head.slice(at).trimStart();
+  for (const run of job.runs || []) {
+    // (the VERDICT line that let the work out is no part of it: chain.js R1)
+    const said = (rowsOf(job.streamId, run.runId) || []).filter(m => m.role === 'assistant' && typeof m.content === 'string' && m.content.trim())
+      .map(m => (Verdict.parseVerdict(m.content) === 'approved' ? Verdict.stripVerdict(m.content) : m.content).trim()).reverse();
+    if (!said.length) unread = true;
+    const all = said.find(t => is(t, head)), rest = said.find(t => is(t, tail));
+    if (all) return { text: all, run };
+    if (rest && !branch) return { text: head.slice(0, at) + rest, run };
+    if (rest) found.push({ dock: run.dockId, text: rest });
+  }
+  // a merge: only its last branch can be finished from one reply, and only when no other step's reply begins the same way
+  if (branch && branch.last && found.length && found.every(x => x.dock === found[0].dock || x.text === found[0].text)) return { text: head.slice(0, at) + found[0].text };
+  return { text: '', inSteps: !!branch && !unread };
+}
+// the first `max` characters, and one sentence that says so and where the rest is
+const cutTo = (text, max, rest) => text.slice(0, max) + '\n\n[This is the first ' + max.toLocaleString('en-US') + ' characters. ' + rest + ']';
+const IN_WORK = 'Open this workflow result in Work to read all of it.';
+function whole(job, rowsOf) {
+  if (!job || typeof job.output !== 'string' || job.output.length < MAX_OUTPUT) return job;
+  const { text, inSteps } = rowsOf ? replyOf(job, rowsOf) : {};
+  return Object.assign({}, job, { output: text || cutTo(job.output, MAX_OUTPUT, !rowsOf ? IN_WORK
+    : inSteps ? 'Open the steps of this job in Work to read the rest.' : 'The rest was not found in the logbook.') });
+}
+/* WHO WROTE IT (12-24). NEEDS CHANGES, KEEP THIS STYLE and the rating taught the agent of the last step; after a bare approval that is the
+   reviewer, and the text is the writer's. writer() -> the run whose reply the result is, or null when that is not known (a merge, a reply that is
+   not in the logbook): the last step then stands for it, as before. named() -> the job for a page, with writerRunId when it was not the last step. */
+const writer = (job, rowsOf) => (job && (job.runs || []).length > 1 && String(job.output || '').trim() && replyOf(job, rowsOf).run) || null;
+function named(job, rowsOf) {
+  const w = writer(job, rowsOf);
+  return w && w.runId !== job.runs[0].runId ? Object.assign({}, job, { writerRunId: w.runId }) : job;
+}
+/* fitted(items, fits) -> an app's results (newest first), made to fit. Whole results are long (12-24): the older ones go back to the MAX_OUTPUT
+   characters they always had, oldest first, then the newest is shortened, and each says so. One is left out only when all that is not enough. */
+function fitted(items, fits) {
+  const out = items.slice();
+  const shorten = (i, max) => { if (out[i].output.length > max + 200) out[i] = { ...out[i], output: cutTo(out[i].output, max, 'The app has no room for the rest. ' + IN_WORK) }; };
+  for (let i = out.length - 1; i > 0 && !fits(out); i--) shorten(i, MAX_OUTPUT);
+  for (const max of [50000, 25000, MAX_OUTPUT]) if (!fits(out)) shorten(0, max);
+  while (out.length > 1 && !fits(out)) out.pop();
+  return out;
+}
+// a job's answer on one row: whole words, and three dots when there is more
+function glance(text, max) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const cut = s.slice(0, max - 1), at = cut.lastIndexOf(' ');
+  return (at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\u2014-]+$/, '') + '…';
+}
+module.exports = { SEND_AGAIN, cutBeforeStart, glance, whole, writer, named, fitted, appDestination, canDeliverToApp, recordAppDelivery, start, finish, stage, mark, note, link, again, latest, byStream, boot, list, get, isId, underWay, sampleRetryError, normalizeAll, normJob, withBill, ofFire, summary, retain, checkpoint, claimDecision, refuseDecision, assertWritable: writable, forgetUnfinished, forgetVia,
   accounting, observeAccounting, enrollAccounting, decodeEnvelope, encodeEnvelope, prepareEntry, checkpointEntry, entryBootPending, adoptEntry,
   MAX_JOBS, MAX_HELD, MAX_OUTPUT, MAX_TEXT, MAX_NOTES, ENTRIES: Object.keys(ENTRIES) };

@@ -8,8 +8,9 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const source = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+const source = readFrontendFile('frontend/app/stationui.js');
 const laneMatch = source.match(/function abilitySkillsLane\(body\) \{[\s\S]*?\n  \}\n  window\.AbilityLanes/);
 A.ok(laneMatch, 'the ABILITIES Skills lane is present');
 
@@ -65,7 +66,7 @@ A.ok(/wireSkillExchange\(skillsAgentId\)/.test(laneSource) && /renderSkillExchan
   'P21: a SKILL EXCHANGE install goes to the agent shown at inspect time');
 A.ok(/host\.dataset\.agent = agentId;/.test(source) && /const shownId = host\.dataset\.agent \|\| agentId;/.test(source),
   'P21: the market\'s once-wired click handler acts for the agent of the latest load');
-A.ok(/const agentName = \(\(present\.find\(x => x && x\.id === agentId\) \|\| \{\}\)\.name\) \|\| agentId;/.test(source),
+A.ok(/const agentName = crewName\(agentId\);/.test(source) && /const crewName = id => \(present\.find\(x => x && x\.id === id\) \|\| \{\}\)\.name \|\| 'this agent';/.test(source),
   'P21: the library\'s "active for <agent>" names the agent it was loaded for, not the dossier selection');
 A.ok(/const openOn = typeof H\.skillsAgentId === 'function' \? H\.skillsAgentId\(\)/.test(fs.readFileSync(path.join(__dirname, '../frontend/app/windows/connectors.js'), 'utf8')),
   'P21: BUILT-IN ABILITIES opens on the same agent as the skills lane');
@@ -92,7 +93,7 @@ A.ok(/id="sk-exchange-preview"[^>]*role="status"[^>]*aria-live="polite"/.test(so
 A.ok(source.includes('PACKAGE SHA-256') && source.includes('sk-package-file'), 'review exposes the complete package manifest and exact digest');
 A.ok(source.includes('IMPORT EXPORTED PACKAGE') && source.includes('data-ag-act="export"'), 'lossless import and export controls are present');
 A.ok(source.includes('data-ag-act="generations"') && source.includes('data-rollback='), 'offline generation rollback is exposed');
-A.ok(source.includes('DISCOVER SITE') && source.includes('SAVE TAP'), 'registry discovery and user-managed taps are exposed');
+A.ok(source.includes('FIND LIST ON SITE') && source.includes('SAVE THIS LIST'), 'finding a shared skill list and saving it are exposed');
 A.ok(!source.includes('referenced package files remain at the source'), 'the obsolete single-document limitation is gone');
 
 // A Full Access user must not be sent to place a cabinet just to load FILES instructions.
@@ -101,17 +102,17 @@ async function checkAvailability() {
   const { effectiveToolsets } = require('../sidecar/capability/effective-toolsets.js');
   const loader = source.match(/function loadSkillLibrary\(agentId\) \{[\s\S]*?\n  \}/)[0];
   async function run(view, shared = []) {
-    let requested = '', rendered = null;
+    let requested = '', rendered = null, unread = '', again = null;
     const host = { innerHTML:'', closest:() => null };
     vm.runInNewContext(loader + '\nloadSkillLibrary("agent");', {
-      $: () => host, skillLibLoad: 0, Harness:{api:{get:async () => view}},
+      $: () => host, skillLibLoad: 0, sayUnread:(_host,words,f) => { unread = words; again = f; }, Harness:{api:{get:async () => view}},
       World:{heroCaps:() => [],stationCaps:() => shared.map(objectType => ({objectType}))},
       fetch:async url => { requested = url; return {ok:true,json:async () => ({skills:[]})}; },
       renderSkillLibrary:(_host,_skills,_id,placed) => { rendered = Array.from(placed); },
       requestAnimationFrame:() => {}, encodeURIComponent
     });
     await new Promise(resolve => setImmediate(resolve));
-    return {requested,rendered,host};
+    return {requested,rendered,host,unread,again};
   }
   const full = await run(effectiveToolsets({fullAccess:true}));
   A.ok(full.rendered.includes('cabinet') && full.requested.includes('cabinet'), 'Full Access projects FILES into skill availability without a placed cabinet');
@@ -121,7 +122,7 @@ async function checkAvailability() {
   A.ok(!restricted.rendered.includes('cabinet'), 'restricted station without FILES does not invent that ability');
   const unavailable = await run(null);
   A.eq(unavailable.requested, '', 'unavailable authority never produces a guessed skill query');
-  A.ok(unavailable.host.innerHTML.includes('Could not load'), 'unavailable authority renders recovery instead of missing-prop advice');
+  A.ok(/could not be read/.test(unavailable.unread) && typeof unavailable.again === 'function', 'unavailable authority says so with the key that reads again, instead of missing-prop advice');
   await checkCandidateReview();
   await checkSkillSharing();
 }
@@ -386,7 +387,7 @@ async function checkSkillSharing() {
   A.ok(consts.includes('SKILL_SCOPE_LABEL') && fn.includes('function toggleSkillSharing'), 'sharing helpers are present');
   const posts = [], reloads = [];
   const card = node('div', 'sk-card'), body = card.appendChild(node('div', 'sk-body'));
-  const ctx = { card, mkEl: node, loadAgentSkills: id => reloads.push(id),
+  const ctx = { card, mkEl: node, present: [{ id: 'nova', name: 'NOVA PRIME' }], loadAgentSkills: id => reloads.push(id),
     skillReviewPost: async (action, payload) => { posts.push({ action, payload }); return { ok: true }; },
     skill: { id: 'brief', scope: 'agent', projectRoot: '' } };
   vm.runInNewContext(consts + fn + '\ntoggleSkillSharing(card, skill, "nova");', ctx);
@@ -398,7 +399,7 @@ async function checkSkillSharing() {
   A.ok(/(^| )sel( |$)/.test(buttons[0].className), 'the current sharing has the selected skin');
   const input = panel.children.find(c => c.tag === 'input');
   A.eq(input.hidden, true, 'no folder field until This project is chosen');
-  A.ok(panel.children[0].textContent.includes('just nova uses it'), 'the note says who uses each choice');
+  A.ok(panel.children[0].textContent.includes('just NOVA PRIME uses it'), 'the note says who uses each choice, by its name');
   await buttons[1].onclick();
   A.eq(posts.length, 0, 'choosing This project first asks for the folder');
   A.eq(input.hidden, false, 'the folder field appears for This project');

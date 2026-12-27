@@ -1,6 +1,8 @@
 'use strict';
 const fs=require('fs'),path=require('path'),A=require('./_assert');
 const src=fs.readFileSync(process.env.WORLD_TEST_SOURCE || path.join(__dirname,'../frontend/app/world.js'),'utf8');
+// the turned-desk seat table and math (DeskSeats) sit beside world.js; evaluated with the same stubbed globals
+const deskSeatsSrc=fs.readFileSync(path.join(path.dirname(process.env.WORLD_TEST_SOURCE || path.join(__dirname,'../frontend/app/world.js')),'deskseats.js'),'utf8');
 const fn=name=>A.fnBody(src,'function '+name+'(');
 const WM=require('../frontend/app/worldmodel');
 const footOf=(x,y)=>({x:x*12+6,y:y*12+11}),tileOf=(x,y)=>({x:Math.floor(x/12),y:Math.floor(y/12)});
@@ -38,24 +40,36 @@ if(src.includes('function invalidateRefitLeisure(')){
 /* Remastered workstation art, approach, fractional seating and save coordinates agree. */
 {
  const PA=require('../frontend/app/propanchor');
- const helper=['seatCx','seatCy','deskSeat','seatFoot'].map(fn).join('\n');
+ const helper=deskSeatsSrc+'\n'+['seatCx','seatCy','deskSeat','seatFoot'].map(fn).join('\n');
  const seats=(clean,walkable=()=>true,facings=()=>[0,1,2,3])=>Function('PropAnchor','geo','IndustrialTextures','PropSprites',
   'const T=12,blocked=new Set();'+helper+';return {deskSeat,seatFoot};')(PA,{walkable},{isRemaster:()=>clean},{facings});
  const rt=seats(true);
- const expected=[['north',6,6],['east',4,6],['south',6,4],['west',6,6]];
- for(let r=0;r<4;r++){
+ /* A TURNED DESK'S SITTER SITS IN THE CHAIR ITS ART PAINTS (12-09: it floated a tile off it in mid-air).
+    Body anchors are measured off the art in desk pixels (a desk at 5,5 starts at pixel 60,60): the sit
+    pose's back on the chair back's front edge, its seat on the cushion top (12-09 second pass: the first
+    put it 4 px into the chair back and 5 px over the drawn chair's seat). The unturned desk keeps its drawn
+    chair on the south tile. */
+ const expected=[['north',6,6,[78,83]],['east',4,7,[65,98]],null,['west',6,7,[66,98]]];
+ for(const r of [0,1,3]){
   const prop={t:'desk',id:'desk',x:5,y:5,w:r%2?1:3,h:r%2?3:1,r};
-  const a=rt.deskSeat(prop),e=expected[r];
-  A.eq([a.face,a.tx,a.ty],e,'remastered desk r='+r+' approaches its authored front');
-  A.eq(a.cx,a.tx,'odd-sized desk r='+r+' keeps a centred horizontal anchor');
-  if(r%2)A.eq(a.cy,6,'side-facing three-tile desk centres its chair along depth');
+  const a=rt.deskSeat(prop),e=expected[r],foot=rt.seatFoot(a);
+  A.eq([a.face,a.tx,a.ty],e.slice(0,3),'remastered desk r='+r+' walks up beside its chair and faces its screens');
+  A.eq([Math.round(foot.x),Math.round(foot.y)],e[3],'remastered desk r='+r+' seats the body on its chair');
+  if(r)A.ok(foot.y>(prop.y+prop.h)*12,'remastered desk r='+r+' sorts the sitter after the desk art, in the chair');
  }
+ // the desk has NO north view (12-09: its chair faced the backs of its screens): a desk saved facing north
+ // draws its front, so its sitter takes the front's south chair
+ const savedNorth=seats(true,()=>true,()=>[0,1,3]).deskSeat({t:'desk',id:'desk',x:5,y:5,w:3,h:1,r:2});
+ A.eq([savedNorth.face,savedNorth.tx,savedNorth.ty],['north',6,6],'a saved north desk seats its sitter at the front it draws');
  const side={t:'desk2',x:5,y:5,w:1,h:2,r:3};
  const centred=rt.deskSeat(side);
- A.eq([centred.tx,centred.ty,centred.cx,centred.cy],[6,6,6,5.5],'even-depth side desk keeps a walkable whole tile and fractional chair centre');
- A.eq(rt.seatFoot(centred),{x:78,y:77},'body foot shares the chair fractional y anchor');
+ A.eq([centred.tx,centred.ty,centred.face],[4,6,'east'],'desk2 turned east works from the side its keyboard is drawn on');
+ A.eq((f=>[Math.round(f.x),Math.round(f.y)])(rt.seatFoot(centred)),[56,98],'desk2 side sitter sits beside the desk, knees under its edge');
+ A.eq([centred.chx*12,centred.chy*12],[47,81.75],'desk2 side chair puts its cushion top under the seat and its back against the body');
+ A.ok(rt.seatFoot(centred).y>(side.y+side.h)*12,'desk2 side sitter (and its chair) sort after the desk');
+ A.eq(rt.deskSeat({...side,r:1}).chx*12,60+15-3,'desk2 turned west puts the chair east of the desk, behind a west-facing sitter');
  const offcentre=seats(true,(x,y)=>x===6&&y===5).deskSeat({...side,h:4});
- A.eq(offcentre.cy,5,'blocked central approach never pulls a chair away from its reachable edge tile');
+ A.eq([offcentre.tx,offcentre.ty,Math.round(rt.seatFoot(offcentre).y)],[6,5,98],'a walled-off chair side still seats the body in its chair, reached from an open side');
  for(const clean of [false,true]){
   const legacy=seats(clean,()=>true,()=>[0]).deskSeat(side);
   A.eq([legacy.tx,legacy.ty,legacy.face,legacy.cy],[5,7,'north',undefined],(clean?'unavailable view':'classic mode')+' ignores an unsupported saved remaster rotation');
@@ -65,10 +79,10 @@ if(src.includes('function invalidateRefitLeisure(')){
  const heroSeat=Function('PropAnchor','geo','IndustrialTextures','PropSprites','home',
   'const T=12,agent={id:"agent"},deskPropFor=()=>home;let blocked,desk,seat,deskPropId,deskFace;'+helper+'\n'+fn('placeDesk')+';placeDesk();return {seat,deskFace};')
   (PA,{walkable:()=>true},{isRemaster:()=>true},{facings:()=>[0,1,2,3]},side);
- A.eq([heroSeat.seat.cy,heroSeat.deskFace],[5.5,'west'],'hero desk adoption preserves fractional y and assigned facing');
- const newBody={px:78,py:83};let largestStep=0;
+ A.eq([heroSeat.seat.cy,heroSeat.deskFace],[5+26.5/12,'east'],'hero desk adoption preserves fractional y and assigned facing');
+ const newBody={px:54,py:83};let largestStep=0;
  for(let i=0;i<200&&!newBody.sitting;i++){const y=newBody.py;step(newBody,centred,16,20000+i*16);largestStep=Math.max(largestStep,Math.abs(newBody.py-y));}
- A.eq([newBody.px,newBody.py,newBody.dir],[78,77,'west'],'crew settles onto the same side chair centre and facing');
+ A.eq([Math.round(newBody.px),Math.round(newBody.py),newBody.dir],[56,98,'east'],'crew settles onto the same side chair centre and facing');
  A.ok(newBody.sitting&&largestStep<1.1,'fractional side centring walks smoothly without a half-tile jump');
  const chairDraw=(clean,face)=>{
   let painted=null;const ps={has:()=>true,setCtx:()=>{},setNow:()=>{}};
@@ -108,24 +122,25 @@ if(src.includes('function invalidateRefitLeisure(')){
  const run=remaster=>Function('PropRemaster','geo',`
  const self={},T=12,U={irnd:()=>0},occupiedSeats=new Set(),blocked=new Set(),SEAT_NB=[[0,1]],sideSeat=()=>null;
  const releaseSeat=()=>{},tileInZone=()=>true,setPathTo=()=>{self.target={};return true;},arrive=()=>{};
- ${src.match(/  const remasteredCouch = [^\n]+/)[0]}
+ ${require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/seatviews.js'), 'utf8')}
  ${fn('planCouchSit')}
  const p={id:'c',t:'couch',x:4,y:5,w:5,h:1};planCouchSit(0,p,null,'north',{});return self;
  `)(remaster,{walkable:()=>true});
  const native=run({enabled:()=>false}),authored=run({enabled:()=>true,viewGeometry:()=>({spec:{seatLift:6}})});
  A.eq(authored.pendSeat.py,native.pendSeat.py,'authored couch retains its floor/sort anchor');
  A.eq(authored.pendSeat.px,native.pendSeat.px,'authored couch retains its cushion claim');
- A.eq(authored.pendSeat.lift,2,'layered couch anchors the sitter on the cushion');
+ A.eq(authored.pendSeat.lift,4,'the painted couch (a back view) lifts its sitter so head and shoulders clear its near back');
+ A.eq(authored.useFace,'north','the painted couch is drawn from behind: its sitter faces north, never backwards against it');
  A.eq(native.pendSeat.lift,0,'classic couch retains its original perch');
 }
 // Rotated booth cushions run along depth, and mirrored views face their real front.
 {
  const PA=require('../frontend/app/propanchor');
- const run=Function('PropAnchor','p','slot',`
+ const run=Function('PropAnchor','p','slot','PropRemaster',`
  const self={},T=12,U={irnd:()=>slot},occupiedSeats=new Set(),blocked=new Set(),SEAT_NB=[[0,1],[1,0]],sideSeat=()=>null;
  const releaseSeat=()=>{},tileInZone=()=>true,setPathTo=()=>{self.target={};return true;},arrive=()=>{};
  const geo={walkable:()=>true};
- ${src.match(/  const remasteredCouch = [^\n]+/)[0]}
+ ${require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/seatviews.js'), 'utf8')}
  ${fn('planCouchSit')}
  planCouchSit(0,p,null,'north',{});return self;`);
  for(const r of [1,3])for(const m of [false,true])for(const slot of [0,1]) {
@@ -133,6 +148,9 @@ if(src.includes('function invalidateRefitLeisure(')){
    A.eq(b.useFace,PA.frontOf(p),'rotated/mirrored booth faces its authored front');
    A.eq(b.pendSeat.px,54,'vertical booth stays on its cushion column');
    A.eq(b.pendSeat.py,(6+slot)*12-2,'vertical booth reserves the matching depth cushion');
+   const pb=run(PA,p,slot,{enabled:()=>true});   // the painted booth side view (SeatViews): the sitter drops onto its cushion
+   A.eq(pb.useFace,PA.frontOf(p),'the painted side view faces its real front too ('+r+(m?' m':'')+')');
+   A.eq(pb.pendSeat.py,(6+slot)*12+1,'and sits 3 px lower, on the cushion rather than perched on its far end');
  }
 }
 A.report('world-seat-recovery');

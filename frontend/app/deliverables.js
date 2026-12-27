@@ -196,7 +196,7 @@
       // may clear it. Say the real reason instead of showing them an HTTP code they cannot act on.
       const gone = /\b404\b/.test(String((e && e.message) || ''));
       if (say) say(gone
-        ? 'That file is no longer on disk — it was moved or deleted after this deliverable was recorded.'
+        ? 'That file is no longer on disk — it was moved or deleted after this result was recorded.'
         : 'Could not preview that file: ' + e.message, true);
     } finally { if (state.previewAbort === controller) state.previewAbort = null; }
     return true;
@@ -301,7 +301,8 @@
     stopped: { label: 'STOPPED', cls: 'off' },
     discarded: { label: 'DISCARDED', cls: 'off' }
   };
-  function pillOf(status) {
+  function pillOf(status, tested) {
+    if (tested && status === 'produced') return { label: 'TESTED', cls: 'ok' };
     return Object.prototype.hasOwnProperty.call(PILLS, status) ? PILLS[status] : { label: String(status || 'UNKNOWN').toUpperCase(), cls: 'off' };
   }
   // A raw agentId reads as debug output; resolve through the live roster the same way every other window does.
@@ -320,25 +321,28 @@
     let rows = [], projects = [], kinds = [], summary = null, loadSeq = 0, project = '', kind = '', total = 0, clearable = 0;   // clearable null = unknown
     let runFilter = null;   // { runId, label } one step's outputs · { from, label } one source's (the rail's MADE BY group, easy-work.js)
     let fetched = [];       // the rows this view was sent, before a MADE BY pick narrows them: the group's counts
-    let lastUndo = null;   // the last clear's { text, token }: its UNDO comes back after an arm/disarm or a reload blanks the line
+    let lastUndo = null, lastDone = null;   // the last clear's { text, token }: its UNDO comes back after an arm/disarm or a reload blanks the line; so does what KEEP IT / DISCARD did
     const openState = { blobUrl: '', previewHost: null };
     const revoke = () => revokePreview(openState);
     // self-driving lane 5: no second DELIVERABLES heading under the MY WORK tab that already says it, and one short line where
     // a four-line paragraph sat (TO REVIEW still lands right after this p.muted — stationui's deliverables builder)
     body.innerHTML = '<div class="cfg dlv"><p class="muted dlv-lead" title="Previews open safely inside StarNet in a browser; desktop OPEN uses your file app.">Everything your crew finished. Open one to see it.</p>' +
-      '<div id="dl-head" class="dlv-head-strip"></div><div id="dl-run-scope" class="cfg-block" hidden></div>' +
-      '<div class="deliverables-toolbar"><input id="dl-query" aria-label="Search deliverables" placeholder="search title, agent, project"><select id="dl-status" aria-label="Filter deliverables"><option value="">ALL</option><option value="pending">NEEDS A DECISION</option><option value="produced">DONE</option><option value="kept">KEPT</option><option value="implemented">IMPLEMENTED</option><option value="failed">FAILED</option><option value="discarded">DISCARDED</option></select><button class="bb sm" id="dl-clear-shown" data-tip="Takes these cards out of the library (not TO REVIEW&rsquo;s rating list) — the files stay on disk, and UNDO brings them back." hidden>CLEAR ALL</button>' +
+      '<div id="dl-run-scope" class="cfg-block" hidden></div>' +
+      '<div class="deliverables-toolbar"><input id="dl-query" aria-label="Search results" placeholder="Search results…"><button type="button" id="dl-filter-toggle" class="bb sm" aria-expanded="false" aria-controls="dl-status dl-kinds dl-rail dl-tools dl-clear-shown">FILTERS &amp; TOOLS</button><select id="dl-status" aria-label="Filter results"><option value="">ALL</option><option value="pending">NEEDS A DECISION</option><option value="produced">DONE</option><option value="kept">KEPT</option><option value="implemented">IMPLEMENTED</option><option value="failed">FAILED</option><option value="discarded">DISCARDED</option></select><button class="bb sm" id="dl-clear-shown" data-tip="Takes these cards out of the library (not TO REVIEW&rsquo;s rating list) — the files stay on disk, and UNDO brings them back." hidden>CLEAR ALL</button>' +
         // the two upkeep keys fold behind ONE quiet MORE key (org pass 10-14, P13): search, the status filter, the KIND chips and
         // CLEAR ALL/THESE stay in view (FOLD BY FREQUENCY); the fold opens inline in this row — never a popover.
         '<details class="dlv-tools" id="dl-tools"><summary class="bb sm" aria-label="More library tools">MORE <span class="dlv-tools-car" aria-hidden="true">▸</span></summary>' +
         '<span class="dlv-tools-keys"><button class="bb sm" id="dl-refresh">REFRESH</button><button class="bb sm" id="dl-clean" data-tip="Previews first: removes only the records of failed and discarded runs — files are not deleted, and UNDO brings them back">DELETE FAILED &amp; DISCARDED RECORDS</button></span></details></div>' +
-      '<div id="dl-kinds" class="dlv-kinds"></div>' +
+      '<div id="dl-head" class="dlv-head-strip"></div><div id="dl-kinds" class="dlv-kinds"></div>' +
       '<div id="dl-msg" class="msg" aria-live="polite"></div><div id="dl-cleanup"></div>' +
       '<div class="dlv-split"><nav id="dl-rail" class="dlv-rail" aria-label="Projects"></nav><div id="dl-list" class="dlv-main"></div></div></div>';
     const q = body.querySelector('#dl-query'), status = body.querySelector('#dl-status'), list = body.querySelector('#dl-list'), rail = body.querySelector('#dl-rail'), msg = body.querySelector('#dl-msg'), cleanup = body.querySelector('#dl-cleanup'), head = body.querySelector('#dl-head'), kindbar = body.querySelector('#dl-kinds');
     const say = (s, bad) => { msg.textContent = s || ''; msg.className = 'msg ' + (bad ? 'bad' : 'ok'); };
-    const restoreMsg = () => lastUndo ? sayUndo(lastUndo.text, lastUndo.token) : say('');
+    const restoreMsg = () => lastUndo ? sayUndo(lastUndo.text, lastUndo.token) : say(lastDone && lastDone.text);
     const runScope = body.querySelector('#dl-run-scope');
+    const filterToggle = body.querySelector('#dl-filter-toggle');
+    const expand = v => { filterToggle?.setAttribute?.('aria-expanded', String(v)); filterToggle?.classList?.toggle?.('on', v); };
+    filterToggle?.addEventListener('click', () => expand(filterToggle.getAttribute('aria-expanded') !== 'true'));
     const renderRunScope = () => {
       const step = runFilter && !runFilter.from;   // a MADE BY pick is lit in the rail: it needs no second banner
       runScope.hidden = !step;
@@ -347,10 +351,12 @@
     };
     // org P01: NEEDS YOU's build row lands here on NEEDS A DECISION — the same status filter the summary's route drives
     body._deliverablesShowStatus = (st) => {
+      expand(!!st);
       runFilter = null; q.value = ''; project = ''; kind = ''; status.value = String(st || ''); renderRunScope(); load();
     };
-    body._deliverablesShowRun = (runId, label) => {
-      runFilter = { runId: String(runId), label: String(label || 'Selected step') };
+    body._deliverablesShowRun = (runId, label, itemId) => {
+      runFilter = { runId: String(runId), label: String(label || 'Selected step'), itemId };
+      expand(false);
       q.value = ''; status.value = ''; project = ''; kind = ''; renderRunScope(); load();
     };
 
@@ -367,14 +373,18 @@
       ).join('') + (typeof EasyWork !== 'undefined' && EasyWork.railFrom ? EasyWork.railFrom(fetched, runFilter && runFilter.from) : '');
     }
 
+    // a name wears its agent's own colour, as in WORK (workflowstrip.js crewInk)
+    const crewInk = id => {
+      let c = ''; try { c = (App.agents().find(a => a.id === id) || {}).color; } catch (_) {}
+      return /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(c) ? ' style="--crew-ink:' + c + '"' : '';
+    };
     function crewHtml(r) {
       const crew = Array.isArray(r.contributors) ? r.contributors : [];
       if (!crew.length) return '';
-      // The LEAD carries the phosphor rail, workers are dim chips — the same "position identifies the speaker"
-      // idea COMMS uses, so a two-agent card reads as a hierarchy without anyone having to parse a legend.
+      // The LEAD stands first and brighter than the workers, so a two-agent card reads as a hierarchy.
       // `identityFallback` is surfaced, never swallowed: that run was NOT the named specialist.
       return '<span class="dlv-crew">' + crew.map(c =>
-        '<span class="dlv-who' + (c.role === 'lead' ? ' lead' : '') + '">' + esc(agentLabel(c.agentId)) +
+        '<span class="dlv-who' + (c.role === 'lead' ? ' lead' : '') + '"' + crewInk(c.agentId) + '>' + esc(agentLabel(c.agentId)) +
         (c.identityFallback ? '<i> stand-in</i>' : '') + '</span>').join('') + '</span>';
     }
 
@@ -410,25 +420,30 @@
             ? '<li><a class="bb sm' + (r.main && f.path === r.main ? ' dlv-hero' : '') + '" data-file="' + fi + '" href="' + esc(openHref(f)) + '" target="_blank" rel="noopener">OPEN</a><span class="dlv-fname">' + esc(f.path) + '</span><span class="dlv-fsize">' + esc(fmtSize(f.bytes)) + '</span>' + (r.main && f.path === r.main ? '<span class="dlv-fmain">the main one</span>' : '') + '<span class="dlv-floc" data-floc="' + fi + '"></span></li>'
             : '<li><span class="dlv-fname off">' + esc(f.path) + '</span><span class="dlv-fsize">no longer available</span></li>')) + '</ul>'
         : '<p class="dlv-none">This run recorded no files.</p>';
-      const openSession = (r.jobId ? '<button class="bb sm" data-act="workflow">OPEN IN WORKFLOWS</button>' : '') + ((run && run.streamId) ? '<button class="bb sm" data-act="session">↗ OPEN THE FULL CONVERSATION</button>' : '');
-      const decide = ((r.actions && r.actions.keep) ? '<button class="bb sm" data-act="keep">KEEP IT</button>' : '') +
+      const repeat = typeof RepeatWork !== 'undefined' && RepeatWork.eligible(r) ? '<button class="bb sm" data-act="repeat">REPEAT THIS</button>' : '';
+      const openSession = repeat + (r.jobId ? '<button class="bb sm" data-act="workflow">OPEN IN WORKFLOWS</button>' : '') + ((run && run.streamId) ? '<button class="bb sm" data-act="session">↗ OPEN THE FULL CONVERSATION</button>' : '');
+      const decide = ((r.actions && r.actions.keep) ? '<button class="bb sm refit-primary" data-act="keep">KEEP IT</button>' : '') +
         ((r.actions && r.actions.discard) ? '<button class="bb sm danger" data-act="discard">DISCARD</button>' : '') +
         // DONE WITH IT (2026-10-10): clears the card out of the library — files stay on disk, UNDO brings it back. An
         // undecided build is the one row that can't go: it still needs KEEP IT or DISCARD (the backend refuses it too).
         (r.status !== 'pending' ? '<button class="bb sm" data-act="clear" data-tip="Takes it out of this library. The files stay on disk.">✓ DONE · CLEAR</button>' : '');
-      const acts = (openSession || decide) ? '<div class="row dlv-acts">' + openSession + decide + '</div>' : '';
-      return ask + back + sec('FILES', fileRows) + acts;
+      const acts = (openSession || decide) ? '<div class="row dlv-acts">' + (r.status === 'pending' ? decide + openSession : openSession + decide) + '</div>' : '';
+      // a kept build was copied out: its folder is named, the whole path rides the tip like the file keys' (never printed on the card)
+      const kept = String(r.status === 'kept' && r.keptIn || '').replace(/[\\/]+$/, '').split(/[\\/]/).filter(Boolean);
+      const keptIn = kept.length ? '<p class="dlv-none" data-tip-path data-tip="' + esc(r.keptIn.replace(/([\\/])(?=.)/g, '$1\u200b')) + '">Kept in the folder ' + esc(kept[kept.length - 1]) + (kept.length > 2 ? ', in ' + esc(kept[kept.length - 2]) : '') + '.</p>' : '';
+      return ask + back + sec('FILES', fileRows + keptIn) + acts;
     }
 
     function cardHtml(r, i, now) {
-      const pill = pillOf(r.status);
+      const pill = pillOf(r.status, r.tested);
       const nFiles = (r.files || []).length;
       // THE SAY BAND — the agent's words, or an honest admission that there aren't any.
       /* (rc walk #48) the one-line summary is read as plain words — a workflow job's summary is the head of its markdown answer,
          and "**TEASER 1:**" on the glance is markup, not a sentence. An unnamed file says nothing under its name: its name and
          the facts band are the plain facts ("the agent did not name this one" was an apology, not information). */
       const sum = plainLine(r.summary);
-      const say2 = '<b class="dlv-title' + (r.authored ? '' : ' plain') + '">' + esc(r.title || 'Untitled output') + '</b>' + (sum ? '<p class="dlv-sum">' + esc(sum) + '</p>' : '');
+      const heading = r.jobId && r.ask && !r.authored ? plainLine(r.ask).slice(0, 120) : r.title;
+      const say2 = '<b class="dlv-title' + (r.authored ? '' : ' plain') + '">' + esc(heading || 'Untitled output') + '</b>' + (sum ? '<p class="dlv-sum">' + esc(sum) + '</p>' : '');
       // THE FACTS BAND — every item here is provable from the run log.
       // "size unknown" is for a file we could not measure. A row with NO files has nothing to measure, so it says
       // so — the two are different facts and the wrong one reads as a failed read.
@@ -449,12 +464,13 @@
     function renderSummary() {
       if (!summary) { head.innerHTML = ''; return; }
       const bits = [];
-      bits.push('<b>' + summary.total + '</b> ' + (summary.total === 1 ? 'output' : 'outputs'));
+      bits.push('<b>' + summary.total + '</b> ' + (summary.total === 1 ? 'result' : 'results'));
       const nProjects = projects.filter(p => !p.unfiled).length;
       if (nProjects) bits.push('across <b>' + nProjects + '</b> ' + (nProjects === 1 ? 'project' : 'projects'));
       if (summary.newestAt) bits.push('newest <b>' + esc(agoOf(summary.newestAt, Date.now())) + '</b>');
       const pend = summary.pending
         ? '<button class="dlv-needs" data-status="pending">' + summary.pending + ' need' + (summary.pending === 1 ? 's' : '') + ' a decision</button>' : '';
+      (pend ? runScope : kindbar).before?.(head);   // with nothing to decide it opens under the FILTERS key, which so stays where it was pressed
       head.innerHTML = '<div class="dlv-sumline">' + bits.join(' · ') + '</div>' + pend;
     }
 
@@ -470,7 +486,7 @@
       kindbar.innerHTML = chip('', 'ALL KINDS', kinds.reduce((n, k) => n + k.count, 0)) + kinds.map(k => chip(k.kind, kindLabel(k.kind), k.count)).join('');
     }
 
-    function render() {
+    function render(quiet) {
       renderRail();
       renderSummary();
       renderKinds();
@@ -495,6 +511,16 @@
         .map(b => '<section class="dlv-bucket"><h4><span>' + b + '</span>' + (canClear[b] ? '<button type="button" class="dlv-bclear" data-bucket="' + b + '">CLEAR ' + b + '</button>' : '') + '</h4>' + groups[b].join('') + '</section>').join('');
       wireDiscards();
       wireClears();
+      if (runFilter?.itemId && !quiet) {
+        const index = rows.findIndex(r => r.id === runFilter.itemId && r.runId === runFilter.runId);
+        const button = index < 0 ? null : list.querySelector('[data-i="' + index + '"] .dlv-head');
+        if (button) {
+          toggleCard(button);
+          const card = button.closest('[data-i]');
+          card.scrollIntoView({ block: 'start', behavior: 'instant' });
+          button.focus({ preventScroll: true });
+        }
+      }
     }
     /* CLEAR — "I'm done with these, get them out of my library". Library-only and undoable: the files stay on disk and the
        run log is untouched (POST /api/deliverables/clear hides the rows; UNDO brings them back). A bulk clear names its
@@ -507,7 +533,7 @@
       return b === 'TODAY' ? { after: t } : b === 'THIS WEEK' ? { after: week, before: t } : { before: week };
     }
     function sayUndo(text, token) {
-      if (token) lastUndo = { text, token };   // a clear that took nothing leaves the earlier clear's UNDO standing
+      if (token) { lastUndo = { text, token }; lastDone = null; }   // a clear that took nothing leaves the earlier clear's UNDO standing
       msg.className = 'msg ok';
       msg.innerHTML = esc(text) + (token ? ' <button type="button" class="bb sm" data-undo-clear="' + esc(token) + '">UNDO</button>' : '');
     }
@@ -518,7 +544,7 @@
         await load();
         const kept = j.skipped ? ' ' + j.skipped + (j.skipped === 1 ? ' still needs' : ' still need') + ' a decision and stayed.' : '';
         sayUndo(j.cleared
-          ? 'Cleared ' + j.cleared + (j.cleared === 1 ? ' deliverable' : ' deliverables') + ' from the library. The files stay on disk.' + kept
+          ? 'Cleared ' + j.cleared + (j.cleared === 1 ? ' result' : ' results') + ' from the library. The files stay on disk.' + kept
           : (j.skipped ? 'Nothing cleared —' + kept.replace(/ and stayed\.$/, ': KEEP IT or DISCARD first.') : 'Nothing to clear here.'), j.cleared ? j.undoToken : '');
       } catch (e) { if (b) b.disabled = false; say('Could not clear: ' + e.message, true); }
     }
@@ -548,7 +574,7 @@
         shown.dataset.wired = '1';
         ArmConfirm.wire(shown, {
           armedLabel: 'CLEAR THEM — SURE?',
-          onArm: () => say('Clears every deliverable in this view out of the library (anything still waiting for a decision stays). The files stay on disk, and UNDO brings them back. Click again to confirm.'),
+          onArm: () => say('Clears every result in this view out of the library (anything still waiting for a decision stays). The files stay on disk, and UNDO brings them back. Click again to confirm.'),
           onDisarm: () => { shown.textContent = clearShownLabel(); restoreMsg(); },
           onConfirm: () => clearRows(runFilter ? { ids: rows.map(r => r.id) } : { filter: curFilter() }, shown)
         });
@@ -576,7 +602,7 @@
     msg.addEventListener('click', async ev => {
       const b = ev.target.closest && ev.target.closest('button[data-undo-clear]'); if (!b) return;
       b.disabled = true;
-      try { const u = await post('/api/deliverables/clear-undo', { undoToken: b.dataset.undoClear }); lastUndo = null; await load(); say('Brought back ' + u.restored + (u.restored === 1 ? ' deliverable.' : ' deliverables.')); }
+      try { const u = await post('/api/deliverables/clear-undo', { undoToken: b.dataset.undoClear }); lastUndo = null; await load(); say('Brought back ' + u.restored + (u.restored === 1 ? ' result.' : ' results.')); }
       catch (e) {
         if (e.status === 404) lastUndo = null;   // the server no longer holds that clear (aged out, or used elsewhere): never offer it again
         b.disabled = false; say(e.message, true);
@@ -605,13 +631,43 @@
         });
       });
     }
-    async function load() {
-      const seq = ++loadSeq; say('Loading…');
+    /* LEFT OPEN, THE LIBRARY FOLLOWS THE WORK (0.17 live look, 2026-12-22): it went on saying NOTHING HERE YET over a file a chat had
+       just saved, until the window was reopened. A finished run, a delivered job and a build kept or discarded elsewhere are read
+       again quietly: no "Loading…", the message line and the keyboard's place stay. While a card is open, text is selected or a key asks
+       SURE? the new list waits until that is over: nothing closes under the reader. */
+    let lastView = '', failed = false, live = { again() {} };
+    const inUse = () => !!body.querySelector('.dlv-head.on, [data-armed="1"]') || U.selecting(list);
+    const viewOf = j => JSON.stringify([j.items, j.projects, j.kinds, j.summary, j.total]);
+    const FOLLOWS = ['agent.run.end', 'workitem.delivered', 'workshop.built', 'workshop.decided'];
+    // the key the keyboard is on, found again after the paint replaced its node
+    const placeOf = el => {
+      const card = el && el.closest && list.contains(el) ? el.closest('[data-i]') : null;
+      if (card) { const id = (rows[Number(card.dataset.i)] || {}).id; return () => { const at = rows.findIndex(x => x.id === id); return at < 0 ? null : list.querySelector('[data-i="' + at + '"] .dlv-head'); }; }
+      const homes = [rail, kindbar, head, list], name = el && homes.some(x => x.contains(el)) && ['project', 'kind', 'from', 'status', 'bucket'].find(k => el.dataset[k] != null);
+      if (!name) return null;
+      const value = el.dataset[name];
+      return () => homes.flatMap(x => Array.from(x.querySelectorAll('button'))).find(b => b.dataset[name] === value);
+    };
+    async function load(quietly) {
+      const quiet = quietly === true && msg.textContent !== 'Loading…';   // an event object (REFRESH, the filters) is a person asking
+      const seq = ++loadSeq; if (!quiet) say('Loading…');
+      if (filterToggle) {
+        const n = [status.value, project, kind, runFilter?.from].filter(Boolean).length;
+        filterToggle.textContent = 'FILTERS & TOOLS' + (n ? ' · ' + n : '');
+      }
       const url = '/api/deliverables?query=' + encodeURIComponent(runFilter && !runFilter.from ? runFilter.runId : q.value) + '&status=' + encodeURIComponent(status.value) + '&project=' + encodeURIComponent(project) + '&kind=' + encodeURIComponent(kind);
       try {
         const j = await fetch(url, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
         if (seq !== loadSeq) return;
+        if (quiet && inUse()) { live.again(); return; }   // opened while this was on its way
+        const view = viewOf(j);
+        if (quiet && failed) restoreMsg();   // the library could not be read before, and now it was
+        failed = false;
+        if (quiet && view === lastView) return;
+        lastView = view;
+        const place = quiet ? placeOf(document.activeElement) : null;
         rows = j.items || [];
+        if (lastDone && rows.some(r => r.id === lastDone.id && r.status !== lastDone.status)) { const was = lastDone.text; lastDone = null; if (msg.textContent === was) say(''); }   // the keep was undone since: the sentence goes too
         total = Number(j.total) || rows.length;   // the FULL match count — the list itself ships at most 500
         clearable = provableClearable(j, rows, total);   // before the run narrowing below: the server's view, not the run's
         // The backend's text search narrows the request; equality supplies the actual provenance boundary.
@@ -621,13 +677,15 @@
         projects = Array.isArray(j.projects) ? j.projects : [];   // an older sidecar simply sends none -> rail shows ALL WORK only
         kinds = Array.isArray(j.kinds) ? j.kinds : [];
         summary = j.summary || null;
-        render();
+        render(quiet);
+        if (place) place()?.focus({ preventScroll: true });
+        if (quiet) return;
         // The summary strip above already states the count. This line is for TRANSIENT status only — loading,
         // errors, and the result of an action — so a second standing count does not sit under it saying the
         // same number in different words. (The last clear's UNDO is an action result: it stays.)
         restoreMsg();
       }
-      catch (e) { say('Could not load the library: ' + e.message, true); }
+      catch (e) { if (!quiet && seq === loadSeq) { failed = true; say('Could not load the library: ' + e.message, true); } }
     }
     // DISCARD is irreversible (it deletes the Workshop files), so it asks — but with the station's own
     // 2-step arm/confirm, never `window.confirm`. A native dialog is OS chrome painted over the phosphor
@@ -637,7 +695,7 @@
     async function decide(r, act, b) {
       if (b.disabled) return;   // belt to the once-wiring: a second confirm on an in-flight decide is never a second POST
       b.disabled = true;
-      try { const j = await post('/api/workshop/decide', { agentId: r.agentId, runId: r.runId, decision: act }); lastUndo = null; if (typeof NeedsYou !== 'undefined' && NeedsYou.refreshFeeds) NeedsYou.refreshFeeds(true); say(j.decision === 'keep' ? ('Kept ' + r.title + (j.destPath ? ' in ' + j.destPath : '')) : ('Discarded ' + r.title)); await load(); }
+      try { const j = await post('/api/workshop/decide', { agentId: r.agentId, runId: r.runId, decision: act }); lastUndo = null; if (typeof NeedsYou !== 'undefined' && NeedsYou.refreshFeeds) NeedsYou.refreshFeeds(true); lastDone = j.decision === 'keep' ? { id: r.id, status: 'kept', text: 'Kept ' + r.title + (j.destPath ? ' in ' + j.destPath : '') } : { id: r.id, status: 'discarded', text: 'Discarded ' + r.title }; await load(); }
       catch (e) { b.disabled = false; say(e.message, true); }
     }
     /* ONE DRAWER OPEN AT A TIME — the same rule the OUTBOX accordion follows. Two open drawers turn a scannable
@@ -732,6 +790,7 @@
       if (headBtn) return toggleCard(headBtn);
       const b = ev.target.closest('button[data-act]'); if (!b) return; const card = b.closest('[data-i]'), r = rows[Number(card.dataset.i)]; if (!r) return;
       // "open the session this came from" — the run's real workstream, via the same seam the OUTBOX uses.
+      if (b.dataset.act === 'repeat') return RepeatWork.open(r, 'deliverables');
       if (b.dataset.act === 'session') {
         const sid = r.run && r.run.streamId;
         if (!sid) return say('That run did not record a session to open.', true);
@@ -783,6 +842,7 @@
     // the summary's "N need a decision" is a route, not a label — it drives the real status filter
     head.addEventListener('click', ev => {
       const b = ev.target.closest('button[data-status]'); if (!b) return;
+      expand(true);
       status.value = b.dataset.status || '';
       load();
     });
@@ -793,16 +853,18 @@
       try { const p = await post('/api/deliverables/cleanup-preview', { statuses: ['discarded', 'failed'] }); cleanup.innerHTML = '<div class="cfg-block"><b>CLEANUP PREVIEW</b><p>' + p.targets.length + ' discarded/failed lifecycle record(s) will be removed. ' + p.protected.length + ' pending, kept, or produced record(s) are protected. Files are not deleted.</p>' + (p.targets.length ? '<details class="dlv-clean-list"><summary>SEE THE ' + p.targets.length + ' RECORD' + (p.targets.length === 1 ? '' : 'S') + '</summary><ul>' + p.targets.map(r => '<li>' + esc(r.title) + ' · ' + esc(r.status) + ' · ' + esc(r.runId || r.id) + '</li>').join('') + '</ul></details>' : '') + '<div class="row dlv-acts"><button class="bb sm danger" id="dl-clean-apply" ' + (p.targets.length ? '' : 'disabled') + '>REMOVE EXACTLY THESE ' + p.targets.length + ' RECORDS</button><button class="bb sm" id="dl-clean-cancel">CANCEL</button></div></div>'; cleanup.querySelector('#dl-clean-cancel').addEventListener('click', () => { cleanup.innerHTML = ''; }); const apply = cleanup.querySelector('#dl-clean-apply'); if (apply) apply.addEventListener('click', async () => { try { const c = await post('/api/deliverables/cleanup', { statuses: p.statuses, fingerprint: p.fingerprint }); cleanup.innerHTML = '<div class="msg ok">Removed ' + c.removed + ' record(s). <button class="bb sm" id="dl-undo">UNDO</button></div>'; cleanup.querySelector('#dl-undo').addEventListener('click', async () => { const u = await post('/api/deliverables/cleanup-undo', { undoToken: c.undoToken }); say('Restored ' + u.restored + ' record(s).'); cleanup.innerHTML = ''; await load(); }); await load(); } catch (e) { say(e.message, true); } }); }
       catch (e) { say('Could not preview cleanup: ' + e.message, true); }
     });
-    body._deliverablesCleanup = revoke;
+    if (typeof StationUI !== 'undefined' && StationUI.h?.ownLive) StationUI.h.ownLive(body, 'files-preview', revoke);   // closing ends a preview that is still being fetched
     load();
+    if (typeof U !== 'undefined' && U.follow) live = U.follow(list, FOLLOWS, () => load(true), inUse);
+    if (live.stop && typeof StationUI !== 'undefined' && StationUI.h?.ownLive) StationUI.h.ownLive(body, 'files-live', live.stop);
   }
   function showStatus(body, st) {
     if (!body || typeof body._deliverablesShowStatus !== 'function') return false;
     body._deliverablesShowStatus(st); return true;
   }
-  function showRun(body, runId, label) {
+  function showRun(body, runId, label, itemId) {
     if (!runId || !body || typeof body._deliverablesShowRun !== 'function') return false;
-    body._deliverablesShowRun(runId, label); return true;
+    body._deliverablesShowRun(runId, label, itemId); return true;
   }
-  return { esc, safeMarkdown, plainLine, safeCsv, openUrl, fileHref, artifactPath, savedLocation, outsideNote, handleOpenClick, bucketOf, pillOf, agentLabel, agoOf, fmtSize, mount, showRun, showStatus, rowsForRun, BUCKETS };
+  return { esc, safeMarkdown, plainLine, safeCsv, openUrl, fileHref, openHref, revokePreview, artifactPath, savedLocation, outsideNote, handleOpenClick, bucketOf, pillOf, agentLabel, agoOf, fmtSize, mount, showRun, showStatus, rowsForRun, BUCKETS };
 });

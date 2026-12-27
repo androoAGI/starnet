@@ -3,7 +3,7 @@
    A first-time builder could not find the conveyors, was told three different things about what belts are, could not
    tell the five 1×1 junctions apart, and could not see whether a SPLITTER copies a job to every branch or makes the
    branches take turns (a JOINER somewhere downstream decides). Locked here, read from the shipped sources:
-     F1 — WORK › WORKFLOWS opens the conveyor builder (Build.openWorkflows), and REFIT's subtitle names workflow lines;
+     F1 — WORK › WORKFLOWS opens the conveyor builder (Build.openWorkflows), and Build names workflow lines and exposes Conveyors;
      F2 — one account of belts everywhere: belts ARE the workflow (no "optional", no "to watch", no "no belts required");
      P1 — the splitter's mode is said where the Commander looks: its Workflow panel section, its hover card, its tag;
      P2 — every machine on the shelf carries a wiring diagram, and the shelf is grouped the way work meets it;
@@ -21,13 +21,14 @@ const PropSprites = require('../frontend/app/propsprites.js');
 
 /* F1 — a door named for the job */
 const workMenu = html.slice(html.indexOf('data-group="work"'), html.indexOf('data-group="build"'));
-A.ok(/id="bb-automate" data-family="automate"[^>]*>[\s\S]{0,120}<b>AUTOMATE<\/b>/.test(workMenu) && /automate: \{ label: 'AUTOMATE', tabs: \[\s*\{ id: 'workflows', k: 'workflows', label: 'WORKFLOWS'/.test(read('frontend/app/stationui.js')), 'WORK menu has AUTOMATE, whose first tab is WORKFLOWS (ONE MENU, 2026-10-01)');
+A.ok(/id="bb-work"/.test(workMenu) && !/bb-menu|wh-tools|data-family/.test(workMenu), 'one Work button, no second picker');
 A.ok(/registerWindow\('workflows', 'WORKFLOWS'/.test(read('frontend/app/windows/workflows.js')) && !/bbWorkflows\.onclick/.test(app), 'WORKFLOWS opens its own docked window — send a job, read the result, change it (2026-09-30; never Build Mode)');
 A.ok(/const api = \{ init, open, openWorkflows,/.test(build), 'Build exports openWorkflows');
 const ow = build.slice(build.indexOf('function openWorkflows()'), build.indexOf('const api = {'));
 A.ok(/pendingGroup = 'workflow'/.test(ow) && /rebake\(\)/.test(ow) && /openFlowCard\(first\.id\)/.test(ow), 'it opens on the Conveyors tab, compiles, and docks the line’s panel');
-A.ok(/<b>BUILD MODE<\/b><small>[^<]*workflow lines<\/small>/.test(html), 'BUILD MODE’s subtitle names workflow lines');
-A.ok(/workflow:\s/.test(read('frontend/app/glossary.js')) && Glossary.has('workflow') && /INBOX[\s\S]*BAY[\s\S]*OUTBOX/.test(Glossary.lookup('workflow')), 'the glossary explains a workflow in the order work meets it');
+A.ok(/id="bb-build"[^>]*title="Build mode [^"]*workflow lines"[^>]*><span[^>]*>[^<]*<\/span>BUILD<\/button>/.test(html)
+  && build.includes("['workflow', 'Conveyors', ['line','belt']]"), 'BUILD describes workflow lines and opens a dedicated Conveyors tab');
+A.ok(/workflow:\s/.test(read('frontend/app/glossary.js')) && Glossary.has('workflow') && /INBOX[\s\S]*WORKSTATION[\s\S]*OUTBOX/.test(Glossary.lookup('workflow')), 'the glossary explains a workflow in the order work meets it');
 
 /* F2 — one account of belts */
 for (const [where, src] of [['tutorial', tutorial], ['catalog', props]]) {
@@ -35,8 +36,8 @@ for (const [where, src] of [['tutorial', tutorial], ['catalog', props]]) {
   A.ok(!/no belts required/.test(src) && !/the inbox is for watching/.test(src), where + ' never calls belts decoration');
 }
 const cat = id => PropSprites.CATALOG.find(c => c.id === id);
-A.ok(/Belts ARE the workflow/.test(cat('intake').desc), 'the INBOX card says belts are the workflow');
-A.ok(/one step of a workflow/.test(cat('bay').desc), 'the BAY card calls a bay one step of a workflow');
+A.ok(/Follow the belts from the INBOX through each WORKSTATION to the OUTBOX/.test(cat('intake').desc), 'the INBOX card explains the belt route');
+A.ok(cat('bay').label === 'WORKSTATION' && /one step of a workflow/.test(cat('bay').desc) && /several workstations without moving their home desk/.test(cat('bay').desc), 'bay saves still resolve to a workstation with one step and no desk move');
 
 /* P1 — the splitter says its mode */
 const plain = panel.slice(panel.indexOf('  function paintPlain(body, f, p) {'), panel.indexOf('  function paintFilter('));

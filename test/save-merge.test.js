@@ -85,6 +85,22 @@ const merge = (station, base, mine) => SaveMerge.merge(station, mine, Core.merge
   A.eq([r.overrode.length, r.lost.length], [0, 0], 'merge: nothing overridden, nothing lost');
 }
 
+// ---- a workflow's steps are one ordered list of at most six: two windows' edits never make a third list ----
+{
+  const id = 'wf_' + 'a'.repeat(24), step = (n, text) => ({ id: id + '_d' + n, aid: 'c1', text });
+  const base = station0();
+  base.station.meta = { workflows: [{ id, room: 'r1', name: 'Posts', mode: 'saved', tasks: [0, 1, 2, 3, 4].map(n => step(n, 'Step ' + n)) }] };
+  const flow = doc => doc.station.meta.workflows[0];
+  const station = clone(base), mine = clone(base);
+  flow(station).tasks.push(step('0a1b2c3d', 'Added in the other window')); flow(station).name = 'Posters';
+  flow(mine).tasks.push(step('4e5f6071', 'Added in this window'));
+  const r = merge(station, base, mine);
+  A.eq(flow(r.doc).tasks, flow(mine).tasks, 'steps: both windows added a sixth — the list saved now is kept whole, never seven steps');
+  A.eq(flow(r.doc).name, 'Posters', 'steps: the other window\'s rename stays');
+  A.ok(r.overrode.some(at => /workflows.*tasks/.test(at)), 'steps: counted as overrode');
+  A.ok(require('../frontend/app/pipeline.js').workflowRows(r.doc.station.meta.workflows).length === 1, 'steps: the merged workflow still opens in Work');
+}
+
 // ---- both changed one field: this window's (the newest edit) wins, counted; counters keep both; stamps the later ----
 {
   const base = station0();
@@ -107,11 +123,14 @@ const merge = (station, base, mine) => SaveMerge.merge(station, mine, Core.merge
   const mergeNoticeLine = new Function(app.slice(at, app.indexOf('\n  }\n', at) + 4) + '\nreturn mergeNoticeLine;')();
   const head = mergeNoticeLine({ inSession: true, first: true, lost: [] });
   A.ok(r.overrode.length > 0 && !/without undoing/.test(head), 'notice: never "without undoing the other window’s" — a same-field change of the other window was just replaced: ' + head);
-  A.ok(/where you changed the same setting, name or crew detail in both windows, this window’s version is used/.test(head) && /what only the other window changed stays/.test(head), 'notice: says what stays and what this window replaces');
+  A.ok(/where you changed the same setting, name or crew detail in both, this window’s version is used/i.test(head) && /what only the other window changed stays/i.test(head) && /reload to see its changes/i.test(head), 'notice: says what stays and what this window replaces');
   // both windows' new turns are in General ('theirs 1' and 'mine 1', above), the counters kept both additions and the stamp
   // is the other window's: the notice says the messages are all kept and never that every both-changed thing is this window's
   const kept = contents(sess(r.doc, 'general'));
-  A.ok(kept.indexOf('theirs 1') !== -1 && kept.indexOf('mine 1') !== -1 && /messages both windows added to one session are all kept/.test(head), 'notice: says the messages both windows added to one session are all kept, as the merge just kept them: ' + head);
+  A.ok(kept.indexOf('theirs 1') !== -1 && kept.indexOf('mine 1') !== -1 && /messages added in both are all kept/.test(head), 'notice: says the messages both windows added to one session are all kept, as the merge just kept them: ' + head);
+  // a card on screen holds ten lines of about 28 letters: the words that matter stood past its end (live look 12-23)
+  A.ok(head.length <= 240, 'notice: fits its card whole, ' + head.length + ' letters');
+  A.ok(/^1 change from this window could not go into the station file, because another window deleted “Plans”/.test(mergeNoticeLine({ inSession: true, first: true, lost: [{ name: 'Plans' }], kept: 'k.json' })), 'notice: a change that was lost comes first');
   A.ok(!/where both windows changed the same thing/.test(head), 'notice: never that everything both windows changed is this window’s (usage kept both additions, lastActiveAt is the other window’s)');
 }
 
@@ -268,5 +287,37 @@ const merge = (station, base, mine) => SaveMerge.merge(station, mine, Core.merge
     A.eq(Core.mergeRefusal(SaveMerge.write(clone(body), { saveStore: locked, agentId: 'agent', now }).body), 'passing', 'write: a station file locked right now is asked again, never latched');
     A.eq(SaveMerge.write(Object.assign(clone(body), { _saveMerge: { by: 'w-a' } }), { saveStore: store, agentId: 'agent', now }).status, 400, 'write: a merge without its description is a bad request');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
-  A.report('save-merge');
+  /* TWO WINDOWS OF ONE STATION BUILD AT THE SAME TIME, with the real floor. Each window numbered its next thing from the same counter, so A's desk
+   and B's plant were both p17: the later save put one in the place of the other. And the list of rooms was one window's: a room was in the save and
+   on no screen. Each window now numbers from a place of its own (app.js startHistory), and the merge keeps every room in the list. */
+{
+  const WM = require('../frontend/app/worldmodel.js'), Core = require('../frontend/app/cloudsavecore.js');
+  const M = require('../sidecar/save-merge.js');
+  const copy = v => JSON.parse(JSON.stringify(v));
+  const base = { schema: 'x', version: 1, updatedAt: 1, agent: { id: 'agent' }, agents: [{ id: 'agent' }], workstreams: [], station: WM.create(WM.starterDoc()).serialize() };
+  const skipOf = /station\.startHistory\?\.\(([^;]*)\);/.exec(require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/app.js'), 'utf8'))[1];
+  const windowOf = (edit) => { const st = WM.deserialize(copy(base.station)); st.startHistory(eval(skipOf)); edit(st); return { ...copy(base), updatedAt: 2, station: st.serialize() }; };
+  const both = (a, b) => { const A1 = windowOf(a), B1 = windowOf(b); const r = M.merge(A1, B1, Core.mergeDelta(base, B1), {}); return { a: A1.station, b: B1.station, out: r.doc.station, r }; };
+  const free = (st, t, w) => { const room = st.roomById(st.spawnRoomId()).rects[0]; for (let y = room.y1; y <= room.y2; y++) for (let x = room.x1; x <= room.x2; x++) { const p = st.addProp({ t, x, y, w, h: 1, block: true }); if (p.ok) return p; } throw new Error('no room for ' + t); };
+  const added = st => st.props.filter(p => !base.station.props.some(q => q.id === p.id));
+
+  let m = both(st => { st.assignPropAgent(free(st, 'console', 2).id, 'nova'); }, st => { free(st, 'plant', 1); });
+  A.eq(added(m.out).map(p => p.t + ':' + (p.agentId || '')).sort(), ['console:nova', 'plant:'], 'a console with its agent in one window, a plant in the other: the station has both');
+  m = both(st => A.ok(st.addRoom({ kind: 'lab', rects: [{ x1: -12, y1: 0, x2: -4, y2: 8 }] }).ok, '(a room left)'), st => A.ok(st.addRoom({ kind: 'factory', rects: [{ x1: 22, y1: 0, x2: 30, y2: 8 }] }).ok, '(a room right)'));
+  A.eq(Object.values(m.out.rooms).map(r => r.kind).sort(), [...Object.values(base.station.rooms).map(r => r.kind), 'factory', 'lab'].sort(), 'a room in each window: both are there');
+  A.eq([...m.out.order].sort(), Object.keys(m.out.rooms).sort(), 'and the list of rooms names every one of them');
+  A.eq(WM.deserialize(copy(m.out)).projectGeometry() != null, true, 'the merged floor opens');
+  m = both(st => { free(st, 'plant', 1); st.addRoom({ kind: 'lab', rects: [{ x1: -12, y1: 0, x2: -4, y2: 8 }] }); }, st => { st.addRoom({ kind: 'lab', rects: [{ x1: 22, y1: 0, x2: 30, y2: 8 }] }); });
+  A.eq([m.out.order.length, m.r.overrode], [base.station.order.length + 2, []], 'nothing of either window is reported as replaced');
+  A.ok(m.out._nid >= Math.max(m.a._nid, m.b._nid), 'the next free number is past both windows');
+  const names = m.out.order.slice(-2).map(id => m.out.rooms[id].name);
+  A.ok(names.every(n => /-\d\d$/.test(n)), 'a room is still named by a short number: ' + names.join(', '));
+  // one window takes a room away while the other adds one
+  const two = copy(base); { const st = WM.deserialize(copy(base.station)); st.addRoom({ kind: 'lab', rects: [{ x1: -12, y1: 0, x2: -4, y2: 8 }] }); two.station = st.serialize(); }
+  const edit2 = f => { const st = WM.deserialize(copy(two.station)); st.startHistory(eval(skipOf)); f(st); return { ...copy(two), updatedAt: 2, station: st.serialize() }; };
+  const gone = two.station.order.at(-1), plus = edit2(st => st.addRoom({ kind: 'factory', rects: [{ x1: 22, y1: 0, x2: 30, y2: 8 }] })), less = edit2(st => st.removeRoom(gone));
+  for (const [x, y] of [[plus, less], [less, plus]]) { const out = M.merge(x, y, Core.mergeDelta(two, y), {}).doc.station; A.eq([out.order.includes(gone), out.order.length], [false, two.station.order.length], 'a room one window removed stays removed, the new one is listed'); }
+}
+
+A.report('save-merge');
 })().catch(e => { console.log('FAIL: unhandled ' + (e && e.stack || e)); process.exit(1); });

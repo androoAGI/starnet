@@ -63,16 +63,18 @@ many of these — they win on any wording conflict.
     One predicate decides it everywhere: `sidecar/execution-profiles.js` `reachesWholeHost` / `fencesHost`.
     Asked for by a user running unattended "departments" who wanted no approvals but not their whole PC.
   - **Confirmed 2026-12-05 (Andrew, v0.15.4 audit B1 — `test/upgrade/scenarios/full-access-reach.js`):**
-    The 6 `CARRIED` upgrade checks on `v0.15.5+` stay fenced by design. An existing Full Access agent whose
-    reach was left on the unpicked default (`TRUSTED PROJECT`) is **not** silently migrated to whole-computer
-    reach on upgrade: outside-workspace reads/writes ask on a watched run and are refused unattended, and
-    drive-absolute host paths (`C:\…`) stay refused in the terminal unless the owner explicitly switches that
-    agent's reach to `THIS COMPUTER`.
+    A Full Access agent whose owner put it on `TRUSTED PROJECT` stays fenced through every update:
+    outside-workspace reads and writes ask on a watched run and are refused unattended, and the owner alone
+    switches it to `THIS COMPUTER`. The scenario checks that with an agent fenced on purpose. (Wording corrected
+    2026-12-23: this entry also said an agent on the unpicked default is not moved. The entries of 11-20 and
+    11-25 below move those once, and the code since 0.15.5 does.)
   - **Confirmed 2026-12-05 (Andrew, v0.15.4 audit B3 — `test/upgrade/scenarios/routine-grants.js`):**
-    The 2 `CARRIED` upgrade checks on `v0.15.5+` stay fenced by design. Changing an agent's model withholds
-    its previously granted unattended routine permissions (`sidecar/index.js:7471`) until the Commander
-    explicitly re-grants them for the new model. The routine list UI must truthfully surface those withheld
-    grants as paused/stale rather than active (tracked in `qa/bugs/dd1a4a68-routine-list-still-shows-unattended-grants-after.md`).
+    Changing an agent's model withholds the unattended permissions its routine was given
+    (`sidecar/routine-access.js`) until the Commander confirms them for the new model. The schedule says its
+    access is paused, and one yes at the desk gives it back; the scenario checks both. **A Full Access agent needs
+    no saved permission, so its scheduled script keeps running after a model change, as its commands always did**
+    (built 2026-12-23 for the 0.17.0 review; the 12-05 note had counted that check among those withheld by
+    design; Andrew to confirm).
   - **Amended 2026-11-19 (Andrew) — FULL POWER NEVER ASKS.** "Full power is full power": once the Commander
     sets an agent to Full Access (or turns FULL BYPASS on) it stays zero prompts, for every tool, whatever the run
     has read. 0.15.2 and 0.15.3 (GHSA-2hpj #2 and #6) asked before EVERY shell command, and before a request that
@@ -421,7 +423,8 @@ many of these — they win on any wording conflict.
 ## Build mode / conveyors (Andrew, 2026-10-10/11)
 
 - SEND TO is an OUTBOX pointer to another line’s INBOX, never a belt. Each finished job starts that line’s own job with its own crew and budget; circles are refused.
-- SELECT MOVES: MOVE is retired. Click selects; a selected piece dragged onto open floor moves. A single machine dropped onto another machine connects them, selected or not. An unselected machine dragged onto open floor lays a belt. Shift+drag moves.
+- SELECT MOVES: MOVE is retired. Click selects; ANY piece dragged moves, selected or not, its belts following (Andrew, 2026-12-21: a drag must not "always assume you are trying to connect belts, even if the user wants to simply move the prop"; until then an unselected machine dragged onto open floor laid a belt). A single machine dropped right ON another machine connects them. Shift+drag only ever moves.
+- BELT DRAWS BELTS (Andrew, 2026-12-21: a dragged belt must "configure it itself"): with BELT on (its button, or B) a drag from a machine, or beside it, to a machine, or beside it, routes and connects itself wherever the two stand. It stays on until it is put down.
 - THE HAND: Conveyors hotbar keys 1–8 pick pieces, right-click removes, Q copies the pointed piece. PICK WHAT GOES HERE is a docked station window, never a popover.
 - Hold Alt for the floor’s junction settings and SEND TO overlay; keep the one-voice display rule.
 - No belt may close a work-line circle except a LOOP’s valid back lane. Copying a line preserves its internal settings and crew, not external SEND TOs, project folders or triggers.
@@ -456,3 +459,13 @@ Release note and final report wording, per Q35. Written 2026-11-05; test/forgott
 - **Gemini.** The GEMINI (GOOGLE) sign-in built on 2026-11-22 (provider `gemini-oauth`: the Gemini CLI's public client on Google's Code Assist backend) is pulled from 0.15.5 on his "Pull it first". Google's terms name that use as grounds for suspending the account, and Google has refused personal accounts there since 2026-06-18. It never shipped in a public version. This replaces his 2026-11-25 answer ("Add a warning line").
 - **What pulled means.** It is not a provider, the station serves none of its routes, and no door offers it (SETTINGS, the first-run screen, the model picker, the terminal). `test/gemini-oauth-pulled.test.js` holds that. Its modules are still in the tree and reached by nothing; removing them is cleanup. The same answer covers driving Google's Antigravity CLI headless.
 - **The supported route.** A Gemini API key under GEMINI.
+
+## Antigravity as Overseer or crewmate (Andrew, 2026-12-09 and 2026-12-18)
+- **The route.** The user's own installed, unmodified `agy` runs a whole conversation or assignment over `agy acp` with its OWN tools. StarNet never calls it as a model in its own loop (Antigravity terms §6: no "raw model proxy for an external agent loop"), never reads, stores or relays its sign-in, and never spoofs its user agent. Sign-in is agy's own `agy acp --login`. This lifts the 11-29 "no agy route" line for this shape only.
+- **Reach follows StarNet's posture.** FULL ACCESS + THIS COMPUTER on an owner run = `--dangerously-skip-permissions`; FULL ACCESS fenced to a TRUSTED PROJECT = `--sandbox --add-dir <project>`; everything else = `--sandbox` and agy asks. A run started by outside content, a group or non-owner sender, or on a remote machine never skips: its asks meet a human card or a deny.
+- **Asks are StarNet approval cards.** Each agy permission ask is a fresh card (once or deny, never a stored grant); a dispatched agy worker asks on its lead's card; an unattended run denies.
+- **Money.** An agy run is a plan run: $0 on RUNS, its quota windows on USAGE as `agy usage` reports them. No learning pass runs on an agy run.
+- **Where it is picked (12-18).** Antigravity is available to an Overseer from first run, Settings, and COMMS and to crew members from Recruit and the dossier. The terminal shares the sign-in, model list and introduction. Setup uses an isolated ACP conversation with no crew tools or permission approvals. Automated planning and other internal model calls require a separate, explicitly chosen model.
+- **Handoffs.** A disconnected specialist on either side of an Antigravity handoff must reconnect or have its model explicitly changed before a retry. A local owner can list the crew even with the station window closed. Only the active turn may use its crew link.
+- **The crew link (phase 3, 12-15).** agy gets ONE StarNet MCP server (`sidecar/agy/crew-mcp.js`) with four tools that are StarNet tools: crew_list = team.config, crew_dispatch / crew_message = team.dispatch (foreground / background), memory_search = notebook.read. Never a permission answer, a channel send or a setting. Its token is minted per agy conversation and honoured only while that conversation's run is live; each call runs through that run's own dispatch (grants, taint, consent, budget).
+- **AI Ultra sign-in for StarNet's own loop** stays off until Google lists StarNet in its third-party pilot.

@@ -9,7 +9,7 @@
     "full-access-reach/routine-read-outside",
     "full-access-reach/routine-write-outside",
     "full-access-reach/routine-shell-drive-path",
-    "routine-grants/granted-routine-runs-after-model-change",
+    "routine-grants/granted-routine-runs-or-says-why-after-model-change",
     "routine-grants/script-routine-runs-after-model-change",
     "unsettled-receipt/routine-runs"
   ]

@@ -471,6 +471,51 @@ const iso = cron._internals.iso;
   A.eq(regened[0].enabled, true, 'resume after a real reschedule re-arms');
   A.eq(regened[0].nextRunAt, iso(T0 + HOUR + 2 * HOUR), 'and the new time is the one that arms');
   A.eq(cron.planTick(regened, T0 + HOUR + 2 * HOUR + 1).fire.length, 1, 'planTick fires the recommitted one-shot');
+
+  let failed = store.createJob([], { name: 'one', prompt: 'p', schedule: sched }, { id: 'os2', now: T0 });
+  failed = store.markRun(failed, 'os2', { manual: true, runId: 'early', status: 'ok' }, { now: T0 + 1 });
+  failed = store.markRun(failed, 'os2', { runId: 'failed', status: 'error', reason: 'error' }, { now: T0 + MIN });
+  A.eq([failed[0].state, store.resumeJob(failed, 'os2', { now: T0 + HOUR })[0].enabled], ['error', false], 'Enable cannot re-arm a settled failure');
+  const retry = store.updateJob(failed, 'os2', { schedule: fresh }, { now: T0 + HOUR });
+  A.eq([retry[0].state, retry[0].lastRunAt, retry[0].enabled], ['paused', null, false], 'Reschedule clears the failed state even when an early press supplies the displayed run time');
+  A.eq(store.resumeJob(retry, 'os2', { now: T0 + HOUR })[0].nextRunAt, iso(T0 + 3 * HOUR), 'Enable now arms the new time');
+}
+
+// ---- HOW MANY TIMES GOES WITH THE KIND OF SCHEDULE: a one-time routine moved to "every day" kept "1 time", ran once and switched itself off ----
+{
+  const once = (at) => cron.parseSchedule('in 1m', at), daily = cron.parseSchedule('every 1h', T0), other = cron.parseSchedule('every 2h', T0);
+  const make = (schedule, repeat) => store.createJob([], { name: 'n', prompt: 'p', schedule, repeat }, { id: 'hm', now: T0 });
+  const move = (jobs, patch, at) => store.updateJob(jobs, 'hm', patch, { now: at || T0 });
+  const run = (jobs, at) => store.markRun(jobs, 'hm', { runId: 'r' + at, status: 'ok', reason: 'done' }, { now: at });
+  const is = (jobs) => [jobs[0].enabled, jobs[0].state, jobs[0].repeat.times, jobs[0].repeat.completed];
+
+  let jobs = move(make(once(T0)), { schedule: daily });
+  A.eq(is(jobs), [true, 'scheduled', null, 0], 'one time -> repeating: it repeats');
+  for (let i = 1; i < 4; i++) jobs = run(jobs, T0 + i * HOUR);
+  A.eq(is(jobs), [true, 'scheduled', null, 3], 'and it is still on after three runs');
+  jobs = move(jobs, { schedule: once(T0 + 4 * HOUR) }, T0 + 4 * HOUR);
+  A.eq(is(jobs), [true, 'scheduled', 1, 0], 'repeating -> one time: once');
+  A.eq(is(run(jobs, T0 + 5 * HOUR)), [false, 'completed', 1, 1], 'and it is over after that one run');
+
+  jobs = run(make(once(T0)), T0 + MIN);   // over, then given a repeating schedule: ENABLE has something to switch on, and it stays on
+  jobs = move(jobs, { schedule: daily }, T0 + HOUR);
+  A.eq(is(jobs), [false, 'paused', null, 0], 'a one-time routine that is over and gets a repeating schedule waits for ENABLE');
+  jobs = store.resumeJob(jobs, 'hm', { now: T0 + HOUR });
+  A.eq(is(run(run(jobs, T0 + 2 * HOUR), T0 + 3 * HOUR)), [true, 'scheduled', null, 2], 'switched on it keeps running');
+
+  jobs = run(make(daily, { times: 3 }), T0 + HOUR);
+  A.eq(is(move(jobs, { schedule: other }, T0 + HOUR)), [true, 'scheduled', 3, 1], 'a chosen number of runs is kept over a new time, with the runs it had');
+  jobs = run(run(jobs, T0 + 2 * HOUR), T0 + 3 * HOUR);
+  A.eq(is(jobs), [false, 'completed', 3, 3], '(all three are used)');
+  A.eq(is(move(jobs, { schedule: other }, T0 + 4 * HOUR)), [false, 'paused', 3, 0], 'a new time after that starts the chosen number afresh');
+  A.eq(is(move(make(daily, { times: 1 }), { schedule: other })), [true, 'scheduled', 1, 0], 'one chosen run that is still owed stays one');
+  A.eq(is(move(make(once(T0)), { schedule: daily, repeat: { times: 4 } })), [true, 'scheduled', 4, 0], 'a number given with the new schedule counts');
+  A.eq(is(move(make(once(T0)), { schedule: once(T0 + HOUR) })), [true, 'scheduled', 1, 0], 'one time -> another time stays one time');
+  A.eq(is(move(make(daily, { times: 2 }), { name: 'other' })), [true, 'scheduled', 2, 0], 'an edit without a schedule touches no number');
+
+  jobs = make(daily, { times: 1 });   // what 0.16 left on disk: moved to repeating, run once, switched itself off
+  jobs = move(run(jobs, T0 + HOUR), { schedule: other }, T0 + 2 * HOUR);
+  A.eq(is(jobs), [false, 'paused', null, 0], 'a routine the old fault switched off runs on once it is rescheduled');
 }
 
 // ---- armAt NaN safety (bug-sweep 2026-08-28): a corrupt schedule arms to null, never throws iso(NaN) ----

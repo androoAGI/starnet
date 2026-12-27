@@ -84,9 +84,17 @@ A.ok(/approve|suggestions/i.test(Au.describe({ initiative: 'propose' })), 'descr
 A.ok(/3 small jobs/i.test(Au.describe({ initiative: 'leash', reach: 'sandbox', leashPerDay: 3 })), 'describe(leash) names the daily allowance');
 A.ok(/freely toward your goals/i.test(Au.describe({ initiative: 'free', reach: 'sandbox' })), 'describe(free) says it works freely');
 A.ok(/up to 7 jobs a day/i.test(Au.describe({ initiative: 'free', reach: 'sandbox', leashPerDay: 7 })), 'describe(free) also names the daily leash cap (full autonomy is honest about the pace)');
-A.ok(/nothing leaves the machine/i.test(Au.describe({ initiative: 'free', reach: 'sandbox' })), 'describe(sandbox) is explicit that nothing leaves');
+// hold 0.17.0 item 22: no host gate holds an away job back at LOCAL ONLY (test/reach-levels.e2e.test.js asks a real station), so the
+// line says what is left, what still can go out, and where the model runs, and never that nothing leaves
+for (const reach of Au.REACH) {
+  const line = Au.describe({ initiative: 'free', reach });
+  A.ok(!/nothing leaves|never leaves|stays on (?:this|the|your) (?:machine|computer)/i.test(line), 'describe(' + reach + ') never promises that nothing leaves');
+  A.ok(/The AI model runs wherever you connected it/.test(line), 'describe(' + reach + ') says apart where the model runs');
+}
+A.ok(/no tools and no files/.test(Au.describe({ initiative: 'free', reach: 'observe' })), 'describe(observe): a draft, no tools, no files');
+A.ok(/told not to send or publish, but an agent on FULL ACCESS still can/.test(Au.describe({ initiative: 'free', reach: 'sandbox' })), 'describe(sandbox) names who can still send');
 // call #57 (org pass 10-14): the work lands somewhere REAL — a new ⚒ session, or LAST REPORT for a draft — never "your desk"
-A.ok(/new session in your rail/.test(Au.describe({ initiative: 'leash', reach: 'sandbox' })) && /LAST REPORT below/.test(Au.describe({ initiative: 'leash', reach: 'sandbox' })), 'describe(leash) names the real destinations');
+A.ok(/new session in CREW/.test(Au.describe({ initiative: 'leash', reach: 'sandbox' })) && /LAST REPORT below/.test(Au.describe({ initiative: 'leash', reach: 'sandbox' })), 'describe(leash) names the real destinations');
 A.ok(!/⚒|SETTINGS ›/.test(Au.describe({ initiative: 'leash', reach: 'sandbox' })), 'describe carries no fallback-font glyph and no breadcrumb to the AUTONOMY page it is shown on');
 A.ok(!/desk/i.test(Au.describe({ initiative: 'free', reach: 'reach' })), 'describe never points at a desk that does not exist');
 A.ok(/send|publish|external/i.test(Au.describe({ initiative: 'free', reach: 'reach' })), 'describe(reach) is explicit it can act externally');

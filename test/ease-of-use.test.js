@@ -38,16 +38,21 @@ assert.ok(W.search('needle').some(r => r.id === 'cron-one'), 'collapsed history 
 // Exercise the actual async renderer at its backend seam, including overrides and failed reads.
 const source = fs.readFileSync(require.resolve('../frontend/app/stationui.js'), 'utf8');
 const accessFn = source.slice(source.indexOf('  function loadEffectiveAccess('), source.indexOf('  function fileCard('));
-async function renderAccess(response, rejects = false, connected = true, posture = null) {
+async function renderAccess(response, rejects = false, connected = true, posture = null, brief = false) {
+  if (response?.authority) response.authority = {agentId: 'nova', name: 'nova', source: response.authority.unrestricted ? 'station' : null,
+    profile: response.authority.unrestricted ? 'station-gear' : 'trusted-project', ...response.authority};
   const actions = {}, target = { innerHTML: '', textContent: '', querySelector(s) { return actions[s] ||= {}; } };
-  const summary = { textContent: 'checking' }, paths = [];
-  const context = { World: { heroCaps: () => [{ objectType: 'cabinet' }] }, esc: s => String(s),
+  const summary = { textContent: 'checking' }, group = {}, profile = {}, paths = [];
+  target.hasAttribute = () => brief;
+  const unread = [];
+  const context = { sayUnread: (host, words, again) => { host.textContent = words; unread.push(again); }, World: { heroCaps: () => [{ objectType: 'cabinet' }] }, esc: s => String(s),
     Harness: { api: { get: path => { paths.push(path); return rejects ? Promise.reject(Error('offline')) : Promise.resolve(response); } } },
     openTerm() {}, agentPostureOf: () => posture };
   vm.createContext(context); vm.runInContext(accessFn, context);
-  context.loadEffectiveAccess({ isConnected: connected, querySelectorAll: () => [target], querySelector: s => s.includes('ag-setup-val') ? summary : null }, { id: 'nova' });
+  context.loadEffectiveAccess({ isConnected: connected, querySelectorAll: () => [target], querySelector: s => s.includes('ag-setup-val')
+    ? (s.includes('ag-execution-card') ? profile : summary) : s.includes('cf-group-summary') ? group : null }, { id: 'nova' });
   await new Promise(resolve => setImmediate(resolve));
-  return { target, summary, paths };
+  return { target, summary, group, profile, paths, unread };
 }
 (async () => {
   let out = await renderAccess({ authority: { unrestricted: true, approvalLabel: 'FULL ACCESS', filesystemLabel: 'Whole computer', profileLabel: 'STATION GEAR', revoke: 'Turn off override' },
@@ -56,16 +61,27 @@ async function renderAccess(response, rejects = false, connected = true, posture
   assert.match(out.target.innerHTML, /AVAILABLE/);
   assert.doesNotMatch(out.target.innerHTML, /SWITCHED OFF|risky actions may ask/);
   // org P21: the summary speaks the ONE ACCESS posture words
-  assert.equal(out.summary.textContent, 'FULL POWER', 'the narrow tile reads the posture word alone; its meaning rides the tip');
+  assert.equal(out.summary.textContent, 'FULL ACCESS', 'the narrow tile reads the posture word alone; its meaning rides the tip');
   out = await renderAccess({ authority: { unrestricted: false, approvalLabel: 'ASK', filesystemLabel: 'Project folders', profileLabel: 'TRUSTED PROJECT', revoke: '' }, toolsets: [] },
     false, true, { approval: 'ask', label: 'LET IT WORK' });
   assert.equal(out.summary.textContent, 'LET IT WORK', 'an asking agent reads its posture');
   out = await renderAccess({ authority: { unrestricted: false, approvalLabel: 'ASK', filesystemLabel: 'Project folders', profileLabel: 'TRUSTED PROJECT', revoke: '' }, toolsets: [] },
-    false, true, { approval: 'full', label: 'FULL POWER' });
-  assert.equal(out.summary.textContent, 'custom', 'a saved FULL POWER the live authority contradicts never reads FULL POWER');
+    false, true, { approval: 'full', label: 'FULL ACCESS' });
+  assert.equal(out.summary.textContent, 'custom', 'a saved FULL ACCESS the live authority contradicts never reads FULL ACCESS');
+  for (const profile of ['remote-ssh', 'trusted-project']) {
+    out = await renderAccess({authority:{unrestricted:false, source:'agent', profile, profileLabel:profile}, toolsets:[]},
+      false, true, {approval:'ask',label:'CHECK WITH ME'}, true);
+    assert.match(out.target.innerHTML, /FULL ACCESS/, 'Brief honors a fenced or remote Full agent');
+    assert.equal(out.group.textContent, 'FULL ACCESS');
+    assert.equal(out.profile.textContent, profile);
+  }
+  out = await renderAccess({authority:{agentId:'other',source:'agent',profile:'this-computer'},toolsets:[]});
+  assert.equal(out.group.textContent, 'unavailable', 'a replaced agent cannot inherit a previous answer');
   out = await renderAccess(null, true);
   assert.match(out.target.textContent, /could not be checked/);
   assert.equal(out.summary.textContent, 'unavailable');
+  assert.equal(out.unread.length, 1); out.unread[0](); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(out.paths.length, 2, 'the failed check can be asked for again, there and then');
   out = await renderAccess({}, false, false);
   assert.equal(out.target.innerHTML, '', 'late responses cannot repaint a closed or switched dossier');
   console.log('ease-of-use: grouping, persistence, search and effective access passed');

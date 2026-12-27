@@ -22,6 +22,7 @@
 
 const { note } = require('../failopen.js');
 
+const { TaskIntent } = require('../../frontend/app/fork.js');
 const REMOTE_DECISIONS = new Set(['once', 'session', 'deny']);
 
 function makeApprovals(deps) {
@@ -42,7 +43,7 @@ function makeApprovals(deps) {
       runId: String(o.runId || ''), promptId: String(o.promptId || ''), agentId: String(o.agentId || ''),
       surface: o.surface === 'channel' || o.surface === 'remote' ? o.surface : 'desk',
       tool: clip(o.tool || 'tool', 80), scope: clip(o.scope || 'write', 20), argsSummary: clip(o.argsSummary, 4000),
-      exactCommand: o.exactCommand === true,
+      exactCommand: o.exactCommand === true, quiet: o.quiet === true,
       createdAt: now(), finish: o.finish
     };
     open.set(k, e);
@@ -60,6 +61,7 @@ function makeApprovals(deps) {
     const row = { runId: e.runId, promptId: e.promptId, agentId: e.agentId, surface: e.surface, tool: e.tool, scope: e.scope,
       argsSummary: e.argsSummary, kind: e.tool === 'brief.ask' ? 'question' : 'approval', createdAt: e.createdAt };
     if (e.exactCommand) row.exactCommand = true;   // additive (GHSA-2hpj #4)
+    if (e.quiet) row.quiet = true;   // additive: listed again after a restart, no new news
     return row;
   }
 
@@ -76,7 +78,7 @@ function makeApprovals(deps) {
 
   function answer(runId, promptId, decision) {
     let d = String(decision || '');
-    if (!REMOTE_DECISIONS.has(d)) return { ok: false, error: 'a phone can approve once or for this session, or deny. Standing grants are made at the desk.' };
+    if (!REMOTE_DECISIONS.has(d)) return { ok: false, error: 'a phone can approve once or for this task, or deny. Standing grants are made at the desk.' };
     const e = open.get(keyOf(runId, promptId));
     if (!e) return { ok: false, error: 'that request was already answered or has expired' };
     if (e.tool === 'brief.ask' && d !== 'deny') return { ok: false, error: 'this is a question — answer it with text' };
@@ -88,11 +90,13 @@ function makeApprovals(deps) {
   }
 
   function reply(runId, promptId, text) {
-    const t = String(text == null ? '' : text).trim().slice(0, 4000);
+    const t = String(text == null ? '' : text).trim();
     if (!t) return { ok: false, error: 'the answer is empty' };
     const e = open.get(keyOf(runId, promptId));
     if (!e) return { ok: false, error: 'that question was already answered or has expired' };
     if (e.tool !== 'brief.ask') return { ok: false, error: 'this is an approval — approve or deny it' };
+    const issue = TaskIntent.answerIssue(t);
+    if (issue) return { ok: false, error: issue };
     take(runId, promptId);
     try { e.finish({ __clarify: true, text: t }); } catch (err) { note('remote.approvals.finishReply', err); }
     return { ok: true };

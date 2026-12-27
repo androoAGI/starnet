@@ -192,9 +192,9 @@ const frozen = s => JSON.stringify(s.serialize()) + '|' + s.getSeq() + '|' + s.c
   const s = fresh();
   const id = add(s, 'bay', 40, 10);
   const u = s.undo();
-  A.ok(u.ok && u.label === 'BAY' && u.rects.length === 1 && u.rects[0].x1 === 40 && u.rects[0].y2 === 11, 'an undo hands back its word (read off the diff) and the footprint it took back');
+  A.ok(u.ok && u.label === 'WORKSTATION' && u.rects.length === 1 && u.rects[0].x1 === 40 && u.rects[0].y2 === 11, 'an undo hands back its word (read off the diff) and the footprint it took back');
   const r = s.redo();
-  A.ok(r.ok && r.label === 'BAY' && s.propById(id), 'redo says the same');
+  A.ok(r.ok && r.label === 'WORKSTATION' && s.propById(id), 'redo says the same');
   const t = s.transact(() => s.addProp({ t: 'plant', x: 45, y: 10, w: 1, h: 1 }), 'A PLANT');
   A.ok(t.ok && s.undo().label === 'A PLANT', 'a transact may name its own slot');
   let n = 0; while (s.undo().ok && n < 200) n++;
@@ -232,8 +232,8 @@ const frozen = s => JSON.stringify(s.serialize()) + '|' + s.getSeq() + '|' + s.c
   const down = fn('onDown');
   A.ok(/const held = !!\(drag \|\| connectFrom \|\| connectTo \|\| dupe \|\| hand \|\| touchArm \|\| dropPick \|\| tool !== 'select'\);/.test(down) && /if \(!held && removeAt\(ev\)\) return;/.test(down), 'right-click removes ONLY with nothing held, armed or live — otherwise it puts down / deselects as before');
   A.ok(/if \(station\.beltAt\(w\.tx, w\.ty\)\) \{ drag = \{ mode: 'beltpress'/.test(down), 'a press on a belt can become a branch (the belt card waits for the release)');
-  // (SELECT MOVES, 10-11: a SELECTED machine dragged moves — only an unselected one lays a belt)
-  A.ok(/drag\.mode=\(!drag\.add&&!drag\.sel&&beltSource\(drag\.propId\)\)\?'handbelt':'propmove';/.test(build), 'an unselected workflow machine dragged lays a belt; selected, with Shift (or any other prop) it moves');
+  // (a piece dragged MOVES, selected or not — Andrew 2026-12-21; belts are drawn with the BELT tool, or by letting go ON a machine)
+  A.ok(/if\(drag\.mode==='selectpress'&&drag\.moved&&slipped\)drag\.mode='propmove';/.test(build), 'any piece dragged moves, selected or not');
   A.ok(/if \(d\.mode === 'beltpress'\) return openBeltCard\(/.test(fn('onUp') + fn('upCommit')), 'a belt CLICKED still opens its card');   // (onUp hands the release to upCommit, then re-says the cursor)
   const rm = fn('removeAt');
   A.ok(/if \(p && isConveyorPiece\(p\)\)/.test(rm) && /if \(p\) return false;/.test(rm) && /return removeBeltAt\(w\.tx,w\.ty,ev\)/.test(rm) && /station\.removeLinkAt\(w\.tx, w\.ty\)/.test(build), 'right-click removes a conveyor piece or a whole belt — never furniture');
@@ -282,14 +282,14 @@ const frozen = s => JSON.stringify(s.serialize()) + '|' + s.getSeq() + '|' + s.c
   A.ok(/voiceSay\('float', /.test(fn('drawFloaters')) && !/captionPlate\(ctx, /.test(fn('drawFloaters')) && /float: 4\.5, hover: 4/.test(build)
     && build.indexOf("drawLayer('floats'") < build.indexOf("drawLayer('voices'"), 'REMOVED / UNDID / SELECTED floats speak through the one-voice arbiter (registered before the flush — never a second label on the hovered piece)');
   A.ok(/const snapped = junctionSnap\(propType, px, py\);/.test(fn('commitPropStamp')) && /const sn = junctionSnap\(propType, tx, ty\), gx = sn \? sn\.x : tx, gy = sn \? sn\.y : ty;/.test(build), 'a junction held beside a belt: the hover ghost stands where the click will snap it, judged as the click will judge it');
-  A.ok(/const shadowed = \/\^\[1-8\]\$\/\.test\(t\.key\) && BUILD_GROUPS\.some\(g => g\[0\] === 'workflow'/.test(build) && /btn\.title = t\.hint \+ \(shadowed \? '' : /.test(build), 'BELT (shown only in the Conveyors tab, where 1–8 pick hotbar pieces) wears no key number');
+  A.ok(/const shadowed = \/\^\[1-8\]\$\/\.test\(t\.key\) && BUILD_GROUPS\.some\(g => g\[0\] === 'workflow'/.test(build) && /const kbd = t\.letter \|\| \(shadowed \? '' : t\.key\);/.test(build) && /btn\.title = t\.hint \+ \(kbd \? /.test(build), 'BELT (shown only in the Conveyors tab, where 1–8 pick hotbar pieces) wears its letter, never a key number');
   A.ok(!/PROP tool \(6\)|MOVE \(4\) relocates/.test(build), 'no tip names a tool by a number the hotbar may own');
   A.ok(/hot\.path \? hot\.path : dropPick\.path/.test(ghost) && /dp\.hot = on \? q\.t :/.test(fn('renderDropPick')) && /const laid = newId && \(station\.links\(\) \|\| \[\]\)\.find\(l => l\.to && l\.to\.prop === newId\);/.test(fn('commitDropPick')), 'PICK WHAT GOES HERE draws the pointed piece\u2019s own belt and footprint, and flashes the belt it really got');
   const art = fn('guideStepArt');
   A.ok(!/the clicks: one per machine/.test(art) && /the stroke, dragged to the BAY/.test(art), 'the quick guide\u2019s CONNECT picture draws a drag, never the old click-click');
   const tut = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'tutorial.js'), 'utf8'), qs = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'quests.js'), 'utf8');
   A.ok(/In the <b>Conveyors<\/b> tab, <kbd>1<\/kbd>–<kbd>8<\/kbd> pick a conveyor piece from its hotbar instead/.test(tut) && !/press <kbd>1<\/kbd> and drag out a room\. Press <kbd>6<\/kbd>/.test(tut), 'the Field Manual says 1–8 pick hotbar pieces in the Conveyors tab (and its mission names tabs, not numbers)');
-  A.ok(!/drag a BELT \(7\)/.test(qs) && /drag from the INBOX onto the BAY to lay a belt/.test(qs), 'the belt quest teaches the drag, not key 7');
+  A.ok(!/drag a BELT \(7\)/.test(qs) && /drag from the INBOX onto the WORKSTATION to lay a belt/.test(qs), 'the belt quest teaches the drag, not key 7');
   // the hand × SEND TO join (integration merge 10-11): dragging an OUTBOX onto another line's INBOX asks the ONE SEND TO verdict
   // (worldmodel sendToRefusal via sendToPv) before the ghost goes green — never green for a loop / no-line drop setSendTo refuses
   const sendAt = build.indexOf("kind: 'send', to: T");

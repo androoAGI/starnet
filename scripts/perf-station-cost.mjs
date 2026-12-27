@@ -42,7 +42,7 @@ try {   // stamp the save so the server copy wins the boot reconcile (same as ma
   writeFileSync(p, JSON.stringify(w));
 } catch {}
 const APP_URL = `http://127.0.0.1:${port}/`;
-const side = spawn(process.execPath, [join(repo, 'sidecar/index.js')], { cwd: repo, stdio: 'ignore', env: {
+const side = spawn(process.execPath, ['--require', fileURLToPath(new URL('./lib/loopback-only.cjs', import.meta.url)), join(repo, 'sidecar/index.js')], { cwd: repo, stdio: 'ignore', env: {
   ...process.env, SKYNET_DEV: '1', SKYNET_FULL_ACCESS: '1', SKYNET_WORKSPACES: scratch, SKYNET_PORT: port,
   SKYNET_DEFAULT_MODEL: 'anthropic/claude-sonnet-4.6', SKYNET_OPENROUTER_KEY: 'sk-or-perf-placeholder' } });
 const CHROME = [process.env.SKYNET_CHROME, 'C:/Users/andro/AppData/Local/ms-playwright/chromium-1228/chrome-win64/chrome.exe',

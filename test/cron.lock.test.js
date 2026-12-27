@@ -40,7 +40,7 @@ const tmpRoot = realFs.mkdtempSync(path.join(os.tmpdir(), 'cron-lock-'));
 const cleanup = [];
 function tmpFile(name) { const f = path.join(tmpRoot, name); cleanup.push(f); return f; }
 
-(function () {
+(async function () {
 
   /* ---- 1. IN-PROCESS REENTRANCY (tickInFlight): a re-entrant applyTick at the same instant is a NO-OP ----
      Drive ONE driver whose runOnce, when invoked, synchronously re-enters applyTick at the SAME now (the
@@ -459,8 +459,134 @@ function tmpFile(name) { const f = path.join(tmpRoot, name); cleanup.push(f); re
     A.eq(lock.withLock(() => 'y'), { ran: true, result: 'y' }, 'the very next pass acquires normally (no maxRunMs outage)');
   }
 
+  // ---- KILLED BETWEEN MAKING THE FILE AND WRITING ITS NAME (12-23: 4 of 109 real kills) ----
+  // The file stays empty: no pid to prove dead, and every schedule change was refused for the full maxRunMs.
+  {
+    const lf = path.join(tmpRoot, 'nameless.lock');
+    cleanup.push(lf);
+    const clock = makeClock(T0), at = ms => realFs.utimesSync(lf, new Date(ms), new Date(ms));
+    const mk = (pid, fs) => makeCronLock({ fs: fs || realFs, path, lockfile: lf, now: () => clock.now(), maxRunMs: 480000, pid, nonce: () => 'n' + pid, pidAlive: () => true });
+    realFs.writeFileSync(lf, ''); at(T0 - 1000);
+    A.eq(mk(71).withLock(() => 'x').ran, false, 'an empty lock made a second ago may still get its name: it is left alone');
+    at(T0 - 6000);
+    A.eq(mk(72).withLock(() => 'x'), { ran: true, result: 'x' }, 'one that stayed empty was left by a killed program and is taken over');
+    realFs.writeFileSync(lf, 'no name'); at(T0 - 6000);
+    A.eq(mk(73).withLock(() => 'x').ran, false, 'a lock with words nobody can read is still respected');
+    realFs.unlinkSync(lf);
+    // a writer that only slept between the two steps: its name lands in the file that was moved away, and its read-back says so
+    let other = null;
+    const slow = Object.assign(Object.create(realFs), { writeSync: (...a) => { at(T0 - 6000); if (!other) other = mk(75).withLock(() => mk(76).withLock(() => 'both').ran); return realFs.writeSync(...a); } });
+    A.eq(mk(74, slow).withLock(() => 'late').ran, false, 'the late writer does not think that it holds the lock');
+    A.eq(other, { ran: true, result: false }, 'only the one that took over ran');
+  }
+
+  // ---- NEVER TWO HOLDERS (12-23: 6 of 800 real rounds ended with two) ----
+  // A small disk in memory, so that another program can run its whole attempt before any single file call of the first one.
+  {
+    const E = c => Object.assign(new Error(c), { code: c });
+    function world(kind) {
+      const w = { t: 1e9, files: new Map(), before: null, calls: 0 }, fds = new Map(); let fd = 3;
+      const file = p => { if (!w.files.has(p)) throw E('ENOENT'); return w.files.get(p); };
+      const disk = {
+        openSync(p) { if (w.files.has(p)) throw E('EEXIST'); const f = { d: '', m: w.t }; w.files.set(p, f); fds.set(++fd, f); return fd; },
+        writeSync(n, s) { fds.get(n).d += s; fds.get(n).m = w.t; }, closeSync(n) { fds.delete(n); },
+        ftruncateSync(n) { fds.get(n).d = ''; }, futimesSync(n, a, m) { fds.get(n).m = m * 1000; },
+        readFileSync(p) { return file(p).d; }, statSync(p) { return { mtimeMs: file(p).m }; },
+        renameSync(a, b) { w.files.set(b, file(a)); w.files.delete(a); }, unlinkSync(p) { file(p); w.files.delete(p); },
+        linkSync(a, b) { if (w.files.has(b)) throw E('EEXIST'); w.files.set(b, file(a)); }
+      };
+      w.program = (pid, watched, extra) => {
+        const fs = {}; let n = 0;
+        for (const k of Object.keys(disk)) fs[k] = (...a) => { if (watched && w.before) w.before(w.calls++, k); return disk[k](...a); };
+        return makeCronLock(Object.assign({ fs, path: null, lockfile: 'L', now: () => w.t, maxRunMs: 480000, pid, nonce: () => 'n' + (++n), pidAlive: p => p !== 999, warn() {} }, extra))._internals;
+      };
+      const left = { empty: ['', 6000], dead: ['999:x', 6000], aged: ['777:x', 500000], deadGuard: ['999:x', 6000] }[kind];
+      w.files.set('L', { d: left[0], m: w.t - left[1] });
+      if (kind === 'deadGuard') w.files.set('L.break', { d: '999:y', m: w.t });   // killed in the middle of a takeover
+      return w;
+    }
+    // two others at every pair of file calls; then, with everybody gone, a new one must get in
+    const two = [], out = []; let tried = 0;
+    for (const kind of ['empty', 'dead', 'aged', 'deadGuard']) for (const quick of [false, true]) for (let i = 0; i < 40; i++) for (let j = i; j < 40; j++) {
+      const w = world(kind), a = w.program(1, true), b = w.program(2), c = w.program(3); let gotB = false, gotC = false;
+      w.before = n => { if (n === i) { gotB = b.acquire(); if (quick && gotB) { b.release(); gotB = false; } } if (n === j) gotC = c.acquire(); };
+      const gotA = a.acquire(); w.before = null; tried++;
+      if (gotA + gotB + gotC > 1) two.push([kind, quick, i, j].join(' '));
+      a.release(); b.release(); c.release(); w.t += 6000;
+      if (!w.program(4).acquire()) out.push([kind, quick, i, j].join(' '));
+    }
+    A.eq(two, [], 'whatever two other programs do between any two file calls of a takeover, one holds the lock (' + tried + ' orders)');
+    A.eq(out, [], 'and after every one of them the next program gets in');
+    // the first program sleeps six seconds before any single file call, and another one takes over meanwhile
+    const slept = [], shut = [];
+    for (const links of [true, false]) for (const kind of ['empty', 'dead', 'aged', 'deadGuard']) for (let i = 0; i < 40; i++) {
+      const w = world(kind), a = w.program(1, true), b = w.program(2), c = w.program(3); let gotB = false;
+      w.before = (n, k) => { if (n === i) { w.t += 6000; gotB = b.acquire(); } if (!links && k === 'linkSync') throw E('EPERM'); };
+      const gotA = a.acquire(); w.before = null; const gotC = c.acquire();
+      if (gotA + gotB + gotC > 1) slept.push([links, kind, i].join(' '));
+      a.release(); b.release(); c.release(); w.t += 6000;
+      if (!w.program(4).acquire()) shut.push([links, kind, i].join(' '));
+    }
+    A.eq(slept, [], 'a program that slept in the middle of a takeover never holds the lock beside the one that overtook it');
+    A.eq(shut, [], 'and leaves nothing behind that shuts the next one out');
+    // a holder past the age limit lets go in the same moment as another program takes over
+    const freed = [];
+    for (let i = 0; i < 40; i++) {
+      const w = world('dead'), a = w.program(1, true), b = w.program(2), c = w.program(3); let gotB = false;
+      a.acquire(); w.t += 500000; w.calls = 0; w.before = n => { if (n === i) gotB = b.acquire(); };
+      a.release(); w.before = null;
+      if (gotB && c.acquire()) freed.push(i);
+    }
+    A.eq(freed, [], 'a late release never removes the lock of the program that took over');
+  }
+  // a creator that slept, and whose name then does not fit on the disk, removes its own file only (the third program used to get in beside the second)
+  {
+    const lf = path.join(tmpRoot, 'slept.lock'); cleanup.push(lf);
+    let t = Date.now(), asleep = true, gotB = false;
+    const mk = (pid, fs) => makeCronLock({ fs: fs || realFs, path, lockfile: lf, now: () => t, maxRunMs: 480000, pid, nonce: () => 'n' + pid, pidAlive: () => true });
+    const B = mk(82), full = Object.assign(Object.create(realFs), { writeSync: (...a) => { if (!asleep) return realFs.writeSync(...a); asleep = false; t += 6000; gotB = B._internals.acquire(); throw Object.assign(new Error('full'), { code: 'ENOSPC' }); } });
+    A.eq([mk(81, full)._internals.acquire(), gotB], [false, true], 'the one that slept gives up, the one that took over holds the lock');
+    A.eq(realFs.existsSync(lf) && realFs.readFileSync(lf, 'utf8'), '82:n82', 'whose file is still there');
+    A.eq(mk(83).withLock(() => 'x').ran, false, 'so a third program is kept out');
+    B.release();
+    // nobody took over: what it leaves is free for the next one at once
+    asleep = true; const alone = Object.assign(Object.create(realFs), { writeSync: (...a) => { t += 6000; return realFs.writeSync(...a); } });
+    A.eq(mk(84, alone).withLock(() => 'x').ran, false, 'a name written six seconds late is not trusted');
+    A.eq(mk(85).withLock(() => 'y'), { ran: true, result: 'y' }, 'and the next program does not wait for it');
+    A.eq(realFs.readdirSync(tmpRoot).filter(n => /^slept|\.reclaim$|\.break$/.test(n)), [], 'nothing is left on the disk');
+  }
+
+  // A FULL DISK IS NOT A BUSY FILE (12-24, first-3): the lock file itself could not be made, and "busy, retry" never helps
+  {
+    const S = require('./helpers/source.js'), vm = require('node:vm');
+    const lf = path.join(tmpRoot, 'full.lock'); cleanup.push(lf);
+    const no = code => () => { throw Object.assign(new Error(code + ': no'), { code }); };
+    const mk = over => makeCronLock({ fs: Object.assign(Object.create(realFs), over || {}), path, lockfile: lf, now: () => Date.now(), maxRunMs: 480000, pid: 91, nonce: () => 'n91', pidAlive: () => true });
+    const words = 'the disk is full. Free some space, then try again';
+    A.eq(mk({ openSync: no('ENOSPC') }).withLock(() => 'x'), { ran: false, result: undefined, why: words }, 'a lock file the full disk refused says so');
+    A.eq(mk({ writeSync: no('ENOSPC') }).withLock(() => 'x').why, words, 'and so does one whose words did not fit');
+    /* EPERM was pinned here as busy (12-24, first-3). It has two meanings: the folder takes no writes, and then no lock file is there; or, on
+       Windows, the lock file is just being deleted by its holder, and then it still is. Only the first is no other writer (r6bad-6). */
+    const refused = 'the folder of the schedules file refused the write. Check its permissions, then try again';
+    for (const code of ['EPERM', 'EACCES', 'EROFS']) A.eq(mk({ openSync: no(code) }).withLock(() => 'x'), { ran: false, result: undefined, why: refused }, code + ' and no lock file: the folder refused the write');
+    A.eq(mk({ openSync: no('EPERM'), readFileSync: no('EPERM') }).withLock(() => 'x'), { ran: false, result: undefined }, 'EPERM for a lock file that is just going away is still another writer');
+    A.eq(mk({ openSync: no('EMFILE') }).withLock(() => 'x'), { ran: false, result: undefined }, 'any other refusal stays what it was');
+    const held = makeCronLock({ fs: realFs, path, lockfile: lf, now: () => Date.now(), maxRunMs: 480000, pid: 92, nonce: () => 'n92', pidAlive: () => true });
+    held._internals.acquire(); A.eq(mk().withLock(() => 'x'), { ran: false, result: undefined }, 'and a lock another program holds is still only busy'); held.release();
+    const change = async (lock, save) => {
+      const c = vm.createContext({ diskWords: require('../sidecar/cron-lock.js').diskWords, cronLock: lock, cronJobs: [], cronDegraded: null, loadCronJobs: () => [], pairCronJobWires: jobs => ({ jobs }), tieSchedules: j => j, saveCronJobs: save || (() => {}), cronStore, CRON_WRITE_RETRIES: 2, CRON_WRITE_RETRY_MS: 0, _sleep: async () => {} });
+      vm.runInContext(S.sidecarFunctionSource('withCronWrite'), c);
+      try { await c.withCronWrite(j => j); return 'saved'; } catch (e) { return e.message; }
+    };
+    A.eq(await change(mk({ openSync: no('ENOSPC') })), words, 'DISABLE on a full disk: the person reads that the disk is full');
+    A.eq(await change(mk(), no('ENOSPC')), words, 'the same when the lock still fitted and the schedules did not');
+    A.eq([await change(mk({ openSync: no('EPERM') })), await change(mk(), no('EACCES'))], [refused, refused], 'DISABLE in a folder that takes no writes: the lock or the schedules, the person reads why');
+    A.ok(/busy/.test(await change(mk({ openSync: no('EEXIST') }))), 'another writer is still called one');
+    A.eq(await change(mk()), 'saved', 'and with room it saves');
+  }
+
   // tidy up the temp dir (best-effort).
   try { for (const f of cleanup) { try { realFs.unlinkSync(f); } catch (_) {} } realFs.rmdirSync(tmpRoot, { recursive: true }); } catch (_) {}
 
   A.report('cron.lock');
-})();
+})().catch(e => { console.error(e); process.exit(1); });

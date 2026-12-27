@@ -426,7 +426,7 @@ function bootstrapWorkspace(ws, opts, env) {
 const INTERRUPT = Symbol('interrupt'), CLOSED = Symbol('closed');
 /* The run can also close the prompt itself (opts.onOpen hands it the closer): the run ended or was cancelled (--timeout),
    or the station already settled this ask (its own timeout, the app's desk) — then nobody is asked about a dead ask. */
-function askTty(question, onOpen) {
+function askTty(question, onOpen, validate) {
   return new Promise(resolve => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
     let done = false;
@@ -434,7 +434,14 @@ function askTty(question, onOpen) {
     rl.on('SIGINT', () => { process.stderr.write('\n'); end(INTERRUPT); });
     rl.on('close', () => end(null));
     if (onOpen) onOpen(() => { process.stderr.write('\n'); end(CLOSED); });
-    rl.question(question, a => end(String(a || '').trim()));
+    const receive = a => {
+      const issue = validate && validate(a);
+      if (!issue) return end(String(a || '').trim());
+      process.stderr.write(issue + '\n');
+      rl.question(question, receive);
+      rl.write(a);
+    };
+    rl.question(question, receive);
   });
 }
 async function answerConsent(client, runId, p, opts) {
@@ -444,10 +451,15 @@ async function answerConsent(client, runId, p, opts) {
   if (tool === 'brief.ask') {
     let q = summary; try { const j = JSON.parse(summary); q = String(j.question || summary) + (Array.isArray(j.options) && j.options.length ? '\n    options: ' + j.options.join(' | ') : ''); } catch (_) {}
     if (process.stdin.isTTY && !opts.json) {
-      const a = await askTty('? the agent asks: ' + q + '\n  answer: ', opts.onOpen);
+      const a = await askTty('? the agent asks: ' + q + '\n  answer: ', opts.onOpen, require('../frontend/app/fork.js').TaskIntent.answerIssue);
       if (a === CLOSED) return 'closed';
       if (a === INTERRUPT && opts.onInterrupt) opts.onInterrupt();
-      if (typeof a === 'string' && a) { await client.request('POST', '/api/consent/answer', { runId, promptId: p.promptId, answer: a }); return 'answered'; }
+      if (typeof a === 'string' && a) {
+        const reply = await client.request('POST', '/api/consent/answer', { runId, promptId: p.promptId, answer: a, receipt: true });
+        if (reply.ok && reply.json && reply.json.ok) return 'answered';
+        log('! ' + ((reply.json && reply.json.error) || 'The station did not confirm that answer.'));
+        return 'unanswered';
+      }
     } else log('? the agent asked a question headlessly (no terminal to answer): ' + q.split('\n')[0]);
     await client.request('POST', '/api/consent', { runId, promptId: p.promptId, decision: 'deny' });
     return 'unanswered';
@@ -493,6 +505,7 @@ function streamRun(client, body, handlers) {
           });
           return;
         }
+        if (res.headers['x-starnet-run']) handlers.onRunId(String(res.headers['x-starnet-run']));
         res.setEncoding('utf8');
         let buf = '';
         res.on('data', chunk => {
@@ -549,11 +562,12 @@ async function runCommand(opts, station) {
   if (untrusted) log('· ' + untrusted + ' is not a trusted project, so ' + sel.name + ' works in its own workspace — run `starnet` there once and press y to trust it, or pass --cwd');
 
   let abortSocket = null, cancelSent = false, graceTimer = null, timeoutTimer = null;
+  const stopRun = runId => client.request('POST', '/api/cancel', { runId }).catch(() => {});
   async function cancel(why) {
     if (cancelSent) return;
     cancelSent = true; tracker.markCancel(why);
     closePrompt();   // --timeout (or any cancel) closes a prompt still open: the run is stopping, nobody is left asked about it
-    if (tracker.state.runId) await client.request('POST', '/api/cancel', { runId: tracker.state.runId }).catch(() => {});
+    if (tracker.state.runId) await stopRun(tracker.state.runId);
     graceTimer = setTimeout(() => { if (abortSocket) abortSocket(); }, CANCEL_GRACE_MS);
     if (graceTimer.unref) graceTimer.unref();
   }
@@ -578,6 +592,8 @@ async function runCommand(opts, station) {
     sawEnd: () => tracker.state.sawEnd,
     cancelled: () => cancelSent,
     bindAbort: (fn) => { abortSocket = fn; },
+    // the station names the run as it takes it: Ctrl+C on one that has not begun is a stop too, not a connection that went away
+    onRunId: (id) => { if (tracker.state.runId) return; tracker.state.runId = id; if (cancelSent) stopRun(id); },
     onEvent: (ev) => {
       if (ev.name === 'permission.response' && ev.payload && ev.payload.promptId) {
         const id = String(ev.payload.promptId);
@@ -829,7 +845,7 @@ async function resolveStation(opts, env) {
   // the dashboard sets a new station up itself (the awakening); a headless run gets the one-agent station it needs
   const boot = opts.cmd === 'dash' ? { wrote: false } : bootstrapWorkspace(ws, opts, env);
   if (boot.refused) throw stationError(boot.reason);
-  if (boot.wrote) log('· bootstrapped ' + ws + ' — agent ' + opts.name + ' (full power)' + (boot.provider ? ' · provider ' + boot.provider + ' from ' + boot.providerSource : ' · no provider credential found in the environment') + (boot.model ? ' · model ' + boot.model : ' · no model (pass --model or set STARNET_DEFAULT_MODEL)'));
+  if (boot.wrote) log('· bootstrapped ' + ws + ' — agent ' + opts.name + ' (full access)' + (boot.provider ? ' · provider ' + boot.provider + ' from ' + boot.providerSource : ' · no provider credential found in the environment') + (boot.model ? ' · model ' + boot.model : ' · no model (pass --model or set STARNET_DEFAULT_MODEL)'));
   log('· booting a station on ' + ws);
   const sp = await spawnSidecar(ws, env, null);
   return { mode: 'spawned', client: sp.client, workspace: ws, child: sp.child };

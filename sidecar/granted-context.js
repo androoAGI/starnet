@@ -51,7 +51,7 @@ const INPUTS = Object.freeze([
   { id: 'routine-skills', vars: ['preloadedSkillBlock'], client: true, granted: 'bound', how: 'POST /api/agent-skills/manage rewrites a skill body; the routine\'s skills are bound into grantDrive and a body that moved is not loaded' },
   { id: 'persona-learned-tail', vars: ['persona.learned'], client: true, granted: 'withheld', how: 'the dossier, goal and fork blocks the page bakes into a roster persona (POST /api/roster)' },
   { id: 'persona-crew-line', vars: [], client: true, granted: 'withheld', how: 'the YOUR CREW line the page bakes into a lead\'s persona (agent names and roles, POST /api/roster)' },
-  { id: 'persona-approval-line', vars: [], client: true, granted: 'withheld', how: 'the APPROVAL / AUTHORITY line the page bakes into a persona from its approval posture (POST /api/roster); what a run may do is the grant and the consent broker, and the host\'s capabilities note says when FULL POWER is active' },
+  { id: 'persona-approval-line', vars: [], client: true, granted: 'withheld', how: 'the APPROVAL / AUTHORITY line the page bakes into a persona from its approval posture (POST /api/roster); what a run may do is the grant and the consent broker, and the host\'s capabilities note says when FULL ACCESS is active' },
   { id: 'commander-dossier', vars: [], client: true, granted: 'withheld', how: 'POST /api/dossier; cronSystemFor/personaWithNote (withDossier) and commanderEvidenceContext fold it in' },
   { id: 'active-goal', vars: [], client: true, granted: 'withheld', how: 'POST /api/goals; folded in beside the dossier' },
   { id: 'standing-brief', vars: [], client: true, granted: 'withheld', how: 'the dock\'s standing brief in the saved floor (POST /api/save); the routine callers append it to the system' },
@@ -61,6 +61,7 @@ const INPUTS = Object.freeze([
   { id: 'task-context', vars: ['taskBriefContext', 'taskIntentNote', 'taskContextBlock'], client: true, granted: 'withheld', how: 'commanderEvidenceContext (dossier + goal + evidence) for a task run, also handed to its workers (taskContext / getTaskContext)' },
   { id: 'delegated-context', vars: ['delegatedBlock'], client: true, granted: 'withheld', how: 'the [TASK CONTEXT] a lead hands a worker it dispatches (orchestration.js workerPrompt, cost lane W1.10): the lead\'s brief, Commander evidence, recall and taste from getTaskContext; only host code sets it, a granted lead hands none and a worker carries no grants, left out all the same' },
   { id: 'handed-files', vars: ['handedFilesBlock'], client: true, granted: 'withheld', how: 'the [HANDED FILES] note (handoff-delivery.js note): each file a lead or an earlier worker handed this run, the copy now in its own workspace, and every file that could not be handed with why; host-proven paths, but the file names were chosen by other agents\' runs, so a granted run (which is never handed files) gets none' },
+  { id: 'app-request', vars: ['appRequestBlock'], client: true, granted: 'withheld', how: 'the STARNET APP note (tools/builtin/apps.js requestNote): how an app asked for in the APPS window is built, with the name and id the message gives' },
   { id: 'recalled-memory', vars: ['recall.text'], client: true, granted: 'withheld', how: 'the agent\'s notebook, the Commander\'s taste and standing notes (POST /api/notebook/restore, /api/growth/ratings/correction, /api/taste/keep-style)' },
   { id: 'runtime-skill-index', vars: ['runtimeSkillBlock'], client: true, granted: 'withheld', how: 'the agent\'s saved skills by name and summary (POST /api/agent-skills/manage)' },
   { id: 'quests', vars: ['questsBlock'], client: true, granted: 'withheld', how: 'open quests (POST /api/quests/mint, /api/quests/update)' },
@@ -117,7 +118,8 @@ function instructionsOf(system) {
 // What a skill gives a run, for the binding: everything runtimeSkills.composeLoaded shows the model (its name, summary,
 // setup, body and support files, each file as its bytes: skills/file-bytes.js contentKey) and whether it is loadable at
 // all. SHA-256, not the guard's digestOf: that one is a 32-bit change detector (skills/gate.js says so), and a binding
-// the client key could match with a different body would bind nothing.
+// the client key could match with a different body would bind nothing. Stale is the aging clock, not content: a run that
+// uses a stale skill makes it active, so the two are one here too (skillstore.js digestCandidate).
 function skillDigest(skill) {
   if (!skill || typeof skill !== 'object') return '-';
   const str = v => (v == null ? '' : String(v));
@@ -125,7 +127,7 @@ function skillDigest(skill) {
     .map(f => [str(f.path), FileBytes.contentKey(f)])
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return crypto.createHash('sha256').update(JSON.stringify(['granted-skill/v1', str(skill.name), str(skill.summary), str(skill.setup),
-    str(skill.body), str(skill.state), !!skill.withheld, !!skill.pendingCandidate, files])).digest('hex').slice(0, 32);
+    str(skill.body), str(skill.state === 'stale' ? 'active' : skill.state), !!skill.withheld, !!skill.pendingCandidate, files])).digest('hex').slice(0, 32);
 }
 
 // skills: [[name, skillDigest]] ('-' for a name that does not resolve). The order is the routine's own (sorted here),
@@ -136,4 +138,4 @@ function instructionsDigest(instructions, skills) {
   return crypto.createHash('sha256').update(JSON.stringify(['granted-instructions/v1', String(instructions == null ? '' : instructions), rows])).digest('hex').slice(0, 32);
 }
 
-module.exports = { INPUTS, CLASSES, grantedRun, instructionsOf, skillDigest, instructionsDigest };
+module.exports = { INPUTS, CLASSES, APPROVAL_LINE, grantedRun, instructionsOf, skillDigest, instructionsDigest };

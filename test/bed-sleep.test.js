@@ -13,6 +13,7 @@
 const A = require('./_assert.js');
 const path = require('node:path');
 const fs = require('node:fs');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const utilSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'js', 'util.js'), 'utf8');
 global.window = global.window || { addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
@@ -106,7 +107,7 @@ const inBand = (r, y0, y1) => r[1] >= y0 && r[1] + r[3] <= y1 + 1;
 
 /* ---- the world layer: the pose, the dwell, and every way out of it ---- */
 {
-  const world = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'world.js'), 'utf8');
+  const world = readFrontendFile('frontend/app/world.js');
 
   // getting IN: the plan claims a mattress and seeds the render anchor, but the POSE is earned by
   // arriving. Setting `lying` at plan time teleported the body into the bed the moment it decided to

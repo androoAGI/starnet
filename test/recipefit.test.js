@@ -44,7 +44,7 @@ for (const o of offers) {
   if (o.why.indexOf('agent harness') >= 0) A.ok(FULL.topics.some(x => x.term === 'agent harness'), 'names a real topic');
 }
 // the basis line is auditable and states only what was counted
-A.eq(F.basis(FULL), '2 projects · 1 connected channel · 1 learned topic · 1 routine already running',
+A.eq(F.basis(FULL), '2 projects · 1 connected channel · 1 learned topic · 1 schedule already running',
   'the basis line states exactly what the station looked at');
 
 /* ---------- EXCLUSIONS ---------- */

@@ -113,6 +113,17 @@ const probeJson = (dur, v, a) => JSON.stringify({ format: { duration: String(dur
   await A.rejects(() => tool('resolve_timeline_file').run({ name: 'x', clips: [{ path: path.join(os.tmpdir(), 'abs.mp4'), out: 2 }] }, ctx), 'an absolute path needs the station path-trust guard');
   await A.rejects(() => tool('resolve_timeline_file').run({ name: 'x', clips: [{ path: 'clips/missing.mp4', out: 2 }] }, ctx), 'missing media is refused, not linked blind');
 
+  /* a STOP while the restore point is being made, or while the old timeline is being copied aside, writes nothing (0.17.0 release hold: the review's
+     lead on this file). The media checks and both of those take time, and the write came after them whatever had happened meanwhile. */
+  for (const when of ['restore point', 'copy']) {
+    const ac = new AbortController(), shown = [];
+    const slow = Object.assign({}, fsp, { rename: async (from, to) => { const r = await fsp.rename(from, to); if (when === 'copy') ac.abort(); return r; } });   // the copy's last step
+    const stopping = R.makeResolveTools({ fsp: slow, pathMod: path, root: ROOT, spawn: spawnA, envFor: () => ({}) }).tools.find(t => t.name === 'resolve_timeline_file');
+    await A.rejects(() => stopping.run({ name: 'My Cut', fps: 24, clips: [{ path: 'clips/a.mp4', in: 0, out: 3 }] }, { agentId: 'agent', signal: ac.signal, emit: (k, d) => shown.push(d), checkpointMutation: async () => { if (when === 'restore point') ac.abort(); else await fsp.writeFile(path.join(ws, 'edits', 'My_Cut.fcpxml'), file); return { missed: 'running' }; } }), 'STOPPED (' + when + '): the call ends as stopped');
+    A.ok(ac.signal.aborted, 'fixture: the stop came during the ' + when);
+    A.eq([await fsp.readFile(path.join(ws, 'edits', 'My_Cut.fcpxml'), 'utf8') === file, shown], [true, []], 'the timeline that was there is untouched and nothing is shown as made');
+  }
+
   /* ---- D. resolve_status / resolve_control never claim a live Resolve they did not reach ---- */
   const noPy = R.makeResolveTools({ fsp, pathMod: path, root: ROOT, spawn: fakeSpawn(() => ({ error: 'ENOENT' })), envFor: () => ({}), platform: 'linux' });
   const s1 = await noPy.tools.find(t => t.name === 'resolve_status').run({}, ctx);
@@ -130,6 +141,10 @@ const probeJson = (dur, v, a) => JSON.stringify({ format: { duration: String(dur
   A.ok(/Live control: YES — DaVinci Resolve Studio 20\.1/.test(s3.content) && /Project: Promo/.test(s3.content) && /T1 @ 24 fps/.test(s3.content), 'a reachable Studio is reported with its project + timeline');
   const c = await live.tools.find(t => t.name === 'resolve_control').run({ action: 'render', name: 'final/cut' }, ctx);
   A.ok(/Resolve render OK/.test(c.content), 'render goes through the bridge');
+  { const ac = new AbortController(), ran = [], says = bridgeSays({ ok: true, reachable: true });
+    const studio = R.makeResolveTools({ fsp, pathMod: path, root: ROOT, envFor: () => ({}), platform: 'linux', spawn: (...a) => { ran.push(a[0]); return says(...a); } }).tools.find(t => t.name === 'resolve_control');
+    await A.rejects(() => studio.run({ action: 'render', name: 'late' }, { agentId: 'agent', signal: ac.signal, emit: () => {}, checkpointMutation: async () => { ac.abort(); return null; } }), 'STOPPED before Resolve was asked: the call ends as stopped');
+    A.eq(ran, [], 'and nothing is sent to Resolve'); }
   await A.rejects(() => live.tools.find(t => t.name === 'resolve_control').run({ action: 'rm_rf' }, ctx), 'unknown actions are refused before any process starts');
   await A.rejects(() => live.tools.find(t => t.name === 'resolve_control').run({ action: 'render', name: 'x', target_dir: '../../etc' }, ctx), 'the render target cannot leave the workspace');
   A.ok(!/os\.system|subprocess|eval\(|exec\(/.test(R.makeResolveTools({ fsp, pathMod: path, root: ROOT, spawn: () => null })._internals.BRIDGE_PY.replace('spec.loader.exec_module', '')), 'the bridge runs no shell and evals nothing');

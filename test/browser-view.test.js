@@ -326,6 +326,30 @@ function rig(extra) {
     A.ok(views.warm().ok && made[0].warmed === 1, 'a browser a run is driving is left alone');
   }
 
+  // ---- a browser that never came up is not "open" (SETTINGS > BROWSER said "Running now: a Chrome window.", STEP-IN held FORGET ALL SIGN-INS) ----
+  {
+    const down = { is: true }, start = s => { if (down.is) throw new Error('Chrome did not start'); s.open = true; };
+    const made = [], { views } = rig({ makeStationSession: () => { const s = fakeSession(); s.api.tabs = async () => { await tick(); start(s); return []; }; s.api.click = async () => { start(s); }; made.push(s); return s.api; } });
+    A.ok(views.warm().warming && views.settings().running, 'while it is starting, the station browser counts as running');
+    await tick(); await tick(); await tick();
+    A.eq([views.settings().running, made[0].closed], [null, 1], 'the start failed: nothing runs, and nothing says so');
+    const r = views.sessionForRun({ agentId: 'nova', runId: 'r1', interactive: true });
+    await r.click().catch(() => {});
+    views.releaseRun('r1'); await tick();
+    A.eq(views.settings().running, null, 'an agent\'s run whose browser never came up leaves none behind either');
+    // an address typed while the first start fails: that one is still on its way, and keeps its browser
+    let go; const gate = new Promise(res => { go = res; });
+    const n = made.length; views.warm();
+    made[n].api.navigate = async url => { await gate; made[n].open = true; return url; };
+    const typed = views.open('example.com');
+    await tick(); await tick(); await tick();
+    go();
+    A.ok((await typed).ok && views.settings().running && !made[n].closed, 'an address typed meanwhile still opens');
+    down.is = false;
+    await views.close(); views.warm(); await tick(); await tick(); await tick();
+    A.ok(views.settings().running && views.warm().open, 'the next start that works is open');
+  }
+
   // ---- Settings → Browser: where it runs ----
   {
     let saved = null; const modesMade = []; const made = [];

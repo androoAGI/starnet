@@ -6,7 +6,7 @@
      #44  "Delegated to RESEARCH, COPY and COPY" — each agent is named once in the card header
      #48  DELIVERABLES: a summary reads as plain words (no **marks**), WHAT CAME BACK is rendered, and an unnamed file carries
           no "the agent did not name this one" apology
-     ---  only the General home reads "General" in the session rail; an untitled other session is a "New session"
+     ---  only the General home reads "General" in the session rail; an untitled other session is a "New chat"
      #29  a toast never covers an open dock menu: the rack seats above a menu that reaches into its column
      #21  the world RUN x:xx tag reads CREW's clock (approval waits excluded)
      #41  the lead hands over the deliverable as a thing to OPEN, never a list of file names or an offer to fetch it
@@ -40,15 +40,15 @@ function load(src, headers, globals, extra) {
   const runs = [{ runId: 'r1', agentId: 'agent', reason: 'done', usd: 0.04 }];
   const card = (shipped, shippedWhy) => fns.jobResultHTML({ view: { ok: true, usd: 0.0405 }, runs, output: '**TEASER 1:** hi', stamp: 1, folded: true, shipped, shippedWhy }, null);
   const talk = card(false, 'no-proven-work');
-  A.ok(/✓ DELIVERED · 1 step · \$0\.0405 · waiting in DELIVERABLES › TO REVIEW · a text answer: not counted in SHIPPED/.test(strip(talk)), 'a job the server PROVED did no tool work says "a text answer" beside DELIVERED: ' + strip(talk).slice(0, 120));
+  A.ok(/✓ DELIVERED · 1 step · \$0\.0405 · waiting in FILES &amp; REVIEWS › TO REVIEW · a text answer: not counted in SHIPPED/.test(strip(talk)), 'a job the server PROVED did no tool work says "a text answer" beside DELIVERED: ' + strip(talk).slice(0, 120));
   A.ok(/class="wf-noship" data-tip="NOT IN SHIPPED/.test(talk) && /No step of this job had a tool succeed or saved a file/.test(talk), '…with the SHIPPED rule and the proven reason as its tip');
   // (review of #30) shipped:false alone proves only "no receipt": an empty final text or an unmatched run row is not a text answer
   const bare = card(false, null);
-  A.ok(/· waiting in DELIVERABLES › TO REVIEW · not counted in SHIPPED/.test(strip(bare)) && !/text answer/.test(strip(bare)), 'no proven reason: the card says only "not counted in SHIPPED": ' + strip(bare).slice(0, 120));
+  A.ok(/· waiting in FILES &amp; REVIEWS › TO REVIEW · not counted in SHIPPED/.test(strip(bare)) && !/text answer/.test(strip(bare)), 'no proven reason: the card says only "not counted in SHIPPED": ' + strip(bare).slice(0, 120));
   A.ok(/The station holds no SHIPPED receipt for this job/.test(bare) && !/answered in text/.test(bare), '…and its tip claims no reason the server did not send');
-  A.ok(/ · <span class="wf-job-where"><button[^>]*data-to-review[^>]*>waiting in DELIVERABLES › TO REVIEW<\/button> · <span class="wf-noship"[^>]*>[^<]*not counted in SHIPPED<\/span><\/span><\/div>/.test(talk), '(org D9 polish) where the job waits and the SHIPPED note wrap as one unit, never one stranded fragment');
+  A.ok(/ · <span class="wf-job-where"><button[^>]*data-to-review[^>]*>waiting in FILES &amp; REVIEWS › TO REVIEW<\/button> · <span class="wf-noship"[^>]*>[^<]*not counted in SHIPPED<\/span><\/span><\/div>/.test(talk), '(org D9 polish) where the job waits and the SHIPPED note wrap as one unit, never one stranded fragment');
   // (org P14) the folded job's place is a door into DELIVERABLES › TO REVIEW — never "in the OUTBOX" — and only while it still waits
-  A.ok(/<button type="button" class="wf-link" data-to-review[^>]*>waiting in DELIVERABLES › TO REVIEW<\/button>/.test(talk) && !/in the OUTBOX/.test(strip(talk)), 'the folded job names where it waits, as a door: ' + strip(talk).slice(0, 120));
+  A.ok(/<button type="button" class="wf-link" data-to-review[^>]*>waiting in FILES &amp; REVIEWS › TO REVIEW<\/button>/.test(talk) && !/in the OUTBOX/.test(strip(talk)), 'the folded job names where it waits, as a door: ' + strip(talk).slice(0, 120));
   {
     const led = load(panel, ['function jobResultHTML(mine, f)', 'function loopNotes(text)', 'function notShippedNote(mine)'], {
       prop: () => null, nameOf: a => String(a).toUpperCase(), stepText: () => 'reply', stepOut: {}, H: { sampleHTML: () => '', plan: () => ({}) }, WL: () => null,
@@ -56,7 +56,7 @@ function load(src, headers, globals, extra) {
     }, "const LOOP_NOTE = /^\\[LOOP — (exhausted|escalated): (\\d+) pass(?:es)? round the gate[^\\n]*\\]\\s*/gm;" + tipLine);
     const on = (rs, folded) => strip(led.jobResultHTML({ view: { ok: true, usd: 0.01 }, runs: rs, output: 'x', stamp: 3, folded, shipped: true }, null));
     A.ok(!/TO REVIEW/.test(on(runs, true)), 'a job already rated (its run is no longer pending) says nothing about TO REVIEW');
-    A.ok(/waiting in DELIVERABLES › TO REVIEW/.test(on([{ runId: 'r9', agentId: 'agent', reason: 'done', usd: 0.01 }], true)), '…one whose run is still pending says it waits there');
+    A.ok(/waiting in FILES &amp; REVIEWS › TO REVIEW/.test(on([{ runId: 'r9', agentId: 'agent', reason: 'done', usd: 0.01 }], true)), '…one whose run is still pending says it waits there');
     A.ok(!/TO REVIEW/.test(on([{ runId: 'r9', agentId: 'agent', reason: 'done', usd: 0.01 }], false)), '…and a job never folded never claims it');
   }
   A.ok(/\$\$\('\[data-to-review\]'\)[^\n]*H\.openTerm\('outbox'\)/.test(panel), 'the door opens the TO REVIEW deep link (the outbox key)');
@@ -120,16 +120,16 @@ function load(src, headers, globals, extra) {
     { id: 'home', title: null, agentId: 'agent', history: [] },
     { id: 'blank', title: null, agentId: 'agent', history: [], kind: 'chat' },
     { id: 'named', title: 'Launch prep', agentId: 'agent', history: [{ role: 'user', content: 'Launch prep' }] }] });
-  A.eq(['home', 'blank', 'named'].map(id => W.titleOf(id)), ['General', 'New session', 'Launch prep'], 'only the General home reads "General"; an untitled other session is a "New session"');
+  A.eq(['home', 'blank', 'named'].map(id => W.titleOf(id)), ['General', 'New chat', 'Launch prep'], 'only the General home reads "General"; an untitled other session is a "New chat"');
   const fresh = W.startSession({ reuseActive: false });
-  A.eq(W.titleOf(fresh), 'New session', '+ NEW reads "New session", never a second "General"');
+  A.eq(W.titleOf(fresh), 'New chat', '+ NEW reads "New chat", never a second "General"');
   A.ok(W.autoTitle(fresh.id, 'Draft the launch email') && W.titleOf(fresh) === 'Draft the launch email', '…until its first message names it');
   // the exported file and search read the same name (the export heading said "General" for any untitled session)
   const md = W.exportConversation('blank', 'markdown', { exportedAt: 1 });
-  A.ok(/^# New session$/m.test(md.text) && md.filename === 'starnet-new-session.md', 'an untitled session exports as "New session": ' + md.filename);
+  A.ok(/^# New chat$/m.test(md.text) && md.filename === 'starnet-new-chat.md', 'an untitled session exports as "New chat": ' + md.filename);
   A.ok(/^# General$/m.test(W.exportConversation('home', 'markdown', { exportedAt: 1 }).text), '…the General home exports as "General"');
   A.eq(W.search('general').map(h => h.id), ['home'], 'searching "general" finds the General home only, not every untitled session');
-  // the voice call hears the rail's names: one "General", the untitled session as "New session"
+  // the voice call hears the rail's names: one "General", the untitled session as "New chat"
   const voice = rd('frontend/app/voice-live.js');
   const nameLine = (/\n  const sessionName = [^\n]*\n/.exec(voice) || [''])[0];
   A.ok(/Workstreams\.titleOf\(ws\)/.test(nameLine), 'the voice context names sessions with Workstreams.titleOf');
@@ -137,8 +137,8 @@ function load(src, headers, globals, extra) {
   const instructions = A.fnBody(voice, 'function voiceInstructions() {');
   const spoken = new Function('Personas', 'Workstreams', 'stationContext', nameLine + instructions + '; return voiceInstructions();')(P, W,
     () => ({ agent: { name: 'NOVA' }, crew: [], streams: [W.get('home'), W.get('blank'), W.get('named')], activeWs: W.get('blank') }));
-  A.ok(/Open sessions: General; New session; Launch prep\./.test(spoken), 'the voice model hears one General: ' + (/Open sessions: [^\n.]*\./.exec(spoken) || [''])[0]);
-  A.ok(/The active session is "New session"\./.test(spoken), '…and the active untitled session by the rail\'s name');
+  A.ok(/Open sessions: General; New chat; Launch prep\./.test(spoken), 'the voice model hears one General: ' + (/Open sessions: [^\n.]*\./.exec(spoken) || [''])[0]);
+  A.ok(/The active session is "New chat"\./.test(spoken), '…and the active untitled session by the rail\'s name');
   A.ok(!/\btitle \|\| 'General'/.test(voice), 'voice-live never falls back to "General" for an untitled session');
   W.init({});
   const app = rd('frontend/app/app.js');
@@ -152,16 +152,20 @@ function load(src, headers, globals, extra) {
   const ui = rd('frontend/app/stationui.js'), nav = rd('frontend/app/navdock.js');
   const rect = (l, t, w, h) => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h });
   // layout: the menu's resting box (transforms ignored) — its dock group's rect, the group's local height and the menu's offsetTop
-  function seat(menuRect, layout) {
+  function seat(menuRect, layout, work) {
     const props = {};
-    const stack = { style: { setProperty: (k, v) => { props[k] = v; } } };
+    const sheet = work && { getBoundingClientRect: () => work.panel };
+    const links = work && { getBoundingClientRect: () => work.links, closest: () => sheet };
+    const stack = { getBoundingClientRect: () => rect(11, 0, 356, 52), style: { setProperty: (k, v) => { props[k] = v; } } };
     const els = { 'screen-game': { classList: { contains: () => true } }, bottombar: { getBoundingClientRect: () => rect(11, 846, 1418, 46) }, 'stage-wrap': { getBoundingClientRect: () => rect(11, 40, 1418, 796) } };
     const menu = menuRect ? { getBoundingClientRect: () => menuRect } : null;
     if (menu && layout) { menu.offsetTop = layout.offsetTop; menu.offsetParent = { getBoundingClientRect: () => layout.group, offsetHeight: layout.groupLocalH }; }
     const menus = menu ? [menu] : [];
     const fns = load(ui, ['function menuRestTop(menu, mr)', 'function seatToastRack(stack)'], {
-      document: { getElementById: id => els[id] || null, querySelector: () => null, querySelectorAll: sel => (/\.bb-group\.open \.bb-menu/.test(sel) ? menus : []) },
-      window: { innerHeight: 900 }, uiZoom: () => 1
+      document: { getElementById: id => els[id] || null, querySelector: sel => sel.includes('.ws-links') ? links : null,
+        querySelectorAll: sel => (/\.bb-group\.open \.bb-menu/.test(sel) ? menus : []) },
+      getComputedStyle: () => ({ translate: work.translate || 'none' }),
+      window: { innerHeight: 900 }, uiZoom: () => work?.zoom || 1
     });
     fns.seatToastRack(stack);
     return parseFloat(props['--toast-b']);
@@ -179,6 +183,17 @@ function load(src, headers, globals, extra) {
   A.eq(seat(rect(214, 559, 300, 281), { group, groupLocalH: 44, offsetTop: -288 }), 900 - 559 + 6, '…the same seat once it has settled (no jump at animationend)');
   A.eq(seat(rect(216, 566, 297, 278), { group: rect(214, 847, 120, 55), groupLocalH: 44, offsetTop: -230.4 }), 900 - 559 + 6, 'a text-size zoom (visual 55 / local 44) scales the offset by the group\'s own ratio');
   A.eq(seat(rect(220, 560, 300, 280), { group: null, groupLocalH: 0, offsetTop: -280 }), 900 - 560 + 6, 'an unreadable layout falls back to the painted rect');
+  const work = { panel: rect(15, 240, 490, 590), links: rect(40, 778, 440, 35) };
+  A.eq(seat(null, null, work), 900 - 240 + 6, 'reserve the whole Work directory when the notification fits above it');
+  A.eq(seat(null, null, { ...work, panel: rect(15, 48, 490, 782) }), 900 - 778 + 6, 'a maximized sheet still keeps the Tasks footer clear');
+  A.eq(seat(null, null, { ...work, links: rect(430, 778, 440, 35) }), base, 'a detached footer outside the rack needs no lift');
+  A.eq(seat(null, null, { ...work, links: rect(0, 0, 0, 0) }), base, 'a hidden Work footer needs no space');
+  A.eq(seat(null, null, { ...work, panel: rect(15, 320, 490, 590), zoom: 1.25, translate: '0px 64px' }),
+    (900 - 240 + 6) / 1.25, 'reserve the settled position while the Work window opens at larger text size');
+  A.ok(/portChrome\(\);\s*if \(S.view === 'strip'\) UI\(\)\?\.reseatToasts/.test(rd('frontend/app/windows/workflows.js')),
+    'opening Work also moves an existing notification');
+  A.ok(/if \(key === 'workflows'\) reseatToasts\(\)/.test(A.fnBody(ui, 'function resumeTerm(key)')),
+    'restoring Work after a notification arrived while suspended also reserves its footer');
   A.ok(/registerWindow, h, motionRestState, reseatToasts \}/.test(ui), 'StationUI exposes reseatToasts');
   const toggle = A.fnBody(nav, 'function toggle(g, viaKeyboard)'), closeAll = A.fnBody(nav, 'function closeAll(except)');
   A.ok(/requestAnimationFrame\(reseatToasts\)/.test(toggle) && /else reseatToasts\(\)/.test(toggle), 'a dock menu opening or closing re-seats a toast already up');

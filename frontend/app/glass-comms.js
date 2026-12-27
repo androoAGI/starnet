@@ -46,8 +46,6 @@
     new MutationObserver(sync).observe(voice,{attributes:true,attributeFilter:['class'],childList:true});
     sync();
   }
-  const input=document.querySelector('#chat-input');
-  if(input)input.placeholder='Message \u00b7 / commands';
   // FIT LAW for the COMMS popups (Andrew 10-15, a user's shot: on a short COMMS the model picker ran up UNDER the
   // agent header, its + and globe painted through REASONING MAX). The composer row is z 4 and the header z 6, so a
   // popup taller than the room between them slides beneath the header. Each popup is capped to that room
@@ -71,6 +69,12 @@
       const over=room<FIT_FLOOR;
       const ceiling=document.querySelector('#topbar')?.getBoundingClientRect().bottom||0;   // never over the top bar
       if(over)room=(drops?fitPanel.getBoundingClientRect().bottom-start:end-ceiling-6)*scale;
+      // The phone station clips to the metal frame. Keep every group choice inside it,
+      // even if a short panel needs the list to scroll over the header.
+      if(popup.classList.contains('gc-popup')) {
+        const frame=fitPanel.getBoundingClientRect();
+        room=Math.min(room,((drops?frame.bottom-start:end-frame.top)-12)*scale);
+      }
       popup.toggleAttribute('data-fit-over',over&&!drops);
       popup.style.setProperty('--comms-fit',Math.max(0,Math.floor(room-6))+'px');
     }
@@ -91,6 +95,18 @@
     new MutationObserver(sync).observe(popup,{attributes:true,attributeFilter:['hidden']});sync();
     watchFit(popup);
   });
+  // Group controls mount together when the first chat binds, which can be after glass starts.
+  function groupPopups() {
+    const audience=document.querySelector('#gc-audience'),mentions=document.querySelector('#gc-mentions');
+    if(!audience||!mentions)return false;
+    audience.append(icon('chevron'));
+    watchFit(document.querySelector('#gc-modes'));watchFit(mentions);
+    return true;
+  }
+  if(fitRow&&!groupPopups()) {
+    const pending=new MutationObserver(()=>{if(groupPopups())pending.disconnect();});
+    pending.observe(fitRow,{childList:true});
+  }
   // Return keyboard focus before the original Escape handler hides the model picker.
   document.querySelector('#model-dock')?.addEventListener('keydown', e => {
     if(e.key==='Escape') document.querySelector('#model-dock-toggle')?.focus();
@@ -108,7 +124,7 @@
   wrap.append(button);bar.append(menu);wrap.classList.add('gd-agent-enhanced');watchFit(menu);
   source.setAttribute('data-gd-agent-source','');source.setAttribute('aria-hidden','true');source.tabIndex=-1;
   function close(focus=false) {
-    menu.hidden=true;menu.inert=true;button.setAttribute('aria-expanded','false');
+    menu.hidden=true;menu.inert=true;button.setAttribute('aria-expanded','false');wrap.removeAttribute('data-no-tip');
     if(focus)button.focus();
   }
   function rows(){return Array.from(menu.querySelectorAll('button:not(:disabled)'));}
@@ -122,7 +138,10 @@
     Array.from(source.options).forEach(option=>{
       const row=document.createElement('button');row.type='button';row.className='gd-agent-option';
       row.setAttribute('role','option');row.setAttribute('aria-selected',String(option.selected));
-      row.textContent=option.textContent;row.dataset.value=option.value;row.disabled=option.disabled;
+      const name=document.createElement('span');name.textContent=option.textContent;
+      // The @ list's row: the agent's portrait, its name in its suit colour.
+      if(typeof GroupChat!=='undefined'&&GroupChat.portrait){row.append(GroupChat.portrait({id:option.value},28,32));name.style.color=GroupChat.colorOf(option.value);}
+      row.append(name);row.dataset.value=option.value;row.disabled=option.disabled;
       row.addEventListener('click',()=>choose(option.value));
       menu.append(row);
     });
@@ -139,7 +158,7 @@
   }
   function open(last=false) {
     render();if(button.disabled)return;
-    menu.hidden=false;menu.inert=false;button.setAttribute('aria-expanded','true');
+    menu.hidden=false;menu.inert=false;button.setAttribute('aria-expanded','true');wrap.setAttribute('data-no-tip','');   // its note never lies on the open list
     const items=rows();
     (last?items.at(-1):items.find(row=>row.getAttribute('aria-selected')==='true')||items[0])?.focus();
   }

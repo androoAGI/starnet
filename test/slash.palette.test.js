@@ -128,7 +128,7 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
     loop('status');
     A.ok(/It stops if you close StarNet; \/routine makes it permanent\.$/.test(lines[0]), '/loop status keeps its note: ' + lines[0]);
     const d = doorOf(node);
-    A.ok(d && d.type === 'button' && /\bsys-door\b/.test(d.className) && d.textContent === '▸ AUTOMATE › SCHEDULES › NEW', '/loop status carries one door key to SCHEDULES › NEW (its own label: it opens the form, not the list)');
+    A.ok(d && d.type === 'button' && /\bsys-door\b/.test(d.className) && d.textContent === '▸ NEW SCHEDULE', '/loop status carries one door key to SCHEDULES › NEW (its own label: it opens the form, not the list)');
     A.ok(doorRowOk(node, d), 'the key rides a door row of its own under the line, not the tail of its text');
     d.onclick(); A.eq(opened.pop(), 'automation:routines-create', '…which opens the New schedule form');
   }
@@ -143,11 +143,11 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
       const ok = await dispatch({ name }, '/' + name);
       return { ok, door: doorOf(node) };
     };
-    const routine = await run('routine', { type: 'say', title: 'Routines', lines: ['1. Morning brief'] });
-    A.ok(routine.ok && routine.door && routine.door.textContent === '▸ AUTOMATE › SCHEDULES', '/routine reply carries the SCHEDULES door');
+    const routine = await run('routine', { type: 'say', title: 'Schedules', lines: ['1. Morning brief'] });
+    A.ok(routine.ok && routine.door && routine.door.textContent === '▸ SCHEDULES', '/routine reply carries the SCHEDULES door');
     routine.door.onclick(); A.eq(opened.pop(), 'automation:routines', '…opening Scheduled jobs');
     const away = await run('away', { type: 'say', text: 'queued: a small dashboard' });
-    A.ok(away.ok && away.door && away.door.textContent === '▸ AUTOMATE › AWAY WORK', '/away reply carries the AWAY WORK door');
+    A.ok(away.ok && away.door && away.door.textContent === '▸ AWAY WORK', '/away reply carries the AWAY WORK door');
     away.door.onclick(); A.eq(opened.pop(), 'automation:away', '…opening AWAY WORK');
     // /cron is a CLIENT action (sidecar/slash.js gives it no dispatch:'server'): the sidecar answers {type:'client', action:'cron'}
     // and cronCommand prints the reply itself — so the door must ride cronCommand's own line, on every outcome
@@ -170,11 +170,12 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
         return { ok, lines, doors: nodes.map(doorOf).filter(Boolean) };
       };
       const live = await runCron({ ok: true, status: 200, json: () => Promise.resolve({ enabled: true, halted: false, jobs: [{ name: 'Morning brief' }] }) });
-      A.ok(live.ok && /^Routines: scheduler on, 1 job/.test(live.lines[0] || ''), '/cron prints its own status line: ' + live.lines[0]);
-      A.ok(live.doors.length === 1 && live.doors[0].textContent === '▸ AUTOMATE › SCHEDULES', '/cron reply carries ONE SCHEDULES door');
+      A.ok(live.ok && /^Schedules: on, 1 saved/.test(live.lines[0] || ''), '/cron prints its own status line: ' + live.lines[0]);
+      A.ok(live.doors.length === 1 && live.doors[0].textContent === '▸ SCHEDULES', '/cron reply carries ONE SCHEDULES door');
       live.doors[0].onclick(); A.eq(opened.pop(), 'automation:routines', '…opening Scheduled jobs');
       const down = await runCron({ ok: false, status: 503, json: () => Promise.resolve(null) });
       A.ok(/real state is unknown/.test(down.lines[0] || '') && down.doors.length === 1, 'an unread /cron still says the state is unknown and keeps the door');
+      A.eq([live, down].flatMap(x => x.lines).filter(l => /routine|scheduler/i.test(l)), [], 'and it speaks of schedules, as the screens do');
     }
     const other = await run('usage', { type: 'say', text: '$0.12 today' });
     A.ok(other.ok && !other.door, 'any other server command\'s reply is unchanged (no door)');
@@ -186,8 +187,8 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
     const line = () => { const n = mkEl('cmsg system'); n.appendChild(mkEl('body')); run.appendChild(n); return n; };
     const automateDoor = new Function('StationUI', 'document', DOOR_SRC + '\nreturn automateDoor;')(SUI, doc);
     const systemDoor = new Function('StationUI', 'document', DOOR_SRC + '\nreturn systemDoor;')(SUI, doc);
-    const a0 = line(); automateDoor(a0, '▸ AUTOMATE › SCHEDULES', 'routines');
-    const b = line(); automateDoor(b, '▸ AUTOMATE › SCHEDULES', 'routines');
+    const a0 = line(); automateDoor(a0, '▸ SCHEDULES', 'routines');
+    const b = line(); automateDoor(b, '▸ SCHEDULES', 'routines');
     A.eq(run.querySelectorAll('sys-door').length, 1, 'a run of system lines shows the SCHEDULES door once');
     A.ok(!a0.querySelector('.sys-doors') && b.querySelectorAll('sys-door').length === 1, '…under the newest line that offers it (the emptied row leaves with it)');
     b.querySelector('.sys-door').onclick(); A.eq(opened.pop(), 'automation:routines', '…and it opens what the newest line offers');
@@ -195,25 +196,69 @@ A.ok(/closeSlash[\s\S]{0,200}slashValueMode = null/.test(src), 'closing the pale
     // even when two doors carry the same words
     const run2 = mkEl('chat-log');
     const line2 = () => { const n = mkEl('cmsg system'); n.appendChild(mkEl('body')); run2.appendChild(n); return n; };
-    const l1 = line2(); automateDoor(l1, '▸ AUTOMATE › SCHEDULES', 'routines-create');
-    const l2 = line2(); automateDoor(l2, '▸ AUTOMATE › SCHEDULES', 'routines');
+    const l1 = line2(); automateDoor(l1, '▸ SCHEDULES', 'routines-create');
+    const l2 = line2(); automateDoor(l2, '▸ SCHEDULES', 'routines');
     A.ok(l1.querySelectorAll('sys-door').length === 1 && l2.querySelectorAll('sys-door').length === 1, 'two doors to different places are both kept, whatever their words');
     l1.querySelector('.sys-door').onclick(); A.eq(opened.pop(), 'automation:routines-create', '…the first still opens New schedule');
-    const l3 = line2(); systemDoor(l3, '▸ AUTOMATE › SCHEDULES', () => {}, {});
-    const l4 = line2(); systemDoor(l4, '▸ AUTOMATE › SCHEDULES', () => {}, {});
+    const l3 = line2(); systemDoor(l3, '▸ SCHEDULES', () => {}, {});
+    const l4 = line2(); systemDoor(l4, '▸ SCHEDULES', () => {}, {});
     A.ok(!l3.querySelector('.sys-doors') && l4.querySelectorAll('sys-door').length === 1, 'a door given no destination still de-dupes on its own words');
-    A.ok(/automateDoor\(st, '▸ AUTOMATE › SCHEDULES › NEW', 'routines-create'\)/.test(src) && src.includes("SERVER_SLASH_DOORS = { routine: ['▸ AUTOMATE › SCHEDULES', 'routines']"), 'the loop door and the /routine door read differently');
-    const c = line(); automateDoor(c, '▸ AUTOMATE › AWAY WORK', 'away');
+    A.ok(/automateDoor\(st, '▸ NEW SCHEDULE', 'routines-create'\)/.test(src) && src.includes("SERVER_SLASH_DOORS = { routine: ['▸ SCHEDULES', 'routines']"), 'the loop door and the /routine door read differently');
+    const c = line(); automateDoor(c, '▸ AWAY WORK', 'away');
     A.ok(b.querySelectorAll('sys-door').length === 1 && c.querySelectorAll('sys-door').length === 1, 'a different door on the next line keeps both');
     run.appendChild(mkEl('cmsg agent'));   // a reply ends the run: the same door again belongs to a new run
-    const d = line(); automateDoor(d, '▸ AUTOMATE › SCHEDULES', 'routines');
+    const d = line(); automateDoor(d, '▸ SCHEDULES', 'routines');
     A.ok(b.querySelectorAll('sys-door').length === 1 && d.querySelectorAll('sys-door').length === 1, 'after an agent reply the door shows again');
-    const e = line(); systemDoor(e, '▸ AUTOMATE › GOAL LOOPS', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goal loops:' });
-    const f = line(); systemDoor(f, '▸ AUTOMATE › GOAL LOOPS', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goal loops:' });
+    const e = line(); systemDoor(e, '▸ UNTIL COMPLETE', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goals:' });
+    const f = line(); systemDoor(f, '▸ UNTIL COMPLETE', () => {}, { cls: 'goal-loops-door', lead: 'Lasting goals:' });
     A.ok(!e.querySelector('.sys-doors') && f.querySelectorAll('sys-doors-lead').length === 1, 'a moved key takes its lead label along');
-    const g = line(); automateDoor(g, '▸ AUTOMATE › SCHEDULES', 'routines'); automateDoor(g, '▸ AUTOMATE › AWAY WORK', 'away');
+    const g = line(); automateDoor(g, '▸ SCHEDULES', 'routines'); automateDoor(g, '▸ AWAY WORK', 'away');
     A.ok(g.querySelectorAll('sys-doors').length === 1 && g.querySelectorAll('sys-door').length === 2, 'two keys on one line share ONE door row');
     A.ok(!/consent-btn/.test(DOOR_SRC), 'a system door is the system register\'s own key, not an approval card\'s consent key');
   }
-  A.report('slash.palette.test');
+  /* THE LIST, RUN FOR REAL (0.17 audit, AGY-07): moving the highlight rebuilt every row, which sent the list back to its top: the arrows walked
+   out of sight and a hover jumped the list away from under the pointer. And only Escape in the message box ever put it away. */
+{
+  const HEAD = 26, ROW = 30, VIEW = 240;
+  const mk = tag => { const cls = () => n.className.split(/\s+/).filter(Boolean); const n = { tag, className: '', id: '', kids: [], attrs: {}, scrollTop: 0, hidden: true, textContent: '',
+    classList: { toggle: (c, on) => { const l = cls().filter(x => x !== c); if (on) l.push(c); n.className = l.join(' '); }, contains: c => cls().includes(c), add: c => n.classList.toggle(c, true) },
+    setAttribute: (k, v) => { n.attrs[k] = v; }, removeAttribute: k => { delete n.attrs[k]; }, getAttribute: k => n.attrs[k], appendChild: c => { n.kids.push(c); c.up = n; return c; }, contains: x => x === n || n.kids.some(k => k.contains && k.contains(x)),
+    get firstElementChild() { return n.kids[0]; }, get clientHeight() { return VIEW; }, get offsetHeight() { return n.className === 'slash-head' ? HEAD : ROW; }, get offsetTop() { const i = n.up.kids.indexOf(n); return i ? HEAD + (i - 1) * ROW : 0; },
+    querySelectorAll: () => n.kids.filter(k => k.classList.contains('slash-item')), querySelector: () => n.kids.find(k => k.classList.contains('slash-item') && k.classList.contains('sel')) || null };
+    Object.defineProperty(n, 'innerHTML', { set() { n.kids = []; n.scrollTop = 0; } }); return n; };
+  const pop = mk('div'), input = mk('textarea'), on = { document: {}, window: {}, input: {} }, ran = [];
+  input.addEventListener = (k, f) => { on.input[k] = f; }; input.value = '/';
+  const names = Array.from({ length: 20 }, (_, i) => ({ name: 'c' + i, desc: '' }));
+  const fns = ['closeSlash', 'dismissSlash', 'moveSlash', 'selectSlash', 'revealSlash', 'renderSlash', 'isSlashOpen'].map(f => A.fnBody(src, 'function ' + f + '(')).join('\n');
+  const from = src.indexOf('      // The list belongs to the message box'), wiring = from < 0 ? '' : src.slice(from, src.indexOf('\n    }\n', from));
+  const L = new Function('el', 'input', 'document', 'window', 'runSlash', 'completeSlashValue', 'names',
+    "let slashItems = names, slashSel = 0, slashValueMode = null, slashAway = false; const SLASH_OPT_ID = i => 'slash-opt-' + i;\n" + fns + '\n' + wiring
+    + "\nreturn { render: () => { slashItems = names; renderSlash(); el().hidden = false; }, move: moveSlash, sel: () => slashSel, away: () => slashAway };")(
+    () => pop, input, { createElement: mk, addEventListener: (k, f) => { on.document[k] = f; } }, { addEventListener: (k, f) => { on.window[k] = f; } }, c => ran.push(c.name), () => {}, names);
+  const rows = () => pop.kids.slice(1), seen = i => HEAD + i * ROW >= pop.scrollTop + HEAD && HEAD + (i + 1) * ROW <= pop.scrollTop + VIEW;
+  L.render(); const first = rows();
+  for (let i = 0; i < 14; i++) L.move(1);
+  A.eq([L.sel(), rows()[14].classList.contains('sel'), rows()[14].attrs['aria-selected'], input.attrs['aria-activedescendant']], [14, true, 'true', 'slash-opt-14'], 'the arrows walk the highlight, for the eye and for a screen reader');
+  A.ok(seen(14), 'the highlighted row is in sight below the heading (list at ' + pop.scrollTop + ')');
+  A.ok(rows().every((r, i) => r === first[i]), 'the rows are the same rows: moving the highlight never rebuilds the list');
+  const stood = pop.scrollTop, over = i => { const r = rows()[i]; if (r.onmousemove) r.onmousemove({ movementX: 1, movementY: 0 }); else r.onmouseenter({}); };
+  over(12);
+  A.eq([L.sel(), pop.scrollTop], [12, stood], 'pointing at a row lights it and leaves the list where it is');
+  if (rows()[9].onmousemove) rows()[9].onmousemove({ movementX: 0, movementY: 0 });
+  A.eq(L.sel(), 12, 'a list that moves under a resting pointer keeps the row that was chosen');
+  for (let i = 0; i < 12; i++) L.move(-1);
+  A.eq([L.sel(), pop.scrollTop], [0, 0], 'back at the first row the heading shows again');
+  L.move(-1); A.ok(L.sel() === 19 && seen(19), 'up from the first row lands on the last, in sight');
+  const key = k => { const e = { key: k, preventDefault() { e.held = true; }, stopPropagation() { e.kept = true; } }; if (on.window.keydown) on.window.keydown(e); return !!(e.held && e.kept); };
+  if (on.document.pointerdown) on.document.pointerdown({ target: input }); A.eq(pop.hidden, false, 'a press in the message box keeps the list');
+  if (on.document.pointerdown) on.document.pointerdown({ target: rows()[3] }); A.eq(pop.hidden, false, 'and so does a press on one of its rows');
+  if (on.document.pointerdown) on.document.pointerdown({ target: mk('div') }); A.eq([pop.hidden, L.away()], [true, true], 'a press anywhere else puts it away, and the catalog landing late does not bring it back');
+  A.eq(key('Escape'), false, 'with the list away Escape is not ours');
+  L.render(); A.eq([key('a'), pop.hidden], [false, false], 'another key is left alone'); A.eq([key('Escape'), pop.hidden], [true, true], 'Escape puts the list away from wherever the keyboard is');
+  L.render(); if (on.input.blur) on.input.blur({ relatedTarget: null }); A.eq(pop.hidden, false, 'the window losing focus keeps it');
+  if (on.input.blur) on.input.blur({ relatedTarget: mk('button') }); A.eq(pop.hidden, true, 'the keyboard moving on to another control puts it away');
+  A.ok(/!slashAway && input && input\.value/.test(A.fnBody(src, 'function warmSlashCatalog(')), 'the late catalog asks first');
+}
+
+A.report('slash.palette.test');
 })().catch(e => { console.error(e); process.exit(1); });

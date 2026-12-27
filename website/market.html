@@ -4,22 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skill Market — StarNet</title>
-<meta name="description" content="Skills teach your StarNet crew how to do a job well. Browse StarNet Originals and credited community skills, install one for your whole crew in one click, or share your own.">
+<meta name="description" content="Skills teach your StarNet crew how to do a job well. Browse StarNet Originals and credited community skills, and install one for your whole crew in one click.">
 <meta property="og:title" content="StarNet — Skill Market">
 <meta property="og:description" content="StarNet Originals and credited community picks. Install a skill once and your whole crew can use it.">
-<meta property="og:image" content="https://starnetos.com/assets/og-card.png?v=20260810">
+<meta property="og:image" content="https://starnetos.com/assets/og-card.png?v=20261222">
 <meta property="og:url" content="https://starnetos.com/market.html">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="StarNet — Skill Market">
 <meta name="twitter:description" content="StarNet Originals and credited community picks. Install a skill once and your whole crew can use it.">
-<meta name="twitter:image" content="https://starnetos.com/assets/og-card.png?v=20260810">
+<meta name="twitter:image" content="https://starnetos.com/assets/og-card.png?v=20261222">
 <link rel="canonical" href="https://starnetos.com/market.html">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-<link rel="stylesheet" href="styles.css?v=20260913-brand-nav">
-<link rel="stylesheet" href="market.css?v=20261006-share">
+<link rel="stylesheet" href="styles.css?v=20261210-dash">
+<link rel="stylesheet" href="market.css?v=20261210-dash">
 </head>
-<body>
+<body class="deck">
 
 <!-- CRT overlays -->
 <div class="crt-scan" aria-hidden="true"></div>
@@ -54,7 +54,7 @@
     <h1 class="page-title">SKILL MARKET</h1>
     <p class="page-lede">Skills teach your crew how to do a job well. Install one and every agent with the right gear can use it.</p>
     <p class="page-sub" id="mk-count">StarNet Originals, written for your station's gear, plus credited <!--held:community-->skills from the community<!--held:else picks from the open-source community --><!--/held-->.</p>
-    <!--held:community--><div class="cta-row mk-hero-cta"><a class="btn btn-small" href="#share">[ SHARE YOUR SKILL ]</a></div><!--held:else--><!--/held-->
+    <!--held:community--><div class="cta-row mk-hero-cta"><a class="btn btn-small" href="#share">SHARE YOUR SKILL</a></div><!--held:else--><!--/held-->
   </section>
 
   <!-- ========== 01 BROWSE ========== -->
@@ -87,7 +87,7 @@
       <li>
         <div class="step-no">STEP 02</div>
         <h3>Install</h3>
-        <p>Press <b>INSTALL</b>. The skill joins your station's skill library, switched on for the whole crew.
+        <p>Press <b>+ INSTALL FOR ALL</b>. The skill joins your station's skill library, switched on for the whole crew.
           Skills marked <b>BUILT IN</b> already came with StarNet.</p>
       </li>
       <li>
@@ -98,7 +98,7 @@
           from COMMS already has.</p>
       </li>
     </ol>
-    <div class="cta-row mk-cta"><a class="btn btn-primary" href="index.html#download">[ DOWNLOAD STARNET ]</a></div>
+    <div class="cta-row mk-cta"><a class="btn btn-primary" href="index.html#download">DOWNLOAD STARNET</a></div>
   </section>
 
   <!--held:community--><!-- ========== 03 SHARE ========== -->
@@ -126,7 +126,7 @@
           approved, live, or sent back with a note saying what to change.</p>
       </li>
     </ol>
-    <div class="cta-row mk-cta"><a class="btn btn-primary" href="https://account.starnetos.com/account/skills">[ SUBMIT A SKILL ]</a></div>
+    <div class="cta-row mk-cta"><a class="btn btn-primary" href="https://account.starnetos.com/account/skills">SUBMIT A SKILL</a></div>
   </section><!--held:else--><!--/held-->
 
   <!-- ========== 04 SAFETY ========== -->
@@ -141,11 +141,11 @@
       <li><b>Scanned twice.</b> Every skill is scanned for dangerous instructions before it is published, and your
         station scans it again when it installs. Every file must match its published fingerprint byte for byte.</li>
       <li><b>Pulled when needed.</b> If a skill turns out to be unsafe, we pull it, and every station that installed it
-        switches it off within minutes and says why.</li>
-      <li><b>Read by a person.</b> Skills StarNet users share are read line by line before they are published, and
-        are held to the same scans and the same text-only rule as every other skill.</li>
+        switches it off within minutes while StarNet is open and online, and says why.</li>
+      <!--held:community--><li><b>Read by a person.</b> Skills StarNet users share are read line by line before they are published, and
+        are held to the same scans and the same text-only rule as every other skill.</li><!--held:else--><!--/held-->
       <li><b>Credited.</b> Community skills keep their license and ship its text. Picks adapted from open source link
-        back to the original; shared skills carry their author's name.</li>
+        back to the original<!--held:community-->; shared skills carry their author's name<!--held:else--><!--/held-->.</li>
     </ul>
   </section>
 
@@ -180,11 +180,11 @@
         until you share them.</p><!--held:else <p>Not yet. Today the market carries skills StarNet wrote or reviewed and adapted. Skills you and your agents
         write stay on your station.</p> --><!--/held-->
     </details>
-    <details>
+    <!--held:community--><details>
       <summary>Who owns a skill I share?</summary>
       <p>You do. You publish it under MIT or CC BY 4.0, which lets anyone use and adapt it as long as they credit you.
         The name is yours too: only you can send an updated version of it.</p>
-    </details>
+    </details><!--held:else--><!--/held-->
   </section>
 
 </main>

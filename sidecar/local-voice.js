@@ -208,10 +208,21 @@ function onProgress(kind, event) {
   };
 }
 
+/* Configurable local Whisper model (default: Xenova/whisper-tiny.en). Operators or power users who want
+   higher accuracy or multilingual ASR can set STARNET_LOCAL_ASR_MODEL=Xenova/whisper-base (or small.en).
+   Strict owner/repo slug validation prevents path traversal inside the model cache root. */
+const DEFAULT_ASR_MODEL = 'Xenova/whisper-tiny.en';
+const ASR_MODEL_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+function configuredAsrModel() {
+  const raw = String(process.env.STARNET_LOCAL_ASR_MODEL || process.env.SKYNET_LOCAL_ASR_MODEL || '').trim();
+  return ASR_MODEL_RE.test(raw) ? raw : DEFAULT_ASR_MODEL;
+}
+
 /* Is the Whisper model on disk? Both of its ONNX files, the ones `dtype: 'q8'` loads (the transformers file names). */
 const WHISPER_FILES = ['encoder_model_quantized.onnx', 'decoder_model_merged_quantized.onnx'];
-function whisperCached(root) {
-  const onnx = path.join(root, 'transformers', 'Xenova', 'whisper-tiny.en', 'onnx');
+function whisperCached(root, modelId = configuredAsrModel()) {
+  const parts = String(modelId || DEFAULT_ASR_MODEL).split('/');
+  const onnx = path.join(root, 'transformers', parts[0], parts[1], 'onnx');
   return WHISPER_FILES.every(file => fs.existsSync(path.join(onnx, file)));
 }
 function asrRoot() { return rootHolding(whisperCached); }
@@ -219,11 +230,12 @@ function asrRoot() { return rootHolding(whisperCached); }
 async function loadAsr() {
   if (!transcriberPromise) {
     state.asr = 'loading';
+    const asrModel = configuredAsrModel();
     transcriberPromise = (async () => {
       moveLegacyCache();
       await fsp.mkdir(path.join(asrRoot(), 'transformers'), { recursive: true });
       const { pipeline } = await transformers();
-      const pipe = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny.en', {
+      const pipe = await pipeline('automatic-speech-recognition', asrModel, {
         dtype: 'q8',
         device: 'cpu',
         progress_callback: event => onProgress('asr', event)
@@ -348,7 +360,8 @@ async function transcribe(buffer, options = {}) {
   let energy = 0;
   for (let i = 0; i < samples.length; i++) energy += samples[i] * samples[i];
   const rms = Math.sqrt(energy / samples.length);
-  if (rms < 0.0025) return options.words ? { text: '', chunks: [] } : '';
+  const speechHygiene = require('./speech-hygiene.js');
+  if (!speechHygiene.hasSustainedSpeechEnergy(samples, 16000)) return options.words ? { text: '', chunks: [] } : '';
   const run = async () => {
     checkAbort();
     asrBusy++;
@@ -359,8 +372,7 @@ async function transcribe(buffer, options = {}) {
       const result = await pipe(samples, { chunk_length_s: 20, stride_length_s: 3,
         ...(options.words ? { return_timestamps: 'word' } : {}) });
       checkAbort();
-      let text = String(result && result.text || '').replace(/\[(?:blank_audio|blank audio|silence|music)\]/ig, '').trim();
-      if (rms < 0.006 && /^(?:you|thank you|thanks for watching|the end)[.!]?$/i.test(text)) text = '';
+      const text = speechHygiene.cleanTranscript(result && result.text, { rms });
       return options.words ? { text, chunks: text ? result.chunks || [] : [] } : text;
     } finally {
       lastAsrMs = monotonicMs() - started;
@@ -503,6 +515,7 @@ function status() {
     reason: ready ? '' : UNAVAILABLE_REASON,
     // 'unavailable' rather than 'cold': cold promises a warm-up that will never come.
     asr: ready ? state.asr : 'unavailable',
+    asrModel: configuredAsrModel(),
     tts: ready ? state.tts : 'unavailable',
     // the Kokoro precision that ACTUALLY loaded ('' until one has) — never the one we merely asked for
     ttsPrecision: ready ? state.ttsPrecision : '',
@@ -521,4 +534,4 @@ function status() {
 }
 
 module.exports = { warm, transcribe, synthesize, status, ttsCached: () => kokoroCached(), voices: () => LOCAL_VOICES.slice(), defaultVoice: () => DEFAULT_LOCAL_VOICE, normalizeLocalVoice, edgeVoiceFor, voiceCacheRoots, _hardenSharpImageDecoders: hardenSharpImageDecoders,
-  _speechPieces: speechPieces, _renderSpeech: renderSpeech, _kokoroDtypes: kokoroDtypes, _kokoroCached: kokoroCached };
+  _speechPieces: speechPieces, _renderSpeech: renderSpeech, _kokoroDtypes: kokoroDtypes, _kokoroCached: kokoroCached, _configuredAsrModel: configuredAsrModel, _whisperCached: whisperCached };

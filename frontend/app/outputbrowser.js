@@ -156,7 +156,7 @@
         canType: () => true,   // the Commander's hands are never refused (sidecar/browser-view.js driving)
         onLeave: () => { try { ui.url.focus(); } catch (_) { /* focus is best-effort */ } } });
     }
-    setTimeout(watchMinimize, 0);   // once the window is in place
+    setTimeout(watchSuspension, 0);   // once the window is in place
     ui.bar.addEventListener('submit', ev => { ev.preventDefault(); go(ui.url.value); });
     ui.url.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Escape') { ev.preventDefault(); paintBar(true); ui.url.blur(); } });
     ui.url.addEventListener('focus', () => { try { ui.url.select(); } catch (_) { /* selection is a nicety */ } });
@@ -517,11 +517,9 @@
     state.liveTimer = setTimeout(() => { state.liveTimer = null; refreshLive(); }, LIVE_DEBOUNCE_MS);
   }
 
-  /* MINIMIZED is not closed (release review 2026-09-30): a minimized BROWSER window stays mounted, so the "show" paths
-     used to do nothing visible — and its picture kept streaming, which also kept the station browser from idling out.
-     Any show now restores it, and while it is minimized nothing streams. */
+  // HUD mode can temporarily hide a mounted browser. Pause streams until it is visible again.
   function termEl() { return state.ui && state.ui.root && state.ui.root.closest ? state.ui.root.closest('.term') : null; }
-  function isMinimized() { const w = termEl(); return !!(w && w.classList.contains('term-min-hidden')); }
+  function isSuspended() { const w = termEl(); return !!(w && w.classList.contains('term-suspended')); }
   /* ONE CUE PER PRESS (Andrew 10-13: COMMS sounds like the bottom docks, once per press). The globe's press already
      played the docks' open() cue (audio.js → SFX.press); its window rises a beat later, after the awaited station
      read, outside open()'s 80 ms gate — so that rise would play the same sample a second time. When the press really
@@ -533,25 +531,25 @@
     if (sfx && sfx._lastAt && sfx._lastAt.open >= pressed) sfx._lastAt.open = Date.now();
   }
   function openBrowserTerm() { quietDoorEcho(); StationUI.openTerm('browser'); }
-  function restoreIfMinimized() { if (isMinimized() && typeof StationUI !== 'undefined' && StationUI.openTerm) openBrowserTerm(); }
-  function watchMinimize() {
+  function resumeIfSuspended() { if (isSuspended() && typeof StationUI !== 'undefined' && StationUI.openTerm) openBrowserTerm(); }
+  function watchSuspension() {
     const w = termEl();
-    if (!w || typeof MutationObserver === 'undefined' || state.ui.minObs) return;
-    state.ui.minObs = new MutationObserver(() => {
-      const hidden = w.classList.contains('term-min-hidden');
-      if (hidden && !state.minimized) { state.minimized = true; stopStreams(); }
-      else if (!hidden && state.minimized) {
-        state.minimized = false;
+    if (!w || typeof MutationObserver === 'undefined' || state.ui.suspensionObs) return;
+    state.ui.suspensionObs = new MutationObserver(() => {
+      const hidden = w.classList.contains('term-suspended');
+      if (hidden && !state.suspended) { state.suspended = true; stopStreams(); }
+      else if (!hidden && state.suspended) {
+        state.suspended = false;
         if (state.mode === 'live') startLive(); else if (state.mode === 'watch' && state.watch) startWatch();
       }
     });
-    state.ui.minObs.observe(w, { attributes: true, attributeFilter: ['class'] });
+    state.ui.suspensionObs.observe(w, { attributes: true, attributeFilter: ['class'] });
   }
   /* keepFocus: an open the Commander did not ask for (FOLLOW, an agent starting to browse) must not take the keyboard
      from wherever they are typing — COMMS above all. */
   function showWindow(keepFocus) {
     if (typeof StationUI === 'undefined' || !StationUI.openTerm) return false;
-    if (mounted()) { restoreIfMinimized(); return true; }
+    if (mounted()) { resumeIfSuspended(); return true; }
     const doc = root.document;
     const prev = keepFocus && doc ? doc.activeElement : null;
     openBrowserTerm();
@@ -561,17 +559,17 @@
   function showPage(t, cause, keepFocus) {
     remember(t);
     state.mode = 'page'; state.target = t; state.watch = null;
-    if (mounted()) { loadPage(cause || 'opened'); restoreIfMinimized(); return true; }
+    if (mounted()) { loadPage(cause || 'opened'); resumeIfSuspended(); return true; }
     return showWindow(keepFocus);
   }
   function showWatch(a) {
     state.mode = 'watch'; state.watch = { agentId: a.agentId, runId: a.runId, target: a.target };
-    if (mounted()) { restoreIfMinimized(); if (!isMinimized()) startWatch(); return true; }
+    if (mounted()) { resumeIfSuspended(); if (!isSuspended()) startWatch(); return true; }
     return showWindow();
   }
   function showLive(keepFocus) {
     state.mode = 'live'; state.watch = null;
-    if (mounted()) { restoreIfMinimized(); if (!isMinimized()) startLive(); return true; }
+    if (mounted()) { resumeIfSuspended(); if (!isSuspended()) startLive(); return true; }
     return showWindow(keepFocus);
   }
 
@@ -658,13 +656,13 @@
      Where the station browser lives. Same button idiom as AUTONOMY (.set-themes / .set-theme / .sel), so no new
      chrome. The live line under it says what is RUNNING now, from the station — never just what was clicked. */
   const MODE_TEXT = {
-    window: 'A real Chrome window on your desktop that you and your agents share. Sign in, type and paste in it like any browser; the BROWSER window follows it.',
-    builtin: 'Hidden inside StarNet: nothing opens on your desktop. The BROWSER window shows the page.',
+    window: 'You and your agents share a Chrome window on your desktop.',
+    builtin: 'Pages open inside StarNet.',
     chrome: 'Your own Chrome, with your logins. Agents ask before acting on each site. Needs the StarNet extension in your Chrome.'
   };
   function mountSettings(el, arrange) {
     el.innerHTML = '<p class="set-about" id="brw-desc">' + esc(MODE_TEXT.window) + '</p>'
-      + '<div class="set-sub"><span class="set-sub-k">WHERE IT RUNS</span><span class="set-sub-d">for you and for your agents</span></div>'
+      + '<div class="set-sub"><span class="set-sub-k">WHERE IT RUNS</span></div>'
       + '<div class="set-themes" id="brw-mode">'
       + '<button type="button" class="set-theme" data-mode="window" title="' + esc(MODE_TEXT.window) + '">CHROME WINDOW</button>'
       + '<button type="button" class="set-theme" data-mode="builtin" title="' + esc(MODE_TEXT.builtin) + '">BUILT-IN</button>'
@@ -710,7 +708,7 @@
     if (typeof StationUI !== 'undefined' && StationUI.registerWindow) {
       // Closing the window does NOT close the browser: it is the agents' too, and it closes itself when nobody has
       // driven or watched it for ten minutes.
-      StationUI.registerWindow('browser', 'BROWSER', build, { wide: true, className: 'browser-win', onClose: () => { stopStreams(); if (state.ui && state.ui.minObs) state.ui.minObs.disconnect(); state.minimized = false; state.ui = null; } });
+      StationUI.registerWindow('browser', 'BROWSER', build, { wide: true, className: 'browser-win', onClose: () => { stopStreams(); if (state.ui && state.ui.suspensionObs) state.ui.suspensionObs.disconnect(); state.suspended = false; state.ui = null; } });
     }
     if (!busWired && typeof U !== 'undefined' && U.bus && U.bus.on) {
       busWired = true;

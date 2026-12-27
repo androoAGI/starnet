@@ -108,11 +108,14 @@ const StationBake = (() => {
 
   const WALL_TONE = { face: -0.32, top: -0.10, cap: 0.30 };   // cap back at the shipped +0.30 (2026-09-05, Andrew with a 0.10.13 frame: "there is no wall line") — the bright crown IS how a top-down view reads a wall; the exterior's darkness lives in HULL_EXPOSURE, never here
   let wallPalCache = null;
+  const finishes = typeof RoomFinish !== 'undefined' ? RoomFinish :
+    (typeof require === 'function' ? require('./roomfinish.js') : null);
   function wallPal(z) {
     let p = wallPalCache && wallPalCache.get(z);
     if (p) return p;
     const base = (G && G.wallBaseOf && G.wallBaseOf(z)) || '#3a3b41';
     p = { base, face: shade(base, WALL_TONE.face), top: shade(base, WALL_TONE.top), cap: shade(base, WALL_TONE.cap) };
+    if (finishes?.residential(G,z)) p.trim = p.top;
     if (!wallPalCache) wallPalCache = new Map();
     wallPalCache.set(z, p);
     return p;
@@ -192,8 +195,16 @@ const StationBake = (() => {
 
   // Machined cover strips keep the existing cap palette, silhouette and bright
   // outer edge. Only the inner channel, panel joints and captive fixings change.
-  function crownMachining(b, x, y, w, h, color, vertical = false) {
+  function crownMachining(b, x, y, w, h, color, vertical = false, trim = null) {
     if (!remastered()) return;
+    // Keep the painted wall cap and its bevel through the corners of a
+    // house. The machined strip carries steel clips and hazard markings.
+    if (trim) {
+      b.fillStyle = trim;
+      if (vertical) b.fillRect(x + w - 1, y, 1, h);
+      else b.fillRect(x, y + h - 1, w, 1);
+      return;
+    }
     if (typeof IndustrialTextures !== 'undefined' && typeof IndustrialTextures.crown === 'function' && IndustrialTextures.crown(b,x,y,w,h,
         (vertical?y:x)+wallPhase(vertical?'y':'x'),vertical,color)) return;
     const depth = vertical ? w : h, length = vertical ? h : w;
@@ -213,9 +224,9 @@ const StationBake = (() => {
       else if (p === 2 || p === period - 3) put(a, mid, 1, fixing);
     }
   }
-  function crownPlate(b, x, y, w, h, color, vertical = false) {
+  function crownPlate(b, x, y, w, h, color, vertical = false, trim = null) {
     crown(b, x, y, w, h, color);
-    crownMachining(b, x, y, w, h, color, vertical);
+    crownMachining(b, x, y, w, h, color, vertical, trim);
   }
 
   /* live-tunable lighting — the CRT LAB (crtlab.js, dev-gated) writes these and calls
@@ -291,6 +302,7 @@ const StationBake = (() => {
   const LAMP_RGB_BY_KIND = { lab: '250,213,160', bridge: '246,213,172', factory: '255,178,88', storage: '250,204,140', quarters: '255,188,96', corridor: '255,207,145' };
   const lampRgbOf = z => {
     if (G && G.isCorridor && G.isCorridor(z)) return LAMP_RGB_BY_KIND.corridor;
+    if (finishes?.residential(G,z)) return '255,196,131';
     const k = (G && G.kindOf) ? G.kindOf(z) : null;
     return LAMP_RGB_BY_KIND[k] || LAMP_RGB;
   };
@@ -355,331 +367,6 @@ const StationBake = (() => {
                     steps — per-plate tone, material dressing and wear are untouched.
                     0 = a genuinely seamless deck · 1 = the old hard v3 grid. */
   const DEPTH = { wallShadow: 0.5, sheen: 0.14, cornerAO: 0.55, dither: 0.12, floorWear: 0.55, floorDetail: 1, wallDetail: 1, deckSeam: 0.38, poolAlbedo: 1, edgeAO: 1, southFoot: 0 };   // dither 0.15 was Andrew's 07-13 dial; 0.45 (2026-09-03 overhaul) makes the light read in the same stepped pixel idiom as the geometry now that the pools have real shape
-
-  /* ============================ THE EXTERIOR SHELL (HULL SKINS) ============================
-     Everything you see of a room from OUTSIDE: the plate surrounding its footprint, the texture
-     over that plate, the framed rim, the rounded corner arcs, and the SKIRT — the tall face
-     extruded below the station's silhouette, which is what actually reads at a glance.
-
-     Until 2026-08-05 all five came from the five constants above, so every room of every station
-     wore the identical dark riveted shell (Andrew, circling exactly those edges: "the outer walls
-     are not customizable"). They are per room now. WorldModel.hullMatOfRoom/hullStyleOfRoom are the
-     authority; what is here is the PAINT, plus the fallback for geometry arriving without either.
-
-     ---- THERE IS NO "NO SKIN" CASE ANY MORE (2026-08-06) ----
-     `G.hullBaseOf` may still answer null, and that means "the shell's own tone" — the hue below,
-     which every room that has never been re-clad carries. It used to mean something stronger: a
-     whole PARALLEL PALETTE of literal pre-axis constants, kept so that stations already built
-     stayed pixel-identical. That property turned out to be the defect Andrew reported — "the
-     default still has the previous default mixed in ... make sure the previous shell walls are
-     100% gone". A room on the old constants is not a room wearing the STATION skin: it cannot be
-     re-toned, it does not answer to the material catalog, and beside a re-clad neighbour it reads
-     as a different material entirely.
-     So the constants are gone and the default is now an ordinary skin: the STATION material at
-     STATION_TONE. What kept the look is that STATION carries its OWN palette ramp (`pal` below,
-     the hand-tuned pre-axis ladder re-expressed as ratios of whatever hue the room holds) instead
-     of the shared derivation — the same freedom every material already had over its bands, veins
-     and dressing. The shell you always had is now a skin you can re-colour. */
-  const STATION_TONE = hullC;
-  /* ---- THE VACUUM CLAMP: why a hull hue cannot be used at face value ----
-     Every other surface in this bake is painted UNDER the ambient mask, which multiplies it down by
-     0.77 before you ever see it. The hull is the one surface deliberately left OUTSIDE that mask —
-     the skirt hangs in void and renders at its raw baked tones. So the FLOOR_STYLES palette, whose
-     hues were chosen to sit in a dark substrate band *once ambient has taken them down*, renders
-     roughly four times brighter out there than the same hue does inside the room.
-
-     Measured on the shipped bake, down the middle of a south wall: the station's own shell tops out
-     at luma 37, TIMBER at 51, STONE at 55, BRICK at 58 — and brick's mortar spiked to 86, brighter
-     than the lit wall crown (79) and the brightest thing on the whole exterior. That is exactly the
-     "doesn't look right, needs to be more cohesive" read (Andrew, 2026-08-05): a building glowing
-     harder than the station it is bolted to.
-
-     So a chosen hue is clamped into the shell's own value band before anything derives from it.
-     Scaling all three channels by one factor preserves the hue exactly — it is a pure exposure
-     change, which is the honest model for "this surface gets no light". The floor lifts near-black
-     hues (ONYX) so a shell never goes pure void, and the cap is what keeps BONE from painting a
-     blazing white building — the same standing law that killed light mode three times. */
-  const HULL_LUMA_CAP = 28, HULL_LUMA_FLOOR = 13;
-  /* ...EXCEPT AT THE BRIGHT POLE. The clamp above exists to stop a hue picked as a FLOOR SUBSTRATE
-     from accidentally glowing when it is used on the one surface ambient never touches. But BONE and
-     WHITE are not accidents — they are the palette's deliberate bright end, and nobody lands on them
-     by mistake. Flattening them to 28 alongside RUST and COBALT does not make the station cohesive,
-     it just makes the palette lie: you pick WHITE and get another dark grey wall.
-     So a hue that is already unambiguously bright (luma over the pole) clamps to its own, much
-     higher ceiling instead. A white building then really is the brightest thing outside — above the
-     lit wall crown at 79, below the ceiling lamps at 127 — which is exactly what a whitewashed wall
-     looks like at night, and it stays strictly OPT-IN: you have to go and choose it. */
-  const HULL_BRIGHT_POLE = 150, HULL_BRIGHT_CAP = 85;
-  const vacuum = hex => {
-    const n = parseInt(String(hex).slice(1), 16);
-    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
-    const l = 0.299 * r + 0.587 * g + 0.114 * b;
-    if (l < 1) return '#0d0d0d';
-    const cap = l > HULL_BRIGHT_POLE ? HULL_BRIGHT_CAP : HULL_LUMA_CAP;
-    const k = l > cap ? cap / l : (l < HULL_LUMA_FLOOR ? HULL_LUMA_FLOOR / l : 1);
-    if (k === 1) return hex;
-    const c = v => Math.max(0, Math.min(255, Math.round(v * k)));
-    return '#' + ((1 << 24) | (c(r) << 16) | (c(g) << 8) | c(b)).toString(16).slice(1);
-  };
-
-  /* A PURE EXPOSURE STEP — every channel scaled by one factor, so the hue survives untouched and
-     only the amount of light on the surface changes. `U.shade` lerps toward WHITE on a lift, which
-     desaturates: it is right for a mark sitting ON a surface (a catch-light really is whiter) and
-     wrong for restating the SAME material at a different brightness, which is what a shell ramp is.
-     Ceiling: nothing on the exterior may out-shine the lit wall crown by much — see the vacuum note
-     — so a lift is scaled back if it would carry the result past it. */
-  const HULL_LIFT_CEIL = 115;
-  const lift = (hex, k) => {
-    const n = parseInt(String(hex).slice(1), 16);
-    let r = ((n >> 16) & 255) * k, g = ((n >> 8) & 255) * k, b = (n & 255) * k;
-    const l = 0.299 * r + 0.587 * g + 0.114 * b;
-    if (l > HULL_LIFT_CEIL) { const s = HULL_LIFT_CEIL / l; r *= s; g *= s; b *= s; }
-    const c = v => Math.max(0, Math.min(255, Math.round(v)));
-    return '#' + ((1 << 24) | (c(r) << 16) | (c(g) << 8) | c(b)).toString(16).slice(1);
-  };
-
-  /* THE STATION SHELL'S OWN LADDER. These ratios ARE the pre-axis constants: measured off them
-     channel by channel against the shell tone they were drawn at, so STATION at STATION_TONE
-     reproduces the shipped shell to within a few units per channel — and STATION at any OTHER hue
-     is the same shell in that colour, which is the thing the literal constants could never be.
-     Multiplicative, not U.shade, precisely so a re-coloured station hull stays the colour you
-     picked instead of drifting grey as it climbs (see `lift`). */
-  const hullStationPal = raw => {
-    const base = vacuum(raw);
-    return {
-      base,
-      seam: lift(base, 1.35), rim: lift(base, 1.56), bolt: lift(base, 1.87),
-      arc:  lift(base, 1.56), lit: lift(base, 2.50), dk: lift(base, 0.43),
-      edge: lift(base, 1.16),
-      bands: [0.43, 0.62, 0.85, 1.20, 1.63, 2.50].map(k => lift(base, k))
-    };
-  };
-
-  /* A DERIVED SHELL. Same discipline as WALL_TONE: every mark is a U.shade off the room's one hue,
-     so any material renders in any colour coherently. The skirt ramp darkens DOWNWARD (away from
-     the deck lights, into the void) — that gradient is what gives the station its height, and a
-     material that flattens it reads as a sticker rather than a standing wall. */
-  const derivedHullPal = raw => {
-    const base = vacuum(raw);
-    return {
-      base,
-      seam: U.shade(base, -0.26),
-      rim:  U.shade(base, 0.12),
-      bolt: U.shade(base, 0.30),
-      arc:  U.shade(base, -0.14),
-      lit:  U.shade(base, 0.24),
-      dk:   U.shade(base, -0.58),
-      /* THE EDGE — the top-down ring of shell between a wall's lit crown and the void, on the north,
-         east and west. It is the ONLY part of the exterior you see on three of a room's four sides
-         (the plate's dressing sits under it and the skirt only hangs on the south), so while the
-         wall pass painted it from a module constant a hull skin could not reach three quarters of
-         the station. See the note on `edge` in bakeWalls. */
-      edge: U.shade(base, 0.02),
-      bands: [U.shade(base, -0.74), U.shade(base, -0.64), U.shade(base, -0.50), U.shade(base, -0.32), U.shade(base, -0.12), U.shade(base, 0.14)]
-    };
-  };
-  /* A MATERIAL MAY OWN ITS PALETTE, not just its texture. `HULL_RECIPES[m].pal` is optional and
-     defaults to the shared derivation; only STATION supplies one, because its ladder predates the
-     axis and is the one every other skin was tuned to sit beside. Resolved through the recipe so
-     there is exactly ONE path from (room → hue → paint) — the parallel legacy table is what let a
-     pre-existing room fall outside the catalog entirely. */
-  /* EXTERIOR EXPOSURE (2026-09-03, Andrew: "look how dark outer space is, then everything else is as
-     bright as hell… the outer shell needs a major lighting fix, it's WAY too bright"). The shell hangs
-     outside the ambient plate by design, so every skin rendered at its raw authored tone — brighter than
-     the lit deck inside it. Nothing lights a hull in vacuum but starlight, so every hull palette, in every
-     skin, is scaled by one exposure factor here: hue kept, only the light on it changes. The hull look-lock
-     test scales its expected tones by the same constant. */
-  /* ...AND THE LIGHT ON IT FADES (2026-09-06, Andrew, with a frame of the default hab: "the shell lighting might
-     be just a tad bit too pitch black dark, i think it should have a fade and a bit more brightness but not too
-     much"). The flat 0.4 (0.6 "not close", 0.25 "basically pitch black", 2026-09-03) put every stop of the skirt
-     ramp within ~20 units of black, so the 40px wall read as a cut-out DARKER than the nebula behind it — a hole,
-     not a surface. The light on a hull is not flat: the deck's own light spills over the crown onto the plate
-     ring and the top of the skirt and falls away toward the void. So the exposure is two poles now —
-     `WALL.hullLit` at the deck line (the plate ring, its rim, bolts and seams, every skin's hshade lift, and the
-     top of the skirt) fading to `WALL.hullVoid` at the skirt's foot — stepped per ramp stop, the same six hard
-     bands the skirt always had (see fadeBands). Both are crtlab dials under WALL HEIGHT; the hull look-lock reads
-     them back through HULL_EXPOSURE / hullRampExposure.
-     THE DIAL, measured on the seeded hab down the middle of the south wall (base+light bake, luma): the flat 0.4
-     skirt read top-3 rows 21 / upper body 11 / lower body 7 / foot 5 (mean 9.6) under a crown of ~120 and a lit
-     deck of ~45. lit .70 / void .34 reads 33 / 15 / 8.5 / 4.6 (mean 12.8) — the top of the wall visibly catches
-     the room's light and the foot stays as dark as it was. lit .62 / void .28 barely moved the body (13.9) and
-     .76 / .38 (mean 13.7) was already drifting toward the flat 0.6 he called "not close"; the fade is what buys
-     the brightness at the top without lifting the whole slab. */
-  const hullLit = () => Math.max(0.05, Math.min(1.5, +WALL.hullLit || 0.4));
-  const hullVoid = () => Math.max(0, Math.min(hullLit(), +WALL.hullVoid || 0));
-  // a hull tone shaded at draw time: darkening as usual, but any LIFT is scaled by the exposure too, so a
-  // skin's own highlights (mortar, crests, rivets) cannot climb back out of the dark the palette was put in
-  const hshade = (hex, f) => U.shade(hex, f > 0 ? f * hullLit() : f);
-  // a pure exposure step on a hex tone — every channel by one factor, hue untouched
-  const scaleHex = (hex, k) => {
-    const n = parseInt(hex.slice(1), 16);
-    const c = v => Math.max(0, Math.min(255, Math.round(v * k)));
-    return '#' + ((1 << 24) | (c((n >> 16) & 255) << 16) | (c((n >> 8) & 255) << 8) | c(n & 255)).toString(16).slice(1);
-  };
-  const exposeHex = hex => scaleHex(hex, hullLit());
-  const expose = v => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)) ? exposeHex(v)
-    : Array.isArray(v) ? v.map(expose)
-    : (v && typeof v === 'object') ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, expose(x)]))
-    : v;
-  const hullPalOf = (matId, raw) => {
-    const r = HULL_RECIPES[matId];
-    return expose((r && r.pal ? r.pal : derivedHullPal)(raw || STATION_TONE));
-  };
-  let hullPalCache = null;
-  function hullPal(z) {
-    let p = hullPalCache && hullPalCache.get(z);
-    if (p) return p;
-    p = hullPalOf(hullMatOf(z), (G && G.hullBaseOf) ? G.hullBaseOf(z) : null);
-    if (!hullPalCache) hullPalCache = new Map();
-    hullPalCache.set(z, p);
-    return p;
-  }
-  // FALLBACK ONLY, exactly like wallMatOf: projected geometry always carries hullMatOf.
-  // WorldModel.hullMatOfRoom is the authority — change both.
-  const hullMatOf = z => {
-    const m = (G && G.hullMatOf) ? G.hullMatOf(z) : null;
-    return m === 'insulation' ? 'thermal' : HULL_RECIPES[m] ? m : 'station';
-  };
-  // two footprints share a skirt only if they share a SKIN — see the group note in bakeHullExtrusion
-  const hullKeyOf = z => { const p = hullPal(z); return hullMatOf(z) + '|' + p.base; };
-  /* THE SHELL'S OWN EDGE, per room. Every site that used to reach for the module-level `wallDk`
-     while painting something OUTSIDE a room now asks here instead. `wallDk` is still the wall's
-     own dark step (it is a WALL tone) — what moved is the exterior band, which was never the
-     wall's to paint. */
-  const hullEdge = z => hullPal(z).edge;
-
-  /* SKIRT BANDS. Each entry is [dy, colour]: the silhouette stamped `dy` px down-screen, painted in
-     the order given. A stamp OWNS the rows between its own dy and the next (smaller) one, so a list
-     descending from `skirt` to 1 paints the skirt bottom-up.
-
-     BANDS ARE DEPTH, VEINS ARE MATERIAL — and that split is the second thing this file learned.
-     The first cut emitted one band PER COURSE, so a log wall was 18 stamps and a brick wall 14. It
-     was slow (every entry is a full-canvas silhouette composite, per group, per chunk) and, worse,
-     it looked wrong: neighbouring stamps sit at neighbouring points on the same ramp, so the
-     "shadow under a log" and the log above it came out ~0.1 apart in shade and the whole wall read
-     as a flat brown band with faint lines in it. Rendered side by side, TIMBER and STUCCO were the
-     same picture. A course line has to be a HARD local contrast — light crest, dark undercut —
-     which the ramp fundamentally cannot express because the ramp's job is the opposite: a smooth
-     fall into the void. So the ramp stays six stops and every material's texture moved to `veins`,
-     one source-atop pass with real pixel control. Keep new materials on that side of the line. */
-  const RAMP_T = [0, 0.12, 0.32, 0.55, 0.82, 1];
-  const rampStops = skirt => [skirt, skirt - 1, Math.max(3, Math.round(skirt * 0.72)), Math.max(2, Math.round(skirt * 0.45)), 3, 1];
-  // six stops from `lo` at the bottom of the wall to `hi` at the deck line
-  const ramp6 = (pal, skirt, lo, hi) => rampStops(skirt).map((dy, i) => [dy, U.shade(pal.base, lo + (hi - lo) * RAMP_T[i])]);
-  // the shell's own gradient — `station` keeps its six literal tones so the legacy look is exact
-  const rampBands = (pal, skirt) => rampStops(skirt).map((dy, i) => [dy, pal.bands[i]]);
-  /* THE FADE — the exposure read down the skirt. A stamp at dy owns the rows between its own dy and the next
-     (smaller) one, so its light is read at the middle of that span: 0 at the deck line, 1 at the skirt's foot.
-     The palette is already exposed at hullLit, so each band is scaled DOWN toward hullVoid — the top band is
-     untouched and the plate ring above it never fades. Linear in depth: light spilling over an edge falls off
-     evenly, and the ramp's own ladder already puts the hard steps where the eye reads them. Applied at both
-     sites that stamp a band list (the bake and the REFIT chip) so the chip shows the wall it promises. */
-  const hullFadeK = (mid, skirt) => {
-    const lit = hullLit(), dark = hullVoid();
-    const d = skirt > 0 ? Math.max(0, Math.min(1, mid / skirt)) : 0;
-    return (dark + (lit - dark) * (1 - d)) / lit;
-  };
-  const bandMid = (bands, i, skirt) => (Math.min(bands[i][0], skirt) + (i + 1 < bands.length ? bands[i + 1][0] : 0)) / 2;
-  const fadeBands = (bands, skirt) => bands.map(([dy, c], i) =>
-    [dy, (typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)) ? scaleHex(c, hullFadeK(bandMid(bands, i, skirt), skirt)) : c]);
-  // the six effective exposures down the ladder, foot first — what the hull look-lock scales its expected ramp by
-  const hullRampExposure = skirt => { const st = rampStops(skirt).map(dy => [dy]); return st.map((_, i) => hullLit() * hullFadeK(bandMid(st, i, skirt), skirt)); };
-
-  /* THE COURSED-WALL VEIN. Every masonry-ish shell is the same three decisions — how tall a course
-     is, how wide a unit is, and whether the joint reads LIGHT (mortar between bricks) or DARK (the
-     undercut below an overhanging board or shingle) — so they share one painter and differ only in
-     those numbers. Getting BRICK and SHINGLE to stop looking like each other is exactly a matter of
-     picking opposite answers: brick is a LIGHT grid, shingle is a DARK layered overhang.
-     Everything is phase-locked to ABSOLUTE world coords (that is what vx/vy are for), so two
-     adjacent buildings in the same skin share coursing, and a chunk bake lands identically to a
-     monolithic one. */
-  /* WALK THE WALL IN RUNS OF EQUAL HEIGHT. `topOf[x]` is the canvas row where this column's skirt
-     begins (see skirtTops). Along a straight edge it is constant, so the whole wall is one rect;
-     it only steps where the hull curves. Calling back per RUN rather than per column keeps a flat
-     wall at a handful of fills while still letting a corner staircase down one pixel at a time. */
-  /* `flat` is the wall top to assume when there is no geometry to follow — the headless canvas mock
-     has no getImageData, and a palette chip has no hull at all.
-     IT MUST BE WORLD-ANCHORED, NOT ZERO. Passing 0 anchors the courses to CANVAS row 0, and a chunk
-     canvas starts at a different world row than the monolithic one, so the same wall came out with
-     its coursing shifted between the two bake paths — 69738 pixels of chunk-parity failure the
-     moment the default shell grew a texture. Callers pass `courseAt(vy, pitch) - vy`, which is the
-     same absolute phase-lock the pre-contour code used. */
-  const runsOf = (topOf, w, flat) => {
-    if (!topOf) return [[0, w, flat || 0]];
-    const out = [];
-    let x0 = 0;
-    while (x0 < w) {
-      const t = topOf[x0];
-      let x1 = x0 + 1;
-      while (x1 < w && topOf[x1] === t) x1 += 1;
-      if (t >= 0) out.push([x0, x1 - x0, t]);
-      x0 = x1;
-    }
-    return out;
-  };
-  const wallRuns = (topOf, w, cb, flat) => { for (const r of runsOf(topOf, w, flat)) cb(r[0], r[1], r[2]); };
-
-  /* ONE COURSE, DRAWN AS A CONNECTED CONTOUR OF THE WALL TOP.
-
-     THE BRIDGE BETWEEN RUNS IS THE WHOLE THING (2026-08-05, Andrew, circling the bare strip at a
-     corner: "do you see how it doesn't continue? it just cuts off at the corner. what I am looking
-     for is perfect continuation with the proper curve"). Drawing a flat rect per run is the easy
-     half and it is NOT a curve — it is a staircase of disconnected dashes, because between two runs
-     the course jumps a row with nothing joining them. Filling that step with a one-pixel column is
-     what turns the dashes into a line that sweeps round the arc.
-
-     A previous pass tried to hide the staircase by simply not drawing courses on narrow runs. That
-     is what left the bare vertical band Andrew circled — the cladding visibly quitting at the
-     corner. There is no width below which a course should vanish; it just has to be CONNECTED.
-     Runs that are not touching (`nx[0] !== rx + rw`) are a genuine gap in the wall — a doorway, a
-     neighbouring footprint — and must NOT be bridged, or the line leaps across open space. */
-  const courseLine = (px, runs, k, ch, off, thick) => {
-    for (let i = 0; i < runs.length; i++) {
-      const rx = runs[i][0], rw = runs[i][1];
-      const y = runs[i][2] + k * ch + off;
-      px(rx, y, rw, thick);
-      const nx = runs[i + 1];
-      if (!nx || nx[0] !== rx + rw) continue;
-      const y2 = nx[2] + k * ch + off;
-      const a = Math.min(y, y2), b = Math.max(y, y2);
-      px(rx + rw - 1, a, 1, (b - a) + thick);
-    }
-  };
-
-  /* THE SHARED PANEL JOINT — a faint vertical shadow every 28px, on EVERY shell, run after the
-     material's own veins. It was the station shell's private detail; making it common is what ties
-     the family together, because underneath the cladding it is all still one station, and a row of
-     buildings that share one structural rhythm reads as a street rather than as swatches parked next
-     to each other. Kept well under the material's own contrast so it never competes with the
-     coursing — station keeps its original 0.35 (parity), everything else gets a whisper. */
-  const SHARED_SEAM = 0.16;
-  const panelSeam = (fg, w, h, vx, alpha) => {
-    if (!alpha) return;
-    fg.fillStyle = 'rgba(0,0,0,' + alpha + ')';
-    for (let x = 5 - (vx % 28); x < w; x += 28) fg.fillRect(x, 0, 1, h);
-  };
-
-  const coursedVein = (fg, w, h, vx, vy, o, topOf) => {
-    const px = boxed(fg, 0, 0, w, h);
-    const bedH = o.bedH || 1, from = o.jointFrom || 0, run = o.ch - from - bedH;
-    const rows = Math.ceil(h / o.ch) + 2;
-    const runs = runsOf(topOf, w, courseAt(vy, o.ch) - vy);
-    for (let k = 0; k < rows; k++) {
-      if (o.crest) { fg.fillStyle = o.crest; courseLine(px, runs, k, o.ch, 0, 1); }
-      if (o.bed) { fg.fillStyle = o.bed; courseLine(px, runs, k, o.ch, o.ch - bedH, bedH); }
-      if (o.joint && o.uw > 1 && run > 0) {
-        fg.fillStyle = o.joint;
-        // the stagger is keyed on the course's index DOWN THE WALL, so it stays consistent around
-        // a corner; the joint's x stays keyed on ABSOLUTE world coords, so two buildings in the
-        // same skin still line up and a chunk bake lands identically to a monolithic one.
-        const off = (k & 1) ? (o.uw >> 1) : 0;
-        for (const r of runs) {
-          const y = r[2] + k * o.ch + from;
-          for (let wx = courseAt(vx + r[0] - off, o.uw) + off; wx < vx + r[0] + r[1]; wx += o.uw) px(wx - vx, y, 1, run);
-        }
-      }
-    }
-  };
 
   /* live-tunable CORNER PROFILE — the exponent of the superellipse every rounded corner in the
      station is cut from (see eachCornerRow, which is the ONE raster all of them share):
@@ -888,71 +575,9 @@ const StationBake = (() => {
      void past the opening — there is no wall for it to be a hole in, and the two decks are one
      floor: paint nothing and let them meet.
 
-     Classified once per bake straight off the zone grid, keyed on world tile coords so a chunked
-     bake and a monolithic bake can never disagree. */
-  // 0 = the seam line has run out here (void/void, or the same zone on both sides — no seam at all)
-  // 1 = an OPEN seam (two zones, passable)   2 = WALL (one side void, or a sealed seam)
-  function seamClass(g, ax, ay, bx, by) {
-    const idx = g.idx, COLS = g.COLS, ROWS = g.ROWS, zg = g.zoneGrid;
-    const at = (x, y) => (x < 0 || y < 0 || x >= COLS || y >= ROWS) ? null : zg[idx(x, y)];
-    const za = at(ax, ay), zb = at(bx, by);
-    if (za === zb) return 0;                                   // covers void/void and interior alike
-    if (za == null || zb == null) return 2;
-    return (g.canStep(ax, ay, bx, by) || g.canStep(bx, by, ax, ay)) ? 1 : 2;
-  }
-  /* ---- and a doorway is a MINORITY OF THE WALL IT PIERCES ----
-     "Capped by wall at both ends" alone is NOT the definition, and shipping it that way put the
-     border straight back (Andrew, 2026-08-05, red circle round the seam in his own station: "this
-     does not look blended in the slightest"). His geometry is why:
-
-         r1  HAB       x0..17, y0..10
-         r8  CORRIDOR  x3..4,  y11..18
-         r9  HAB       x5..16, y11..18
-
-     The seam under r1 is one contiguous OPEN run x3..16 — the corridor and the room below are
-     side by side, so nothing breaks it — and it happens to be capped by 3 tiles of wall at x0..2
-     and 1 tile at x17. Both ends walled, so the cap test alone called a FOURTEEN-tile opening a
-     doorway and dressed every tile of it. That is a room's whole face, not a door.
-
-     The missing half is scale, and it needs no magic number: an opening is a doorway when it is
-     SHORTER THAN THE WALL IT INTERRUPTS. 14 tiles of gap against 4 of wall is not a hole in a wall,
-     it is two rooms that meet. 3 tiles of hallway mouth against 10 of a room's south wall is.
-     Measured off the seam line itself, so it scales with the station and never needs tuning. */
-  const wallRunFrom = (seg, from, d, lo, hi) => { let n = 0; for (let c = from; c >= lo && c <= hi; c += d) { if (seg(c) !== 2) break; n++; } return n; };
-
-  /* every open seam that is NOT a doorway, as 'x,y,side' for the tile on each side of it. Runs are
-     walked whole — doorway-ness is a property of the RUN, not of one tile in it, so a 14-tile join
-     resolves once and identically for all 14. */
-  function classifyJoins(g) {
-    const open = new Set(), COLS = g.COLS, ROWS = g.ROWS;
-    const doorway = (seg, a, b, hi) => {
-      const wLo = wallRunFrom(seg, a - 1, -1, 0, hi), wHi = wallRunFrom(seg, b + 1, 1, 0, hi);
-      return wLo > 0 && wHi > 0 && (b - a + 1) < wLo + wHi;   // jambs on both sides, and narrower than them
-    };
-    for (let y = 1; y < ROWS; y++) {                                    // horizontal seams: row y-1 | row y
-      const seg = c => seamClass(g, c, y - 1, c, y);
-      for (let x = 0; x < COLS; x++) {
-        if (seg(x) !== 1) continue;
-        let x2 = x; while (x2 + 1 < COLS && seg(x2 + 1) === 1) x2++;
-        if (!doorway(seg, x, x2, COLS - 1)) {
-          for (let c = x; c <= x2; c++) { open.add(c + ',' + (y - 1) + ',s'); open.add(c + ',' + y + ',n'); }
-        }
-        x = x2;
-      }
-    }
-    for (let x = 1; x < COLS; x++) {                                    // vertical seams: col x-1 | col x
-      const seg = c => seamClass(g, x - 1, c, x, c);
-      for (let y = 0; y < ROWS; y++) {
-        if (seg(y) !== 1) continue;
-        let y2 = y; while (y2 + 1 < ROWS && seg(y2 + 1) === 1) y2++;
-        if (!doorway(seg, y, y2, ROWS - 1)) {
-          for (let c = y; c <= y2; c++) { open.add((x - 1) + ',' + c + ',e'); open.add(x + ',' + c + ',w'); }
-        }
-        y = y2;
-      }
-    }
-    return open;
-  }
+     RoomFinish classifies each opening once per projection. Unprojected
+     renderer inputs have the same rule, applied directly to their grid. */
+  const classifyJoins = g => g.openJoins || finishes?.classifyJoins?.(g).open || new Set();
   const isOpenJoin = (x, y, side) => openJoins.has(x + ',' + y + ',' + side);
   /* the same question asked of a `doorDefs` pair, for the two LIGHT passes that walk it. worldmodel
      emits every pair +x/+y ordered, so the owning tile is always the first one. Both passes exist to
@@ -973,11 +598,11 @@ const StationBake = (() => {
      any doorway whose two sides bake the identical deck — same material, same base colour at the
      facing tiles (floorPaint overrides included). Different decks keep their sill: the material
      change already draws a boundary there, and the threshold explains it. */
-  const deckContinues = (x1, y1, x2, y2) => {
+  function deckContinues(x1, y1, x2, y2) {
     const z1 = G.zoneGrid[G.idx(x1, y1)], z2 = G.zoneGrid[G.idx(x2, y2)];
     if (z1 == null || z2 == null) return false;
     return matOf(z1) === matOf(z2) && G.baseColorOf(z1, x1, y1) === G.baseColorOf(z2, x2, y2);
-  };
+  }
   const pairIsSill = (x1, y1, x2, y2) => !isOpenJoin(x1, y1, x2 > x1 ? 'e' : 's') && !deckContinues(x1, y1, x2, y2);
 
   /* derive the wall edges from the zone grid (generalizes world.js's single-room IIFE).
@@ -1006,51 +631,6 @@ const StationBake = (() => {
     }
   }
 
-  /* ---------- floor passes (per-tile base colour → paint tool just works) ----------
-
-     V2 FLOOR MATERIALS. The deck is the biggest surface on screen, so it carries a real
-     material vocabulary instead of the old uniform 1-tile grid. The two axes are separate
-     by contract: room KIND picks the material RECIPE, the per-tile base colour (floor style
-     + deck paint overrides) stays the HUE — every mark below derives from THIS tile's own
-     base via U.shade, so a painted tile renders its material in its painted colour. All
-     marks are keyed on world tile coords (chunk↔monolithic parity) and painted as opaque
-     hard-stepped pixels (the station idiom; headless-mock safe). Recipes:
-       plate (HAB/default)     — 2×2 deck plates: shared per-plate tone, dark seam + catch-
-                                 light, corner rivets, brushed hairline grain.
-       panel (BRIDGE)          — long 4×1 panel strips with longitudinal grain, no rivets:
-                                 a finished command-deck read.
-       tile  (LAB)             — clean 2×2 gloss checker on dark grout, sparse specular
-                                 ticks, no grime/stains.
-       tread (FOUNDRY/STORAGE) — heavy plate + stamped tread ticks, weld lines, rivets.
-       soft  (QUARTERS)        — wide 3×2 low-contrast plates with warm matted lifts.
-     Every room also gets a PERIMETER TRIM COURSE (a darker border course where floor meets
-     wall, catch-lit on its room-facing edge) and pale guide ticks across door thresholds.
-     DEPTH.floorDetail scales every delta the material draws; DEPTH.floorWear rides on top.
-
-     V4 adds four decks that deliberately DON'T read as the old station — the material axis is
-     user-chosen now (WorldModel.FLOOR_MATERIALS → REFIT ▧ SURFACE), not just a per-kind default:
-       grate — open catwalk mesh: top-lit bars over a dark void, substructure glimpsed below.
-       hex   — honeycomb cells on an offset lattice: advanced-tech, nothing else here is non-rectilinear.
-       plank — staggered wood boards: per-board tone, grain hairlines, occasional knot.
-       turf  — hydroponic growth: pure blade scatter, NO lattice at all. The absence of a grid
-               is the whole point; it is what separates a grown surface from a built one.
-
-     V5 replaces `plate` as the HAB default with `spine` (see the note above deckSpine). `plate` is
-     NOT deleted — it stays in the palette as the classic, so a station that preferred the old deck
-     can still choose it, and no existing station loses a look it was built with. Every room carries
-     `floorMat: null` (inherit), so the swap reaches stations built before it existed — which is the
-     point: the default deck is the one surface every player sees and it had aged. */
-  // FALLBACK ONLY — projected geometry always carries matOf, so this map is not what you see in
-  // game. WorldModel.ROOM_KINDS[kind].mat is the authority; keep the two in step.
-  const MAT_BY_KIND = { hab: 'spine', corridor: 'spine', bridge: 'panel', lab: 'tile', factory: 'tread', storage: 'tread', quarters: 'soft' };
-  const MAT_PITCH = { alloy: [4, 3], plate: [2, 2], panel: [4, 1], tile: [2, 2], tread: [2, 2], soft: [3, 2], grate: [1, 1], hex: [1, 1], plank: [5, 1], turf: [1, 1], spine: [4, 3], diamond: [1, 1], resin: [4, 4], ceramic: [3, 3], cargo: [3, 2], runner: [2, 2], treadway: [3, 2], meshway: [3, 3], basalt: [3, 2], parquet: [3, 3], rubber: [2, 2], slotted: [3, 2], terrazzo: [4, 4], octile: [2, 2], flightdeck: [2, 2], lunar: [4, 2], maggrid: [2, 2], habitat: [2, 2], checker: [1, 1] };
-  const MAT_NO_WEAR = { tile: 1, grate: 1, turf: 1, ceramic: 1, resin: 1 };   // gloss, open mesh, growth, and a poured or glazed floor take no boot scuffs   // gloss, open mesh and growth don't take boot scuffs
-  // the room's deck material — the model's per-room choice when it has one, else the kind default
-  // (a station built before the material axis existed has none, and bakes exactly as it always did).
-  const matOf = z => {
-    const m = G.matOf ? G.matOf(z) : null;
-    return (m && MAT_PITCH[m]) ? m : (MAT_BY_KIND[(G.kindOf && G.kindOf(z)) || 'hab'] || 'plate');
-  };
   /* cheap deterministic per-PIXEL hash. h2 hashes a string, which is fine at ~5 marks per tile but
      not at the ~25 turf needs. Keyed on bake-pixel coords (the same space the Bayer dither uses),
      so a pixel resolves identically no matter which chunk viewport bakes it. */
@@ -1078,800 +658,33 @@ const StationBake = (() => {
     return (n ^ (n >>> 16)) >>> 0;
   };
 
-  /* ---------- per-tile deck painters — one per material ----------
-     Each paints ONE tile in that tile's own base colour. bakeDeck AND the REFIT palette
-     sampler both go through paintDeck, so the swatch a Commander clicks is drawn by the exact
-     code that bakes the station — a deck preview here can never drift from the deck they get. */
+  /* Extracted bake modules (Wave 3C split): loaded via <script> in browser or require() in Node. */
+  const _partRoot = typeof window !== 'undefined' ? window : globalThis;
+  const _loadPart = (name, rel) => {
+    const fn = (_partRoot.StationBakeParts && _partRoot.StationBakeParts[name]) ||
+      (typeof require === 'function' ? require(rel) : null);
+    if (typeof fn !== 'function') throw new Error('StationBake missing part: ' + name);
+    return fn;
+  };
+  const _env = {
+    get G() { return G; },
+    get T() { return T; }, set T(v) { T = v; },
+    get HR() { return HR; },
+    get W() { return W; },
+    get H() { return H; },
+    get VX() { return VX; },
+    get VY() { return VY; },
+    get CW() { return CW; },
+    get CH() { return CH; },
+    get viewportRects() { return viewportRects; }, set viewportRects(v) { viewportRects = v; },
+    DEPTH, WALL, SHAPE, WALL_TONE, CORNER, pad, hullC, finishes,
+    shade, vivid, hp, h2, nextSurfaces, remastered, wallPhase,
+    isOpenJoin, deckContinues, canvas, readbackCanvas, missesContext, eraseSpandrel, plateStep, detailRef
+  };
+  const { MAT_PITCH, matOf, paintDeck, bakeDeck, bakeCorridorFloor } = _loadPart('createDeck', './stationbake-deck.js')(_env);
+  const { WALL_RECIPES, WALL_EDGES, faceStrip, stripAt, bakeSideFace, syncStripCache } = _loadPart('createWallCraft', './stationbake-wallcraft.js')(_env);
+  const { HULL_RECIPES, hullStation, hullPal, hullMatOf, hullEdge, hullLit, hullRampExposure, bakeHullExtrusion, bakeInterstitialShadow, sampleHull, resetHullPalCache } = _loadPart('createHull', './stationbake-hull.js')(_env);
 
-  /* ================= THE DECK CRAFT HELPERS (2026-09-03 polish pass) =================
-     Same three moves the SPINE deck was rebuilt on, factored for every other recipe:
-       plateGrade — a slow diagonal light across a WHOLE plate (lit at its north-west corner, falling to
-         the south-east), quantized to four hard steps. It reads at plate scale rather than tile scale,
-         which is the difference between a surface and a swatch, and it costs no extra marks.
-       deckBolt   — hardware with four parts: countersunk well, domed head lit north-west, the shadow it
-         casts, and a pin. Every deck here was drawing 2px squares.
-     Both take the tile's local plate coords so a plate spanning several tiles grades continuously. */
-  function plateGrade(b, base, X, Y, lx, ly, PW, PH, body, fd) {
-    const k = Math.max(0, fd);
-    if (k <= 0.001) return;
-    const span = PW * T + PH * T;
-    for (let j = 0; j < T; j += 2) for (let i = 0; i < T; i += 2) {
-      const u = ((lx * T + i) + (ly * T + j)) / span;
-      const step = Math.round((0.5 - u) * 3) / 3;
-      if (step) { b.fillStyle = shade(base, (body + step * 0.026) * k); b.fillRect(X + i, Y + j, 2, 2); }
-    }
-  }
-  function deckBolt(b, base, bx, by, body, fd) {
-    const sh = d => shade(base, (body + d) * Math.max(0, fd));
-    b.fillStyle = sh(-0.28); b.fillRect(bx - 1, by - 1, 5, 5);
-    b.fillStyle = sh(0.12); b.fillRect(bx, by, 3, 3);
-    b.fillStyle = sh(0.32); b.fillRect(bx, by, 2, 1); b.fillRect(bx, by, 1, 2);
-    b.fillStyle = sh(-0.32); b.fillRect(bx + 2, by + 1, 1, 2); b.fillRect(bx + 1, by + 2, 2, 1);
-    b.fillStyle = sh(-0.14); b.fillRect(bx + 1, by + 1, 1, 1);
-  }
-
-  function deckSlab(b, mat, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    const PW = MAT_PITCH[mat][0], PH = MAT_PITCH[mat][1];
-    px(X, Y, T, T, base);
-    // V3 SLAB TILES — the tile texture itself is dimensional now, not a flat fill with
-    // lines drawn on it: each plate renders as a slab — dark GROUT at the plate boundary,
-    // a lit BEVEL along the slab's top/left, a shaded bevel along its bottom/right, and a
-    // 2-step body shade down the slab (upper course a hair lighter). The dimension comes
-    // from edge placement, not contrast, so the deck stays a quiet background surface.
-    const pxc = Math.floor(x / PW), pyc = Math.floor(y / PH);
-    /* Per-plate tone is keyed on WORLD plate coords only, never the zone id. The lattice already
-       continues across a zone join (pxc/pyc are world-anchored); keying the tone on z re-rolled it
-       at the boundary, so a plate straddling two same-deck rooms changed tone exactly on the seam —
-       a full-length aligned step the eye reads as a border even at ±0.03. Same rule in every deck
-       painter below. */
-    const pn = h2(pxc, pyc, ':pl');
-    const lx = x % PW, ly = y % PH;
-    const checker = mat === 'tile' ? ((pxc + pyc) % 2 ? 0.022 : -0.016) : 0;
-    const body = ((pn % 5) - 2) * 0.014 + checker;
-    const step = PH > 1 ? (ly === 0 ? 0.016 : -0.012) : 0;   // slab body: light upper course → dark lower
-    px(X, Y, T, T, sh(body + step));
-    plateGrade(b, base, X, Y, lx, ly, PW, PH, body + step, fd);   // the plate's own diagonal light
-    // the plate JOINT rides DEPTH.deckSeam — see the knob's note. The body tone above is NOT scaled
-    // by it, so softening the seam blends the plates together without flattening the deck.
-    const sk = Math.max(0, DEPTH.deckSeam);
-    // the joint is a two-step bevel ladder now (the SPINE polish): dark channel, lit lip inside it
-    if (lx === 0) { px(X, Y, 1, T, sh(-0.40 * sk)); px(X + 1, Y, 1, T, sh(body + 0.16 * sk)); px(X + 2, Y, 1, T, sh(body + 0.05 * sk)); }
-    if (ly === 0) { px(X, Y, T, 1, sh(-0.40 * sk)); px(X, Y + 1, T, 1, sh(body + 0.16 * sk)); px(X, Y + 2, T, 1, sh(body + 0.05 * sk)); }
-    if (lx === PW - 1) { px(X + T - 1, Y, 1, T, sh(body - 0.22 * sk)); px(X + T - 2, Y, 1, T, sh(body - 0.08 * sk)); }
-    if (ly === PH - 1) { px(X, Y + T - 1, T, 1, sh(body - 0.22 * sk)); px(X, Y + T - 2, T, 1, sh(body - 0.08 * sk)); }
-    // material dressing — rivets on alternating plate joints only
-    if ((mat === 'plate' || mat === 'tread') && lx === 0 && ly === 0 && (pxc + pyc) % 2 === 0) {
-      // ONE bolt, inside this tile only: a painter may never paint outside its own tile (the plate's
-      // other fixings belong to the tiles that own those corners) — locked by stationbake.materials.test.js
-      deckBolt(b, base, X + 4, Y + 4, body, fd);
-    }
-    if (mat === 'tread') {
-      if (n % 2 === 0) {                                           // stamped tread ticks on half the tiles
-        px(X + 2 + (n % 3), Y + 4, 3, 1, sh(-0.14));
-        px(X + 5 + (n % 3), Y + 8, 3, 1, sh(-0.14));
-      }
-      if (y % (PH * 3) === 0) px(X, Y, T, 1, sh(-0.35));           // weld line every 3rd plate row
-    } else if (mat === 'tile' && pn % 7 === 0) {
-      px(X + T - 5, Y + 2, 2, 1, sh(0.20));                        // specular tick on a gloss tile
-    } else if (mat === 'soft' && pn % 3 === 0) {
-      px(X + 1, Y + 1, T - 2, T - 2, sh(0.035));                   // warm matted lift on some plates
-    }
-    // sparse one-off features (v1 survivors, now material-aware: labs/bridge stay clean)
-    if (mat === 'plate' || mat === 'tread' || mat === 'soft') {
-      if (n % 19 === 3 && mat !== 'soft') {
-        px(X + 2, Y + 2, T - 4, T - 4, sh(-0.25));                 // recessed vent hatch
-        for (let i = 0; i < 3; i++) px(X + 3, Y + 4 + i * 3, T - 6, 1, sh(-0.5));
-      } else if (n % 23 === 5) {
-        px(X + 2, Y + 2, T - 4, T - 4, sh(-0.12));                 // access panel
-        b.strokeStyle = sh(-0.4); b.lineWidth = 1; b.strokeRect(X + 2.5, Y + 2.5, T - 5, T - 5);
-        px(X + T / 2 - 2, Y + T / 2, 4, 1, sh(-0.5));
-      } else if (n % 31 === 7) {
-        b.fillStyle = 'rgba(0,0,0,' + (0.13 * fd).toFixed(3) + ')';                // old oil stain
-        b.beginPath(); b.ellipse(X + (n % 8), Y + (n % 6) + 3, 5, 3, 0, 0, 7); b.fill();
-      }
-    }
-  }
-
-  /* GRATE — open catwalk mesh. A 4px lattice of top-lit bars over a dark void, so the read comes
-     from the HOLES: this is the one deck that sits darker than its own base. Heavier structural
-     beams every third tile keep long runs from turning into flat noise. */
-  function deckGrate(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    px(X, Y, T, T, base);
-    px(X, Y, T, T, sh(-0.50));                                        // the void between the bars
-    if (n % 3 === 0) px(X, Y + 4 + (n % 5), T, 1, sh(-0.34));          // a strut on the deck far below
-    for (let i = 0; i < T; i += 4) { px(X + i, Y, 2, T, sh(-0.04)); px(X + i, Y, 1, T, sh(0.09)); }   // vertical bars + lit west edge
-    for (let j = 0; j < T; j += 4) { px(X, Y + j, T, 2, sh(0.02)); px(X, Y + j, T, 1, sh(0.15)); }    // horizontals woven over + lit north edge
-    if (x % 3 === 0) { px(X, Y, 2, T, sh(-0.18)); px(X, Y, 1, T, sh(0.05)); }   // structural beam
-    if (y % 3 === 0) { px(X, Y, T, 2, sh(-0.14)); px(X, Y, T, 1, sh(0.11)); }
-  }
-
-  /* HEX — honeycomb. Two 12×6 cells per tile on a half-cell-offset lattice: flat top and bottom,
-     diagonal shoulders, short side walls. Everything else on the station is rectilinear, so the
-     non-square lattice alone is what makes this read as a different technology. */
-  /* HEX polished 2026-09-03: each cell takes a lit north-west arc and a shaded south-east one, so the
-     honeycomb reads as embossed rather than drawn. */
-  function deckHex(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    px(X, Y, T, T, base);
-    for (let row = 0; row < 2; row++) {
-      const cy = Y + row * 6, off = row ? 6 : 0, cx = X + off - (off ? 12 : 0);
-      // two passes so the offset row's half-cells at both tile edges are drawn
-      for (let c = 0; c < (off ? 2 : 1); c++) {
-        const ox0 = cx + c * 12;
-        const cn = h2(Math.floor((ox0 - X) / 12) + x * 2, y * 2 + row, ':hx');
-        const body = ((cn % 5) - 2) * 0.016;
-        px(Math.max(X, ox0 + 2), cy + 1, Math.min(8, X + T - Math.max(X, ox0 + 2)), 4, sh(body));   // cell body
-        px(Math.max(X, ox0 + 2), cy, Math.min(8, X + T - Math.max(X, ox0 + 2)), 1, sh(-0.30));      // flat top grout
-        px(Math.max(X, ox0 + 2), cy + 1, Math.min(8, X + T - Math.max(X, ox0 + 2)), 1, sh(body + 0.11));  // catch-light under it
-        // diagonal shoulders + side walls (clipped to the tile by the guards)
-        const dot = (dx, dy, col) => { const ax = ox0 + dx; if (ax >= X && ax < X + T) px(ax, cy + dy, 1, 1, col); };
-        dot(1, 1, sh(-0.30)); dot(10, 1, sh(-0.30));
-        dot(0, 2, sh(-0.30)); dot(11, 2, sh(-0.30));
-        dot(0, 3, sh(-0.26)); dot(11, 3, sh(-0.26));
-        dot(1, 4, sh(-0.22)); dot(10, 4, sh(-0.22));
-        px(Math.max(X, ox0 + 2), cy + 5, Math.min(8, X + T - Math.max(X, ox0 + 2)), 1, sh(body - 0.16));  // shaded flat bottom
-      }
-    }
-  }
-
-  /* PLANK — laid wood boards, 5 tiles long and one tile deep, staggered every third row so end
-     seams never line up (the tell of real flooring). Per-board tone, grain hairlines along the
-     run, and the occasional knot. Warm, and the only deck that reads as CARPENTRY. */
-  function deckPlank(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    const PWp = MAT_PITCH.plank[0];
-    const stagger = (y % 3) * 2;
-    const rel = ((x - stagger) % PWp + PWp) % PWp;              // safe mod: x-stagger can go negative
-    const pn = h2(Math.floor((x - stagger) / PWp), y, ':pk');
-    const body = ((pn % 7) - 3) * 0.045;                         // per-BOARD tone (whole board, not per tile)
-    const sk = Math.max(0, DEPTH.deckSeam);                      // board joints ride the same knob
-    px(X, Y, T, T, base);
-    px(X, Y, T, T, sh(body));
-    /* THE BOARD'S OWN LIGHT — a board is not flat: it crowns slightly, so the light falls off toward
-       both edges. Three steps down its 12px width reads as a milled board rather than a stripe. */
-    px(X, Y + 2, T, 5, sh(body + 0.035));
-    px(X, Y + 7, T, 3, sh(body - 0.030));
-    px(X, Y, T, 1, sh(body + 0.20 * sk));                        // lit top edge of the board
-    px(X, Y + 1, T, 1, sh(body + 0.08 * sk));                    // its falloff
-    px(X, Y + T - 2, T, 1, sh(body - 0.14 * sk));                // shadow into the gap
-    px(X, Y + T - 1, T, 1, sh(body - 0.55 * sk));                // the gap between boards
-    if (rel === 0) { px(X, Y, 1, T, sh(body - 0.50 * sk)); px(X + 1, Y, 1, T, sh(body + 0.10 * sk)); }   // butt-end seam
-    px(X, Y + 3 + (n % 3), T, 1, sh(body - 0.10));               // grain hairlines running with the board
-    px(X, Y + 7 + (n % 3), T, 1, sh(body - 0.08));
-    if (n % 3 === 0) px(X, Y + 5, T, 1, sh(body + 0.05));
-    if (n % 17 === 4) {                                          // knot — a dark eye with the grain bending round it
-      const kx = X + 3 + (n % 4);
-      px(kx, Y + 4, 4, 3, sh(body - 0.30));
-      px(kx + 1, Y + 5, 2, 1, sh(body - 0.46));
-      px(kx - 1, Y + 3, 6, 1, sh(body - 0.10)); px(kx - 1, Y + 7, 6, 1, sh(body - 0.10));
-      px(kx, Y + 4, 1, 1, sh(body + 0.10));
-    } else if (n % 23 === 7) {                                   // a countersunk floor screw in the board
-      px(X + 5, Y + 5, 3, 3, sh(body - 0.24)); px(X + 6, Y + 6, 1, 1, sh(body + 0.16));
-    }
-  }
-
-  /* TURF — hydroponic growth. Pure blade scatter with low-frequency clumping and NO lattice of any
-     kind: no grout, no bevels, no seams. That absence is the entire design — every other deck here
-     is a built surface, and the only way to read "grown" at 12px is to remove the grid. */
-  function deckTurf(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    const clump = h2(x >> 1, y >> 1, ':cl');                 // 2×2-tile patches read denser/sparser
-    const cl = ((clump % 5) - 2) * 0.018;
-    /* v3 (2026-07-25, matched against a real grass reference). v2 gave every blade an INDEPENDENT
-       random tone off a 5-step ramp, and that is the whole reason it read as static rather than as
-       grass: with no correlation between neighbours, no pixel belongs to the pixel beside it, so the
-       eye finds noise where it wants tufts. Real grass is CLUMPED — a patch of blades catches the
-       light together, and the gaps between patches fall into shadow together.
-       So tone is no longer random per blade. It comes from a two-octave value FIELD sampled on
-       ABSOLUTE bake-pixel coords: a coarse octave (~8px) that mottles the lawn at tuft scale, and a
-       mid octave (~3px) that breaks each tuft into strands. Neighbouring pixels sample almost the
-       same field value, so they share a tone and read as one clump — and because the field is keyed
-       on absolute coords rather than position-in-tile, tufts continue straight across tile borders
-       and chunk↔monolithic parity still holds. */
-    /* SHEARED cells. Sampling the field on plain axis-aligned blocks made the lawn a quilt of
-       squares — the clumps were the right size but the wrong SHAPE, because every cell boundary
-       lined up with its neighbours in both axes. Offsetting x by a function of y staggers the
-       boundaries so clump edges break up and stop reading as a grid. */
-    const oct = (ax, ay, size, salt) => {                        // -1..1, constant within a sheared cell
-      const sx = ax + Math.floor(ay / size) * ((size >> 1) + 1);
-      const r = hp(Math.floor(sx / size) * size, Math.floor(ay / size) * size, salt);
-      return ((r % 7) - 3) / 3;
-    };
-    /* Every lift goes through vivid(), never U.shade — U.shade lerps toward WHITE, so the brightest
-       blades come out the greyest pixels on the deck ("the grass is too white"). The value range is
-       deliberately TIGHT: a dark understory under bright blades reads as confetti. Saturation does
-       the separating, not value. */
-    /* AMPLITUDE IS LOW ON PURPOSE (±0.13, not ±0.20). At the wider spread the lawn read as
-       camouflage blotches: the clumps were legible but they no longer belonged to one surface. The
-       reference is a cohesive mid-olive field whose tufts are a STEP off each other, and a mid-tone
-       has to dominate for the whole thing to read as one lawn. */
-    px(X, Y, T, T, vivid(base, (cl + 0.06) * fd));               // the MAT — a cohesive field, not a void
-    for (let cy = 0; cy < T; cy += 2) for (let cx = 0; cx < T; cx += 2) {
-      const ax = X + cx, ay = Y + cy;
-      const v = 0.56 * oct(ax, ay, 6, 'g1') + 0.44 * oct(ax, ay, 2, 'g2');   // 6px tufts, 2px strands
-      const tone = cl + 0.10 + 0.13 * v;
-      px(ax, ay, 2, 2, vivid(base, tone * fd));                  // tuft body: 2×2 so a clump has area
-      const r = hp(ax, ay, 7);
-      // strands ON the tuft, one step off ITS OWN tone (not off a global ramp) so a blade always
-      // belongs to the clump it sits in. Mixed orientation — grass is matted, not a picket fence.
-      const bx = cx + (r & 1), by = cy + ((r >>> 2) & 1);
-      if (by < T && (r >>> 4) % 7 !== 0) {                       // denser than v2: strands are the texture
-        const lit = vivid(base, (tone + 0.10) * fd);
-        if (((r >>> 7) & 3) === 0) px(X + bx, Y + by, Math.min(2, T - bx), 1, lit);  // lying flat
-        else px(X + bx, Y + by, 1, Math.min(2 + ((r >>> 9) & 1), T - by), lit);      // standing
-      }
-      if (v < -0.62) px(X + bx, Y + by, 1, 1, vivid(base, (cl - 0.09) * fd));   // shadow deep in a gap
-    }
-    for (let i = 0; i < 2; i++) {                                // taller blades breaking the canopy
-      const r = hp(X, Y, 90 + i);
-      const by = (r >>> 6) % (T - 3);
-      px(X + (r % T), Y + by, 1, 4, vivid(base, (cl + 0.26) * fd));
-    }
-    /* DRY BLADES — the one legitimate U.shade LIFT on this deck. The law is "never use U.shade to
-       lighten anything that must keep its hue", and a dead blade is precisely the thing that must
-       LOSE its hue: bleached straw is desaturated and lighter, which is exactly the direction
-       U.shade travels. Sparse — a couple of flecks per few tiles, or the lawn reads as dying. */
-    if ((clump % 3) === 0) {
-      const r = hp(X, Y, 71);
-      px(X + (r % T), Y + ((r >>> 6) % T), 1, 1 + ((r >>> 12) & 1), shade(base, (0.30 + cl) * fd));
-    }
-    if ((clump % 7) === 0) { const r = hp(X, Y, 99); px(X + (r % T), Y + ((r >>> 6) % T), 1, 1, vivid(base, (cl + 0.48) * fd)); }   // seed head
-  }
-
-  /* ---------- SPINE · the deck that replaces `plate` as the hab default (2026-07-25) ----------
-     `plate` was a uniform 24px grid of identical slabs with random specks dropped on it. Two things
-     dated it: EVERY MODULE WAS THE SAME SIZE, which reads as bathroom tile rather than engineering,
-     and its detail was scattered at random instead of composed — a hatch means nothing when it
-     could be anywhere. SPINE fixes both: big STAGGERED 4×3 plates (so no module lines up with its
-     neighbour above), each read as a discrete bolted panel — recess inside the joint, four corner
-     fixings, brushed grain — under a heavier TRANSVERSE structural seam every third band. That
-     seam is the hierarchy: one strong line, then joints, then surface grain.
-
-     NO LONGITUDINAL SERVICE CHANNEL. The first cut ran a recessed trench (dark inner wall, lit lip,
-     grating ticks) every 6 tiles, and it was the design's centrepiece — it gave the deck direction.
-     Andrew cut it on sight: at station scale a room shows only two or three of them, so they don't
-     read as a rhythm, they read as two black bars ruled across the floor. Do not reintroduce a
-     full-height vertical line here without looking at a whole room first — the trench looked
-     correct in every close-up and wrong in every wide shot, which is the trap this deck sets. */
-  /* SPINE — the station's DEFAULT deck, polished 2026-09-03 (Andrew: "keep the essence but make it way
-     nicer"). THE ESSENCE, restored: 4x3 BOLTED PANELS, brushed grain running with the panel, a recess
-     just inside each panel's own edge, four corner fixings, and no transverse line anywhere. The 2x2
-     diamond-crosshatch cut that briefly replaced this was a different floor wearing the same name.
-
-     WHAT "NICER" IS HERE, and it is all edge work rather than more marks:
-       · a proper BEVEL LADDER on the joint — dark channel, then a lit lip inside the north/west edges
-         and a shaded lip inside the south/east. Two steps per side instead of one, so a panel reads as
-         a thick plate set into the deck rather than a rectangle with a line round it;
-       · BRUSHED GRAIN with direction and variance — pairs of hairlines (one lighter, one darker, 1px
-         apart) on a 3px pitch, their phase keyed per panel, which is what a rolled steel sheet does
-         under a raking light. The old single-tone comb read as corduroy;
-       · per-panel tone spread widened, plus a slow diagonal LIGHT GRADE across each panel (lit at the
-         north-west corner, falling to the south-east) — the single biggest "this is a surface, not a
-         swatch" cue, and it is free;
-       · BOLTS rebuilt as real hardware: a countersunk well, a domed head lit north-west, a shadow
-         south-east and a 1px pin. They were three flat pixels;
-       · sparse, hash-keyed CHARACTER at panel scale — a weld bead along one joint in nine, a small
-         inspection plate, a scuff worn through to bright metal. Never more than one per panel.
-     Every mark is opaque and stepped (no washes), world-keyed (chunk-parity safe), and scaled by
-     floorDetail; the joint stays on DEPTH.deckSeam so a soft deck stays soft. */
-  function deckSpine(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    const sk = Math.max(0, DEPTH.deckSeam);
-    const PW = 4, PH = 3;
-    const band = Math.floor(y / PH), off = (band % 2) * 2;            // courses stagger by half a panel
-    const pcx = Math.floor((x - off) / PW), pcy = band;
-    const lx = ((x - off) % PW + PW) % PW, ly = ((y % PH) + PH) % PH;
-    const pn = h2(pcx, pcy, ':sp');
-    const body = ((pn % 7) - 3) * 0.022;                              // per-panel tone, wider spread than before
-    px(X, Y, T, T, sh(body));
-
-    /* THE PANEL'S OWN LIGHT — a slow diagonal grade, lit at the panel's north-west corner and falling
-       toward the south-east, quantized to four steps so it stays in the pixel idiom. u runs 0..1 across
-       the whole panel, not the tile, which is why it reads at panel scale instead of tiling. */
-    const uSpan = PW * T + PH * T;
-    for (let j = 0; j < T; j += 2) for (let i = 0; i < T; i += 2) {
-      const u = ((lx * T + i) + (ly * T + j)) / uSpan;                // 0 at the NW corner, 1 at the SE
-      const step = Math.round((0.5 - u) * 3) / 3;                     // -1, -1/3, +1/3, +1 · four hard steps
-      if (step) px(X + i, Y + j, 2, 2, sh(body + step * 0.028));
-    }
-
-    /* BRUSHED GRAIN — hairline PAIRS with the panel's own phase, so neighbouring panels do not comb in
-       lockstep. Lighter line over darker: that pairing is what reads as a rolled finish. */
-    const ph = pn % 3;
-    for (let i = ph; i < T; i += 3) {
-      px(X, Y + i, T, 1, sh(body - 0.030));
-      if (i + 1 < T) px(X, Y + i + 1, T, 1, sh(body + 0.038));
-    }
-
-    /* THE PANEL RECESS — a shadow line just inside the panel's own outer edges (not the joint), which is
-       what makes a plate look SET IN rather than laid on. */
-    if (lx === 0) px(X + 3, Y, 1, T, sh(body - 0.13));
-    if (lx === PW - 1) px(X + T - 4, Y, 1, T, sh(body - 0.13));
-    if (ly === 0) px(X, Y + 3, T, 1, sh(body - 0.13));
-    if (ly === PH - 1) px(X, Y + T - 4, T, 1, sh(body - 0.13));
-
-    /* THE JOINT — a two-step bevel ladder per side. North/west: dark channel then a LIT lip. South/east:
-       a shaded lip so the neighbouring panel's channel has something to sit against. */
-    if (lx === 0) { px(X, Y, 2, T, sh(-0.50 * sk)); px(X + 2, Y, 1, T, sh(body + 0.20 * sk)); }
-    if (ly === 0) { px(X, Y, T, 2, sh(-0.50 * sk)); px(X, Y + 2, T, 1, sh(body + 0.20 * sk)); }
-    if (lx === PW - 1) px(X + T - 1, Y, 1, T, sh(body - 0.26 * sk));
-    if (ly === PH - 1) px(X, Y + T - 1, T, 1, sh(body - 0.26 * sk));
-
-    /* BOLTS — countersunk well, domed head lit north-west, cast shadow south-east, pin. Four per panel. */
-    const bolt = (bx, by) => {
-      px(bx - 1, by - 1, 5, 5, sh(body - 0.30));                      // the countersunk well
-      px(bx, by, 3, 3, sh(body + 0.12));                              // the head
-      px(bx, by, 2, 1, sh(body + 0.34)); px(bx, by, 1, 2, sh(body + 0.34));   // its lit north-west
-      px(bx + 2, by + 1, 1, 2, sh(body - 0.34)); px(bx + 1, by + 2, 2, 1, sh(body - 0.34));   // shaded south-east
-      px(bx + 1, by + 1, 1, 1, sh(body - 0.16));                      // the pin
-    };
-    if (ly === 0 && lx === 0) bolt(X + 5, Y + 5);
-    if (ly === 0 && lx === PW - 1) bolt(X + T - 7, Y + 5);
-    if (ly === PH - 1 && lx === 0) bolt(X + 5, Y + T - 7);
-    if (ly === PH - 1 && lx === PW - 1) bolt(X + T - 7, Y + T - 7);
-
-    /* CHARACTER — at most one per panel, so the deck has incident without turning to noise. */
-    const k = pn % 9;
-    if (k === 0 && ly === 0) {                                        // weld bead along this panel's north joint
-      for (let i = (pn % 2); i < T; i += 4) { px(X + i, Y + 2, 3, 1, sh(body + 0.16)); px(X + i + 1, Y + 3, 2, 1, sh(body - 0.20)); }
-    } else if (k === 3 && lx === 1 && ly === 1) {                     // inspection plate with two fixings
-      px(X + 1, Y + 1, T - 2, T - 3, sh(body - 0.16));
-      px(X + 1, Y + 1, T - 2, 1, sh(body + 0.18)); px(X + 1, Y + 1, 1, T - 3, sh(body + 0.18));
-      px(X + T - 2, Y + 2, 1, T - 4, sh(body - 0.30)); px(X + 2, Y + T - 3, T - 3, 1, sh(body - 0.30));
-      px(X + 3, Y + 4, 1, 1, sh(body + 0.30)); px(X + T - 5, Y + T - 6, 1, 1, sh(body + 0.30));
-    } else if (k === 6 && lx === 2 && ly === 1) {                     // a scuff worn through to bright metal
-      px(X + 2, Y + 5, 6, 1, sh(body + 0.20)); px(X + 4, Y + 6, 5, 1, sh(body + 0.14)); px(X + 3, Y + 7, 3, 1, sh(body + 0.10));
-    }
-  }
-
-  /* ---------- THE CORRIDOR DECK CANDIDATES (2026-07-28) ----------
-     Andrew, after the hallway deck was moved onto the room material: "it doesnt really look good in
-     my opinion, make a new tile set for the hallway to better match". A hallway sharing the rooms'
-     deck exactly is correct about CONTINUITY and wrong about CHARACTER — spine's 4×3 panels are
-     sized for a room's span, and in a 3-tile passage you only ever see a sliver of one.
-
-     All three are AXIS-NEUTRAL on purpose. A corridor can run either way, `paintDeck` is not told
-     which, and the REFIT palette samples the same function for its chip — a recipe that assumed
-     "along the walk" would be wrong half the time in game and always wrong in the swatch. Direction
-     is not the job of the deck here; it was tried as a full-length channel and deleted twice
-     (SPINE's service trench, then the old corridor's gutters).
-     Each one carries ONE idea, per the wall lane's finding that a second element competes with the
-     first rather than supporting it. */
-
-  /* RUNNER — spine's own vocabulary at a corridor's scale: bolted panels, brushed grain, four
-     corner fixings, and the heavier transverse seam. The only change is PITCH, 4×3 → 2×2, because
-     plate size follows span — a narrow passage is decked in narrower plates, which is true of real
-     structures and is why this reads as the same station rather than a different one. The most
-     conservative of the three: it matches by speaking the identical language. */
-  function deckRunner(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    const sk = Math.max(0, DEPTH.deckSeam);
-    const band = Math.floor(y / 2), off = (band % 2);
-    const pcx = Math.floor((x - off) / 2);
-    const lx = ((x - off) % 2 + 2) % 2, ly = ((y % 2) + 2) % 2;
-    const pn = h2(pcx, band, ':rn');
-    const body = ((pn % 5) - 2) * 0.03;
-    px(X, Y, T, T, sh(body));
-    for (let i = 1; i < T; i += 3) px(X, Y + i, T, 1, sh(body + ((i & 1) ? 0.024 : -0.018)));   // brushed grain
-    if (lx === 0) px(X + 2, Y, 1, T, sh(body - 0.16));                                          // panel recess
-    if (lx === 1) px(X + T - 3, Y, 1, T, sh(body - 0.16));
-    if (ly === 0) px(X, Y + 2, T, 1, sh(body - 0.16));
-    if (ly === 1) px(X, Y + T - 3, T, 1, sh(body - 0.16));
-    if (lx === 0) { px(X, Y, 1, T, sh(-0.45 * sk)); px(X + 1, Y, 1, T, sh(body + 0.12 * sk)); }  // plate joint
-    if (ly === 0) { px(X, Y, T, 1, sh(-0.45 * sk)); px(X, Y + 1, T, 1, sh(body + 0.12 * sk)); }
-    const bolt = (bx, by) => { px(bx, by, 2, 2, sh(0.22)); px(bx, by, 1, 1, sh(0.40)); px(bx + 1, by + 1, 1, 1, sh(-0.35)); };
-    if (ly === 0 && lx === 0) bolt(X + 3, Y + 3);
-    if (ly === 0 && lx === 1) bolt(X + T - 5, Y + 3);
-    if (ly === 1 && lx === 0) bolt(X + 3, Y + T - 5);
-    if (ly === 1 && lx === 1) bolt(X + T - 5, Y + T - 5);
-    if (((y % 6) + 6) % 6 === 0) { px(X, Y, T, 1, sh(-0.32)); px(X, Y + 1, T, 1, sh(0.09)); }    // transverse structural seam
-  }
-
-  /* TREADWAY — raised anti-slip DIAMOND plate, the surface real gangways and service passages are
-     actually floored in. A lattice of small lozenges, each lit on its up-screen face and shaded
-     below, so the deck reads as textured-for-grip rather than panelled. The one deck in the catalog
-     whose marks are not axis-aligned, which is exactly what stops it reading as another grid: the
-     diamonds sit on absolute bake-pixel coords (not tile-local), so the lattice crosses tile
-     borders unbroken and a chunk bake lands identically to a monolithic one. */
-  function deckTreadway(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    // every stud is clipped to THIS tile: the lattice is absolute, the painting is per-tile
-    const pxc = (a, c, w, h, col) => {
-      const a0 = Math.max(X, a), a1 = Math.min(X + T, a + w);
-      const c0 = Math.max(Y, c), c1 = Math.min(Y + T, c + h);
-      if (a1 <= a0 || c1 <= c0) return;
-      b.fillStyle = col; b.fillRect(a0, c0, a1 - a0, c1 - c0);
-    };
-    const sh = d => shade(base, d * fd);
-    const sk = Math.max(0, DEPTH.deckSeam);
-    const pcx = Math.floor(x / 3), pcy = Math.floor(y / 2);
-    const pn = h2(pcx, pcy, ':tw');
-    const body = ((pn % 5) - 2) * 0.011;
-    px(X, Y, T, T, sh(body));
-    const lit = sh(body + 0.20), dim = sh(body - 0.20);
-    /* THE MARK IS A BAR, NOT A DOT. Real chequer (durbar) plate is raised TEARDROPS laid in
-       alternating diagonal pairs — the alternation is the whole reason it reads as a manufactured
-       anti-slip surface instead of a field of studs. A round-ish lozenge on a lattice came out as a
-       repeating glyph, which is the same failure mode as any mark that has a silhouette of its own:
-       the eye reads the shape, not the surface. Each bar here is 3px long with a 1px rise across it,
-       lit along the top and shaded along the bottom, and the lean flips on (row + col) parity. */
-    const P = 5;
-    const r0 = Math.floor(Y / P), r1 = Math.floor((Y + T - 1) / P);
-    for (let r = r0; r <= r1; r++) {
-      const cy = r * P, ox = (((r % 2) + 2) % 2) ? 2 : 0;
-      const c0 = Math.floor((X - ox) / P), c1 = Math.floor((X + T - 1 - ox) / P);
-      for (let c = c0; c <= c1; c++) {
-        const cx = c * P + ox;
-        if (((r + c) & 1) === 0) {          // leans up to the right
-          pxc(cx, cy + 1, 2, 1, lit);  pxc(cx + 2, cy, 1, 1, lit);
-          pxc(cx, cy + 2, 2, 1, dim);  pxc(cx + 2, cy + 1, 1, 1, dim);
-        } else {                             // leans up to the left
-          pxc(cx, cy, 1, 1, lit);      pxc(cx + 1, cy + 1, 2, 1, lit);
-          pxc(cx, cy + 1, 1, 1, dim);  pxc(cx + 1, cy + 2, 2, 1, dim);
-        }
-      }
-    }
-    if (x % 3 === 0) px(X, Y, 1, T, sh(-0.24 * sk));                                             // plate joint
-    if (y % 2 === 0) px(X, Y, T, 1, sh(-0.24 * sk));
-    px(X, Y, T, T, 'rgba(0,0,0,' + (0.04 * fd).toFixed(3) + ')');                                // knock the stud contrast back a touch
-    if (pn % 6 === 0) { px(X + 2, Y + 2, 2, 2, sh(0.14)); px(X + 3, Y + 3, 1, 1, sh(-0.20)); }    // occasional fixing
-  }
-
-  /* MESHWAY — a solid deck PERFORATED for drainage: a regular field of small dark holes, each with
-     a catch-lit upper rim, punched through a plain plate. Its ancestor is GRATE, but where grate is
-     an open catwalk that reads from its voids, this is a floor you could set a crate on — the holes
-     are a detail on a surface, not the surface itself. The busiest of the three; kept honest by
-     having no plate dressing at all beyond the joints, so the perforation is the only idea. */
-  function deckMeshway(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const pxc = (a, c, w, h, col) => {
-      const a0 = Math.max(X, a), a1 = Math.min(X + T, a + w);
-      const c0 = Math.max(Y, c), c1 = Math.min(Y + T, c + h);
-      if (a1 <= a0 || c1 <= c0) return;
-      b.fillStyle = col; b.fillRect(a0, c0, a1 - a0, c1 - c0);
-    };
-    const sh = d => shade(base, d * fd);
-    const sk = Math.max(0, DEPTH.deckSeam);
-    const pcx = Math.floor(x / 3), pcy = Math.floor(y / 3);
-    const pn = h2(pcx, pcy, ':mw');
-    const body = ((pn % 5) - 2) * 0.012;
-    px(X, Y, T, T, sh(body));
-    px(X, Y + 1, T, 1, sh(body + 0.05));                                                          // faint rolled grain
-    const hole = sh(body - 0.44), rim = sh(body + 0.16);
-    const P = 4;                                                                                  // perforation lattice, absolute coords
-    const r0 = Math.floor(Y / P), r1 = Math.floor((Y + T - 1) / P);
-    const c0 = Math.floor(X / P), c1 = Math.floor((X + T - 1) / P);
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const hx = c * P + 1, hy = r * P + 1;
-      pxc(hx, hy - 1, 2, 1, rim);                                                                 // catch-lit upper rim
-      pxc(hx, hy, 2, 2, hole);
-    }
-    if (x % 3 === 0) { px(X, Y, 1, T, sh(-0.28 * sk)); px(X + 1, Y, 1, T, sh(body + 0.06 * sk)); }
-    if (y % 3 === 0) { px(X, Y, T, 1, sh(-0.28 * sk)); px(X, Y + 1, T, 1, sh(body + 0.06 * sk)); }
-  }
-
-
-  /* ============ NEW DECKS (2026-09-03) — four surfaces the station did not have ============
-     Each carries ONE idea (the wall lane's law: a second element competes with the first rather than
-     supporting it), each is axis-neutral (a corridor can run either way and the REFIT swatch samples
-     the same painter), and each is keyed on WORLD tile coords so it survives a chunk boundary and a
-     room join without re-rolling. */
-
-  /* DIAMOND — rolled tread plate, the raised-lozenge sheet of every workshop and cargo lift. The read
-     is the LOZENGE: two short diagonal bars per cell in alternating directions, each with a lit crest
-     and the shadow it casts. No plate seams at all — this is stock sheet, and a joint drawn on top of
-     the pattern is exactly what turns it into noise. */
-  function deckDiamond(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    px(X, Y, T, T, sh(((h2(Math.floor(x / 3), Math.floor(y / 3), ':dm') % 5) - 2) * 0.012));
-    for (let cy = 0; cy < T; cy += 6) for (let cx = 0; cx < T; cx += 6) {
-      const gx = X + cx, gy = Y + cy;
-      const up = ((((x * T + cx) / 6) | 0) + (((y * T + cy) / 6) | 0)) % 2 === 0;   // alternating lozenge direction
-      for (let i = 0; i < 4; i++) {
-        const ox = gx + 1 + i, oy = up ? gy + 4 - i : gy + 1 + i;
-        px(ox, oy, 1, 2, sh(0.16));          // the raised bar
-        px(ox, oy - 1, 1, 1, sh(0.30));      // its lit crest
-        px(ox, oy + 2, 1, 1, sh(-0.34));     // the shadow it casts
-      }
-    }
-  }
-
-  /* RESIN — a poured, seamless floor with inlaid metal strips. The opposite of every other deck here:
-     no tiles, no bolts, no lattice. The read comes from the pour itself (soft mottling) plus two
-     bright strips inlaid every 4 tiles, which is what a lab or a clean passage actually looks like. */
-  function deckResin(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    px(X, Y, T, T, sh(0.04));
-    for (let j = 0; j < T; j += 2) for (let i = 0; i < T; i += 2) {           // the pour's soft mottle
-      const v = (hp(X + i, Y + j, 0x5e51) & 255) / 255;
-      if (v > 0.72) px(X + i, Y + j, 2, 2, sh(0.075));
-      else if (v < 0.22) px(X + i, Y + j, 2, 2, sh(-0.055));
-    }
-    const strip = (sx, sy, w, h) => { px(sx, sy, w, h, sh(0.34)); px(sx, sy, w, 1, sh(0.5)); px(sx, sy + h - 1, w, 1, sh(-0.2)); };
-    if (((x % 4) + 4) % 4 === 0) { px(X, Y, 1, T, sh(-0.22)); strip(X + 1, Y, 2, T); }   // inlaid strip, north-south
-    if (((y % 4) + 4) % 4 === 0) { px(X, Y, T, 1, sh(-0.22)); strip(X, Y + 1, T, 2); }   // and east-west
-  }
-
-  /* CERAMIC — big gloss tiles with a PALE grout and a specular catch. Where TILE is a 2x2 utility
-     surface, this is a 3x3 architectural one, and its joint is the only one in the catalog that runs
-     LIGHTER than its body — which is what reads as a finished room rather than a machine deck. */
-  function deckCeramic(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    const P = 3, cx0 = Math.floor(x / P), cy0 = Math.floor(y / P);
-    const lx = ((x % P) + P) % P, ly = ((y % P) + P) % P;
-    const tn = h2(cx0, cy0, ':cr');
-    const body = ((tn % 7) - 3) * 0.016 + ((cx0 + cy0) % 2 ? 0.022 : -0.018);   // a quiet checker between tiles
-    px(X, Y, T, T, sh(body));
-    const sk = Math.max(0, DEPTH.deckSeam);
-    if (lx === 0) { px(X, Y, 2, T, sh(0.20 * sk)); px(X + 2, Y, 1, T, sh(body - 0.16 * sk)); }   // pale grout + the tile's shaded edge
-    if (ly === 0) { px(X, Y, T, 2, sh(0.20 * sk)); px(X, Y + 2, T, 1, sh(body - 0.16 * sk)); }
-    if (lx === 0 && ly === 0) { px(X + 3, Y + 3, 5, 1, sh(body + 0.26)); px(X + 3, Y + 4, 3, 1, sh(body + 0.14)); }   // the gloss catch, north-west
-    if (tn % 11 === 3) px(X + 4 + (tn % 4), Y + 7, 3, 1, sh(body - 0.14));      // a hairline crack in one tile in eleven
-  }
-
-  /* CARGO — the heaviest deck in the catalog: 3x2 structural slabs, a deep channel between them, a
-     lifting eye at each slab corner and a painted load line down every third slab. Sized for a hold,
-     and the one deck that still reads from across the station. */
-  function deckCargo(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, col) => { b.fillStyle = col; b.fillRect(a, c, w, h); };
-    const sh = d => shade(base, d * fd);
-    const PW = 3, PH = 2;
-    const cx0 = Math.floor(x / PW), cy0 = Math.floor(y / PH);
-    const lx = ((x % PW) + PW) % PW, ly = ((y % PH) + PH) % PH;
-    const pn = h2(cx0, cy0, ':cg');
-    const body = ((pn % 5) - 2) * 0.026;
-    const sk = Math.max(0.4, DEPTH.deckSeam);
-    px(X, Y, T, T, sh(body));
-    for (let j = 2; j < T; j += 4) px(X, Y + j, T, 1, sh(body - 0.05));         // rolled grain across the slab
-    if (lx === 0) { px(X, Y, 3, T, sh(-0.62 * sk)); px(X + 3, Y, 1, T, sh(body + 0.22 * sk)); }   // deep channel + lit lip
-    if (ly === 0) { px(X, Y, T, 3, sh(-0.62 * sk)); px(X, Y + 3, T, 1, sh(body + 0.22 * sk)); }
-    if (lx === PW - 1) px(X + T - 1, Y, 1, T, sh(body - 0.3 * sk));
-    if (ly === PH - 1) px(X, Y + T - 1, T, 1, sh(body - 0.3 * sk));
-    if (lx === 0 && ly === 0) {                                                 // lifting eye at the slab corner
-      px(X + 5, Y + 5, 5, 5, sh(-0.34)); px(X + 6, Y + 6, 3, 3, sh(-0.62));
-      px(X + 5, Y + 5, 5, 1, sh(0.22)); px(X + 5, Y + 5, 1, 5, sh(0.22));
-    }
-    if (pn % 3 === 0 && ly === 0 && lx === 1) {                                 // painted load line
-      px(X, Y + 6, T, 2, 'rgba(214,178,52,0.5)'); px(X, Y + 6, T, 1, 'rgba(232,206,120,0.45)');
-    }
-  }
-
-  // Large matte plates: most pixels belong to the quiet top surface. Recesses and
-  // captive fixings stay on the plate perimeter, readable at the normal station zoom.
-  // Every mark is tile-local and world-keyed, including negative world coordinates.
-  function deckAlloy(b, base, x, y, X, Y, z, n, fd) {
-    const px = (a, c, w, h, d) => { b.fillStyle = shade(base, d * fd); b.fillRect(a, c, w, h); };
-    const lx = ((x % 4) + 4) % 4, ly = ((y % 3) + 3) % 3;
-    const panel = hp(Math.floor(x / 4), Math.floor(y / 3), 8201);
-    const body = 0.075 + ((panel % 3) - 1) * 0.006;
-    px(X, Y, T, T, body);
-    // A shallow stepped fall across the broad face, not repeated brushed-metal stripes.
-    px(X, Y, T, T, body + (1 - ly) * 0.009);
-    const seam = Math.max(0, DEPTH.deckSeam);
-    if (lx === 0) { px(X, Y, 1, T, -0.15 * seam); px(X + 1, Y, 1, T, body + 0.05 * seam); }
-    if (ly === 0) { px(X, Y, T, 1, -0.15 * seam); px(X, Y + 1, T, 1, body + 0.05 * seam); }
-    if (lx === 3) px(X + T - 1, Y, 1, T, body - 0.035 * seam);
-    if (ly === 2) px(X, Y + T - 1, T, 1, body - 0.035 * seam);
-    if (lx === 0 && ly === 0 && panel % 2 === 0) {
-      px(X + 4, Y + 4, 3, 2, body - 0.15); px(X + 4, Y + 4, 2, 1, body + 0.055);
-    }
-    if (lx === 3 && ly === 2 && panel % 3 === 0) {
-      px(X + 4, Y + 7, 5, 1, body - 0.06); px(X + 8, Y + 5, 1, 2, body - 0.06);
-    }
-  }
-
-  function paintDeckRecipe(b, mat, base, x, y, X, Y, z, n, fd) {
-    if (mat === 'alloy') return deckAlloy(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'runner') return deckRunner(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'treadway') return deckTreadway(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'meshway') return deckMeshway(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'spine') return deckSpine(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'grate') return deckGrate(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'hex') return deckHex(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'plank') return deckPlank(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'turf') return deckTurf(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'diamond') return deckDiamond(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'resin') return deckResin(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'ceramic') return deckCeramic(b, base, x, y, X, Y, z, n, fd);
-    if (mat === 'cargo') return deckCargo(b, base, x, y, X, Y, z, n, fd);
-    return deckSlab(b, mat, base, x, y, X, Y, z, n, fd);
-  }
-
-  // Finish belongs to the material, not to the room. Keep it inside the tile and
-  // anchored to world coordinates so refit swatches and chunked decks agree.
-  function paintDeck(b, mat, base, x, y, X, Y, z, n, fd) {
-    if (nextSurfaces() || (typeof WorldSurface !== 'undefined' && ['basalt', 'parquet', 'rubber', 'slotted', 'terrazzo', 'octile', 'flightdeck', 'lunar', 'maggrid', 'habitat', 'checker'].includes(mat))) {
-      const origin = G && G.origin || { tx: 0, ty: 0 };
-      WorldSurface.paintFloorTile(b, mat, base, X, Y, T, x + origin.tx, y + origin.ty, { detail: fd });
-      return;
-    }
-    paintDeckRecipe(b, mat, base, x, y, X, Y, z, n, fd);
-    if (fd <= 0 || mat === 'alloy' || mat === 'turf' || mat === 'plank' || mat === 'grate' || mat === 'meshway' || mat === 'soft') return;
-    const seed = hp(x, y, 317), yy = Y + 3 + seed % 5;
-    // Sparse flush inspection hatches on engineered metal decks. One per 8x6
-    // tile bay; furniture still owns the visual hierarchy. Local, world-keyed
-    // pixels keep negative coordinates, refit swatches and chunks consistent.
-    if (['spine','plate','panel','cargo'].includes(mat) && ((x%8)+8)%8===1 && ((y%6)+6)%6===1) {
-      const sh=d=>shade(base,d*fd);
-      b.fillStyle=sh(-0.30);b.fillRect(X+3,Y+3,7,6);
-      b.fillStyle=sh(-0.07);b.fillRect(X+4,Y+4,5,4);
-      b.fillStyle=sh(0.12);b.fillRect(X+4,Y+8,5,1);
-      b.fillStyle=sh(-0.40);b.fillRect(X+7,Y+5,1,2);
-      b.fillStyle=sh(0.18);b.fillRect(X+6,Y+5,1,1);
-      return;
-    }
-    if (mat === 'ceramic' || mat === 'resin' || mat === 'tile') {
-      // Broad, quiet glaze instead of scratches on hygienic surfaces.
-      if (seed % 7 === 0) {
-        b.fillStyle = 'rgba(186,212,231,' + (0.035 * fd).toFixed(4) + ')';
-        b.fillRect(X + 2, yy, 7, 2);
-      }
-    } else if (seed % 4 === 0) {
-      // Paired machining stroke: a recessed line and the lip that catches light.
-      b.fillStyle = 'rgba(4,9,16,' + (0.12 * fd).toFixed(4) + ')';
-      b.fillRect(X + 3, yy, 5, 1);
-      b.fillStyle = 'rgba(170,192,211,' + (0.045 * fd).toFixed(4) + ')';
-      b.fillRect(X + 3, yy - 1, 3, 1);
-    }
-  }
-
-  /* THE ONE DECK PAINTER — every walkable tile in the station, room or corridor, comes through
-     here (2026-07-28). It used to be rooms only, and `bakeCorridorFloor` was a wholly separate,
-     PRE-V2 painter that hand-rolled a slab-tread look and never called `matOf`/`paintDeck` at all.
-     So a corridor's declared material was DEAD ART: `ROOM_KINDS.corridor.mat` is 'spine', set to
-     match `hab` precisely so "a corridor doesn't read as a different floor through the doorway"
-     (worldmodel.js), and the bake threw it away — spine, plate, grate, turf and plank all baked
-     byte-identical corridor pixels. That is the whole of Andrew's "the hallway floor seems very
-     outdated": it was not a dated recipe, it was NO recipe, frozen before the material axis existed.
-     A user could even paint a hallway from REFIT and watch nothing happen, which is the truthful-
-     telemetry law failing in the art layer.
-     LAW: one surface class, one painter. A second painter for "the same thing but narrower" does
-     not stay in sync — it silently stops receiving every improvement the first one gets. */
-  /* smooth value noise in [-0.5, 0.5] on a 4-tile lattice, keyed on world tile coords (see bakeDeck) */
-  const LF_PITCH = 4;
-  const lfv = (cx, cy) => (hp(cx, cy, 0x1f1f) & 0xffff) / 65535;
-  function lowFreq(x, y) {
-    const cx = Math.floor(x / LF_PITCH), cy = Math.floor(y / LF_PITCH);
-    let tx = (x - cx * LF_PITCH) / LF_PITCH, ty = (y - cy * LF_PITCH) / LF_PITCH;
-    tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
-    const a = lfv(cx, cy), b2 = lfv(cx + 1, cy), c = lfv(cx, cy + 1), d = lfv(cx + 1, cy + 1);
-    return (a + (b2 - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty - 0.5;
-  }
-  function bakeDeck(b, r, tiles = r) {
-    const px = (x, y, w, h, c) => { b.fillStyle = c; b.fillRect(x, y, w, h); };
-    const fd = Math.max(0, DEPTH.floorDetail);
-    const mat = matOf(r.z);
-    const zg = G.zoneGrid, idx = G.idx, COLS = G.COLS, ROWS = G.ROWS;
-    const zAt = (x, y) => (x < 0 || y < 0 || x >= COLS || y >= ROWS) ? null : zg[idx(x, y)];
-    const doorTo = (x, y, nx, ny) => { const nz = zAt(nx, ny); return nz != null && nz !== r.z && (G.canStep(x, y, nx, ny) || G.canStep(nx, ny, x, y)); };
-    const wallTo = (x, y, nx, ny) => zAt(nx, ny) !== r.z && !doorTo(x, y, nx, ny);
-    // Local repairs retain the room's material and wear geometry while painting
-    // only their intersecting tiles, rather than rebuilding the entire room.
-    const x1 = Math.max(r.x1, tiles.x1), x2 = Math.min(r.x2, tiles.x2);
-    const y1 = Math.max(r.y1, tiles.y1), y2 = Math.min(r.y2, tiles.y2);
-    for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) {
-      /* LOW-FREQUENCY TONE — a painted floor is never one flat swatch. Smooth value noise on a 4-tile
-         lattice (bilinear, smoothstepped) drifts the base tone ±5% across the room, so plates a few
-         tiles apart sit at slightly different values and the deck reads as a SURFACE with light and
-         history on it rather than a fill. World-tile keyed like every other mark (chunk parity), never
-         zone keyed (a re-roll at a room join would draw the seam the deck painters were fixed to hide).
-         Rides floorDetail, so 0 is still the flat unadorned deck. */
-      const base = nextSurfaces() ? G.baseColorOf(r.z, x, y) : shade(G.baseColorOf(r.z, x, y), lowFreq(x, y) * 0.05 * fd);
-      const X = x * T, Y = y * T, n = h2(x, y, r.z);
-      const sh = d => shade(base, d * fd);
-      paintDeck(b, mat, base, x, y, X, Y, r.z, n, fd);
-      if (mat === 'alloy') {
-        // A darker painted inset is a recessed finish within the same walkable deck.
-        // Edge pixels follow real paint boundaries, never a room-id or camera overlay.
-        const raw = G.baseColorOf(r.z, x, y);
-        const luma = hex => { const c = parseInt(hex.slice(1), 16); return ((c >> 16) & 255) * .299 + ((c >> 8) & 255) * .587 + (c & 255) * .114; };
-        const inset = (nx, ny) => zAt(nx, ny) === r.z && luma(G.baseColorOf(r.z, nx, ny)) > luma(raw) + 5;
-        if (inset(x, y - 1)) px(X, Y, T, 2, sh(-0.22));
-        if (inset(x - 1, y)) px(X, Y, 2, T, sh(-0.22));
-        if (inset(x, y + 1)) { px(X, Y + T - 2, T, 1, sh(-0.2)); px(X, Y + T - 1, T, 1, sh(0.16)); }
-        if (inset(x + 1, y)) { px(X + T - 2, Y, 1, T, sh(-0.2)); px(X + T - 1, Y, 1, T, sh(0.16)); }
-      }
-      // FLOOR WEAR — a lived-in deck: hash-keyed scuffs, drag marks, worn-pale patches and
-      // grime films over the plates above. Same idiom (opaque-ish 1px marks, deterministic on
-      // the tile hash); DEPTH.floorWear scales alpha, 0 = the pristine pre-wear floor exactly.
-      // Wear follows the central circulation lane; storage edges stay quieter.
-      // Geometry-derived dressing, not a claim about recorded foot traffic.
-      const lane = Math.abs(x - (r.x1 + r.x2) / 2) <= 1.5;
-      const wear = nextSurfaces() ? 0 : Math.max(0, DEPTH.floorWear) * (lane ? 1 : 0.35) * (mat === 'alloy' ? 0.18 : 1);
-      if (wear > 0.001 && !MAT_NO_WEAR[mat]) {
-        const wa = a => (a * wear).toFixed(3);
-        if (n % 9 === 1) px(X + (n % 6), Y + 3 + (n % 8), 4 + (n % 3), 1, 'rgba(0,0,0,' + wa(0.18) + ')');          // boot scuff streak
-        else if (n % 11 === 6) px(X + 3 + (n % 8), Y + (n % 5), 1, 3 + (n % 3), 'rgba(0,0,0,' + wa(0.15) + ')');    // vertical scrape
-        else if (n % 17 === 8) {                                                                                     // parallel drag marks (something heavy moved)
-          px(X + 2, Y + 5 + (n % 4), 6 + (n % 4), 1, 'rgba(0,0,0,' + wa(0.14) + ')');
-          px(X + 2, Y + 7 + (n % 4), 6 + (n % 4), 1, 'rgba(0,0,0,' + wa(0.14) + ')');
-        } else if (n % 27 === 4) px(X + 2, Y + 2, T - 4, T - 4, 'rgba(255,244,220,' + wa(0.05) + ')');               // worn-pale patch (foot polish)
-        if (n % 13 === 9) px(X, Y, T, T, 'rgba(0,0,0,' + wa(0.06) + ')');                                            // grime film over the whole plate
-      }
-      // PERIMETER TRIM COURSE — the border course where floor meets wall reads as a distinct
-      // laid material band, catch-lit on its room-facing edge; doors get pale guide ticks.
-      // Painted LAST so it re-tones the whole tile over the plate work above.
-      const wN = wallTo(x, y, x, y - 1), wS = wallTo(x, y, x, y + 1), wW = wallTo(x, y, x - 1, y), wE = wallTo(x, y, x + 1, y);
-      if (wN || wS || wW || wE) {
-        /* The catch-lit room-facing edge is drawn BEFORE the trim's darkening, and rides
-           DEPTH.deckSeam. Two bugs here, both showing as a bright 1px column running the room's
-           ENTIRE length one tile inside each side wall (Andrew 2026-07-24: "the line that divides
-           the left and right side wall"):
-             1. it was an OPAQUE fill derived from the raw `base`, so it punched straight through the
-                trim's own 6% darkening AND through the plate work — the column reset to base tone
-                and therefore read brighter than the deck no matter how small the delta got;
-             2. at a flat 0.06 the delta was +20 luminance on top of that.
-           Painting it first and letting the trim overlay darken it too keeps it a gentle LIFT
-           relative to the border course it belongs to, instead of a hole punched through it. */
-        const tk = 'rgba(255,246,224,' + (Math.max(0, DEPTH.deckSeam) * 0.05 * fd).toFixed(3) + ')';
-        if (wN && !wS) px(X, Y + T - 1, T, 1, tk);
-        if (wS && !wN) px(X, Y, T, 1, tk);
-        if (wW && !wE) px(X + T - 1, Y, 1, T, tk);
-        if (wE && !wW) px(X, Y, 1, T, tk);
-        px(X, Y, T, T, 'rgba(6,7,10,' + (0.06 * fd).toFixed(3) + ')');
-      }
-      /* THRESHOLD GUIDE TICKS — pale marks in the floor where you step THROUGH a doorway. They
-         read as a threshold only while the opening is one: on an open join (two rooms simply
-         abutting) they ran the full length of the boundary and became a dashed border line, the
-         same drift bakeThreshold had. Same test, same answer — a doorway is a hole in a wall. */
-      const sillTo = (nx, ny, side) => doorTo(x, y, nx, ny) && !isOpenJoin(x, y, side) && !deckContinues(x, y, nx, ny);
-      const dN = sillTo(x, y - 1, 'n'), dS = sillTo(x, y + 1, 's'), dW = sillTo(x - 1, y, 'w'), dE = sillTo(x + 1, y, 'e');
-      if (dN || dS || dW || dE) {
-        b.fillStyle = sh(0.13);
-        for (let i = 2; i < T - 2; i += 5) {
-          if (dN) b.fillRect(X + i, Y + 1, 2, 1);
-          if (dS) b.fillRect(X + i, Y + T - 2, 2, 1);
-          if (dW) b.fillRect(X + 1, Y + i, 1, 2);
-          if (dE) b.fillRect(X + T - 2, Y + i, 1, 2);
-        }
-      }
-    }
-  }
-
-  /* A CORRIDOR IS THE STATION'S DECK PLUS EXACTLY ONE IDEA — the tracks the crew wears into it.
-     Everything else the old corridor painter drew (a hard tread seam on every tile row, rib bands
-     on a 7px pitch, staggered chevrons, and a full-length gutter hugging each long wall) was a
-     second visual system competing with the deck material underneath it, and every one of those
-     marks ran the corridor's WHOLE length. That is the mark the SPINE deck's service channel was
-     deleted for: a full-run trench reads as a system in a close-up and as an arbitrary bar in the
-     space itself. The wall lane taught the same thing from the other side — of three candidates
-     for a 23px wall face, the EMPTY bay beat both busy ones, because a second element between the
-     columns competes with them instead of supporting them.
-     So the traffic lanes stay and the rest goes. They earn it by being the one mark that is TRUE
-     of a corridor and not of a room: a hallway is a thing people walk down, and foot-polish down
-     the middle is that fact rendered. They also ride DEPTH.floorWear, so they are wear, not
-     decoration, and they vanish with the rest of the wear at 0. */
-  function bakeCorridorFloor(b, r, tiles = r) {
-    bakeDeck(b, r, tiles);
-    if (remastered()) return; // circulation wear already belongs to the authored deck
-    const wear = Math.max(0, DEPTH.floorWear);
-    if (wear <= 0.001) return;
-    const vertical = (r.y2 - r.y1) > (r.x2 - r.x1);
-    const x1 = r.x1 * T, y1 = r.y1 * T, rw = (r.x2 - r.x1 + 1) * T, rh = (r.y2 - r.y1 + 1) * T;
-    const lane = 'rgba(255,244,220,' + (0.05 * wear).toFixed(3) + ')';
-    const grime = 'rgba(0,0,0,' + (0.10 * wear).toFixed(3) + ')';
-    if (vertical) {
-      const cx = Math.round(x1 + rw / 2);
-      b.fillStyle = lane; b.fillRect(cx - 4, y1 + 2, 2, rh - 4); b.fillRect(cx + 2, y1 + 2, 2, rh - 4);
-      b.fillStyle = grime; b.fillRect(cx - 5, y1 + 2, 1, rh - 4); b.fillRect(cx + 4, y1 + 2, 1, rh - 4);
-    } else {
-      const cy = Math.round(y1 + rh / 2);
-      b.fillStyle = lane; b.fillRect(x1 + 2, cy - 4, rw - 4, 2); b.fillRect(x1 + 2, cy + 2, rw - 4, 2);
-      b.fillStyle = grime; b.fillRect(x1 + 2, cy - 5, rw - 4, 1); b.fillRect(x1 + 2, cy + 4, rw - 4, 1);
-    }
-  }
 
   /* World II has a separate spatial light map. Its architectural floor shade is
      therefore ONE bounded field: overlapping wall feet and corners select the
@@ -2114,7 +927,7 @@ const StationBake = (() => {
     // NORTH-LIP-CROWN-END
     // lit crown — opaque cap band, 1px lighter top edge, 1px darker seam beneath. Kept BRIGHT:
     // after the ambient bake this continuous line defines the wall height at any zoom.
-    crownPlate(b, X, topY - capH, T, capH, pal.cap);
+    crownPlate(b, X, topY - capH, T, capH, pal.cap, false, pal.trim);
     crown(b, X, topY - capH, T, 1, shade(pal.cap, 0.30));                          // 1px lighter top edge
     b.fillStyle = shade(pal.cap, -0.45); b.fillRect(X, topY - 1, T, 1);            // 1px darker seam beneath
     // THE FACE — per material
@@ -2176,1172 +989,6 @@ const StationBake = (() => {
     const next = run !== after ? runs.find(r => r !== run && r.x === run.x + run.w) : null;
     if (next) { run.w += next.w; runs.splice(runs.indexOf(next), 1); doorOcclusion.splice(doorOcclusion.indexOf(next), 1); }
     run.rects[0] = [run.x, run.y, run.w, run.h];
-  }
-
-  /* ---------- WALL RECIPES — one per material, each painting ONE tile's interior face ----------
-     Signature: (b, pal, X, topY, h, e, n, room, footY). `pal` is the room's derived wall palette,
-     `h` the full face height, `footY` the floor-contact row. Every mark is opaque and stepped off
-     `pal.face`, deterministic on the tile hash / bake-pixel coords, and scaled by DEPTH.wallDetail
-     so 0 gives a flat unadorned face. A recipe owns the face ONLY — never the crown or the foot. */
-  const wallDet = () => Math.max(0, DEPTH.wallDetail);
-
-  /* the foot every recipe shares — a graded skirt of shadow pooling where the wall meets the deck.
-     Deliberately NOT scaled all the way out by wallDetail: even a "flat" wall must stay seated on
-     the floor, and this band is what seats it. Three hard steps, darkest at the contact line. */
-  /* ================= THE WALL CRAFT HELPERS (2026-09-03 polish pass) =================
-     The three moves that carried the SPINE deck's polish, factored so every recipe gets them and none
-     of them has to re-derive the maths:
-
-       faceGrade — A STANDING FACE IS LIT FROM ABOVE. Every recipe painted its face one flat tone top to
-         bottom, which is a poster of a wall; a real one takes the ceiling light on its upper third and
-         falls away toward the floor. Four hard steps (never a wash — the pixel idiom), lightest at the
-         crown, so the wall gains a vertical read at zero mark cost. This is the single biggest of the
-         three: it is what makes a 30px face look like a surface in a lit room.
-       hairPair — GRAIN IS A PAIR, NOT A LINE. A lighter hairline directly over a darker one is what a
-         rolled or brushed surface does under a raking light; a single-tone comb reads as corduroy.
-       rivetAt — HARDWARE HAS FOUR PARTS: a countersunk well, a domed head lit north-west, the shadow it
-         casts south-east, and a pin. Every recipe here was drawing 1px dots and calling them fixings. */
-  function faceGrade(b, tone, X, topY, h, wd) {
-    const k = Math.max(0, wd);
-    if (k <= 0.001 || h < 6) return;
-    const steps = [[0.00, 0.14], [0.26, 0.05], [0.55, -0.03], [0.78, -0.10]];
-    for (let i = 0; i < steps.length; i++) {
-      const y0 = topY + Math.round(h * steps[i][0]);
-      const y1 = topY + (i + 1 < steps.length ? Math.round(h * steps[i + 1][0]) : h);
-      if (y1 <= y0) continue;
-      b.fillStyle = shade(tone, steps[i][1] * k); b.fillRect(X, y0, T, y1 - y0);
-    }
-  }
-  function hairPair(b, tone, X, y, wd, amt) {
-    const a = (amt == null ? 1 : amt) * Math.max(0, wd);
-    b.fillStyle = shade(tone, -0.05 * a); b.fillRect(X, y, T, 1);
-    b.fillStyle = shade(tone, 0.055 * a); b.fillRect(X, y + 1, T, 1);
-  }
-  function rivetAt(b, tone, x, y, wd) {
-    const k = Math.max(0, wd);
-    b.fillStyle = shade(tone, -0.26 * k); b.fillRect(x - 1, y - 1, 4, 4);   // countersunk well
-    b.fillStyle = shade(tone, 0.10 * k); b.fillRect(x, y, 2, 2);            // the head
-    b.fillStyle = shade(tone, 0.30 * k); b.fillRect(x, y, 1, 1);            // lit north-west crown
-    b.fillStyle = shade(tone, -0.30 * k); b.fillRect(x + 1, y + 1, 1, 1);   // its south-east shadow
-  }
-
-  function wallFoot(b, tone, X, footY, wd) {
-    b.fillStyle = shade(tone, -0.16 - 0.08 * wd); b.fillRect(X, footY - 4, T, 4);
-    b.fillStyle = shade(tone, -0.30 - 0.10 * wd); b.fillRect(X, footY - 2, T, 2);
-    b.fillStyle = shade(tone, -0.46 - 0.12 * wd); b.fillRect(X, footY - 1, T, 1);
-  }
-
-  /* PLATING — the classic standing metal, but no longer starved: the weld line, vent panels and
-     conduit drops that used to be gated behind the up>=18 CRT-lab preset (i.e. never rendered in
-     the shipped game) now run at any height, plus a mid-height bumper rail that gives a long wall
-     a horizon instead of one flat tone. */
-  function wallPlating(b, pal, X, topY, h, e, n, room, footY) {
-    const wd = wallDet();
-    const plate = shade(pal.face, ((n % 4) - 1.5) * 0.03 * wd);
-    b.fillStyle = plate; b.fillRect(X, topY, T, h);
-    faceGrade(b, plate, X, topY, h, wd);                                            // the ceiling's light down the face
-    for (let i = 3 + (n % 3); i < h - 4; i += 5) hairPair(b, plate, X, topY + i, wd, 0.8);   // rolled-plate grain
-    b.fillStyle = shade(plate, 0.16 * wd); b.fillRect(X, topY, T, 1);               // 1px bright course edge
-    wallFoot(b, plate, X, footY, wd);
-    // the plate seam gets a bevel ladder like the deck's: dark channel, lit lip beside it
-    b.fillStyle = shade(pal.face, -0.42 * wd); b.fillRect(X, topY, 1, h);
-    b.fillStyle = shade(plate, 0.16 * wd); b.fillRect(X + 1, topY, 1, h);
-    // BUMPER RAIL — a hard horizontal band ~58% down, lit on top. This is the single biggest
-    // legibility win on a tall wall: it gives the eye a line to read height against.
-    const rail = topY + Math.round(h * 0.58);
-    b.fillStyle = shade(plate, -0.26 * wd); b.fillRect(X, rail, T, 2);
-    b.fillStyle = shade(plate, 0.14 * wd); b.fillRect(X, rail, T, 1);
-    rivetAt(b, plate, X + 3, topY + 3, wd);                                         // real fixings, top and bottom of the plate
-    rivetAt(b, plate, X + 3, footY - 6, wd);
-    if (h >= 14) {
-      b.fillStyle = shade(pal.face, -0.30 * wd); b.fillRect(X, topY + ((h * 0.28) | 0), T, 1);      // weld line
-      if (room && n % 9 === 0) {                                                     // recessed vent panel
-        b.fillStyle = shade(pal.face, -0.55 * wd); b.fillRect(X + 6, topY + 3, 5, 6);
-        b.fillStyle = shade(pal.face, -0.72 * wd);
-        for (let i = 0; i < 3; i++) b.fillRect(X + 7, topY + 4 + i * 2, 3, 1);
-      } else if (n % 11 === 3) {                                                     // pale conduit drop
-        b.fillStyle = shade(pal.face, 0.20 * wd); b.fillRect(X + 2, topY + 2, 1, h - 6);
-      }
-    }
-  }
-
-  /* RIBBED — vertical structural ribs on a 4px pitch, each a lit column beside a deep channel.
-     The strongest vertical rhythm of any recipe; reads as engine-room / pressure bulkhead. */
-  function wallRibbed(b, pal, X, topY, h, e, n, room, footY) {
-    const wd = wallDet();
-    const body = shade(pal.face, ((n % 3) - 1) * 0.02 * wd);
-    b.fillStyle = body; b.fillRect(X, topY, T, h);
-    faceGrade(b, body, X, topY, h, wd);
-    /* A RIB IS ROUND. Four tones across its 4px pitch instead of three — deep channel, lit crest,
-       the crest's own falloff, then the shaded flank — so the section reads as a half-round
-       extrusion rather than a stripe. */
-    for (let i = 0; i < T; i += 4) {
-      b.fillStyle = shade(body, -0.40 * wd); b.fillRect(X + i, topY, 1, h);        // deep channel
-      b.fillStyle = shade(body, 0.22 * wd); b.fillRect(X + i + 1, topY, 1, h);     // lit crest
-      b.fillStyle = shade(body, 0.06 * wd); b.fillRect(X + i + 2, topY, 1, h);     // crest falloff
-      b.fillStyle = shade(body, -0.16 * wd); b.fillRect(X + i + 3, topY, 1, h);    // shaded flank
-    }
-    if (h >= 20) for (let rx = 1; rx < T; rx += 4) rivetAt(b, body, X + rx, topY + Math.round(h * 0.20), wd);   // a fixing row across the ribs
-    // top and bottom rails cap the ribs so they don't float
-    b.fillStyle = shade(body, 0.12 * wd); b.fillRect(X, topY, T, 2);
-    b.fillStyle = shade(body, 0.20 * wd); b.fillRect(X, topY, T, 1);
-    const rail = topY + Math.round(h * 0.62);
-    b.fillStyle = shade(body, -0.28 * wd); b.fillRect(X, rail, T, 2);
-    b.fillStyle = shade(body, 0.10 * wd); b.fillRect(X, rail, T, 1);
-    wallFoot(b, body, X, footY, wd);
-  }
-
-  /* PANEL — one large recessed panel per tile: inset border, lit inner top-left bevel, shaded
-     bottom-right. The finished command-deck read; deliberately the calmest recipe. */
-  function wallPanelled(b, pal, X, topY, h, e, n, room, footY) {
-    const wd = wallDet();
-    const body = shade(pal.face, ((n % 3) - 1) * 0.018 * wd);
-    b.fillStyle = body; b.fillRect(X, topY, T, h);
-    faceGrade(b, body, X, topY, h, wd);
-    b.fillStyle = shade(body, -0.38 * wd); b.fillRect(X, topY, 1, h);              // tile seam
-    b.fillStyle = shade(body, 0.14 * wd); b.fillRect(X + 1, topY, 1, h);           // its lit lip
-    const pTop = topY + 2, pH = Math.max(4, h - 6);
-    b.fillStyle = shade(body, -0.20 * wd); b.fillRect(X + 2, pTop, T - 4, pH);     // recess
-    b.fillStyle = shade(body, 0.06 * wd); b.fillRect(X + 3, pTop + 1, T - 6, pH - 2);
-    b.fillStyle = shade(body, 0.18 * wd); b.fillRect(X + 3, pTop + 1, T - 6, 1);   // lit inner top
-    b.fillStyle = shade(body, 0.14 * wd); b.fillRect(X + 3, pTop + 1, 1, pH - 2);  // lit inner left
-    b.fillStyle = shade(body, -0.24 * wd); b.fillRect(X + T - 4, pTop + 1, 1, pH - 2);
-    b.fillStyle = shade(body, -0.24 * wd); b.fillRect(X + 3, pTop + pH - 2, T - 6, 1);
-    b.fillStyle = shade(body, 0.22 * wd); b.fillRect(X, topY, T, 1);               // trim line along the run
-    rivetAt(b, body, X + 4, pTop + 2, wd); rivetAt(b, body, X + T - 6, pTop + pH - 5, wd);   // the panel's own fixings
-    wallFoot(b, body, X, footY, wd);
-  }
-
-  /* VIEWPORT — the only recipe that does not paint a wall: it CUTS one. The glass band is cleared
-     to transparent so the live drifting starfield behind the station shows through the hole (see
-     buildLightMap, which also punches the ambient mask here or the sky would render at 23%).
-     Baked stars would be a lie — the real sky is already back there, and it moves. */
-  function wallViewport(b, pal, X, topY, h, e, n, room, footY) {
-    const wd = wallDet();
-    const industrial = remastered();
-    const body = industrial ? U.shade(pal.base, -0.38) : shade(pal.face, ((n % 3) - 1) * 0.02 * wd);
-    b.fillStyle = body; b.fillRect(X, topY, T, h);
-    const gTop = topY + 3, gH = Math.max(3, h - 9);
-    b.clearRect(X + 1, gTop, T - 1, gH);                     // THE HOLE — 1px left mullion kept per tile
-    viewportRects.push({ x: X + 1, y: gTop, w: T - 1, h: gH });
-    // Transparent cold glass: the actual sky stays visible behind a restrained edge catch.
-    b.fillStyle = 'rgba(92,145,167,0.035)'; b.fillRect(X+1,gTop,T-1,gH);
-    b.fillStyle = 'rgba(163,199,211,0.10)'; b.fillRect(X+1,gTop,1,gH);
-    b.fillStyle = 'rgba(163,199,211,0.07)'; b.fillRect(X+2,gTop,T-3,1);
-    if (industrial && wd>0 && h>9 && typeof IndustrialTextures.viewportFrame==='function' &&
-        IndustrialTextures.viewportFrame(b,X,topY,T,h,pal.base)) {
-      wallFoot(b,body,X,footY,wd);return;
-    }
-    // frame: bright sill under the glass, shaded head above, mullion at the tile seam
-    b.fillStyle = shade(body, -0.40 * wd); b.fillRect(X, gTop - 1, T, 1);          // head shadow
-    b.fillStyle = shade(body, 0.26 * wd); b.fillRect(X, gTop + gH, T, 2);          // lit sill
-    b.fillStyle = shade(body, 0.34 * wd); b.fillRect(X, gTop + gH, T, 1);
-    b.fillStyle = shade(body, 0.10 * wd); b.fillRect(X, gTop, 1, gH);              // mullion
-    if (industrial && wd > 0) {
-      b.fillStyle = '#756246'; b.fillRect(X + 2, topY + 1, 2, 1); b.fillRect(X + T - 3, topY + 1, 1, 1);
-      b.fillStyle = U.shade(pal.base, -0.65); b.fillRect(X + 1, gTop + gH + 2, T - 2, 1);
-    }
-    wallFoot(b, body, X, footY, wd);
-  }
-
-  /* PIPEWORK — plating overrun with conduit: vertical pipe runs with a lit highlight column, a
-     horizontal cable tray, and the occasional valve block. The utility/engine-room read. */
-  function wallPipework(b, pal, X, topY, h, e, n, room, footY) {
-    const wd = wallDet();
-    const body = shade(pal.face, ((n % 4) - 1.5) * 0.025 * wd);
-    b.fillStyle = body; b.fillRect(X, topY, T, h);
-    faceGrade(b, body, X, topY, h, wd);
-    b.fillStyle = shade(body, -0.30 * wd); b.fillRect(X, topY, 1, h);
-    /* A PIPE IS A CYLINDER: dark contact shadow, body, a hot specular column one pixel off the lit
-       edge, then the terminator — plus RINGED COUPLINGS down its length, which is the detail the
-       reference art carries and the thing that says "pipe" rather than "stripe". */
-    const pipe = (px, w) => {
-      b.fillStyle = shade(body, -0.40 * wd); b.fillRect(X + px, topY, w, h);       // shadow side / contact
-      b.fillStyle = shade(body, -0.10 * wd); b.fillRect(X + px + 1, topY, w - 1, h);
-      b.fillStyle = shade(body, 0.30 * wd); b.fillRect(X + px + 1, topY, 1, h);    // specular column
-      b.fillStyle = shade(body, -0.52 * wd); b.fillRect(X + px + w - 1, topY, 1, h);   // terminator
-      for (let cy = topY + 5 + (n % 5); cy < topY + h - 3; cy += 11) {             // couplings
-        b.fillStyle = shade(body, 0.16 * wd); b.fillRect(X + px - 1, cy, w + 2, 2);
-        b.fillStyle = shade(body, -0.34 * wd); b.fillRect(X + px - 1, cy + 2, w + 2, 1);
-      }
-    };
-    pipe(2 + (n % 2), 3);
-    if (n % 3 !== 0) pipe(8, 2);
-    const tray = topY + Math.round(h * 0.66);                                        // horizontal cable tray
-    b.fillStyle = shade(body, -0.38 * wd); b.fillRect(X, tray, T, 3);
-    b.fillStyle = shade(body, 0.16 * wd); b.fillRect(X, tray, T, 1);
-    if (n % 7 === 2) {                                                               // valve block
-      b.fillStyle = shade(body, 0.10 * wd); b.fillRect(X + 1 + (n % 2), topY + 4, 5, 4);
-      b.fillStyle = shade(body, -0.44 * wd); b.fillRect(X + 2 + (n % 2), topY + 5, 3, 1);
-    }
-    wallFoot(b, body, X, footY, wd);
-  }
-
-  /* WAINSCOT — timber panelling to the chair rail, plain wall above. The warm habitat recipe; the
-     board pitch is 3px so it reads as narrower boards than the PLANK floor's, which stops a
-     wainscot wall above a plank deck from looking like one continuous surface. */
-  function wallWainscot(b, pal, X, topY, h, e, n, room, footY) {
-    if(remastered() && typeof IndustrialTextures.wall==='function' && IndustrialTextures.wall(b,X,topY,T,h,e.x+wallPhase('x')/T,'wainscot',pal.base,{detail:DEPTH.wallDetail}))return;
-    const wd = wallDet();
-    const industrial = remastered();
-    const upper = industrial ? U.shade(pal.base, -0.24 * wd) : shade(pal.face, 0.10 * wd);
-    b.fillStyle = upper; b.fillRect(X, topY, T, h);                                  // plain plaster above
-    faceGrade(b, upper, X, topY, h, wd * 0.7);                                       // plaster takes the light too
-    b.fillStyle = shade(upper, -0.08 * wd); b.fillRect(X, topY, 1, h);
-    const railY = topY + Math.round(h * 0.42);
-    const boardTop = railY + 2;
-    b.fillStyle = shade(pal.face, -0.10 * wd); b.fillRect(X, boardTop, T, footY - boardTop);
-    for (let i = 0; i < T; i += (industrial ? 6 : 3)) {                             // laminated panels / classic boards
-      const bn = h2(e.x * 4 + i, e.y, 'wsc');
-      b.fillStyle = shade(pal.face, (((bn % 5) - 2) * 0.020 - 0.10) * wd); b.fillRect(X + i, boardTop, Math.min(industrial ? 6 : 3, T - i), footY - boardTop);
-      b.fillStyle = shade(pal.face, -0.36 * wd); b.fillRect(X + i, boardTop, 1, footY - boardTop);      // board seam
-      b.fillStyle = shade(pal.face, 0.04 * wd); b.fillRect(X + i + 1, boardTop, 1, footY - boardTop);   // lit face
-      if (!industrial && bn % 4 === 0) b.fillStyle = shade(pal.face, -0.18 * wd), b.fillRect(X + i + 1, boardTop + 2 + (bn % 4), 1, 2);  // grain fleck
-    }
-    // THE CHAIR RAIL IS MOULDING, not a line: a lit top edge, a body, and the shadow it throws on
-    // the boards under it — three steps is what turns a stripe into a piece of trim.
-    b.fillStyle = shade(pal.face, 0.32 * wd); b.fillRect(X, railY - 1, T, 1);      // lit top edge
-    b.fillStyle = shade(pal.face, 0.10 * wd); b.fillRect(X, railY, T, 1);          // the moulding face
-    b.fillStyle = shade(pal.face, -0.40 * wd); b.fillRect(X, railY + 1, T, 1);     // its shadow on the boards
-    wallFoot(b, pal.face, X, footY, wd);
-  }
-
-  /* HEDGE — a living wall. Same principle as the TURF deck: NO lattice, no seams, no bevels; the
-     read comes from dense blade scatter alone, darker toward the base where light doesn't reach. */
-  function wallHedge(b, pal, X, topY, h, e, n, room, footY) {
-    if(remastered() && typeof IndustrialTextures.wall==='function' && IndustrialTextures.wall(b,X,topY,T,h,e.x+wallPhase('x')/T,'hedge',pal.base,{detail:DEPTH.wallDetail}))return;
-    const wd = wallDet();
-    // foliage lifts go through vivid() for the same reason the TURF deck's do: U.shade would take
-    // the lit leaves toward white and the hedge would read as a grey bush.
-    const body = shade(pal.base, -0.34 * wd);
-    b.fillStyle = body; b.fillRect(X, topY, T, h);
-    const LEAF = [shade(pal.base, -0.20 * wd), vivid(pal.base, 0.10 * wd), vivid(pal.base, 0.30 * wd), vivid(pal.base, 0.50 * wd)];
-    const industrial = remastered();
-    const leaves = Math.max(8, Math.round(T * h / (industrial ? 12 : 6)));
-    for (let i = 0; i < leaves; i++) {
-      const r = hp(X, topY, i);
-      const ly = (r >>> 5) % h;
-      // darker toward the base, where light doesn't reach into the foliage
-      const k = 1 - 0.45 * (ly / Math.max(1, h));
-      b.fillStyle = shade(LEAF[(r >>> 11) & 3], -(1 - k) * 0.5);
-      b.fillRect(X + (r % T), topY + ly, Math.min(industrial ? 2 : 1, T - (r % T)), Math.min(industrial ? 2 : 1 + ((r >>> 14) % 2), h - ly));
-    }
-    b.fillStyle = vivid(pal.base, (industrial ? 0.32 : 0.62) * wd); b.fillRect(X + (hp(X, topY, 91) % T), topY, 1, 2);   // lit crown sprig
-    wallFoot(b, body, X, footY, wd);
-  }
-
-  /* ---------- BASE-WALL CANDIDATES (2026-07-25) ----------
-     `plating` is dated in exactly the ways `plate` was, plus one of its own:
-       1. ONE SEAM PER TILE. A 24px cell repeated the length of the room, every cell the same
-          width — the wall reads as bathroom tile, not as a built bulkhead.
-       2. FEATURES PLACED AT RANDOM. The rivet, the vent panel and the conduit drop are all
-          `n % k` on the tile hash, so they land wherever and mean nothing.
-       3. NO DEPTH. Every mark is painted ON one flat plane. Nothing is in front of anything
-          else, so a 23px-tall face has no structure to read — one rail carries the whole wall.
-     The fixes are the deck's: rhythm at a WIDER interval than the tile, features on a LOGIC, and
-     a hierarchy — structure first, then panel, then rail, then grain. All three keep the crown,
-     the foot and the contact seam untouched (a recipe owns the face only) and scale by wallDetail.
-
-     Vertical budget is tight: h = WALL.up + NFACE = 23px, of which the bottom 4 are the foot
-     shadow. Detail finer than ~3px does not survive the ambient bake — go coarse. */
-
-  /* A · BULKHEAD — a raised STANCHION every 3 tiles instead of a seam every tile, with one wide
-     recessed infill panel spanning the bay between them. The stanchion is the wall's structure:
-     it carries the fixings (a bolt at head and foot, nowhere else), and the bumper rail BREAKS at
-     it, so the rail reads as segments held between columns rather than a stripe painted over
-     everything. Gives the wall the vertical rhythm the SPINE deck deliberately lacks. */
-  /* the pilaster every BULKHEAD variant shares: a raised column standing in front of the infill.
-     It STARTS BELOW THE CROWN and stays dimmer than it — drawn from topY with a bright edge it
-     read as a fence post standing ON the wall top at room scale, because the crown is the
-     brightest continuous line in the room and anything vertical touching it joins it. */
-  function wallPilaster(b, sh, X, topY, footY, w, bolts) {
-    const px = (a, c, wd_, ht, col) => { b.fillStyle = col; b.fillRect(a, c, wd_, ht); };
-    const sy = topY + 2, ht = footY - sy;
-    px(X, sy, w, ht, sh(0.05));                                                        // column body, in front
-    px(X, sy, 1, ht, sh(-0.32));                                                       // its cast shadow
-    px(X + w - 1, sy, 1, ht, sh(0.11));                                                // its lit edge
-    if (bolts) {
-      const bolt = (by) => { px(X + 1, by, 2, 2, sh(0.13)); px(X + 2, by + 1, 1, 1, sh(-0.24)); };
-      bolt(sy + 2); bolt(footY - 8);                                                   // head and foot only
-    }
-  }
-
-  /* BULKHEAD — the base wall since 2026-07-25, replacing `plating`. A slim pilaster every 2 tiles
-     and NOTHING between them: the bay is left flush, the rail runs unbroken, and the rhythm of the
-     columns alone carries the wall.
-
-     Three versions were built and Andrew picked this one. The other two put work INTO the bay — a
-     framed recess in one, two riveted courses in the other — and both lost to the empty bay. That
-     is the lesson worth keeping: on a face only 23px tall with a bright crown above it and a
-     shadowed foot below, the wall has room for ONE idea. Adding a second thing between the columns
-     competes with the columns instead of supporting them. If you are tempted to dress this bay,
-     render a whole room first and compare it against this. */
-  function wallBulkhead(b, pal, X, topY, h, e, n, room, footY) {
-    const wd = wallDet();
-    const px = (a, c, w, ht, col) => { b.fillStyle = col; b.fillRect(a, c, w, ht); };
-    const bay = Math.floor(e.x / 2), tx = ((e.x % 2) + 2) % 2;      // tx 0 = the pilaster tile
-    const body = shade(pal.face, ((h2(bay, e.y, 'bht') % 5) - 2) * 0.014 * wd);
-    const sh = d => shade(body, d * wd);
-    /* THE FACE HAS A LIGHT ON IT (2026-09-03 depth pass). One flat tone top to bottom is a poster of a wall;
-       a standing face is lit from the ceiling and falls off toward the floor. Three hard steps — the pixel
-       idiom, never a wash — top third lifted, middle at body, lower third shaded, then the foot. */
-    const t1 = topY + Math.round(h * 0.34), t2 = topY + Math.round(h * 0.66);
-    px(X, topY, T, t1 - topY, sh(0.09));
-    px(X, t1, T, t2 - t1, body);
-    px(X, t2, T, footY - t2, sh(-0.07));
-    wallFoot(b, body, X, footY, wd);                                                  // seated first, marks over it
-    px(X, topY + 1, T, 1, sh(0.16));                                                  // a single lit line under the crown
-    // CABLE TRAY — a conduit run just under the crown, clipped every tile: the one detail a station wall
-    // always has, and the horizontal that reads the wall's length
-    px(X, topY + 4, T, 2, sh(-0.30)); px(X, topY + 4, T, 1, sh(0.06)); px(X + 5, topY + 3, 2, 4, sh(-0.42));
-    const rail = topY + Math.round(h * 0.62);
-    px(X, rail, T, 2, sh(-0.22));
-    px(X, rail, T, 1, sh(0.11));
-    if (tx === 0) wallPilaster(b, sh, X, topY, footY, 3, false);
-    else if (h >= 20) {
-      const k = h2(e.x, e.y, 'bkd') % 6;
-      if (k === 0) {                                                                  // recessed vent panel
-        px(X + 3, topY + 9, 7, 7, sh(-0.5)); px(X + 3, topY + 9, 7, 1, sh(-0.62));
-        for (let i = 0; i < 3; i++) {
-          px(X + 4, topY + 11 + i * 2, 5, 1, sh(-0.24));
-          px(X + 4, topY + 10 + i * 2, 4, 1, sh(0.05)); // louvre upper edges
-        }
-        px(X+3,topY+15,1,1,sh(0.16));px(X+9,topY+10,1,1,sh(-0.28));
-      } else if (k === 1) {                                                           // conduit drop with a junction box
-        px(X + 4, topY + 6, 1, footY - topY - 10, sh(-0.36)); px(X + 5, topY + 6, 1, footY - topY - 10, sh(0.05));
-        px(X + 3, topY + 12, 4, 3, sh(-0.2)); px(X + 4, topY + 13, 1, 1, sh(0.3));
-      } else if (k === 2) {                                                           // an access panel with a status lamp
-        px(X + 2, rail - 9, 8, 6, sh(-0.35)); // gasket around a service door
-        px(X + 3, rail - 8, 6, 4, sh(-0.10));
-        px(X + 3, rail - 4, 6, 1, sh(0.12));
-        px(X + 7, rail - 7, 1, 2, sh(-0.48));px(X + 8, rail - 7, 1, 1, sh(0.18));
-        px(X + 3, rail - 7, 2, 1, sh(0.06));
-      }
-    }
-  }
-
-  /* B · COURSES — riveted hull plating, all horizontal: three stacked courses, each with a lit top
-     lip over a shadowed underside, and vertical butt joints every 4 tiles STAGGERED course to
-     course so no joint runs the full height. Rivets march along each lip on a fixed 6px pitch —
-     a row of fixings, not a sprinkle. The calm option; it never competes with a prop. */
-  function wallCourses(b, pal, X, topY, h, e, n, room, footY) {
-    const wd = wallDet();
-    const px = (a, c, w, ht, col) => { b.fillStyle = col; b.fillRect(a, c, w, ht); };
-    const usable = (footY - 4) - topY;
-    const cuts = [0, Math.round(usable * 0.36), Math.round(usable * 0.70)];
-    for (let ci = 0; ci < cuts.length; ci++) {
-      const y0 = topY + cuts[ci], y1 = topY + (ci + 1 < cuts.length ? cuts[ci + 1] : usable);
-      const cn = h2(Math.floor((e.x - ci * 2) / 4), ci, 'crs');
-      const body = shade(pal.face, (((cn % 5) - 2) * 0.018 - ci * 0.035) * wd);     // lower courses darker
-      const sh = d => shade(body, d * wd);
-      px(X, y0, T, y1 - y0, body);
-      faceGrade(b, body, X, y0, y1 - y0, wd * 0.55);                                  // each course takes its own light
-      px(X, y0, T, 1, sh(0.20));                                                      // lit course lip
-      px(X, y0 + 1, T, 1, sh(0.07));                                                  // its falloff
-      px(X, y1 - 2, T, 1, sh(-0.18));                                                 // the underside's own step
-      px(X, y1 - 1, T, 1, sh(-0.34));                                                 // shadowed underside
-      if ((((e.x - ci * 2) % 4) + 4) % 4 === 0) {                                     // staggered butt joint
-        px(X, y0, 1, y1 - y0, sh(-0.34));
-        px(X + 1, y0, 1, y1 - y0, sh(0.09));
-      }
-      // rivet row on the lip. Pitch 8 not 6 and lift 0.15 not 0.22: at room scale a tighter,
-      // brighter row stops reading as fixings and starts reading as perforation.
-      for (let rx = 4; rx < T; rx += 8) rivetAt(b, body, X + rx, y0 + 3, wd * 0.8);
-    }
-    wallFoot(b, pal.face, X, footY, wd);
-  }
-
-  /* C · SERVICE — big calm panels carrying ONE composed horizontal service run: a conduit at a
-     fixed height with brackets every 2 tiles and a junction box every 4th, so a feature appears
-     because a run passes through, never because a hash said so. The wall equivalent of the deck's
-     original idea, kept HORIZONTAL — a run along the wall's length is one line the whole room
-     shares, which is what the vertical trenches on the deck failed to be. */
-  function wallService(b, pal, X, topY, h, e, n, room, footY) {
-    const wd = wallDet();
-    const px = (a, c, w, ht, col) => { b.fillStyle = col; b.fillRect(a, c, w, ht); };
-    const pan = Math.floor(e.x / 4), lx = ((e.x % 4) + 4) % 4;
-    const body = shade(pal.face, ((h2(pan, e.y, 'svc') % 5) - 2) * 0.015 * wd);
-    const sh = d => shade(body, d * wd);
-    px(X, topY, T, h, body);
-    faceGrade(b, body, X, topY, h, wd);
-    for (let i = 4; i < h - 5; i += 5) hairPair(b, body, X, topY + i, wd, 0.7);        // grain, paired
-    if (lx === 0) { px(X, topY, 1, h, sh(-0.40)); px(X + 1, topY, 1, h, sh(0.14)); }   // panel joint every 4 tiles
-    if (lx === 0 && h >= 20) { rivetAt(b, body, X + 3, topY + 4, wd); rivetAt(b, body, X + 3, footY - 7, wd); }
-    const run = topY + Math.round(h * 0.34);                                          // THE SERVICE RUN
-    px(X, run, T, 3, sh(-0.20));
-    px(X, run, T, 1, sh(-0.34));                                                      // its shadowed top
-    px(X, run + 2, T, 1, sh(0.15));                                                   // catch-lit underside
-    if (lx % 2 === 0) { px(X + 5, run - 1, 2, 5, sh(-0.28)); px(X + 5, run - 1, 2, 1, sh(0.12)); }  // bracket
-    if (lx === 2 && room) {                                                            // junction box ON the run
-      px(X + 9, run - 2, 7, 7, sh(0.04));                                              // 7x7, not 8x9: a 23px
-      px(X + 9, run - 2, 7, 1, sh(0.16));                                              // face cannot carry a
-      px(X + 9, run + 4, 7, 1, sh(-0.32));                                             // box a third of its height
-      px(X + 11, run + 1, 3, 1, sh(-0.24));
-    }
-    const rail = topY + Math.round(h * 0.72);                                          // bumper rail, kept
-    px(X, rail, T, 2, sh(-0.22));
-    px(X, rail, T, 1, sh(0.12));
-    wallFoot(b, body, X, footY, wd);
-  }
-
-  function spaceWall(id) {
-    return (b, pal, X, Y, h, tile, n, north, fullH) => {
-      if (typeof WorldSurface !== 'undefined' && WorldSurface.paintWallTile(b, id, pal.base, X, Y, T, h, tile.x)) return;
-      wallPanelled(b, pal, X, Y, h, tile, n, north, fullH);
-    };
-  }
-  const WALL_RECIPES = {
-    plating: wallPlating, ribbed: wallRibbed, panelled: wallPanelled,
-    viewport: wallViewport, pipework: wallPipework, wainscot: wallWainscot, hedge: wallHedge,
-    bulkhead: wallBulkhead, courses: wallCourses, service: wallService,
-    pressure: spaceWall('pressure'), radiator: spaceWall('radiator'), utility: spaceWall('utility'), acoustic: spaceWall('acoustic'),
-    braced: spaceWall('braced'), machinery: spaceWall('machinery'), insulation: spaceWall('insulation')
-  };
-
-  /* ---------------- THE SIDE FACE — the same inner face, seen foreshortened ----------------
-     Read the ladder bakeWalls documents for an e/w edge, outward from the deck:
-
-         contact seam · INNER FACE · dark under-seam · CROWN · lit outer edge · hull
-
-     The CROWN is the wall's top surface and is rightly plain — you do not see coursing looking down
-     at a wall's cap. But the band inside it is not the crown: it is the wall's own INNER FACE, the
-     identical surface `bakeTallNorthFace` hands to WALL_RECIPES, just foreshortened to `FACEW` px
-     because you are looking down its length instead of square at it. It was painted as one flat
-     `pal.face` fill plus a single rib line, so three of a room's four walls carried the room's HUE
-     (that part was already right) but none of its MATERIAL — RIBBED, COURSES and WAINSCOT all met
-     the north wall's corner as the same blank strip.
-
-     I argued this surface should stay plain and was wrong; Andrew pushed back and the ladder above
-     is why he was right. What is true is only that it cannot be the north recipe run sideways —
-     4px of depth cannot hold a squashed 23px face, and squashing one produces mush. So the edge is
-     AUTHORED per material instead: a depth ramp that gives the face thickness, plus the material's
-     own rhythm along the wall's length. Same discipline as the hull's `dress`/`veins` split.
-
-     COORDINATES ARE (depth, along), never (x, y) — `put` maps them per side. `d` is 0 at the wall's
-     TOP edge (the crown side) and grows toward the floor contact; `a` runs along the wall's length.
-     That is what lets one painter serve west, east, south and an interior north seam, each of which
-     points its depth axis a different way. */
-  /* ================= THE FACE STRIP — the straight wall's OWN pixels, sampled =================
-     2026-08-05, Andrew on the corner: "the textures are completely different, they do not blend
-     whatsoever, its literally entirely different set of graphics ... it should literally appear like
-     its the wall, but just continuing on."
-
-     He is right and the cause was architectural, not a tuning miss. The corner and the side band were
-     painted from WALL_EDGES — a hand-authored vocabulary meant to RESEMBLE each recipe. An imitation
-     never converges: the straight wall is `wallRibbed`'s actual tones and structure, the corner was
-     my approximation of them, and two different pictures meeting at a seam is exactly what you see.
-
-     So the curved and foreshortened surfaces no longer imitate anything. The recipe is rendered ONCE
-     into an offscreen strip a few tiles wide, and every other surface SAMPLES it:
-       · the straight north face  — the recipe, drawn directly (unchanged);
-       · the tall corner face     — strip rows 0..len, sampled along the ARC;
-       · the foreshortened side   — strip rows 0..fw, sampled along the wall.
-     All three are then literally the same graphics, differing only in how much of the face's depth
-     is visible and where the along-axis runs. That is what "the wall, just continuing on" means.
-
-     ONE STRIP PER (MATERIAL, HUE, HEIGHT) — NOT PER TILE. The first cut anchored each strip on the
-     tile that asked for it, so every wall edge allocated a canvas and a getImageData and the bake ran
-     5-7x slower (51ms -> 291ms on an eight-room station, measured). The tile origin only decides
-     WHICH tile's hash supplies the scatter detail — rivets, wear specks — while everything
-     structural (ribs, courses, plate seams, rails) is T-periodic and therefore identical in every
-     tile. The arc's own anchor `ax` is a tile boundary, so sampling still lands rib-aligned with the
-     straight wall it joins. A fixed origin costs nothing visible and gives back the whole regression.
-
-     `viewportRects` is saved and restored: wallViewport CUTS glass and records the hole, and a strip
-     render must never inject phantom windows into the live bake (same guard sampleWall uses). */
-  const STRIP_TILES = 4;
-  let stripCache = null;
-  /* STRIPS OUTLIVE A BAKE (2026-10-14, the busy-station walk: a strip the industrial atlas does not cover — glass, hedge — is
-     rendered and read back from the GPU on every chunk bake, ~30 ms of each room edit). A strip is a function of its key
-     (material, paint, height) and of what this token names — the tile size, the live-tunable knobs (the CRT LAB writes them),
-     the surface renderer in use and the texture pack's state — never of the floor, so it is kept until the token moves. */
-  let stripCacheToken = '';
-  const stripToken = () => {
-    const tex = typeof document !== 'undefined' && document.documentElement && document.documentElement.dataset
-      ? document.documentElement.dataset.textureRevision || '' : '';
-    return JSON.stringify([T, WALL, DEPTH, SHAPE, WALL_TONE, nextSurfaces(), remastered(), tex]);
-  };
-  function faceStrip(matId, pal, h) {
-    // The same selected face must wrap onto side walls and corners. A pending
-    // atlas (or a specialized native material) falls through to the real recipe.
-    if (nextSurfaces() && (WorldSurface.WALLS.includes(matId)||(typeof IndustrialTextures!=='undefined' && typeof IndustrialTextures.supportsWall==='function' && IndustrialTextures.supportsWall(matId))) && typeof IndustrialTextures !== 'undefined' &&
-        IndustrialTextures && typeof IndustrialTextures.wallStrip === 'function') {
-      const authored = IndustrialTextures.wallStrip(h, matId, pal.base, { detail: DEPTH.wallDetail });
-      if (authored) return authored;
-    }
-    const key = matId + '|' + pal.base + '|' + h;
-    const tx0 = 0, ty = 0;
-    if (stripCache && stripCache.has(key)) return stripCache.get(key);
-    let strip = null;
-    const prevRects = viewportRects;
-    try {
-      const w = STRIP_TILES * T;
-      const cv = canvas(w, h);
-      const g = cv.getContext('2d');
-      if (typeof g.getImageData === 'function') {
-        g.imageSmoothingEnabled = false;
-        viewportRects = [];
-        const recipe = WALL_RECIPES[matId] || WALL_RECIPES.plating;
-        for (let i = 0; i < STRIP_TILES; i++) {
-          const tx = tx0 + i;
-          if (!(nextSurfaces() && WorldSurface.paintWallTile(g, matId, pal.base, i * T, 0, T, h, tx, { detail: DEPTH.wallDetail })))
-            recipe(g, pal, i * T, 0, h, { x: tx, y: ty, z: null }, h2(tx, ty, 'nwall'), true, h);
-        }
-        // Curved/side faces are solid structure, not additional windows. Glass
-        // edge tints carry low alpha; reading their RGB as opaque paint made
-        // these faces bright cyan. Composite them over their own wall metal
-        // before sampling, while the straight window keeps its real sky hole.
-        if (matId === 'viewport') {
-          g.globalCompositeOperation = 'destination-over';
-          g.fillStyle = pal.face; g.fillRect(0, 0, w, h);
-          g.globalCompositeOperation = 'source-over';
-        }
-        const img = g.getImageData(0, 0, w, h);
-        strip = { d: img.data, w, h, x0: tx0 * T };
-      }
-    } catch (err) { strip = null; }
-    finally { viewportRects = prevRects; }
-    if (!stripCache) stripCache = new Map();
-    stripCache.set(key, strip);
-    return strip;
-  }
-  /* sample the strip at a WORLD along-coordinate and a depth row. Returns null where the recipe left
-     the pixel transparent — VIEWPORT's glass — so a hole stays a hole instead of becoming grey. */
-  function stripAt(strip, alongWorld, row) {
-    // callers hand in already-quantized addresses (see faceMap) — never round again here, or a
-    // polar address gets quantized twice and beats against itself
-    const sx = (((Math.floor(alongWorld) - strip.x0) % strip.w) + strip.w) % strip.w;
-    const sy = Math.max(0, Math.min(strip.h - 1, Math.floor(row)));
-    const i = ((sy * strip.w + sx) << 2), d = strip.d;
-    return d[i + 3] ? 'rgb(' + d[i] + ',' + d[i + 1] + ',' + d[i + 2] + ')' : null;
-  }
-
-  /* `runs` are depths in PIXELS, for the ~4px foreshortened side band. `deepRuns` are FRACTIONS of
-     the face depth, for the tall curving corner face, which runs ~23px at the top of the arc and a
-     couple at its foot — a rail pinned to an absolute depth would slide off the wall as it narrows.
-     `grain` is a concentric pitch for the materials whose straight recipe carries horizontal grain.
-     Every value below is read off the material's own recipe, so the corner continues what the
-     straight wall is already doing rather than inventing a second vocabulary. */
-  const WALL_EDGES = {
-    bulkhead:  { pitch: 12, joint: -0.30, deepRuns: [[0.34, -0.16]] },
-    courses:   { pitch: 6,  joint: -0.34, grain: 6 },
-    service:   { pitch: 12, joint: -0.26, runs: [[1, 0.16]], grain: 5 },    // the conduit that rides the wall
-    plating:   { pitch: 12, joint: -0.30, runs: [[0, 0.14]], deepRuns: [[0.55, -0.26], [0.60, 0.14]] },
-    ribbed:    { pitch: 4,  joint: -0.36, litNext: 0.16, deepRuns: [[0.72, -0.28]] },   // the tightest rhythm in the set
-    panelled:  { pitch: 12, joint: -0.32, runs: [[1, -0.18]], deepRuns: [[0.28, -0.20], [0.78, -0.20]] },
-    viewport:  { pitch: 12, joint: -0.20, glass: true },                    // dark cool glazing
-    pipework:  { pitch: 6,  joint: -0.24, runs: [[1, 0.12], [2, -0.20]], deepRuns: [[0.44, 0.14]] },
-    wainscot:  { pitch: 12, joint: -0.28, runs: [[2, 0.20]], deepRuns: [[0.62, 0.20], [0.68, -0.24]] },  // the dado rail
-    hedge:     { pitch: 0,  speck: true }
-  };
-
-  /* Paint one side face. `w`×`h` is the strip in bake pixels; `axis` says which way depth runs and
-     `dir` which end of it is the wall's TOP:
-       axis 'x' → depth along x (west/east)      axis 'y' → depth along y (south / interior north)
-       dir  +1  → depth grows with the coord     dir  -1  → depth grows against it
-     Marks along the wall are phase-locked to ABSOLUTE world coords so a joint runs unbroken across
-     tile boundaries — the old per-tile `Y + 5` rib restarted at every tile, which is invisible at
-     pitch 12 and would have been a picket fence at RIBBED's pitch 4. */
-  function bakeSideFace(b, pal, matId, x, y, w, h, axis, dir, strip) {
-    const ed = WALL_EDGES[matId] || WALL_EDGES.bulkhead;
-    const depth = axis === 'x' ? w : h, len = axis === 'x' ? h : w;
-    if (depth <= 0 || len <= 0) return;
-    if (missesContext(b, x, y, x + w, y + h)) return;   // every mark below lies inside the face's own rect
-    if (strip) {
-      /* THE WALL'S OWN PIXELS AGAIN — rows 0..depth of the same strip the tall face and the corner
-         use, so a side wall is the top few rows of the very material the north wall shows, and the
-         three surfaces cannot drift apart. Depth 0 is the row just under the crown either way. */
-      const put = (d, a, color) => {
-        b.fillStyle = color;
-        const dd = dir > 0 ? d : depth - 1 - d;
-        if (axis === 'x') b.fillRect(x + dd, y + a, 1, 1); else b.fillRect(x + a, y + dd, 1, 1);
-      };
-      const phase = wallPhase(axis === 'x' ? 'y' : 'x');
-      const o = (axis === 'x' ? y : x) + phase;
-      for (let a = 0; a < len; a++) for (let d = 0; d < depth; d++) {
-        const c = stripAt(strip, o + a, d);
-        if (c !== null) put(d, a, c);
-      }
-      if (strip.hi) IndustrialTextures.wallPatch(b, x, y, w, h, strip, (px, py) => ({
-        a: (axis === 'x' ? py : px) + phase,
-        d: dir > 0 ? (axis === 'x' ? px - x : py - y) + .5 : depth - .5 - (axis === 'x' ? px - x : py - y)
-      }));
-      return;
-    }
-    const put = (d, a, n, color) => {
-      b.fillStyle = color;
-      const dd = dir > 0 ? d : depth - 1 - d;
-      if (axis === 'x') b.fillRect(x + dd, y + a, 1, n);
-      else b.fillRect(x + a, y + dd, n, 1);
-    };
-    const a0 = axis === 'x' ? y : x;                       // this strip's absolute along-origin
-    /* the depth ramp: lightest at the top edge where the ceiling light lands, falling to the floor
-       contact. This is what makes 4px read as a surface with thickness instead of a stripe. */
-    const base = ed.glass ? shade(pal.base, -0.55) : pal.face;
-    for (let d = 0; d < depth; d++) {
-      const t = depth === 1 ? 0 : d / (depth - 1);
-      put(d, 0, len, shade(base, 0.12 - 0.38 * t));
-    }
-    if (ed.speck) {                                        // foliage: no rhythm at all, just density
-      for (let a = 0; a < len; a++) for (let d = 0; d < depth; d++) {
-        const r = h2(a0 + a, d, 'wedge');
-        if (r % 3 === 0) put(d, a, 1, shade(base, 0.18));
-        else if (r % 5 === 0) put(d, a, 1, shade(base, -0.26));
-      }
-      return;
-    }
-    for (const [d, lift] of (ed.runs || [])) {             // continuous lines running the wall's length
-      if (d < depth) put(d, 0, len, shade(base, lift));
-    }
-    if (ed.pitch > 0) {                                    // the material's rhythm, across the depth
-      const first = a0 - ((a0 % ed.pitch) + ed.pitch) % ed.pitch;
-      for (let wa = first; wa < a0 + len; wa += ed.pitch) {
-        const a = wa - a0;
-        if (a < 0) continue;
-        for (let d = 0; d < depth; d++) put(d, a, 1, shade(base, ed.joint));
-        if (ed.litNext && a + 1 < len) for (let d = 0; d < depth; d++) put(d, a + 1, 1, shade(base, ed.litNext));
-      }
-    }
-  }
-
-  /* ---------------- HULL RECIPES — the materials of the exterior shell ----------------
-     Contract, deliberately mirroring WALL_RECIPES so the two axes stay learnable together:
-
-       dress(b, pal, x, y, w, h)     the texture over ONE footprint's hull plate. The caller clips to
-                                     that rect AND sets source-atop, so a mark can never land on a
-                                     spandrel the corner pass erased. Key every mark on ABSOLUTE bake
-                                     coords — a mark keyed on its offset within the rect renders
-                                     differently in a chunk bake than a monolithic one, which is the
-                                     one bug this whole module's parity test exists to catch.
-       rim(b, pal, x1, y1, x2, y2)   the frame around that footprint (source-atop, same reason).
-       bands(pal, skirt)             the skirt's DEPTH ramp — six stops, no texture. See ramp6.
-       veins(fg, pal, w, h, vx, vy, topOf)
-                                     optional pass over the FINISHED skirt (source-atop, canvas-local
-                                     coords; add vx/vy to key marks on world coords). `topOf[x]` is
-                                     the row that column's wall starts at — index rows from it, via
-                                     coursedVein/wallRuns, and the material FOLLOWS the hull's
-                                     rounded corners instead of being sliced by them (see skirtTops).
-
-     WHERE TO SPEND THE DETAIL: the plate ring is `pad` = 7px read from straight above; the skirt is
-     32px and faces the camera. The skirt IS the material — it is the surface in Andrew's screenshot
-     with a circle round it. A recipe that dresses the ring beautifully and leaves the skirt a flat
-     ramp has skinned the part nobody looks at. */
-
-  // shared: a hard 1px horizontal course line, phase-locked to ABSOLUTE y so neighbouring footprints
-  // of the same material read as one continuous course rather than two walls that nearly line up
-  const courseAt = (y, pitch) => y - ((y % pitch) + pitch) % pitch;
-  /* A CLAMPED FILL. Every recipe paints on a grid, and a grid's last cell always half-hangs off the
-     box it was asked to fill. In the bake a clip absorbs that — but the REFIT palette chip has no
-     clip, so an unclamped recipe bleeds its texture over the chip's edge and, on the skirt, paints a
-     row below the wall's own bottom. Cheap to get right; caught three recipes at once. */
-  const boxed = (b, x0, y0, x1, y1) => (x, y, w, h) => {
-    const ax = Math.max(x0, x), ay = Math.max(y0, y), bx = Math.min(x1, x + w), by = Math.min(y1, y + h);
-    if (bx > ax && by > ay) b.fillRect(ax, ay, bx - ax, by - ay);
-  };
-
-  // armour-plate pitch. Deliberately more than double BRICK's course: at this scale plate SIZE is
-  // what separates an engineered hull from masonry, and 11 fits three strakes in the 32px skirt.
-  const STRAKE = 11;
-  const hullStation = {
-    // the shell's own ladder rather than the shared derivation — see hullStationPal. This is what
-    // let the pre-axis constants retire without every built station changing appearance.
-    pal: hullStationPal,
-    // the panel seam grid — the shipped shell, phase-locked to the same world grid it always used
-    // (lines at x = 5 + 28k, y = 9 + 26k), so a re-clad station and an untouched one still align.
-    dress(b, pal, x, y, w, h) {
-      if (typeof IndustrialTextures !== 'undefined' && IndustrialTextures.shellPlate(b, x, y, w, h, 'station', pal.base)) return;
-      b.strokeStyle = pal.seam; b.lineWidth = 1;
-      for (let gx = 5 + Math.ceil((x - 5) / 28) * 28; gx < x + w; gx += 28) { b.beginPath(); b.moveTo(gx + .5, y); b.lineTo(gx + .5, y + h); b.stroke(); }
-      for (let gy = 9 + Math.ceil((y - 9) / 26) * 26; gy < y + h; gy += 26) { b.beginPath(); b.moveTo(x, gy + .5); b.lineTo(x + w, gy + .5); b.stroke(); }
-    },
-    rim(b, pal, x1, y1, x2, y2) {
-      b.lineWidth = 2;
-      b.strokeStyle = pal.rim; b.strokeRect(x1 + 1, y1 + 1, x2 - x1 - 2, y2 - y1 - 2);
-      b.fillStyle = pal.bolt;
-      for (let x = x1 + 6; x < x2; x += 18) { b.fillRect(x, y1 + 2, 2, 2); b.fillRect(x, y2 - 4, 2, 2); }
-      for (let y = y1 + 6; y < y2; y += 18) { b.fillRect(x1 + 2, y, 2, 2); b.fillRect(x2 - 4, y, 2, 2); }
-    },
-    bands: rampBands,
-    // the shell's panel joint is the SHARED pass every material gets (see panelSeam); station keeps
-    // the 0.35 it always had, so the family's structural beat is literally the station's own
-    seam: 0.35,
-    /* THE STATION SHELL, REBUILT (2026-08-05, Andrew: "its very old and needs an upgrade anyways").
-       It was the v7 hull verbatim — a smooth six-stop ramp with one vertical seam and nothing else.
-       No structure at all, which is exactly why, sat next to nine designed materials, it read as the
-       empty slot rather than as the default everyone starts on.
-
-       What it is now: ARMOUR STRAKES. Wide horizontal plates, deliberately at an 11px pitch — more
-       than double BRICK's 5 — because the thing that separates engineering from masonry at this
-       scale is plate SIZE. Each strake takes a thin catch-light along its top edge, a hard shadow
-       beneath where the plate above it overhangs, and a row of rivets on the lip. The rivets are the
-       identity, and they are also the promise the plate ring's rim has always made and the skirt
-       never kept: the hull is bolted together.
-
-       THE PALETTE IS UNCHANGED. Only structure is added, so a hued station shell still derives
-       exactly as before, AUTO is still the shell's own grey, and the ramp underneath — the thing
-       that gives the station its height — is the same six stops it always was. This is the one
-       deliberate break of the axis's pixel-parity property, taken on Andrew's call; everything
-       BELOW the veins pass still matches the pre-axis bake byte for byte. */
-    veins(fg, pal, w, h, vx, vy, topOf) {
-      if (typeof IndustrialTextures !== 'undefined' && IndustrialTextures.shell(fg, w, h, vx, vy, topOf, 'station', pal.base)) return;
-      coursedVein(fg, w, h, vx, vy, {
-        ch: STRAKE,
-        crest: 'rgba(172,195,222,0.055)',      // the sky-catch along a plate's top edge
-        bed: 'rgba(0,0,0,0.40)', bedH: 2      // the shadow the plate above throws down onto it
-      }, topOf);
-      const px = boxed(fg, 0, 0, w, h);
-      const runs = runsOf(topOf, w, courseAt(vy, STRAKE) - vy);
-      // RIVETS along each strake's lip. Keyed on ABSOLUTE x (pitch 7) so two adjacent rooms wearing
-      // the station shell share one rivet line, and so a chunk bake lands them identically.
-      for (let k = 0; k < Math.ceil(h / STRAKE) + 2; k++) {
-        for (const r of runs) {
-          const y = r[2] + k * STRAKE + 2;
-          for (let wx = courseAt(vx + r[0], 7); wx < vx + r[0] + r[1]; wx += 7) {
-            if (wx < vx + r[0]) continue;
-            fg.fillStyle = 'rgba(182,204,228,0.065)'; px(wx - vx, y, 1, 1);
-            fg.fillStyle = 'rgba(0,0,0,0.28)'; px(wx - vx, y + 1, 1, 1);
-          }
-        }
-      }
-      // Recessed service covers belong to the armour, with a dark reveal and a small
-      // cold edge reflection. World-anchored placement keeps chunk seams invisible.
-      for (const run of runs) {
-        for (let wx = courseAt(vx + run[0], 56); wx < vx + run[0] + run[1]; wx += 56) {
-          if (wx < vx + run[0] || wx + 13 > vx + run[0] + run[1]) continue;
-          const xx = wx - vx + 3, yy = run[2] + 4;
-          fg.fillStyle = 'rgba(0,0,0,0.32)'; px(xx, yy, 10, 5);
-          fg.fillStyle = 'rgba(156,180,209,0.055)'; px(xx + 1, yy + 1, 8, 1);
-          fg.fillStyle = 'rgba(0,0,0,0.42)'; px(xx + 7, yy + 2, 2, 1);
-          // Pressure-door seam and captive fasteners in the same unlit armour tones.
-          fg.fillStyle='rgba(0,0,0,0.24)';px(xx+1,yy+4,8,1);
-          fg.fillStyle='rgba(153,178,198,0.07)';px(xx+1,yy+1,1,1);px(xx+8,yy+3,1,1);
-          fg.fillStyle='rgba(0,0,0,0.30)';px(xx+4,yy+2,1,2);
-        }
-      }
-      // the panel joint's LIT edge — one plate butts against the next and you see the near plate's
-      // own edge beside the dark seam. panelSeam paints that seam at x = 5 + 28k, so this sits at 6.
-      fg.fillStyle = 'rgba(174,195,220,0.04)';
-      for (let x = 6 - (vx % 28); x < w; x += 28) px(x, 0, 1, h);
-    }
-  };
-
-  /* TIMBER — stacked log courses. The Stardew cabin, and the material this whole axis was asked for.
-     A log reads from three rows and no more: a lit crest where it catches the sky, its own body, and
-     a hard dark line where the next log below it is shadowed. Give it a gradient and it turns to
-     plastic tubing — logs are matte. */
-  const LOG = 6;
-  const hullTimber = {
-    dress(b, pal, x, y, w, h) {
-      for (let gy = courseAt(y, LOG); gy < y + h; gy += LOG) {
-        if (gy >= y) { b.fillStyle = pal.lit; b.fillRect(x, gy, w, 1); }
-        const under = gy + LOG - 1;
-        if (under >= y && under < y + h) { b.fillStyle = pal.dk; b.fillRect(x, under, w, 1); }
-      }
-      // knots — sparse, so a log has grain without turning into polka dots
-      for (let gy = courseAt(y, LOG) + 2; gy < y + h; gy += LOG) {
-        for (let gx = courseAt(x, 23); gx < x + w; gx += 23) {
-          if (gx < x || gy < y) continue;
-          if (h2(gx, gy, 'knot') % 3) continue;
-          b.fillStyle = pal.seam; b.fillRect(gx, gy, 2, 2);
-        }
-      }
-    },
-    // notched log ENDS at the corners — the one detail that says "cabin" rather than "wooden box"
-    rim(b, pal, x1, y1, x2, y2) {
-      const px = boxed(b, x1, y1, x2, y2);
-      b.lineWidth = 1; b.strokeStyle = pal.dk;
-      b.strokeRect(x1 + 0.5, y1 + 0.5, x2 - x1 - 1, y2 - y1 - 1);
-      for (const cx of [x1, x2 - 5]) {
-        for (let gy = y1 + 2; gy < y2 - 2; gy += LOG) {
-          b.fillStyle = pal.lit; px(cx, gy, 5, LOG - 2);
-          b.fillStyle = pal.seam; px(cx + 1, gy + 1, 3, LOG - 4);
-        }
-      }
-    },
-    bands: (pal, skirt) => ramp6(pal, skirt, -0.62, 0.16),
-    // a log reads from a lit crest and a HARD undercut, nothing else. The undercut carries most of
-    // the weight — take it out and the wall goes back to being a flat brown band.
-    veins(fg, pal, w, h, vx, vy, topOf) {
-      coursedVein(fg, w, h, vx, vy, { ch: LOG, crest: 'rgba(255,240,214,0.18)', bed: 'rgba(0,0,0,0.52)', bedH: 2 }, topOf);
-      const px = boxed(fg, 0, 0, w, h);
-      fg.fillStyle = 'rgba(0,0,0,0.40)';
-      wallRuns(topOf, w, (rx, rw, top) => {          // knots ride their own log, so they turn the corner too
-        for (let k = 0; k < Math.ceil(h / LOG) + 2; k++) {
-          const y = top + k * LOG + 2;
-          if (y > h) break;
-          for (let wx = courseAt(vx + rx, 19); wx < vx + rx + rw; wx += 19)
-            if (h2(wx, k, 'knotv') % 3 === 0) px(wx - vx, y, 2, 2);
-        }
-      }, courseAt(vy, LOG) - vy);
-    }
-  };
-
-  /* CLAPBOARD — lapped siding. Same three-row logic as TIMBER at a tighter pitch, but the shadow is
-     the point: a lap board overhangs the one below it, so the dark line sits UNDER the lip, not
-     between two equal bodies. Tighter pitch also means it reads as a HOUSE next to a cabin. */
-  const LAP = 4;
-  const hullClapboard = {
-    dress(b, pal, x, y, w, h) {
-      for (let gy = courseAt(y, LAP); gy < y + h; gy += LAP) {
-        const lip = gy + LAP - 1;
-        if (gy >= y) { b.fillStyle = pal.lit; b.fillRect(x, gy, w, 1); }
-        if (lip >= y && lip < y + h) { b.fillStyle = pal.seam; b.fillRect(x, lip, w, 1); }
-      }
-    },
-    // corner trim boards — the vertical batten a clapboard wall always ends on
-    rim(b, pal, x1, y1, x2, y2) {
-      b.fillStyle = pal.lit; b.fillRect(x1 + 1, y1 + 1, 3, y2 - y1 - 2); b.fillRect(x2 - 4, y1 + 1, 3, y2 - y1 - 2);
-      b.fillStyle = pal.seam; b.fillRect(x1 + 4, y1 + 1, 1, y2 - y1 - 2); b.fillRect(x2 - 5, y1 + 1, 1, y2 - y1 - 2);
-      b.fillStyle = pal.dk; b.fillRect(x1, y1, x2 - x1, 1); b.fillRect(x1, y2 - 1, x2 - x1, 1);
-    },
-    bands: (pal, skirt) => ramp6(pal, skirt, -0.56, 0.20),
-    // tighter pitch than TIMBER and a thinner shadow: a board is a plank, not a log
-    veins(fg, pal, w, h, vx, vy, topOf) {
-      coursedVein(fg, w, h, vx, vy, { ch: LAP, crest: 'rgba(255,250,238,0.20)', bed: 'rgba(0,0,0,0.44)' }, topOf);
-    }
-  };
-
-  /* SHINGLE — a pitched roof read from above, which is what a top-down house actually shows you.
-     Its identity is the STAGGER: every other course offset by half a shingle. A grid of unstaggered
-     rectangles is tile, not shingle, and the eye knows immediately. */
-  const SHG = 7, SHW = 11;   // course pitch × tab width — sized so a tab reads square-ish, not as a stripe
-  // one 1px vertical split per shingle, staggered every other course. Spans are clipped to the
-  // requested box at BOTH ends — a course starting above y0 still owns only the rows inside it.
-  const shingleSplits = (paint, x0, x1, y0, y1) => {
-    for (let gy = courseAt(y0, SHG); gy < y1; gy += SHG) {
-      const row = Math.floor(gy / SHG), off = (row & 1) ? (SHW >> 1) : 0;
-      const sy = Math.max(gy, y0), sh = Math.min(gy + SHG, y1) - sy;
-      if (sh <= 0) continue;
-      for (let gx = courseAt(x0 - off, SHW) + off; gx < x1; gx += SHW) {
-        if (gx < x0) continue;
-        paint(gx, sy, 1, sh);
-      }
-    }
-  };
-  const hullShingle = {
-    dress(b, pal, x, y, w, h) {
-      for (let gy = courseAt(y, SHG); gy < y + h; gy += SHG) {
-        if (gy >= y) { b.fillStyle = pal.lit; b.fillRect(x, gy, w, 1); }
-        const under = gy + SHG - 1;
-        if (under >= y && under < y + h) { b.fillStyle = pal.dk; b.fillRect(x, under, w, 1); }
-      }
-      b.fillStyle = pal.dk;
-      shingleSplits((sx, sy, sw, sh) => b.fillRect(sx, sy, sw, sh), x, x + w, y, y + h);
-    },
-    rim(b, pal, x1, y1, x2, y2) {
-      // the ridge cap + the eave: a roof's two ends, and the only straight lines on it
-      b.fillStyle = pal.lit; b.fillRect(x1, y1, x2 - x1, 2);
-      b.fillStyle = pal.dk; b.fillRect(x1, y2 - 2, x2 - x1, 2);
-      b.fillStyle = pal.rim; b.fillRect(x1, y1, 2, y2 - y1); b.fillRect(x2 - 2, y1, 2, y2 - y1);
-    },
-    bands: (pal, skirt) => ramp6(pal, skirt, -0.62, 0.12),
-    /* SHINGLE vs BRICK is decided here, and it is worth stating plainly because the first pass got
-       it wrong and the two were the same picture: a brick wall is a LIGHT grid on a flat plane; a
-       shingle wall is a stack of OVERHANGING layers. So this one takes a fat 2px black undercut
-       under every course, wide tabs, and splits that stop short of the course above (a shingle's
-       split does not run through the one it laps over) — and no light horizontal line at all. */
-    veins(fg, pal, w, h, vx, vy, topOf) {
-      /* THE SPLIT HAS TO RUN NEARLY THE FULL COURSE or this is just dark CLAPBOARD — which is what
-         it was at jointFrom 2 on a 5px course, leaving a 2px nub of a joint nobody could see. The
-         stagger is the only thing separating a shingle roof from a lapped wall, so it gets the tall
-         run and the wide tab; the course pitch grew with it so the tabs stay square-ish. */
-      coursedVein(fg, w, h, vx, vy, {
-        ch: SHG, uw: SHW, bedH: 2, bed: 'rgba(0,0,0,0.60)',
-        joint: 'rgba(0,0,0,0.55)', jointFrom: 0,
-        crest: 'rgba(255,248,228,0.12)'   // the sliver of sky each tab catches — layers, not a grid
-      }, topOf);
-    }
-  };
-
-  /* BRICK — the townhouse. Bond pattern: 11px stretchers on a 5px course, every other course offset
-     by half. Mortar is a LIGHT line on a dark brick, never the other way round; inverting that is the
-     classic tell of a brick texture drawn from memory. */
-  const BRK = 5, BRW = 11;
-  const brickJoints = (paint, x0, x1, y0, y1) => {
-    for (let gy = courseAt(y0, BRK); gy < y1; gy += BRK) {
-      const row = Math.floor(gy / BRK), off = (row & 1) ? (BRW >> 1) : 0;
-      const sy = Math.max(gy, y0), sh = Math.min(gy + BRK, y1) - sy;
-      if (sh <= 0) continue;
-      for (let gx = courseAt(x0 - off, BRW) + off; gx < x1; gx += BRW) {
-        if (gx < x0) continue;
-        paint(gx, sy, 1, sh);
-      }
-    }
-  };
-  const hullBrick = {
-    dress(b, pal, x, y, w, h) {
-      for (let gy = courseAt(y, BRK); gy < y + h; gy += BRK) {
-        const m = gy + BRK - 1;
-        if (m >= y && m < y + h) { b.fillStyle = pal.rim; b.fillRect(x, m, w, 1); }   // mortar bed
-      }
-      b.fillStyle = pal.rim;
-      brickJoints((sx, sy, sw, sh) => b.fillRect(sx, sy, sw, sh), x, x + w, y, y + h);
-      // per-brick tone jitter — a wall of identical bricks reads as printed paper
-      for (let gy = courseAt(y, BRK); gy < y + h; gy += BRK) {
-        const row = Math.floor(gy / BRK), off = (row & 1) ? (BRW >> 1) : 0;
-        for (let gx = courseAt(x - off, BRW) + off; gx < x + w; gx += BRW) {
-          if (gx < x || gy < y || h2(gx, gy, 'brk') % 4) continue;
-          b.fillStyle = hshade(pal.base, (h2(gx, gy, 'bt') % 2) ? 0.10 : -0.16);
-          b.fillRect(gx + 1, gy, Math.min(BRW - 1, x + w - gx - 1), Math.min(BRK - 1, y + h - gy));
-        }
-      }
-    },
-    rim(b, pal, x1, y1, x2, y2) {
-      // a soldier course framing the footprint — the header band a brick wall is capped with
-      b.fillStyle = pal.rim; b.strokeStyle = pal.rim; b.lineWidth = 1;
-      b.strokeRect(x1 + 0.5, y1 + 0.5, x2 - x1 - 1, y2 - y1 - 1);
-      b.fillStyle = pal.lit;
-      for (let x = x1 + 2; x < x2 - 1; x += 4) { b.fillRect(x, y1 + 1, 1, 2); b.fillRect(x, y2 - 3, 1, 2); }
-    },
-    bands: (pal, skirt) => ramp6(pal, skirt, -0.60, 0.18),
-    // a LIGHT grid, flat: mortar reads lighter than the brick at every depth down the wall, and
-    // there is deliberately no shadow band — that is SHINGLE's move, and it is what separates them
-    veins(fg, pal, w, h, vx, vy, topOf) {
-      coursedVein(fg, w, h, vx, vy, {
-        ch: BRK, uw: BRW, bedH: 1,
-        bed: 'rgba(255,238,214,0.17)', joint: 'rgba(255,238,214,0.13)'
-      }, topOf);
-    }
-  };
-
-  /* STONE — rubble masonry, the cottage/keep. The opposite discipline to BRICK: NOTHING lines up.
-     Course height varies, joints land where the hash says, and that irregularity is the entire read.
-     Any regular pitch that survives here turns it back into brick. */
-  const hullStone = {
-    dress(b, pal, x, y, w, h) {
-      const px = boxed(b, x, y, x + w, y + h);
-      for (let gy = courseAt(y, 6); gy < y + h; gy += 6) {
-        const m = gy + 5;
-        if (m >= y && m < y + h) { b.fillStyle = pal.dk; px(x, m, w, 1); }
-        for (let gx = courseAt(x, 8); gx < x + w; gx += 8) {
-          const r = h2(gx, gy, 'stn');
-          if (r % 3) { b.fillStyle = pal.dk; px(gx + (r % 5), gy, 1, 5); }
-          if (r % 7 === 0) { b.fillStyle = pal.lit; px(gx + 1, gy + 1, 2, 1); }   // a caught highlight
-        }
-      }
-    },
-    rim(b, pal, x1, y1, x2, y2) {
-      // dressed quoins — the squared corner stones a rubble wall is always finished with
-      b.fillStyle = pal.dk; b.strokeStyle = pal.dk; b.lineWidth = 1;
-      b.strokeRect(x1 + 0.5, y1 + 0.5, x2 - x1 - 1, y2 - y1 - 1);
-      for (const [qx, qy] of [[x1 + 1, y1 + 1], [x2 - 7, y1 + 1], [x1 + 1, y2 - 7], [x2 - 7, y2 - 7]]) {
-        b.fillStyle = pal.lit; b.fillRect(qx, qy, 6, 6);
-        b.fillStyle = pal.rim; b.fillRect(qx + 1, qy + 1, 4, 4);
-      }
-    },
-    bands: (pal, skirt) => ramp6(pal, skirt, -0.64, 0.14),
-    /* NOTHING LINES UP — that is the whole material, and the first pass failed it by stepping a
-       fixed 6×8 grid, which is just brick with the mortar turned off. The bed line now wobbles
-       inside its course and the joints jitter inside their cell.
-       THE JITTER MUST BE A PURE FUNCTION OF ABSOLUTE COORDS, never an accumulation: a `wy += ch`
-       walk with a hashed ch starts from a different place in every chunk and the whole wall
-       desynchronises across chunk seams. Fixed pitch, hashed OFFSET — parity-safe irregularity. */
-    veins(fg, pal, w, h, vx, vy, topOf) {
-      const px = boxed(fg, 0, 0, w, h);
-      const runs = runsOf(topOf, w, courseAt(vy, 7) - vy);
-      for (let k = 0; k < Math.ceil(h / 7) + 2; k++) {
-        const drop = h2(0, k, 'stnh') % 3;                   // the bed wanders 0..2 inside its course
-        fg.fillStyle = 'rgba(0,0,0,0.46)'; courseLine(px, runs, k, 7, 6 - drop, 1);
-        for (const rr of runs) {
-          const yTop = rr[2] + k * 7;
-          for (let wx = courseAt(vx + rr[0], 9); wx < vx + rr[0] + rr[1]; wx += 9) {
-            const r = h2(wx, k, 'stnj');
-            if (r % 5 === 0) continue;                       // not every cell carries a joint
-            fg.fillStyle = 'rgba(0,0,0,0.44)'; px(wx - vx + (r % 7), yTop, 1, 6 - drop);
-            if (r % 4 === 0) { fg.fillStyle = 'rgba(255,250,240,0.10)'; px(wx - vx + 2, yTop + 1, 3, 1); }
-          }
-        }
-      }
-    }
-  };
-
-  /* STUCCO — rendered plaster. The one material whose identity is the ABSENCE of pattern: a broad
-     flat field, a mottle too faint to count as texture, and crisp quoins at the corners doing all the
-     structural talking. Resist adding coursing here; the moment it has courses it is just pale brick. */
-  const hullStucco = {
-    dress(b, pal, x, y, w, h) {
-      for (let gy = y; gy < y + h; gy += 2) for (let gx = courseAt(x, 3); gx < x + w; gx += 3) {
-        if (gx < x) continue;
-        const r = h2(gx, gy, 'stc');
-        if (r % 5) continue;
-        b.fillStyle = (r % 2) ? hshade(pal.base, 0.07) : hshade(pal.base, -0.09);
-        b.fillRect(gx, gy, 2, 1);
-      }
-    },
-    rim(b, pal, x1, y1, x2, y2) {
-      b.fillStyle = pal.lit; b.fillRect(x1, y1, x2 - x1, 2);            // the sunlit render lip
-      b.fillStyle = pal.seam; b.fillRect(x1, y2 - 2, x2 - x1, 2);
-      for (const [qx, qy] of [[x1 + 1, y1 + 1], [x2 - 6, y1 + 1], [x1 + 1, y2 - 8], [x2 - 6, y2 - 8]]) {
-        b.fillStyle = pal.lit; b.fillRect(qx, qy, 5, 7);
-        b.fillStyle = pal.rim; b.fillRect(qx + 1, qy + 1, 3, 5);
-      }
-    },
-    // the one shell that is ONLY its ramp — no veins at all. That is the material, not an omission.
-    bands: (pal, skirt) => ramp6(pal, skirt, -0.66, 0.26),
-    veins: null
-  };
-
-  /* CURTAIN — a glass curtain wall. The tower, and the reason a mixed station can read as a CITY:
-     put one of these beside two cabins and the skyline does the storytelling. Vertical mullions on a
-     tight pitch are the whole material — glass itself is just the dark gap between them. */
-  const hullCurtain = {
-    dress(b, pal, x, y, w, h) {
-      b.fillStyle = hshade(pal.base, -0.34); b.fillRect(x, y, w, h);
-      for (let gx = courseAt(x, 6); gx < x + w; gx += 6) {
-        if (gx < x) continue;
-        b.fillStyle = pal.rim; b.fillRect(gx, y, 1, h);
-      }
-      for (let gy = courseAt(y, 10); gy < y + h; gy += 10) {
-        if (gy < y) continue;
-        b.fillStyle = pal.lit; b.fillRect(x, gy, w, 1);       // the spandrel band between floors
-      }
-    },
-    rim(b, pal, x1, y1, x2, y2) {
-      b.fillStyle = pal.lit; b.lineWidth = 1; b.strokeStyle = pal.lit;
-      b.strokeRect(x1 + 0.5, y1 + 0.5, x2 - x1 - 1, y2 - y1 - 1);
-      b.fillStyle = pal.rim; b.fillRect(x1 + 2, y1 + 2, 2, y2 - y1 - 4); b.fillRect(x2 - 4, y1 + 2, 2, y2 - y1 - 4);
-    },
-    bands: (pal, skirt) => ramp6(pal, skirt, -0.76, 0.10),
-    veins(fg, pal, w, h, vx) {
-      const px = boxed(fg, 0, 0, w, h);
-      // mullions catch what light there is — the ONE place a hull material paints brighter than base
-      fg.fillStyle = 'rgba(210,224,255,0.15)';
-      for (let x = 6 - (vx % 6); x < w; x += 6) px(x, 0, 1, h);
-      fg.fillStyle = 'rgba(0,0,0,0.30)';
-      for (let x = 3 - (vx % 6); x < w; x += 6) px(x, 0, 2, h);
-    }
-  };
-
-  /* HEDGE — a clipped garden wall. Pairs with the interior HEDGE wall material, so a room can be
-     green inside and out. Foliage is the one shell with no straight lines at all: the silhouette
-     still has to be the footprint (the station's geometry is not negotiable), so all the irregularity
-     has to live in the speckle. */
-  const hullHedge = {
-    dress(b, pal, x, y, w, h) {
-      const px = boxed(b, x, y, x + w, y + h);
-      for (let gy = y; gy < y + h; gy++) for (let gx = courseAt(x, 2); gx < x + w; gx += 2) {
-        const r = h2(gx, gy, 'hdg');
-        if (r % 3 === 0) { b.fillStyle = hshade(pal.base, 0.16); px(gx, gy, 1, 1); }
-        else if (r % 5 === 0) { b.fillStyle = hshade(pal.base, -0.30); px(gx, gy, 2, 1); }
-      }
-    },
-    rim(b, pal, x1, y1, x2, y2) {
-      b.fillStyle = hshade(pal.base, 0.26); b.fillRect(x1, y1, x2 - x1, 2);   // the clipped top catches the light
-      b.fillStyle = hshade(pal.base, -0.44); b.fillRect(x1, y2 - 2, x2 - x1, 2);
-    },
-    bands: (pal, skirt) => ramp6(pal, skirt, -0.70, 0.20),
-    veins(fg, pal, w, h, vx, vy) {
-      const px = boxed(fg, 0, 0, w, h);
-      for (let gy = 0; gy < h; gy++) for (let gx = 0; gx < w; gx += 2) {
-        const r = h2(gx + vx, gy + vy, 'hdgv');
-        if (r % 4 === 0) { fg.fillStyle = 'rgba(0,0,0,0.34)'; px(gx, gy, 2, 1); }
-        else if (r % 11 === 0) { fg.fillStyle = 'rgba(190,255,190,0.07)'; px(gx, gy, 1, 1); }
-      }
-    }
-  };
-
-  // Broad structural panels use the existing six silhouette stamps. The quiet middle
-  // of the ramp removes the stacked-strake read without adding canvas work per frame.
-  const hullMonocoque = {
-    pal(raw) {
-      const p = hullStationPal(raw);
-      p.bands = [0.40, 0.54, 0.93, 1.08, 1.28, 2.05].map(k => lift(p.base, k));
-      p.edge = lift(p.base, 1.05); p.rim = lift(p.base, 1.35); p.arc = lift(p.base, 1.45);
-      return p;
-    },
-    bands: rampBands,
-    seam: 0,
-    dress(b, p, x, y, w, h) {
-      b.fillStyle = p.seam;
-      for (let wx = Math.ceil(x / 48) * 48; wx < x + w; wx += 48) b.fillRect(wx, y, 1, h);
-    },
-    rim(b, p, x1, y1, x2, y2) {
-      b.strokeStyle = p.rim; b.lineWidth = 1;
-      b.strokeRect(x1 + 1.5, y1 + 1.5, x2 - x1 - 3, y2 - y1 - 3);
-      b.fillStyle = p.bolt;
-      for (let x = x1 + 12; x < x2 - 8; x += 48) { b.fillRect(x, y1 + 2, 2, 1); b.fillRect(x, y2 - 3, 2, 1); }
-    },
-    veins(g, p, w, h, vx, vy, topOf) {
-      const px = boxed(g, 0, 0, w, h);
-      for (const run of runsOf(topOf, w, 0)) {
-        const top = run[2];
-        g.fillStyle = 'rgba(0,0,0,0.28)'; px(run[0], top + 3, run[1], 2);
-        g.fillStyle = 'rgba(172,196,220,0.075)'; px(run[0], top + 5, run[1], 1);
-        for (let wx = Math.ceil((vx + run[0]) / 48) * 48; wx < vx + run[0] + run[1]; wx += 48) {
-          const x = wx - vx;
-          g.fillStyle = 'rgba(0,0,0,0.42)'; px(x, top + 6, 2, Math.max(1, WALL.skirt - 10));
-          g.fillStyle = 'rgba(164,188,214,0.065)'; px(x + 2, top + 6, 1, Math.max(1, WALL.skirt - 10));
-          if (x + 35 >= run[0] + run[1]) continue;
-          // A single recessed maintenance latch per large panel; no blinking decoration.
-          g.fillStyle = 'rgba(0,0,0,0.30)'; px(x + 25, top + 10, 10, 9);
-          g.fillStyle = 'rgba(164,188,214,0.065)'; px(x + 26, top + 11, 8, 1);
-          g.fillStyle = 'rgba(0,0,0,0.45)'; px(x + 32, top + 13, 1, 3);
-        }
-      }
-    }
-  };
-  // Small deterministic counterparts keep each new shell available in classic
-  // mode and when an optional image cannot load. Contours still own every pixel.
-  function spaceShell(id) {
-    const marks = (g, pal, w, h, vx, vy, topOf) => {
-      for (let x = 0; x < w; x++) for (let y = 0; y < h; y++) {
-        const xx = ((vx + x) % 32 + 32) % 32;
-        const top = topOf && topOf[x] >= 0 ? topOf[x] : -vy;
-        const yy = ((y - top) % 16 + 16) % 16;
-        const row = Math.floor((y - top) / 16);
-        let tone = null;
-        if (id === 'thermal') {
-          const joint = (xx + ((row & 1) ? 16 : 0)) % 32;
-          if (yy === 0 || joint === 0) tone = pal.seam;
-          else if (yy === 1 || joint === 1) tone = pal.lit;
-        } else if (id === 'truss') {
-          const diagonal = ((xx - ((row & 1) ? 30 - yy * 2 : yy * 2)) % 32 + 32) % 32;
-          if (xx < 2 || yy === 0 || diagonal < 2) tone = pal.seam;
-          else if (diagonal < 4) tone = pal.lit;
-          else if (diagonal < 7) tone = pal.rim;
-        } else if (id === 'louver') {
-          const blade = ((yy - Math.floor(Math.abs(xx - 16) / 4)) % 8 + 8) % 8;
-          if (xx < 2 || blade < 2) tone = pal.seam;
-          else if (blade === 2) tone = pal.lit;
-          else if (blade === 3) tone = pal.rim;
-        } else if (id === 'ceramic') {
-          const joint = (xx + ((row & 1) ? 16 : 0)) % 32;
-          if (yy < 2 || joint < 2) tone = pal.seam;
-          else if (yy === 2 || joint === 2) tone = pal.rim;
-          else if (yy === 3 || joint === 3) tone = pal.lit;
-          else if ((joint === 6 || joint === 27) && yy === 6) tone = pal.seam;
-        } else {
-          if (yy === 0 || xx < 10 && xx % 3 === 0) tone = pal.seam;
-          else if (xx < 10 && xx % 3 === 1) tone = pal.lit;
-        }
-        if (tone) { g.fillStyle = tone; g.fillRect(x, y, 1, 1); }
-      }
-    };
-    return { ...hullStation,
-      dress(g, pal, x, y, w, h) { g.save(); g.translate(x, y); marks(g, pal, w, h, x, y); g.restore(); },
-      veins: marks
-    };
-  }
-  const HULL_RECIPES = {
-    station: hullStation, monocoque: hullMonocoque, timber: hullTimber, clapboard: hullClapboard, shingle: hullShingle,
-    brick: hullBrick, stone: hullStone, stucco: hullStucco, curtain: hullCurtain, hedge: hullHedge, thermal: spaceShell('thermal'), heatsink: spaceShell('heatsink'),
-    truss: spaceShell('truss'), louver: spaceShell('louver'), ceramic: spaceShell('ceramic')
-  };
-  // Re-clad existing IDs: saved rooms, paint hues, silhouette ownership and the
-  // palette chips all keep the same contract. Classic mode / missing artwork
-  // continues through the original recipe for that individual material.
-  for (const [id, classic] of Object.entries(HULL_RECIPES)) {
-    if (id === 'station') continue;
-    HULL_RECIPES[id] = { ...classic,
-      dress(b, pal, x, y, w, h) {
-        if (typeof IndustrialTextures !== 'undefined' && IndustrialTextures.shellPlate(b, x, y, w, h, id, pal.base)) return;
-        if (classic.dress) classic.dress(b, pal, x, y, w, h);
-      },
-      veins(g, pal, w, h, vx, vy, topOf) {
-        if (typeof IndustrialTextures !== 'undefined' && IndustrialTextures.shell(g, w, h, vx, vy, topOf, id, pal.base)) return;
-        if (classic.veins) classic.veins(g, pal, w, h, vx, vy, topOf);
-      }
-    };
   }
 
   /* how wide the LIT TOP SURFACE is on a wall that is not extruded up-screen. Hard-clamped to
@@ -3581,7 +1228,7 @@ const StationBake = (() => {
           b.fillStyle = c;
           if (!missesCanvas(cx0, y0, cx1, yEnd)) {
             b.fillRect(cx0, y0, cx1 - cx0, yEnd - y0);
-            if (c === pal.cap) crownMachining(b, cx0, y0, cx1 - cx0, yEnd - y0, c, w > h);
+            if (c === pal.cap) crownMachining(b, cx0, y0, cx1 - cx0, yEnd - y0, c, w > h, pal.trim);
             if (textureMap && strip && strip.hi)
               IndustrialTextures.wallPatch(b, cx0, y0, cx1 - cx0, yEnd - y0, strip, textureMap);
           }
@@ -3744,7 +1391,7 @@ const StationBake = (() => {
       if (e.door) {
         // same-deck doorways carry no track either — the floor continues through (see deckContinues)
         const dx = e.side === 'w' ? -1 : e.side === 'e' ? 1 : 0, dy = e.side === 'n' ? -1 : e.side === 's' ? 1 : 0;
-        if (!e.open && !deckContinues(e.x, e.y, e.x + dx, e.y + dy)) bakeThreshold(b, e, X, Y);
+        if (!e.open && !deckContinues(e.x, e.y, e.x + dx, e.y + dy)) bakeThreshold(b, e, X, Y, G.zoneGrid[G.idx(e.x + dx, e.y + dy)]);
         continue;
       }
       const fw = e.room ? FACEW : 2, out = e.room ? 4 : 2, face = e.room ? NFACE : 5;
@@ -3828,7 +1475,7 @@ const StationBake = (() => {
         }
         if (e.exterior) {
           b.fillStyle = shellEdge; b.fillRect(X, Y + T, T, Math.max(out, cw + 2));   // outer hull band
-          crownPlate(b, X, Y + T + 1, T, cw, pal.cap);                                 // the wall's LIT TOP SURFACE
+          crownPlate(b, X, Y + T + 1, T, cw, pal.cap, false, pal.trim);                                 // the wall's LIT TOP SURFACE
           crown(b, X, Y + T + cw, T, 1, crownLit);                                // lit outer edge
           b.fillStyle = crownSeam; b.fillRect(X, Y + T, T, 1);                    // dark seam under the crown
         } else {
@@ -3841,7 +1488,7 @@ const StationBake = (() => {
           const side = Math.max(out, cw + 2, Math.round(WALL.side));   // the hull band under the crown — one width, corridors included (see sideCapW)
           b.fillStyle = shellEdge; b.fillRect(X - side, Y, side, T);       // outer hull band — the ROOM'S shell
           b.fillStyle = 'rgba(0,0,0,0.35)'; b.fillRect(X - side, Y, 1, T);
-          crownPlate(b, X - 1 - cw, Y, cw, T, pal.cap, true);                         // the wall's LIT TOP SURFACE
+          crownPlate(b, X - 1 - cw, Y, cw, T, pal.cap, true, pal.trim);                         // the wall's LIT TOP SURFACE
           crown(b, X - 1 - cw, Y, 1, T, crownLit);                         // lit outer edge
           b.fillStyle = crownSeam; b.fillRect(X - 1, Y, 1, T);             // dark seam under the crown
         }
@@ -3852,7 +1499,7 @@ const StationBake = (() => {
           const side = Math.max(out, cw + 2, Math.round(WALL.side));   // the hull band under the crown — one width, corridors included (see sideCapW)
           b.fillStyle = shellEdge; b.fillRect(X + T, Y, side, T);
           b.fillStyle = 'rgba(0,0,0,0.35)'; b.fillRect(X + T + side - 1, Y, 1, T);
-          crownPlate(b, X + T + 1, Y, cw, T, pal.cap, true);
+          crownPlate(b, X + T + 1, Y, cw, T, pal.cap, true, pal.trim);
           crown(b, X + T + cw, Y, 1, T, crownLit);
           b.fillStyle = crownSeam; b.fillRect(X + T, Y, 1, T);
         }
@@ -3881,8 +1528,9 @@ const StationBake = (() => {
         const x0 = first.x * T, x1 = (last.x + 1) * T, Y = first.y * T;
         const up = Math.max(0, Math.round(WALL.up)); if (up < 4) continue;
         const top = Y - up, foot = Y + NFACE, capH = Math.max(2, Math.round(WALL.capH));
-        const reach = Math.min(6, Math.max(1, Math.floor((x1 - x0 - 8) / 2)));
-        const pal = wallPal(first.z), industrial = remastered();
+        // A one-tile passage needs the full nine pixels of body clearance.
+        const reach = first === last ? 0 : Math.min(6, Math.floor((x1 - x0 - 8) / 2));
+        const pal = wallPal(first.z), industrial = remastered() && !pal.trim;
         const occlusion = { x: x0 - T * 2, y: top - capH, w: x1 - x0 + T * 4, h: foot - top + capH + 1, sortY: foot + 0.5, rects: [] };
         // Include the solid wall shoulders too: hiding an arm behind the jamb
         // must not leave it visible again on the wall immediately beside it.
@@ -3960,7 +1608,23 @@ const StationBake = (() => {
   }
 
   /* a doorway threshold: a recessed metal track + lit lip across the open seam */
-  function bakeThreshold(b, e, X, Y) {
+  function bakeThreshold(b, e, X, Y, neighbour) {
+    // Carry the same stained sill across the doorway and the hall tile.
+    // Open joins and continuous decks bypass this function as before.
+    const home = finishes?.residential(G,e.z) ? e.z : finishes?.residential(G,neighbour) ? neighbour : null;
+    if (home != null) {
+      const pal = wallPal(home), across = e.side === 'n' || e.side === 's';
+      const x = X + (e.side === 'e' ? T : 0), y = Y + (e.side === 's' ? T : 0);
+      const band = (offset, width, color) => {
+        b.fillStyle = color;
+        if (across) b.fillRect(x, y + offset, T, width);
+        else b.fillRect(x + offset, y, width, T);
+      };
+      band(-2, 4, pal.face);
+      band(-1, 2, pal.base);
+      band(-1, 1, shade(pal.cap, -0.24));
+      return;
+    }
     const industrial = remastered();
     const track = industrial ? '#1d2022' : '#3a352c';
     const lip = industrial ? 'rgba(187,151,91,0.34)' : 'rgba(255,236,196,0.18)';
@@ -4221,466 +1885,6 @@ const StationBake = (() => {
         else b.fillRect(r.x1 * T + 2, lo ? r.y1 * T + 2 : (r.y2 + 1) * T - 3, (r.x2 - r.x1 + 1) * T - 4, 1);
       }
     }
-  }
-
-  /* THE SKIRT — the tall exterior wall seen from outside, and the surface that carries a hull skin.
-     It renders at its RAW baked tones: the ambient mask deliberately stops at the floor line, so
-     whatever a recipe paints here is what you see, unlit and unmediated.
-
-     ---- ONE SKIRT PER SKIN, NOT ONE PER STATION (2026-08-05) ----
-     This was a single silhouette over every footprint at once, which is correct while the shell is
-     one material: adjacent rooms merge into one unbroken wall with no seam between them, and that
-     merge is exactly what made a station read as ONE building. It is also what has to give for a
-     station to read as SEVERAL. Footprints are grouped by hull KEY (material + hue) and each group
-     stamps its own silhouette, so same-skin neighbours still merge — the old behaviour survives
-     untouched for any station wearing one skin — while a timber cabin beside a brick house each get
-     their own wall and their own corner. That boundary between two skirts IS the street.
-
-     Groups composite `destination-over` in G.allRects order, i.e. under everything already painted,
-     so a neighbour's skirt can never cover a plate that is already down; between two skirts meeting
-     in open void, first-drawn wins, deterministically. Grouping reads only room ids and never the
-     viewport, so a chunk bake groups identically to a monolithic one (chunk-parity, the property
-     stationbake.chunk.test.js exists to defend). */
-  /* PER-COLUMN WALL TOP — for each canvas column, the row where this group's exterior wall begins
-     (one past the silhouette's lowest opaque pixel), or -1 where the group has no wall at all.
-
-     THIS IS WHAT MAKES A MATERIAL TURN A CORNER (2026-08-05, Andrew: "any way they can curve around
-     the edges so it makes a bit more sense?"). The skirt's own DEPTH ramp already follows the hull —
-     it is the silhouette stamped downward, so it curves for free, and that is why the untextured
-     station shell always looked right at a rounded corner. The veins did not: they were ruled in
-     flat absolute rows and then clipped by the curve, so every log course and brick bed ended at a
-     different x and the corner read as a RAGGED STAIRCASE of sliced units beside a wall that curved
-     perfectly. Measuring each course down from its own column's wall top instead bends the whole
-     texture with the hull, and the wall runs out into the corner the way masonry actually does.
-
-     Falls back to null where pixels can't be read back (the headless canvas mock), exactly like
-     ditherLight — coursed materials then paint flat absolute rows, which is what they did before,
-     so both bake paths still agree with each other and chunk parity is unaffected. */
-  function skirtTops(sil, w, h) {
-    const g = sil.getContext('2d');
-    if (typeof g.getImageData !== 'function') return null;
-    let img;
-    try { img = g.getImageData(0, 0, w, h); } catch (e) { return null; }
-    const d = img.data, out = new Int32Array(w);
-    for (let x = 0; x < w; x++) {
-      let last = -1;
-      for (let y = h - 1; y >= 0; y--) if (d[((y * w + x) << 2) + 3]) { last = y; break; }
-      out[x] = last < 0 ? -1 : last + 1;
-    }
-    return out;
-  }
-
-  let ownershipReadbackWarned = false;
-  function bakeHullExtrusion(b) {
-    const skirt = Math.max(4, Math.round(WALL.skirt));
-    // vertical working margin: a footprint whose bottom edge sits just ABOVE this viewport
-    // must still drop its skirt INTO it (and one ending just below must not lose its lip),
-    // so the silhouette canvases are taller than the viewport by the full skirt reach.
-    const M = skirt + 4, CH2 = CH + M * 2;
-    const groups = new Map();
-    for (const r of G.allRects) {
-      const k = hullKeyOf(r.z);
-      let grp = groups.get(k);
-      if (!grp) { grp = { z: r.z, rects: [] }; groups.set(k, grp); }
-      grp.rects.push(r);
-    }
-    const tmp = canvas(CW, CH2);
-    const tg = tmp.getContext('2d');
-    const list = [...groups.values()];
-    // a footprint's plate ring that misses this canvas entirely ([VX, VX+CW] x [VY-M, VY-M+CH2]) draws nothing on it, so
-    // its per-footprint scratch layers below are skipped — exact, not a reach estimate (see A CHUNK PAINTS ONLY WHAT CAN REACH IT)
-    const offCanvas = r => (r.x2 + 1) * T + pad < VX - 1 || r.x1 * T - pad > VX + CW + 1 || (r.y2 + 1) * T + pad < VY - M - 1 || r.y1 * T - pad > VY - M + CH2 + 1;
-    const stampRect = (g, r) => g.fillRect(r.x1 * T - pad, r.y1 * T - pad, (r.x2 - r.x1 + 1) * T + pad * 2, (r.y2 - r.y1 + 1) * T + pad * 2);
-    const eraseAllChamfers = g => { for (const [ccx, ccy, kind] of G.chamfers) { const A = CORNER[kind]; eraseSpandrel(g, kind, (ccx + A.cx) * T, (ccy + A.cy) * T, HR); } };
-    /* which chamfers are a rect's OWN — the four corners it can legitimately round off itself */
-    const ownChamfers = r => G.chamfers.filter(([cx, cy, k]) =>
-      cx === (k === 'tr' || k === 'br' ? r.x2 : r.x1) && cy === (k === 'bl' || k === 'br' ? r.y2 : r.y1));
-    const silOf = grp => {
-      const sil = canvas(CW, CH2);
-      const g = sil.getContext('2d');
-      g.imageSmoothingEnabled = false;
-      g.translate(-VX, -(VY - M));
-      g.fillStyle = '#fff';
-      for (const r of grp.rects) stampRect(g, r);
-      /* THE CORNER ERASE RUNS OVER *ALL* CHAMFERS, NOT THIS GROUP'S. A chamfer is cut from the
-         station's silhouette, and a neighbouring room's rounded corner takes a bite out of the void
-         this group's skirt would otherwise fill. Filtering to the group's own chamfers put a square
-         shoulder of skirt back into every corner a differently-clad neighbour had rounded. */
-      eraseAllChamfers(g);
-      /* ...BUT A CHAMFER MAY ONLY ROUND AWAY VOID, NEVER ANOTHER FOOTPRINT'S OWN PLATE RING
-         (2026-08-16, Andrew, drawing a yellow line down the missing corner: "here i drew a literal
-         yellow line to show u where its supposed to be extended to connect. do not reshape it, it
-         still needs to be at the exact angle, but just perfectly connected").
-
-         Two rooms side by side whose south edges differ by one tile: the lower room's inner bottom
-         corner is chamfered, and the erase above — correctly running over ALL chamfers — takes that
-         45° bite out of the UPPER room's plate ring too. The skirt is this silhouette extruded
-         downward, so the bite rides the whole way down and the upper run's wall ends one tile short
-         with its coursing sliced at a hard edge. That short corner is what he drew the line on.
-
-         The line the erase must not cross is ownership: a corner rounds off the room it belongs to.
-         Where the wedge is VOID it still gets cut (that is the 2026-08-06 case above, and the skirt
-         hanging into a neighbour's rounded corner is void, covered by no rect). Where it lands on a
-         DIFFERENT footprint's plate ring, that ring is structure, and structure is not somebody
-         else's corner to round. Restoring exactly that — each rect re-stamped minus only its OWN
-         corners — extends the upper wall down to meet the chamfer at the same angle it always had.
-
-         Built per rect on a scratch and unioned, because the erase is order-dependent: stamping
-         every rect first and then cutting would let one rect's corner eat a neighbour that overlaps
-         it. Keyed on world tile coords like everything else here, so chunk↔monolithic parity holds. */
-      const keep = canvas(CW, CH2), kg = keep.getContext('2d');
-      kg.imageSmoothingEnabled = false;
-      for (const r of grp.rects) {
-        if (offCanvas(r)) continue;
-        const one = canvas(CW, CH2), og = one.getContext('2d');
-        og.imageSmoothingEnabled = false;
-        og.save(); og.translate(-VX, -(VY - M)); og.fillStyle = '#fff'; stampRect(og, r);
-        for (const [ccx, ccy, kind] of ownChamfers(r)) { const A = CORNER[kind]; eraseSpandrel(og, kind, (ccx + A.cx) * T, (ccy + A.cy) * T, HR); }
-        og.restore();
-        kg.drawImage(one, 0, 0);
-      }
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.drawImage(keep, 0, 0);
-      return sil;
-    };
-    const sils = list.map(silOf);
-
-    /* ============ WHO OWNS A SKIRT PIXEL? THE NEAREST FOOTPRINT ABOVE IT ============
-       (2026-08-06, Andrew: "if you change multiple shells it will break the whole texture system
-       and start glitching out other different separate room textures ... sometimes they half
-       render".)
-
-       Each group used to be composited straight onto the base with `destination-over`, which means
-       THE FIRST GROUP DRAWN WINS every pixel the others also want — and the draw order is just the
-       order rooms happen to sit in `G.allRects`. Skirts overlap constantly: a footprint's plate ring
-       reaches `pad` past its floor and its skirt hangs `skirt` px further, so any room within ~39px
-       of another (which on a real station is most of them) contends for the same void.
-
-       The result was a room's skirt appearing in the strip its neighbour's skirt did not happen to
-       cover and stopping dead at the boundary — a HALF-RENDERED wall that looks like the material
-       failed to apply, and which changes shape when ANOTHER room is re-clad, because re-cladding
-       moves rooms between groups and so reorders the draw. Nothing was stale and nothing reverted;
-       two materials were fighting over the same pixels and the winner was arbitrary.
-
-       Ownership is not a draw order, it is a fact about the geometry: a skirt is the wall you see
-       hanging below a footprint, so a pixel belongs to the footprint DIRECTLY ABOVE IT, and where
-       two are above it, to the NEARER one. One downward scan per column settles it exactly.
-       Cheap, and it makes the group masks disjoint, so composite order stops mattering at all.
-
-       ⛔⛔ OWNERSHIP IS PER FOOTPRINT, NOT PER GROUP — AND THE VEINS PASS NEEDS IT THAT WAY.
-       (2026-08-06, Andrew, with the decisive repro: "it works perfectly fine, unless u place
-       something in front of the shell, then it will glitch and destroy the texture".)
-       `skirtTops` answers ONE row per column: the row below the LOWEST silhouette pixel there. That
-       is the whole truth only while a column holds a single footprint. Put a second room SOUTH of
-       the first — "in front of" it — and both are in the same column, so the answer jumps to the
-       southern room's underside and the northern room's skirt has its courses, rivets and bricks
-       anchored somewhere below the room in front of it. Its BANDS still stamp (those come from the
-       silhouette itself), which is why the wall keeps its shape and loses its material: it goes flat
-       the instant you build in front of it, and comes back if you delete what you built.
-       So the raster is keyed per RECT, and the veins pass runs once PER FOOTPRINT with that
-       footprint's own skirt top, masked to the pixels it owns. Bands and the panel seam stay
-       per-group: a ramp is stamped from the silhouette and a seam is a vertical line, and neither
-       has anything to anchor to a column. */
-    const rects = G.allRects;
-    let own = null, tops = null;
-    {
-      const idxCv = readbackCanvas(CW, CH2), ig = idxCv.getContext('2d');
-      ig.imageSmoothingEnabled = false;
-      ig.save();
-      ig.translate(-VX, -(VY - M));
-      const idxOf = i => { const n = i + 1; return 'rgb(' + (n & 255) + ',' + ((n >> 8) & 255) + ',0)'; };   // 0 = "no footprint"; 16 bits is far past MAX rects
-      rects.forEach((r, i) => {
-        ig.fillStyle = idxOf(i);
-        ig.fillRect(r.x1 * T - pad, r.y1 * T - pad, (r.x2 - r.x1 + 1) * T + pad * 2, (r.y2 - r.y1 + 1) * T + pad * 2);
-      });
-      // the same all-chamfers erase the silhouettes take, so ownership follows the rounded corners
-      for (const [ccx, ccy, kind] of G.chamfers) { const A = CORNER[kind]; eraseSpandrel(ig, kind, (ccx + A.cx) * T, (ccy + A.cy) * T, HR); }
-      ig.restore();
-      /* ...and the SAME own-corners-only restore the silhouette takes (see the note there). The
-         ownership raster is what `maskTo` cuts every group back to, so a plate ring the silhouette
-         keeps but ownership dropped would be masked straight back out and the corner would stay
-         short. The two rasters must agree pixel for pixel or the fix is invisible. */
-      const one = readbackCanvas(CW, CH2), og = one.getContext('2d');   // one scratch, cleared per footprint
-      rects.forEach((r, i) => {
-        if (offCanvas(r)) return;
-        og.imageSmoothingEnabled = false;
-        og.clearRect(0, 0, CW, CH2);
-        og.save(); og.translate(-VX, -(VY - M));
-        og.fillStyle = idxOf(i);
-        og.fillRect(r.x1 * T - pad, r.y1 * T - pad, (r.x2 - r.x1 + 1) * T + pad * 2, (r.y2 - r.y1 + 1) * T + pad * 2);
-        for (const [ccx, ccy, kind] of ownChamfers(r)) { const A = CORNER[kind]; eraseSpandrel(og, kind, (ccx + A.cx) * T, (ccy + A.cy) * T, HR); }
-        og.restore();
-        ig.drawImage(one, 0, 0);
-      });
-      let img = null;
-      try { img = ig.getImageData(0, 0, CW, CH2); } catch (e) { img = null; }
-      if (img) {
-        const d = img.data;
-        own = new Uint16Array(CW * CH2);
-        decodeOwnership: for (let x = 0; x < CW; x++) {
-          let last = 0, lastY = -1e9;
-          for (let y = 0; y < CH2; y++) {
-            const i = ((y * CW) + x) << 2;
-            if (d[i + 3]) {
-              const n = d[i] | (d[i + 1] << 8);
-              // Readback can be altered by the browser/driver. An opaque pixel must
-              // name a real footprint before it can reach tops, bounds or a mask.
-              // Discard the whole pass: keeping a partial mask would punch holes in
-              // the hull. The existing no-readback fallback still paints it, with
-              // less precise material overlap; the next bake tries ownership anew.
-              if (n < 1 || n > rects.length) {
-                own = null;
-                if (!ownershipReadbackWarned && typeof console !== 'undefined' && typeof console.warn === 'function') {
-                  ownershipReadbackWarned = true;
-                  console.warn('[stationbake] ownership readback ID ' + n + ' is outside 1..' + rects.length + '; using hull fallback');
-                }
-                break decodeOwnership;
-              }
-              last = n; lastY = y;
-            }
-            else if (last && y - lastY <= skirt) own[y * CW + x] = last;
-          }
-        }
-        // ...and each footprint's own skirt top per column, in one pass over the ownership map
-        if (own) tops = rects.map(() => new Int32Array(CW).fill(-1));
-        for (let x = 0; own && x < CW; x++) {
-          for (let y = 0; y < CH2; y++) {
-            const n = own[y * CW + x];
-            if (n && tops[n - 1][x] < 0) tops[n - 1][x] = y;
-          }
-        }
-      }
-    }
-    // rect index -> its group's index, so a group can be masked to the union of its footprints
-    const groupOfRect = new Int32Array(rects.length).fill(-1);
-    list.forEach((grp, gi) => { for (const r of grp.rects) { const i = rects.indexOf(r); if (i >= 0) groupOfRect[i] = gi; } });
-    // The ownership raster already proves which footprints contribute to this
-    // chunk. Do not allocate/render dense material plates that maskTo would
-    // erase completely. Keep the global silhouettes and corner ownership intact.
-    const visibleRects = tops && tops.map(columns => columns.some(y => y >= 0));
-    const visibleGroups = visibleRects && new Set(
-      visibleRects.flatMap((visible, i) => visible ? [groupOfRect[i]] : []));
-    const rectBounds = rects.map(() => ({ x: CW, y: CH2, right: 0, bottom: 0 }));
-    const groupBounds = list.map(() => ({ x: CW, y: CH2, right: 0, bottom: 0 }));
-    if (own) for (let y = 0; y < CH2; y++) for (let x = 0; x < CW; x++) {
-      const n = own[y * CW + x];
-      if (!n) continue;
-      for (const bounds of [rectBounds[n - 1], groupBounds[groupOfRect[n - 1]]]) {
-        bounds.x = Math.min(bounds.x, x); bounds.y = Math.min(bounds.y, y);
-        bounds.right = Math.max(bounds.right, x + 1); bounds.bottom = Math.max(bounds.bottom, y + 1);
-      }
-    }
-    const maskTo = (ctx, keep) => {   // cut ctx back to the pixels `keep(rectIndex)` accepts
-      const mask = tg.createImageData(CW, CH2), md = mask.data;
-      for (let p = 0, q = 3; p < own.length; p++, q += 4) { const n = own[p]; if (n && keep(n - 1)) md[q] = 255; }
-      tg.globalCompositeOperation = 'source-over';
-      tg.clearRect(0, 0, CW, CH2); tg.putImageData(mask, 0, 0);
-      ctx.globalCompositeOperation = 'destination-in'; ctx.drawImage(tmp, 0, 0);
-      ctx.globalCompositeOperation = 'source-over';
-    };
-
-    /* ON THE PLATE GRID (2026-10-14). These scratch rects are local to THIS canvas (a chunk's ownership raster is clipped to
-       the chunk), so the same skirt gets a different scratch origin and size in a chunk bake than in a whole-station bake.
-       Below 6x that moved the scratch plate's pixel grid against the base plate's by a fraction and stretched it by
-       ceil(w * s) / (w * s) when it was folded back in — the hull skirts came out resampled differently in every chunk
-       (Δ255 against a whole-station bake on a 1464px floor). Snapping each scratch rect outward to the plate grid (its top
-       measured from the base canvas row, M rows above this canvas) makes every fold a 1:1 copy at whole plate pixels; the
-       few extra margin pixels are transparent and masked out exactly as before. */
-    const step = plateStep();
-    const onGrid = bd => {
-      const x = Math.floor(bd.x / step) * step, y = M + Math.floor((bd.y - M) / step) * step;
-      return { x, y, right: x + Math.ceil((bd.right - x) / step) * step, bottom: y + Math.ceil((bd.bottom - y) / step) * step };
-    };
-    list.forEach((grp, gi) => {
-      if (visibleGroups && !visibleGroups.has(gi)) return;
-      const pal = hullPal(grp.z);
-      const recipe = HULL_RECIPES[hullMatOf(grp.z)] || hullStation;
-      const sil = sils[gi];
-      const shellLayer = bounds => {
-        const cv = canvas(bounds.right - bounds.x, bounds.bottom - bounds.y);
-        const g = cv.getContext('2d');
-        g.translate(-bounds.x, -bounds.y);
-        return { cv, ctx: typeof IndustrialTextures !== 'undefined'
-          ? IndustrialTextures.detailContext(g, detailRef()) : g };
-      };
-      // Dense plates only need the extent surviving the ownership mask. Keep
-      // painter coordinates chunk-relative so textures and seams do not move.
-      const bounds = onGrid(own ? groupBounds[gi] : { x: 0, y: 0, right: CW, bottom: CH2 });
-      const { cv: f, ctx: fg } = shellLayer(bounds);
-      const stamp = (dy, c) => {
-        tg.globalCompositeOperation = 'source-over';
-        tg.clearRect(0, 0, CW, CH2); tg.drawImage(sil, 0, dy);
-        tg.globalCompositeOperation = 'source-in'; tg.fillStyle = c; tg.fillRect(0, 0, CW, CH2);
-        tg.globalCompositeOperation = 'source-over'; fg.drawImage(tmp, 0, 0);
-      };
-      for (const [dy, c] of fadeBands((recipe.bands || rampBands)(pal, skirt), skirt)) stamp(dy, c);
-      fg.globalCompositeOperation = 'destination-out'; fg.drawImage(sil, 0, 0);
-      fg.globalCompositeOperation = 'source-over';
-      /* cut this group back to the pixels it actually owns. Without it the group that drew first
-         kept every contested pixel — see the ownership note above. Built as a mask and applied with
-         destination-in so the band ramp underneath is untouched. */
-      if (own) maskTo(fg, i => groupOfRect[i] === gi);
-
-      if (recipe.veins || recipe.seam) {
-        /* THE VEINS RUN PER FOOTPRINT. Each one is anchored to ITS OWN skirt top and clipped to the
-           pixels it owns, so a room standing in front of another can no longer drag its neighbour's
-           coursing down with it. Rendered to a scratch layer and folded in source-atop, because the
-           marks must land only where this group's skirt already is. */
-        const { cv: marks, ctx: mg } = shellLayer(bounds);
-        mg.imageSmoothingEnabled = false;
-        if (recipe.veins && own && tops) {
-          for (let i = 0; i < rects.length; i++) {
-            if (groupOfRect[i] !== gi || !visibleRects[i]) continue;
-            const rb = onGrid(rectBounds[i]);
-            const { cv: one, ctx: og } = shellLayer(rb);
-            og.imageSmoothingEnabled = false;
-            // world-coord keying: the canvas' top-left is world (VX, VY - M), so a recipe adding
-            // these offsets gets marks that land on the same world pixel in every chunk showing them
-            recipe.veins(og, pal, CW, CH2, VX, VY - M, tops[i]);
-            maskTo(og, k => k === i);
-            mg.drawImage(one, rb.x, rb.y);
-          }
-        } else if (recipe.veins) {
-          // headless / no getImageData: the pre-ownership behaviour, one anchor for the whole group
-          recipe.veins(mg, pal, CW, CH2, VX, VY - M, skirtTops(sil, CW, CH2));
-        }
-        panelSeam(mg, CW, CH2, VX, recipe.seam == null ? SHARED_SEAM : recipe.seam);
-        fg.globalCompositeOperation = 'source-atop';
-        fg.drawImage(marks, bounds.x, bounds.y);
-        fg.globalCompositeOperation = 'source-over';
-      }
-      b.globalCompositeOperation = 'destination-over';
-      b.drawImage(f, VX + bounds.x, VY - M + bounds.y);
-      b.globalCompositeOperation = 'source-over';
-    });
-  }
-
-  /* ---------- INTERSTITIAL SHADOW ----------
-     (2026-08-11, Andrew circling two wall junctions: "the overlap of walls is terrible now. we
-     need to fix this and make sure its layered correctly".)
-
-     On a station whose footprints sit 1–2 tiles apart (every pre-snap save does), the void
-     slivers BETWEEN hulls are where all the exterior dressing collides: one room's skirt hangs
-     32px down, the neighbour's north face and corner arc rise to meet it, and a chamfer's
-     silhouette erase bites the skirt diagonally. None of that is a draw-order bug — the nearer
-     wall correctly paints over the farther one. What made the junctions read as BROKEN is the
-     pixels none of them own: raw transparent void inside the sliver, where the space backdrop
-     shines through a gap that the eye reads as a hole punched in the wall.
-
-     So: any void pixel enclosed between hull silhouettes within GAP — vertically OR
-     horizontally — is an alley the camera cannot see the sky through, and it fills with flat
-     near-black shadow, composited UNDER everything already painted. The skirts, arcs and crowns
-     then read as layered walls standing in front of a dark shaft, which is exactly what the
-     geometry says they are. Open concave coastline (a run unbounded on either side, or wider
-     than the window) keeps its backdrop.
-
-     ---- AN ALLEY IS A SLIVER, NOT A CHANNEL YOU COULD HAVE WALKED DOWN (2026-08-17) ----
-     ⛔⛔⛔ Andrew, circling the void between two rooms after building a hallway between them and
-     deleting it: "it went black where i circled." Nothing was stale — the delete bakes
-     pixel-identical to never having built the hallway (0 of 582,336 px differ, measured). This
-     pass was painting the hole. `GAP` alone admitted every footprint gap from 2 to 7 floor
-     tiles; `MIN_HALL` is 2, so EVERY deleted hallway landed inside the alley window and came
-     back as a flat #0c0b09 slab with no stars behind it.
-
-     The root shape this pass was built for was measured at the time and written down:
-     footprints **1–2 tiles apart**. Wider than that is not exterior dressing colliding in a
-     sliver, it is a genuine opening between two modules, and the backdrop belongs in it. So
-     `GAP` still says which void a hull can BOUND, and `NARROW` now says which of it is close
-     enough to be an alley at all. See NARROW for why the second test needs its own silhouette.
-
-     Chunk parity: the silhouette canvas carries a margin of the full window + pad, so a
-     footprint just outside a chunk's viewport still bounds runs inside it; contexts that cannot
-     read pixels back (the headless canvas mock) skip the pass on BOTH bake paths, exactly like
-     ditherLight. Both scans read that same margin and NARROW < GAP, so the added test is bounded
-     identically and chunk↔monolithic parity is unaffected. */
-  function bakeInterstitialShadow(b) {
-    // capability check on a 1px canvas BEFORE the real allocation: the chunk test's canvas mock
-    // counts every allocation against its chunk-size bound, and this pass skips under the mock
-    // anyway — it must skip before allocating, not after.
-    if (typeof canvas(1, 1).getContext('2d').getImageData !== 'function') return;
-    const GAP = T * 5 + pad * 2;   // how far apart two hulls can be and still bound an alley run
-    const M = GAP + pad;
-    const w = CW + 2 * M, h = CH + 2 * M;
-    const sil = readbackCanvas(w, h);
-    const g = sil.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.translate(-(VX - M), -(VY - M));
-    g.fillStyle = '#fff';
-    // stamped as wide as the DRAWN facade, not the footprint: the e/w hull band's outer edge is
-    // x*T - WALL.side (see the exterior side band in bakeWalls) while the silhouette's is
-    // x*T - pad, and without the difference an alley MOUTH on the station's coastline kept its
-    // jagged gap between the two rooms' side bands while the alley behind it filled.
-    const sw = Math.max(0, Math.round(WALL.side) - pad);
-    for (const r of G.allRects) g.fillRect(r.x1 * T - pad - sw, r.y1 * T - pad, (r.x2 - r.x1 + 1) * T + pad * 2 + sw * 2, (r.y2 - r.y1 + 1) * T + pad * 2);
-    /* READ THE SQUARE SILHOUETTE FIRST — it is what says how far apart two hulls really are.
-       See NARROW below: the chamfer erase that follows removes silhouette, so a run measured
-       after it can be tens of px longer than the footprint gap that produced it. */
-    let sq;
-    try { sq = g.getImageData(0, 0, w, h).data; } catch (e) { return; }
-    // the same all-chamfers erase the skirt silhouettes take, so the shadow's bounds follow the
-    // rounded corners and the fill reaches into the wedge the erase cut out of a neighbour's skirt
-    for (const [ccx, ccy, kind] of G.chamfers) { const A = CORNER[kind]; eraseSpandrel(g, kind, (ccx + A.cx) * T, (ccy + A.cy) * T, HR); }
-    let img;
-    try { img = g.getImageData(0, 0, w, h); } catch (e) { return; }
-    const d = img.data;
-    /* runs of void bounded on both sides within `win`, marked into `out`; `src` is the alpha
-       source (square or rounded silhouette) the bounds are measured against. */
-    const scanRuns = (src, win, out) => {
-      for (let x = 0; x < w; x++) {                        // vertical: bounded above AND below
-        let last = -1;
-        for (let y = 0; y < h; y++) {
-          if (!src[(((y * w) + x) << 2) + 3]) continue;
-          if (last >= 0 && y - last > 1 && y - last - 1 <= win) for (let k = last + 1; k < y; k++) out[k * w + x] = 1;
-          last = y;
-        }
-      }
-      for (let y = 0; y < h; y++) {                        // horizontal: bounded left AND right
-        let last = -1;
-        const row = y * w;
-        for (let x = 0; x < w; x++) {
-          if (!src[((row + x) << 2) + 3]) continue;
-          if (last >= 0 && x - last > 1 && x - last - 1 <= win) for (let k = last + 1; k < x; k++) out[row + k] = 1;
-          last = x;
-        }
-      }
-    };
-    /* ⛔⛔⛔ NARROWNESS IS MEASURED ON THE **SQUARE** SILHOUETTE. This is the whole fix, and the
-       first two attempts died on it. A gap of Gs floor tiles leaves a void run of `G*T - 2*pad`
-       px — G=2 → 10, G=3 → 22 — so a window anywhere in [10, 21] separates the 1–2 tile root
-       shape from a walkable channel. But measured on the ROUNDED silhouette those numbers are a
-       fiction: `eraseSpandrel` cuts radius HR out of every chamfer, so rows through a corner in
-       a genuine 2-tile sliver run 10 + up to 2*HR px and fall straight out of the window. Doing
-       exactly that opened a star-lit crack down the middle of the 08-11 junction — the very
-       "hole punched in the wall" this pass exists to close. The square stamp is the footprint
-       geometry with nothing rounded away, so it answers the question actually being asked.
-       (The other blind alley, for the record: requiring BOTH axes to bound a pixel. The 08-11
-       junction's sliver is itself a channel open to space at top and bottom — just a narrow
-       one — so an AND rule erases it even harder. Enclosure is not the discriminator; WIDTH is.) */
-    const NARROW = T + pad;
-    const mark = new Uint8Array(w * h), narrow = new Uint8Array(w * h);
-    scanRuns(d, GAP, mark);          // the alley candidates, exactly as before
-    scanRuns(sq, NARROW, narrow);    // ...of which only the genuinely narrow ones survive
-    for (let p = 0, q = 3; p < mark.length; p++, q += 4) {
-      if (!mark[p]) continue;
-      // a chamfer wedge is opaque in the square stamp and void in the rounded one: it is a corner
-      // bitten out of a hull that `mark` already vouched for as enclosed, so it keeps its backing
-      // (a coastline chamfer is not enclosed, never enters `mark`, and so still shows sky).
-      if (!narrow[p] && !sq[q]) mark[p] = 0;
-    }
-    const out = canvas(CW, CH), og = out.getContext('2d');
-    const oi = og.createImageData(CW, CH), od = oi.data;
-    for (let y = 0; y < CH; y++) {
-      const src = (y + M) * w + M;
-      for (let x = 0; x < CW; x++) {
-        if (!mark[src + x]) continue;
-        const q = ((y * CW) + x) << 2;
-        od[q] = 12; od[q + 1] = 11; od[q + 2] = 9; od[q + 3] = 255;
-      }
-    }
-    og.putImageData(oi, 0, 0);
-    b.globalCompositeOperation = 'destination-over';
-    b.drawImage(out, VX, VY);
-    b.globalCompositeOperation = 'source-over';
   }
 
   /* ORDERED DITHER — the light map is the one surface still painted in smooth alpha falloff,
@@ -5301,12 +2505,11 @@ const StationBake = (() => {
     // (the chunks one bakeIncremental call bakes share them: one geometry, one set of knobs, nothing changes in between)
     if (geo !== sharedGeo) {
       wallPalCache = null;   // per-room wall palettes are derived from THIS geometry — never reuse across bakes
-      hullPalCache = null;   // ...and so are the per-room exterior shells
+      resetHullPalCache();   // ...and so are the per-room exterior shells
     }
     // the rendered face strips the curved surfaces sample: kept while nothing they are rendered from has changed (STRIPS
     // OUTLIVE A BAKE)
-    const st = stripToken();
-    if (st !== stripCacheToken || (stripCache && stripCache.size > 96)) { stripCache = null; stripCacheToken = st; }
+    syncStripCache();
     viewportRects = [];    // ...and so are the window holes the wall pass punches
     crownRects = [];       // ...and the crown rects the ambient cut reads back
     cornerFaceRects = [];  // actual curved wall pixels, shared with the light receiver
@@ -5367,70 +2570,17 @@ const StationBake = (() => {
     return path;
   }
 
-  // Navigation fixtures sit in the flat front armour panels. Keep them well
-  // clear of corner bevels, corridor mouths, panel seams and the wall crown.
-  // Validate the entire housing since neighbouring rooms can hide a panel.
-  function hullNavLights(baseCv, interiorCv, preInside) {
-    const result = [];
-    // Navigation hardware belongs to spacecraft cladding, not masonry, timber,
-    // plaster, glass buildings or hedges. Filter before joining facade runs so
-    // an adjacent spacecraft room cannot place a beacon on a civilian shell.
-    const spacecraft = new Set(['station', 'monocoque', 'thermal', 'heatsink', 'truss', 'louver', 'ceramic']);
-    const eligible = G.allRects.filter(r => !G.isCorridor(r.z) && spacecraft.has(hullMatOf(r.z)));
-    if (!eligible.length) return result;
-    if (!baseCv.getContext('2d').getImageData) return result;
-    const base = baseCv.getContext('2d').getImageData(0,0,CW,CH).data;
-    const inside = preInside || interiorCv.getContext('2d').getImageData(0,0,CW,CH).data;
-    const skirt = Math.max(4,Math.round(WALL.skirt));
-    const onShell = (x,y) => {
-      for(let yy=y-2;yy<=y+2;yy++)for(let xx=x-2;xx<=x+2;xx++) {
-        const px=xx-VX, py=yy-VY;
-        if(px<0||py<0||px>=CW||py>=CH)return false;
-        const i=(py*CW+px)*4+3;
-        if(base[i]<250||inside[i]>0)return false;
-        const tx=Math.floor(xx/T),ty=Math.floor(yy/T);
-        if(tx>=0&&ty>=0&&tx<G.COLS&&ty<G.ROWS&&G.zoneGrid[G.idx(tx,ty)]!=null)return false;
-      }
-      return true;
-    };
-    // Adjacent room rectangles can form one continuous facade; do not double
-    // the lamps merely because the builder split that room into two shapes.
-    const fronts=[];
-    for(const r of eligible.slice().sort((a,b)=>a.y2-b.y2||a.x1-b.x1)){
-      const previous=fronts[fronts.length-1];
-      if(previous&&previous.y2===r.y2&&r.x1<=previous.x2+1)previous.x2=Math.max(previous.x2,r.x2);
-      else fronts.push({x1:r.x1,x2:r.x2,y2:r.y2});
-    }
-    for(const r of fronts) {
-      if(skirt<24)continue;
-      const left=(r.x1+1)*T+8,right=r.x2*T-8;
-      if(right-left<10)continue;
-      // Centre the housing between the strake's rivet lip and its lower seam.
-      const y=(r.y2+1)*T+pad+STRAKE+6;
-      const centres=[];
-      for(let x=19+Math.ceil((left-19)/28)*28;x<=right;x+=28)if(onShell(x,y))centres.push(x);
-      const targets=right-left>=100?[left+(right-left)*0.25,left+(right-left)*0.75]:[(left+right)/2];
-      for(let i=0;i<targets.length;i++){
-        const x=centres.slice().sort((a,b)=>Math.abs(a-targets[i])-Math.abs(b-targets[i]))
-          .find(x=>!result.some(l=>Math.hypot(l.x-x,l.y-y)<36));
-        if(x==null)continue;
-        result.push({x,y,red:targets.length>1&&i===0,phase:((x*37+y*61)%100+100)%100/100});
-      }
-    }
-    return result;
-  }
-
-  // `chunk`: a BUILD MODE chunk keeps only its canvases and lists (bakeChunk) — the nav lights, interior clip path and door
+  // `chunk`: a BUILD MODE chunk keeps only its canvases and lists (bakeChunk) — the interior clip path and door
   // occluders are whole-station parts (stitchWhole builds them from the stitched pixels), so a chunk skips their readbacks
   function bakeViewport(geo, viewport, chunk) {
     if (!setBakeState(geo, viewport)) return blankBake(geo);
     const baseCv = buildBase();
     const { lightCv, interiorCv, flickers, lamps } = buildLightMap();
     const inside = !chunk && interiorCv.getContext('2d').getImageData ? interiorCv.getContext('2d').getImageData(0, 0, CW, CH).data : null;
-    const navLights = chunk ? [] : hullNavLights(baseCv, interiorCv, inside), interiorPath = chunk ? null : interiorLightPath(interiorCv, inside);
+    const interiorPath = chunk ? null : interiorLightPath(interiorCv, inside);
     const doorOccluders = chunk ? [] : buildDoorOccluders(baseCv);
-    return { baseCv, lightCv, interiorCv, interiorPath, navLights, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin, flickers, lamps, wallFixtures,
-      viewport: viewport || { x: 0, y: 0, w: geo.W, h: geo.H }, doorRecords: doorOcclusion, glassRects: viewportRects };
+    return { baseCv, lightCv, interiorCv, interiorPath, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin, flickers, lamps, wallFixtures,
+      doorFrames: geo.doorFrames, viewport: viewport || { x: 0, y: 0, w: geo.W, h: geo.H }, doorRecords: doorOcclusion, glassRects: viewportRects };
   }
 
   /* THE WHOLE STATION IS ITS CHUNKS, STITCHED (2026-10-14, the busy-station walk). BUILD MODE's first edit cuts the chunks
@@ -5661,6 +2811,27 @@ const StationBake = (() => {
     if ((!reuse || everything) && visible) dirty = dirty.filter(d => visibleKeys.has(d.key));
     // with no viewport the caller wants the whole floor, like a cold bake: chunks a grown frame dropped or added fill in too
     if (grown && !visible) for (const d of dirtyChunks(geo, [])) if (!chunkMap.has(d.key) && !dirty.some(x => x.key === d.key)) dirty.push(d);
+    // A local edit can change the status of a whole opening. Invalidate its
+    // old and new spans, even at the far shoulder. Reusable frames share an
+    // origin. Leave any extra off-screen chunks to the normal pan-in path.
+    const before = previous?.doorFrames, after = geo.doorFrames;
+    if (reuse && dirty.length && dirtyRects?.length && before && after && before !== after) {
+      const changed = [];
+      const difference = (a, b) => {
+        for (const key of a) if (!b.has(key)) {
+          const [x,y,u,v] = key.split(',').map(Number), {tx,ty} = geo.origin;
+          changed.push({x1:x+tx, y1:y+ty, x2:u+tx, y2:v+ty});
+        }
+      };
+      difference(before, after); difference(after, before);
+      if (changed.length) {
+        const covered = new Set(dirty.map(d => d.key));
+        for (const d of dirtyChunks(geo, changed)) if (!covered.has(d.key)) {
+          if (visible && !visibleKeys.has(d.key)) chunkMap.delete(d.key);
+          else dirty.push(d);
+        }
+      }
+    }
     const bakedNow = [];
     for (const d of dirty) { const c = bakeChunk(geo, d.cx, d.cy, generation); chunkMap.set(d.key, c); bakedNow.push(c); }
     const requiredKeys = new Set(dirty.map(d => d.key));
@@ -5688,7 +2859,11 @@ const StationBake = (() => {
     return {
       chunked: true, chunks, chunkMap, chunkPx: CHUNK_PX, generation,
       W: geo.W, H: geo.H, origin: geo.origin, flickers: lists(), lamps: lists('lamps'),
-      wallFixtures: lists('wallFixtures'),
+      wallFixtures: lists('wallFixtures'), doorFrames: geo.doorFrames,
+      // Each bake emits every corridor mouth. Only the latest masks describe
+      // this layout, even when a distant chunk still carries an older width.
+      mouthRecords: bakedNow.length ? (bakedNow[0].doorRecords || []).filter(d => !d.wall)
+        : previous?.mouthRecords || previous?.doorRecords?.filter(d => !d.wall) || [],
       stats: { chunkCount: chunks.length, rebakedChunks: dirty.length + visibleBaked, reusedChunks: reuse ? Math.max(0, chunks.length - dirty.length - visibleBaked) : 0,
         dirtyChunks: dirty.map(d => d.key), visibleChunks: visible ? Array.from(visibleKeys) : null,
         evictedChunks: pruned.evicted, fullReset: !reuse }
@@ -5700,7 +2875,7 @@ const StationBake = (() => {
      had just painted every chunk of it. When its chunk set covers the floor exactly — every chunk present, in this frame,
      each showing the wall-fixture housings this floor's plan puts in its rect NOW (furniture reaches the bake only
      through that plan; every other edit re-baked the chunks it reaches) — the chunks are stitched into one whole-station bake instead: 1:1 copies of their canvases and dense plates, plus the
-     parts only a whole bake has (door occluders, nav lights, the interior clip), built from the stitched pixels. Anything
+     parts only a whole bake has (door occluders and the interior clip), built from the stitched pixels. Anything
      less returns null and the world bakes as before. */
   // the housings a bake paints into one chunk rect (WorldSurface.paintFixtures' own cull), as a comparable key
   const paintedIn = (fx, c) => (fx || []).filter(f => !(f.fixtureX + 5 <= c.x || f.fixtureX - 5 >= c.x + c.w || f.fixtureY + 6 <= c.y || f.fixtureY - 2 >= c.y + c.h))
@@ -5724,15 +2899,16 @@ const StationBake = (() => {
     if (typeof IndustrialTextures !== 'undefined' && IndustrialTextures.stitchBase &&
       !IndustrialTextures.stitchBase(baseCv, cells.map(c => ({ cv: c.baseCv, x: c.x, y: c.y })))) return null;
     const seen = new Set(), unique = (list, key) => list.filter(d => { const k = key(d); if (seen.has(k)) return false; seen.add(k); return true; });
-    doorOcclusion = unique([].concat(...cells.map(c => c.doorRecords)), d => 'd' + d.x + ',' + d.y + ',' + d.w + ',' + d.h + ',' + d.sortY);
+    doorOcclusion = unique([].concat(...cells.map(c => c.doorRecords)).filter(d => d.wall), d => 'd' + d.x + ',' + d.y + ',' + d.w + ',' + d.h + ',' + d.sortY);
+    doorOcclusion.push(...baked.mouthRecords);
     viewportRects = unique([].concat(...cells.map(c => c.glassRects)), v => 'g' + v.x + ',' + v.y + ',' + v.w + ',' + v.h);
     lampPos = []; wallFixtures = plan;
     const inside = interiorCv.getContext('2d').getImageData ? interiorCv.getContext('2d').getImageData(0, 0, W, H).data : null;
-    const navLights = hullNavLights(baseCv, interiorCv, inside), interiorPath = interiorLightPath(interiorCv, inside);
+    const interiorPath = interiorLightPath(interiorCv, inside);
     const doorOccluders = buildDoorOccluders(baseCv);
-    return { baseCv, lightCv, interiorCv, interiorPath, navLights, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin,
+    return { baseCv, lightCv, interiorCv, interiorPath, doorOccluders, W: geo.W, H: geo.H, origin: geo.origin,
       flickers: baked.flickers, lamps: baked.lamps, wallFixtures, viewport: { x: 0, y: 0, w: geo.W, h: geo.H },
-      doorRecords: doorOcclusion, glassRects: viewportRects, stitched: true };
+      doorFrames: geo.doorFrames, doorRecords: doorOcclusion, glassRects: viewportRects, stitched: true };
   }
 
   function drawBase(ctx, baked, ox, oy, visibleRect) {
@@ -5791,42 +2967,6 @@ const StationBake = (() => {
     } finally { T = prevT; viewportRects = prevRects; }
   }
 
-  /* HULL SAMPLE — the exterior counterpart of sampleWall, and the one that has to work hardest,
-     because a hull's identity is split across two surfaces that never touch: the plate ring seen
-     from above and the skirt seen face-on. A chip showing only the ring would promise the wrong
-     material entirely (TIMBER's ring and CLAPBOARD's are near-identical; their skirts are not).
-     So the chip paints BOTH, stacked: the dressed plate on top, its rim, then the real band ramp
-     below it — the same recipe output the station bakes, never a hand-drawn mock.
-     `base` may be null, which is the honest way to ask for the shell's own tone. */
-  function sampleHull(ctx, matId, base, cols, height, tile) {
-    const recipe = HULL_RECIPES[matId] || hullStation;
-    const prevT = T;
-    T = tile || 12;
-    try {
-      const pal = hullPalOf(HULL_RECIPES[matId] ? matId : 'station', base);
-      const w = cols * T, h = Math.max(12, height || 30);
-      const ringH = Math.max(6, Math.min(12, Math.round(h * 0.38)));
-      ctx.fillStyle = pal.base; ctx.fillRect(0, 0, w, ringH);
-      if (recipe.dress) recipe.dress(ctx, pal, 0, 0, w, ringH);
-      if (recipe.rim) recipe.rim(ctx, pal, 0, 0, w, ringH);
-      /* the skirt, resolved from the SAME band list the bake stamps. A band at dy owns the rows
-         between its own dy and the next smaller one, so painting them in order — each as a rect
-         from the ring down to its dy — reproduces the stack exactly (see the SKIRT BANDS note). */
-      const skirtH = h - ringH;
-      const bands = fadeBands((recipe.bands || rampBands)(pal, skirtH), skirtH);
-      for (const [dy, c] of bands) {
-        const d = Math.max(1, Math.min(skirtH, Math.round(dy)));
-        ctx.fillStyle = c; ctx.fillRect(0, ringH, w, d);
-      }
-      // veins belong to the skirt ONLY — in the bake they are source-atop on the skirt canvas and
-      // cannot reach the plate. Unclipped here they'd streak the ring with the skirt's rhythm.
-      if (recipe.veins) {
-        ctx.save(); ctx.beginPath(); ctx.rect(0, ringH, w, skirtH); ctx.clip(); ctx.translate(0, ringH);
-        recipe.veins(ctx, pal, w, skirtH, 0, 0);
-        ctx.restore();
-      }
-    } finally { T = prevT; }
-  }
 
   /* THE SEAM LAW, readable without a canvas — the exact classifier every paint pass consults, so a
      test of it cannot drift from what the bake actually does. Returns the 'x,y,side' keys of every
@@ -5834,7 +2974,14 @@ const StationBake = (() => {
      doorway and keeps its sill, track, guide ticks and light spill. */
   const seamOpenJoins = geo => [...classifyJoins(geo)].sort();
 
-  return { bake, bakeIncremental, stitchWhole, dirtyChunks, visibleChunks, missingVisibleChunks, drawBase, drawLight, sampleMaterial, sampleWall, sampleHull, seamOpenJoins, wallFloorShadow, CHUNK_PX, LIGHT, WALL, DEPTH, SHAPE, get HULL_EXPOSURE() { return hullLit(); }, hullRampExposure };
+  // A close view reuses the real paint, materials and plate phase without
+  // touching shared bake state, building lights or reading back the hull.
+  function paintDeckDetail(ctx, geo, rect) {
+    if (!nextSurfaces() || geo.TILE !== T || !rect) return false;
+    bakeDeck(ctx, rect, rect, geo);
+    return true;
+  }
+  return { bake, paintDeckDetail, bakeIncremental, stitchWhole, dirtyChunks, visibleChunks, missingVisibleChunks, drawBase, drawLight, sampleMaterial, sampleWall, sampleHull, seamOpenJoins, wallFloorShadow, CHUNK_PX, LIGHT, WALL, DEPTH, SHAPE, get HULL_EXPOSURE() { return hullLit(); }, hullRampExposure };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = StationBake;

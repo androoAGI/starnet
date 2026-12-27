@@ -97,6 +97,9 @@
     o = o || {};
     const held = o.held || null;
     const bal = (o.balanceUsd == null || o.balanceUsd === '') ? NaN : Number(o.balanceUsd);
+    if (o.exhausted && held && held.localOnly && bal === 0) {
+      return { transient: true, code: 'managed_credit_pending', message: 'Another run just reserved the remaining StarNet credits on this station. Try again in a moment.' };
+    }
     if (o.exhausted && held && held.counted === true && held.runs > 0 && held.usd > 0 && isFinite(bal) && bal + held.usd > 0) {
       const n = Math.floor(held.runs);
       return { transient: true, code: 'managed_credit_held', message: 'Managed credits are held — your StarNet balance is held by ' + n + ' running StarNet run' + (n === 1 ? '' : 's') +
@@ -104,8 +107,15 @@
         ' to finish, lower PER RUN in SETTINGS › USAGE so runs can share the balance, or top up under SETTINGS → AI & MODELS.' };
     }
     if (o.exhausted) return { transient: false, code: 'managed_credit', message: 'Out of managed credit — add credits in the STORE to keep running (or connect your own provider key).' };
-    if (o.linkRefused) return { transient: false, code: 'managed_credit_link', message: 'Managed credits are unavailable — your StarNet account refused this station\'s link (it was unlinked, or belongs to another account). Relink it under SETTINGS → AI & MODELS → STARNET MANAGED (or use your own provider key).' };
+    if (o.linkRefused) return { transient: false, code: 'managed_credit_link', message: 'Managed credits are unavailable — your StarNet account refused this station\'s link (it was unlinked, or belongs to another account). Relink it under SETTINGS → AI & MODELS → STARNET CREDITS (or use your own provider key).' };
     return { transient: true, code: 'managed_credit_unavailable', message: 'Managed credits are unavailable right now — the credits service did not answer (try again, or use your own provider key).' };
+  }
+
+  // The relay uses one refusal for both an empty wallet and a wallet with no funds free.
+  // Preserve the refusal and its retry policy. Only the balance at admission is known.
+  function fundedRelayError(payload) {
+    if (payload.failureCode !== 'billing' || !/http 402\b.*\binsufficient StarNet credits\s*$/i.test(payload.message)) return payload;
+    return Object.assign({}, payload, { message: payload.message + '. This run started with a positive StarNet balance. Other calls may still be using it. Refresh your balance under SETTINGS → AI & MODELS.' });
   }
 
   // a stored override is only honoured if it's a finite number >= 0 (0 = explicit "no cap"). Anything else is junk
@@ -182,5 +192,5 @@
     return out;
   }
 
-  return { KEYS, CAP_MAX, DEFAULT_PER_DAY_USD, DEFAULT_MANAGED_PER_RUN_USD, shippedDefaults, resolveCaps, validateOverridesPatch, cleanOverrides, raisedLimits, managedRunCapUsd, managedCapIsBalance, managedRefusalMessage };
+  return { KEYS, CAP_MAX, DEFAULT_PER_DAY_USD, DEFAULT_MANAGED_PER_RUN_USD, shippedDefaults, resolveCaps, validateOverridesPatch, cleanOverrides, raisedLimits, managedRunCapUsd, managedCapIsBalance, managedRefusalMessage, fundedRelayError };
 });

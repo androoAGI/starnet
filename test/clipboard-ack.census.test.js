@@ -144,6 +144,7 @@ function census() {
      say: the control's success words. EVERY occurrence of them in the control's window must sit on a line where the resolved
           `ok` comes first (`ok ? …`, `if (ok) …`, `painter(btn, ok)`), so no path says them without the clipboard's yes.  */
   const CONTROLS = [
+    ['app/workhome.js', 'U.copyText(text).then(ok => {', "'COPIED'"],
     ['app/app.js', 'U.copyText(cmd).then(done);', "'✓ COPIED'"],                                                     // COPY INSTALL COMMAND (Claude CLI)
     ['app/app.js', 'Diag.copy({ notify: false, context: { kind: diagnosis.code', "'✓ RECOVERY DETAILS COPIED'"],        // unreachable gate: recovery details
     ['app/chat.js', "if (codeEl) copyText(codeEl.textContent || '').then(ok => showCopyResult(codeBtn, ok));", 'showCopyResult(codeBtn, ok)'],   // workflow-panel markdown code copy
@@ -155,6 +156,7 @@ function census() {
     ['app/chat.js', 'Diag.copy({ notify: false, context: context, onDone: (ok, text) => {', "'✓ diagnostics copied — paste into your report'"],   // a failed turn's diagnostics
     ['app/chat.js', 'copyText(h[i].content).then(ok =>', "'copied the last reply'"],                                    // /copy (the last reply)
     ['app/crtlab.js', 'U.copyText(txt).then(ok =>', "'copied ✓'"],                                                      // CRT lab: COPY VALUES
+    ['app/crtlab.js', 'U.copyText(current).then(ok =>', "ok ? 'COPIED'"],                                               // Dock preview settings
     ['app/diagnostics.js', 'copyToClipboard(t).then(ok => {', "'✓ copied'"],                                            // the shown report's copy again
     ['app/diagnostics.js', 'const okP = copyDeferred(textP);', 'ok ? okMsg'],                                            // Diag.copy's own toast
     ['app/group-chat.js', 'U.copyText(content).then(done);', "'copied'"],                                               // group chat: copy message
@@ -166,7 +168,8 @@ function census() {
     ['app/stationui.js', 'U.copyText(block).then(ok => {', "'copied ✓'"],                                               // the dossier's copy briefing
     ['app/windows/connectors.js', 'U.copyText(path).then(ok =>', "'Path copied to your clipboard.'"],                  // plugins: where is the folder
     ['app/windows/connectors.js', 'U.copyText(device.userCode).then(ok =>', "'COPIED'"],                               // GitHub device code: COPY CODE
-    ['app/windows/connectors.js', 'U.copyText(copyBtn.dataset.ccCopy).then(ok => {', "'COPIED'"],                      // catalog card: COPY
+    ['app/windows/connectors.js', 'U.copyText(text).then(ok => {', "'COPIED'"],                                     // copyCode: the catalog card's COPY and Spotify's
+    ['app/windows/messaging.js', 'U.copyText(cmd).then(ok =>', "'COPIED'"],                                          // CHANNELS: the pairing message of step 3
     ['app/workflowpanel.js', 'U.copyText(v).then(ok => {', "'COPIED'"]                                                   // a line trigger's copy key
   ];
   const PAINTERS = [['app/chat.js', 'function showCopyResult(btn, ok) {', "'Copied'"]];   // the one result painter chat.js hands its boolean to

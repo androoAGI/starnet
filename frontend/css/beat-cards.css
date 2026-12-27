@@ -81,6 +81,8 @@ body #chat-panel .choice-row .choice.quiet { color: var(--text); opacity: 1; }
 body #chat-panel :is(.cmsg.turnin,.cmsg.nudge,.cmsg.consent,.dg-inspect) .consent-btn:disabled {
   color: var(--text); opacity: .55; cursor: default; background: transparent; box-shadow: none;
 }
+/* a finished build's card cuts at its own edge, and the note field runs up to it: its ring lies on the field, not outside it */
+body #chat-panel .cmsg.turnin.workshop-return .turnin-edit:focus-visible { outline-offset: -2px !important; }
 body #chat-panel :is(.cmsg.turnin,.cmsg.nudge,.cmsg.consent,.choice-row) :is(button,input,textarea):focus-visible {
   outline: 2px solid var(--ph); outline-offset: 3px;
 }
@@ -127,6 +129,52 @@ body #chat-panel .workshop-return .ws-plan {
   padding: 10px 12px; border-left: 2px solid rgba(var(--gold-rgb),.5);
   background: rgba(var(--ph-rgb),.04); border-radius: 0 5px 5px 0;
 }
+/* The away-work card (2026-12-09): one head block (who · when · kind, the title, ONE plain lead line, the goal it serves,
+   the honest test state), then the keys, then sentence-case folds. No uppercase section heads, no bullet walls. */
+body #chat-panel .workshop-return .ws-cardhead { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+body #chat-panel .workshop-return .ws-eyebrow {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+  font-size: var(--sn-type-meta) !important; line-height: 1.35; letter-spacing: .3px; color: var(--text);
+}
+body #chat-panel .workshop-return .ws-eyebrow .ws-who { color: var(--ph-bright); }
+body #chat-panel .workshop-return .ws-eyebrow .ws-when::before { content: '· '; opacity: .7; }
+body #chat-panel .workshop-return .ws-eyebrow .ws-kindchip { margin: 0; text-transform: none; letter-spacing: .3px; padding: 1px 7px; }
+body #chat-panel .workshop-return .ws-lead {
+  font-size: var(--sn-type-prose) !important; line-height: 1.5; color: var(--ph-bright); text-wrap: pretty; margin-top: 2px;
+}
+body #chat-panel .workshop-return .ws-goal {
+  font-size: var(--sn-type-control) !important; line-height: 1.45; color: var(--text); text-wrap: pretty;
+}
+body #chat-panel .workshop-return .ws-goal .ws-goal-k { color: var(--gold); }
+body #chat-panel .workshop-return .ws-goal .ws-goal-v { color: var(--ph-bright); }
+body #chat-panel .workshop-return .ws-folds { display: flex; flex-direction: column; gap: 0; margin-top: -2px; }
+body #chat-panel .workshop-return .ws-fold { min-width: 0; border-top: 1px solid var(--beat-edge); }
+body #chat-panel .workshop-return .ws-fold:first-child { border-top: 0; }
+body #chat-panel .workshop-return .ws-fold > summary {
+  cursor: pointer; padding: 7px 0; font-size: var(--sn-type-meta) !important; line-height: 1.35; letter-spacing: .3px; color: var(--ph);
+}
+body #chat-panel .workshop-return .ws-fold > summary:hover { color: var(--ph-bright); }
+body #chat-panel .workshop-return .ws-fold > summary:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
+body #chat-panel .workshop-return .ws-fold[open] { padding-bottom: 10px; }
+body #chat-panel .workshop-return .ws-fold-text {
+  font-size: var(--sn-type-control) !important; line-height: 1.5; color: var(--text); text-wrap: pretty;
+}
+body #chat-panel .workshop-return .ws-fold-text + .ws-fold-text { margin-top: 6px; }
+body #chat-panel .workshop-return .ws-check {
+  padding: 6px 10px; font-size: var(--sn-type-control) !important; line-height: 1.45; color: var(--text);
+  border-left: 2px solid rgba(var(--ph-rgb), .28); text-wrap: pretty;
+}
+body #chat-panel .workshop-return .ws-check + .ws-check { margin-top: 4px; }
+body #chat-panel .workshop-return .ws-fold .ws-flist { display: flex; flex-direction: column; }
+body #chat-panel .workshop-return .ws-fold .ws-files { margin-top: 8px; }
+body #chat-panel .workshop-return .ws-fold-text.ws-because { font-style: normal; }
+body #chat-panel .workshop-return .ws-because-k { color: var(--ph); }
+/* what the key will do: one quiet line over the keys, not a boxed callout (the keys are the loud part) */
+body #chat-panel .workshop-return .ws-plan.ws-line {
+  padding: 0; border: 0; background: none; border-radius: 0;
+  font-size: var(--sn-type-control) !important; line-height: 1.45; color: var(--text); text-wrap: pretty;
+}
+body #chat-panel .workshop-return .ws-fold.ws-note .ws-msg { margin: 2px 0 0; }
 @media (max-width: 520px) {
   body #chat-panel .cmsg:is(.turnin,.nudge,.consent) { padding: 12px; }
 }
@@ -299,10 +347,10 @@ body .task-conversation .consent-btn.tc-shortcut[aria-pressed=true] { color: var
 /* the pixel face draws "fi" as a broken ligature ("frst", "defned"): COMMS reads letter by letter */
 body #chat-panel { font-variant-ligatures: none; }
 /* ONE disclosure marker on every card: the folds draw the same ▸ / ▾ the "Show the whole question" key does */
-body #chat-panel :is(.cq-why, .tc-why, .tc-draft, .tc-understanding, .tc-receipt, .consent-payload) > summary { list-style: none; text-wrap: pretty; }
-body #chat-panel :is(.cq-why, .tc-why, .tc-draft, .tc-understanding, .tc-receipt, .consent-payload) > summary::-webkit-details-marker { display: none; }
-body #chat-panel :is(.cq-why, .tc-why, .tc-draft, .tc-understanding, .tc-receipt, .consent-payload) > summary::before { content: '▸ '; }
-body #chat-panel :is(.cq-why, .tc-why, .tc-draft, .tc-understanding, .tc-receipt, .consent-payload)[open] > summary::before { content: '▾ '; }
+body #chat-panel :is(.cq-why, .tc-why, .tc-draft, .tc-understanding, .tc-receipt, .consent-payload, .ws-fold) > summary { list-style: none; text-wrap: pretty; }
+body #chat-panel :is(.cq-why, .tc-why, .tc-draft, .tc-understanding, .tc-receipt, .consent-payload, .ws-fold) > summary::-webkit-details-marker { display: none; }
+body #chat-panel :is(.cq-why, .tc-why, .tc-draft, .tc-understanding, .tc-receipt, .consent-payload, .ws-fold) > summary::before { content: '▸ '; }
+body #chat-panel :is(.cq-why, .tc-why, .tc-draft, .tc-understanding, .tc-receipt, .consent-payload, .ws-fold)[open] > summary::before { content: '▾ '; }
 /* no orphan word on its own line under a hint or a question */
 body #chat-panel :is(.cq-hint, .tc-hint, .cq-text, .tc-question) { text-wrap: pretty; }
 /* the reason and the draft fold under labelled lines: the question and the answer box lead the card */

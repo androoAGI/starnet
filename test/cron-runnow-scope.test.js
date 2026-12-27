@@ -23,10 +23,10 @@ const RUN_NOW_SRC = sidecarTopLevelFunction('handleCronRun');
 const LINE = (/\n  cronDriver\.leases\.set\(job\.id, \{ runId: runId,[^\n]*\);/.exec(RUN_NOW_SRC) || [''])[0];
 A.ok(/cronDriver\.leases\.set\(job\.id, \{ runId: runId,/.test(LINE), 'fixture: Run Now\'s lease line is sliced from handleCronRun');
 
-function rig() {
+function rig(once) {
   let clock = FIRED;
-  const job0 = cronStore.makeJob({ id: 'rn', prompt: 'post the weekly update', agentId: 'agent', schedule: cron.parseSchedule('every 1d', T0) }, { id: 'rn', now: T0 });
-  let store = [Object.assign({}, job0, { enabled: true, nextRunAt: new Date(T0 + 12 * 60 * MIN).toISOString() })];
+  const job0 = cronStore.makeJob({ id: 'rn', prompt: 'post the weekly update', agentId: 'agent', schedule: cron.parseSchedule(once ? 'in 4m' : 'every 1d', T0) }, { id: 'rn', now: T0 });
+  let store = once ? [job0] : [Object.assign({}, job0, { enabled: true, nextRunAt: new Date(T0 + 12 * 60 * MIN).toISOString() })];
   const fires = [];
   let n = 0;
   const driver = makeCronDriver({
@@ -92,6 +92,27 @@ function rig() {
   r.driver.applyTick(r.now());
   A.eq(r.fires.length, 2, 'liveness: its retry fired');
   A.eq(r.fires[1].idempotencyScope, first.idempotencyScope, 'liveness: the scheduled retry keeps its first fire\'s scope');
+}
+
+// A one-shot pressed during backoff is an attempt of its only occurrence (cron-store markRun).
+{
+  const r = rig(true);
+  r.set(Date.parse(r.getJob().nextRunAt));
+  r.driver.applyTick(r.now());
+  const fire = r.fires[0];
+  const transient = { reason: 'error', errMsg: 'temporarily unavailable', transient: true, usd: 0 };
+  r.driver.settleRun('rn', fire.runId, transient, null);
+  const waiting = r.getJob();
+  A.ok(waiting.retryCount === 1 && Date.parse(waiting.nextRunAt) > FIRED, 'fixture: the press is inside the backoff');
+  r.set(FIRED);
+  A.eq(r.press('press-retry'), fire.idempotencyScope, 'the manual retry uses the scheduled scope while it runs, before settlement');
+  r.driver.settleRun('rn', 'press-retry', transient, null);
+  r.set(Date.parse(r.getJob().nextRunAt));
+  r.driver.applyTick(r.now());
+  A.eq(r.fires[1].idempotencyScope, fire.idempotencyScope, 'the following scheduled retry keeps that scope too');
+  for (const patch of [{ retryCount: 0 }, { lastRunAt: new Date(T0).toISOString() }, { schedule: { kind: 'interval' } }, { occurrenceScope: 'cron:other:1' }]) {
+    A.eq(routineRunIdentity({ ...waiting, ...patch }, FIRED).idempotencyScope, 'cron:rn:' + FIRED, 'only this one-shot pending its own retry reuses a scope: ' + JSON.stringify(patch));
+  }
 }
 
 A.report('cron-runnow-scope');

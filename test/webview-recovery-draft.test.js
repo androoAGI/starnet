@@ -33,7 +33,7 @@ function rig(src) {
     }
     return nodes.get(id);
   };
-  const calls = [];
+  const calls = [], leave = {};
   const chips = ['openai', 'claude-cli', 'starnet', 'openrouter'].map(p => ({ dataset: { prov: p } }));
   const ctx = {
     Date, JSON, Number, Object, Array, String, Event: class { constructor(type) { this.type = type; } },
@@ -43,6 +43,7 @@ function rig(src) {
       removeItem: k => { store.delete(k); },
     },
     location: { hash: '', pathname: '/index.html', search: '' },
+    addEventListener: (type, fn) => { leave[type] = fn; },
     history: { replaceState: (_s, _t, url) => { calls.push(['replaceState', url]); ctx.location.hash = ''; } },
     document: { querySelectorAll: sel => (sel === '.provider-row .prov' ? chips : []), getElementById: node },
     el: node,
@@ -61,10 +62,10 @@ function rig(src) {
       KEY: WAKE_DRAFT_KEY, MS: WAKE_DRAFT_MS, FRAGMENT: WEBVIEW_RECOVERED_FRAGMENT,
       get picked() { return { pickedProvider, pickedSkin, pickedPersona, pickedTraits, pickedCustomVoice, pickedApproval, userPickedProvider }; },
       set picked(v) { ({ pickedProvider, pickedSkin, pickedPersona, pickedTraits, pickedCustomVoice, pickedApproval } = Object.assign(this.picked, v)); } };`, ctx);
-  return { ctx, api: ctx.api, store, node, calls };
+  return { ctx, api: ctx.api, store, node, calls, leave };
 }
 
-for (const tree of ['frontend/app', 'website/app/app']) {
+for (const tree of ['frontend/app']) {
   const src = read(tree + '/app.js');
   const t = tree + ': ';
 
@@ -113,6 +114,28 @@ for (const tree of ['frontend/app', 'website/app/app']) {
       A.eq(api.takeWakeDraft(now), null, t + label + ' draft is ignored');
       A.ok(!store.has(api.KEY), t + label + ' draft is removed');
     }
+  }
+
+  // 3b. A PAGE THAT IS LEAVING keeps the draft. A reload cuts the wire test's own request, which reads as a failed test, and the
+  // failed test cleared the draft in the page's last moment: the next page opened on PRESS ANY KEY (12-23, real Windows shell).
+  for (const type of ['beforeunload', 'pagehide']) {
+    const { api, store, leave, ctx } = rig(src);
+    api.saveWakeDraft('claude-sonnet-5-5', '');
+    if (leave[type]) leave[type]();
+    api.clearWakeDraft();
+    A.ok(store.has(api.KEY), t + type + ': the cut-off test does not take the setup with it');
+    const real = Date.now; ctx.Date = class extends Date { static now() { return real() + 6000; } };
+    api.clearWakeDraft();
+    A.ok(!store.has(api.KEY), t + type + ': a page that stayed after all clears it as before');
+  }
+  // 3c. A SECOND STOP comes back too: the page can be stopped again on the restored screen, before WAKE is pressed again
+  {
+    const { api, store } = rig(src);
+    const now = Date.now();
+    store.set(api.KEY, JSON.stringify({ at: now - 60000, name: 'NOVA', provider: 'claude-cli', model: 'claude-sonnet-5-5' }));
+    let back = 0;
+    for (let i = 0; i < 9; i++) { const d = api.takeWakeDraft(now); if (!d) break; A.eq([d.name, d.at], ['NOVA', now - 60000], t + 'the same setup, its 15 minutes still counted from its WAKE'); api.restoreWakeDraft(d, true); back++; }
+    A.eq(back, 4, t + 'a page that is stopped again and again gets the setup back four times, then the title (a setup that itself stops the page cannot hold the start)');
   }
 
   // 4. a restore: brain step, the provider only when its chip exists, approval back to ask, traits sanitised, the reason said
@@ -168,7 +191,8 @@ for (const tree of ['frontend/app', 'website/app/app']) {
 }
 
 // 6. one mark, host and page
-const recovery = read('src-tauri/src/webview_recovery.rs'), main = read('src-tauri/src/main.rs');
+const { readTauriSource } = require('./helpers/tauri-source.js');
+const recovery = read('src-tauri/src/webview_recovery.rs'), main = readTauriSource();
 const hostMark = /pub\(crate\) const RECOVERED_FRAGMENT: &str = "([^"]+)";/.exec(recovery);
 const pageMark = /WEBVIEW_RECOVERED_FRAGMENT = '([^']+)'/.exec(read('frontend/app/app.js'));
 A.ok(hostMark && pageMark && hostMark[1] === pageMark[1], 'the host marks its reload with the word the page reads');

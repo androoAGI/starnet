@@ -6,6 +6,7 @@ const path = require('path');
 const A = require('./_assert.js');
 const { makeWorkspaceLease } = require('../sidecar/workspace-lease.js');
 const { makeAgentLifecycle } = require('../sidecar/agent-lifecycle.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 (async () => {
   let active = 0;
@@ -50,23 +51,23 @@ const { makeAgentLifecycle } = require('../sidecar/agent-lifecycle.js');
     'agent deletion reserves the lifecycle before archive');
   A.ok(/agentLifecycle\.canStart\(agentId\)[\s\S]{0,900}concurrencyGate\.tryEnter/.test(source),
     'run admission rejects work while deletion is reserved');
-  A.ok(/checkpointMutation:\s*async[\s\S]{0,1800}checkpointStore\.snapshot\(agentId,[\s\S]{0,500}workTree: workTree/.test(source),
+  A.ok(/checkpointMutation:[^\n]*\basync[\s\S]{0,1800}checkpointStore\.snapshot\(agentId,[\s\S]{0,500}workTree: workTree/.test(source),
     'run context snapshots the resolved mutation root instead of assuming the agent jail');
   A.ok(/preciseCheckpoint[\s\S]{0,900}environmentCheckpoints && mutatesWorkspace[\s\S]{0,200}!preciseCheckpoint/.test(source),
     'generic checkpoint hook defers fs, shell.exec, and verify.run to their precise-root boundary');
-  A.ok(/checkpointMutation:\s*async[\s\S]{0,500}supports\.checkpoints === false\) return null/.test(source),
+  A.ok(/checkpointMutation:[^\n]*\basync[\s\S]{0,500}supports\.checkpoints === false\) return null/.test(source),
     'precise checkpoint hook honors the selected backend capability instead of snapshotting an unrelated local tree');
 
   const rewind = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'windows', 'rewind.js'), 'utf8');
   A.ok(/s\.workTree[\s\S]{0,260}PROJECT ROOT/.test(rewind),
     'restore UI identifies external project-root snapshots explicitly');
-  A.ok(/data-root=/.test(rewind) && /rolls back <b>' \+ esc\(root\)/.test(rewind),
+  A.ok(/data-root=/.test(rewind) && /Undoes every change made in <b>' \+ esc\(root\)/.test(rewind),
     'restore confirmation names the exact root whose files will change');
   A.ok(/restoreAvailable/.test(rewind) && /PROJECT ACCESS REVOKED/.test(rewind),
     'restore UI blocks a project restore whose path grant is no longer active');
 
   // Browser deletion is server-first: lifecycle refusal and transport failures preserve every local surface.
-  const appSource = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+  const appSource = readFrontendFile('frontend/app/app.js');
   const deleteSource = A.fnBody(appSource, 'function deleteAgent(agentId)');
   A.ok(deleteSource && deleteSource.length < 6000, 'deleteAgent source is extracted exactly');
   A.ok(deleteSource.indexOf("fetch('/api/agent/delete'") < deleteSource.indexOf('agents.delete(id)'),
@@ -87,8 +88,7 @@ const { makeAgentLifecycle } = require('../sidecar/agent-lifecycle.js');
       fetch: (...args) => { events.push('fetch'); return fetchImpl(...args); },
       World: { despawnAgent: id => events.push('despawn:' + id) },
       station: {
-        propsByAgent: id => [{ id: 'bay-' + id }],
-        assignPropAgent: (id, agentId) => events.push('unbind:' + id + ':' + agentId)
+        releaseAgent: id => events.push('release:' + id)
       },
       Workstreams: { removeByAgent: id => events.push('streams.remove:' + id) },
       StationUI: { setRoster: roster => events.push('roster:' + roster.map(a => a.id).join(',')) }
@@ -126,12 +126,16 @@ const { makeAgentLifecycle } = require('../sidecar/agent-lifecycle.js');
   }
 
   const accepted = deletionHarness(() => deletionResponse(true, { ok: true }));
-  A.eq(await accepted.remove('scout'), true, 'accepted deletion returns true');
+  A.eq(await accepted.remove('scout'), { schedules: 0, files: false, stayed: false }, 'accepted deletion says what went with the agent: nothing here');
   A.ok(!accepted.agents.has('scout'), 'accepted deletion removes the specialist');
+  // the station deletes the agent's schedules with it (cronRemoved), so the page is told how many
+  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, cronRemoved: 2, archived: ['scout'] })).remove('scout'), { schedules: 2, files: true, stayed: false }, 'accepted deletion returns how many schedules went with the agent, and that files were moved');
+  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, cronRemoved: 0, archived: [] })).remove('scout'), { schedules: 0, files: false, stayed: false }, '…and that nothing was moved when the station moved nothing');
+  A.eq(await deletionHarness(() => deletionResponse(true, { ok: true, archived: ['scout.notebook.json'], unmoved: ['scout'] })).remove('scout'), { schedules: 0, files: true, stayed: true }, 'a folder a program still holds is told apart');
   A.ok(accepted.events.indexOf('fetch') < accepted.events.indexOf('agents.delete:scout'), 'fetch completes before local removal');
   A.ok(accepted.events.includes('focus:agent'), 'focused deletion hands COMMS to the hero');
   A.ok(accepted.events.includes('despawn:scout'), 'accepted deletion removes the floor body');
-  A.ok(accepted.events.includes('unbind:bay-scout:'), 'accepted deletion clears station bindings');
+  A.ok(accepted.events.includes('release:scout'), 'accepted deletion clears station bindings');
   A.ok(accepted.events.includes('streams.remove:scout'), 'accepted deletion retires bound workstreams');
   A.ok(accepted.events.includes('persist'), 'accepted deletion persists the surviving state');
 

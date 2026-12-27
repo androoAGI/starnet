@@ -79,7 +79,8 @@ A.eq([decl(hk, 'width'), decl(hk, 'height'), decl(hk, 'border-color'), decl(hk, 
 const W = 'body.glass-demo:not(.hud-mode) #terms ';
 A.eq(decl(rule(glass, W + '.term-head'), 'padding-right'), '10px', 'the head keys end 10px in, where the title starts on the left');
 A.eq([decl(rule(glass, W + '.fam-tabs'), 'margin-left'), decl(rule(glass, W + '.fam-tabs'), 'margin-right')], ['10px', '10px'], 'the family tab strip on the same gutter');
-const scrollers = ':is(.term-body, .con-pane, .con-rail-list, .ag-list)';
+// the lists and the form of RECRUIT and the task library, and the figures of APPEARANCE, had thin bars of their own until 12-24
+const scrollers = ':is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)';
 A.eq(decl(rule(glass, W + '.term ' + scrollers), 'scrollbar-width'), 'auto', 'the window scrollers leave the OS thin bar…');
 A.eq(px(decl(rule(glass, W + '.term ' + scrollers + '::-webkit-scrollbar'), 'width')), 8, '…for the CREW rail\'s fixed 8px bar, so a kept lane has one width everywhere');
 const list = rule(glass, W + '.term.sn-menu .con-rail-list');

@@ -1,12 +1,14 @@
-/* test/helpers/route-table.js — the station's MUTATING routes, read from the source as the dispatcher sees them.
+/* test/helpers/route-table.js — the station's routes, read from source across index.js, sidecar/routes/**, and sidecar/http/**.
 
    mutatingRoutes(root) -> [{ key, method, match, handler, file, body }]
-     · every ROUTES entry in sidecar/index.js whose method is not GET/HEAD/OPTIONS, plus the entries the route modules
-       spread into it (lineage-routes.js, browser-view.js, browser-handoff-routes.js), plus the one route the request
-       handler answers before the table (the line-trigger webhook, serveTriggerHook);
+   allRoutes(root)      -> same shape including GET/HEAD/OPTIONS
+     · every ROUTES entry in sidecar/index.js plus route modules in sidecar/routes/** and sidecar/http/**
+       (supports both legacy `{ m, exact|qsplit|prefix|qprefix|rx|qrx, h }` and Wave 0B declarative
+       `{ method, match, auth, handler }` specs), plus lineage-routes.js, browser-view.js, browser-handoff-routes.js,
+       and the pre-table line-trigger webhook (serveTriggerHook);
      · key is 'METHOD match' with the match written as in the source (an exact or qsplit path, a prefix, a regex literal);
-     · body is the handler's source: a named handler's function body (searched in the entry's file, then index.js), or the
-       inline arrow itself.
+     · body is the handler's source: a named handler's function body (searched in its own file, other route modules, then index.js),
+       or the inline arrow itself.
    Used by test/route-authority.census.test.js. Reads source only; never boots a station. */
 'use strict';
 const fs = require('fs');
@@ -62,11 +64,11 @@ function entriesOf(arrayText) {
   return out;
 }
 
-// { m, match, handler } of one entry's text, or null when it is not a route entry
+// { methods, match, handler, auth } of one entry's text (legacy `{ m, ..., h }` or declarative `{ method, ..., handler }`)
 function parseEntry(text) {
-  const m = /^\{\s*m:\s*('([A-Z]+)'|\[([^\]]*)\])/.exec(text);
+  const m = /^\{\s*(?:m|method):\s*(['"]([A-Z]+)['"]|\[([^\]]*)\])/.exec(text);
   if (!m) return null;
-  const methods = m[2] ? [m[2]] : m[3].split(',').map(s => s.trim().replace(/^'|'$/g, '')).filter(Boolean);
+  const methods = m[2] ? [m[2]] : m[3].split(',').map(s => s.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
   let match = null;
   for (const k of MATCH_KEYS) {
     const km = new RegExp(',\\s*' + k + ':\\s*').exec(text);
@@ -74,20 +76,23 @@ function parseEntry(text) {
     const at = km.index + km[0].length;
     const rest = text.slice(at);
     let v;
-    if (rest[0] === '\'') v = rest.slice(0, rest.indexOf('\'', 1) + 1);
-    else if (rest[0] === '/') { const e = balancedRegex(rest); v = rest.slice(0, e); }
+    if (rest[0] === '\'' || rest[0] === '"') {
+      const q = rest[0];
+      v = rest.slice(0, rest.indexOf(q, 1) + 1).replace(/^"|"$/g, '\'');
+    } else if (rest[0] === '/') { const e = balancedRegex(rest); v = rest.slice(0, e); }
     else v = /^[A-Za-z0-9_.$]+(\[[^\]]*\])?/.exec(rest)[0];
     match = k + ' ' + v;
     break;
   }
-  const hm = /,\s*h:\s*/.exec(text);
+  const hm = /,\s*(?:h|handler):\s*/.exec(text);
   let handler = '';
   if (hm) {
     const rest = text.slice(hm.index + hm[0].length);
     const id = /^[A-Za-z0-9_$.]+(?=\s*[,}\n])/.exec(rest);
-    handler = id ? id[0] : rest.replace(/,\s*errorPolicy:[\s\S]*$/, '').replace(/\s*\}\s*$/, '').trim();
+    handler = id ? id[0] : rest.replace(/,\s*(?:errorPolicy|auth|bodyLimit):[\s\S]*$/, '').replace(/\s*\}\s*$/, '').trim();
   }
-  return { methods, match, handler };
+  const am = /,\s*auth:\s*['"]([a-zA-Z0-9_-]+)['"]/.exec(text);
+  return { methods, match, handler, auth: am ? am[1] : null };
 }
 function balancedRegex(s) {
   let j = 1, cls = false;
@@ -124,36 +129,54 @@ function routesArray(src, anchor) {
   return balanced(src, src.indexOf('[', at + anchor.length - 1));
 }
 
-function mutatingRoutes(root) {
+function walkRouteJs(root, subdir, out) {
+  const dir = path.join(root, subdir);
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = subdir + '/' + entry.name;
+    if (entry.isDirectory()) walkRouteJs(root, rel, out);
+    else if (entry.isFile() && entry.name.endsWith('.js')) out.push(rel);
+  }
+  return out;
+}
+
+function collectRoutes(root, includeReadOnly) {
   const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
   const idx = read('sidecar/index.js');
   const tables = [{ file: 'sidecar/index.js', text: routesArray(idx, 'const ROUTES = [') }];
   const routeFiles = ['sidecar/lineage-routes.js', 'sidecar/browser-view.js', 'sidecar/browser-handoff-routes.js'];
-  const routesDir = path.join(root, 'sidecar', 'routes');
-  if (fs.existsSync(routesDir)) {
-    for (const name of fs.readdirSync(routesDir).filter(n => n.endsWith('.js')).sort()) {
-      routeFiles.push('sidecar/routes/' + name);
-    }
-  }
+  walkRouteJs(root, 'sidecar/routes', routeFiles);
+  walkRouteJs(root, 'sidecar/http', routeFiles);
+  const routeTexts = new Map();
   for (const rel of routeFiles) {
-    const t = routesArray(read(rel), 'routes: [');
+    if (!fs.existsSync(path.join(root, rel))) continue;
+    const src = read(rel);
+    routeTexts.set(rel, src);
+    const t = routesArray(src, 'routes: [') || routesArray(src, 'const ROUTES = [');
     if (t) tables.push({ file: rel, text: t });
   }
+  const otherRouteSrcs = [...routeTexts.values()];
   const out = [];
   for (const t of tables) {
-    const own = read(t.file);
+    const own = t.file === 'sidecar/index.js' ? idx : routeTexts.get(t.file);
+    const searchOrder = t.file === 'sidecar/index.js' ? [idx, ...otherRouteSrcs] : [own, idx, ...otherRouteSrcs];
     for (const e of entriesOf(t.text)) {
       const p = parseEntry(e);
       if (!p || !p.match) continue;
       for (const method of p.methods) {
-        if (READ_ONLY.has(method)) continue;
-        out.push({ key: method + ' ' + p.match, method, match: p.match, handler: p.handler, file: t.file, body: bodyOf(p.handler, [own, idx]) });
+        if (!includeReadOnly && READ_ONLY.has(method)) continue;
+        const row = { key: method + ' ' + p.match, method, match: p.match, handler: p.handler, file: t.file, body: bodyOf(p.handler, searchOrder) };
+        if (p.auth) row.auth = p.auth;
+        out.push(row);
       }
     }
   }
   // answered before the table: the line-trigger webhook (its own secret, not the station key)
-  out.push({ key: 'POST serveTriggerHook', method: 'POST', match: 'TRIGGER_HOOK_RX', handler: 'serveTriggerHook', file: 'sidecar/index.js', body: bodyOf('serveTriggerHook', [idx]) });
+  out.push({ key: 'POST serveTriggerHook', method: 'POST', match: 'TRIGGER_HOOK_RX', handler: 'serveTriggerHook', file: 'sidecar/index.js', body: bodyOf('serveTriggerHook', [idx, ...otherRouteSrcs]) });
   return out;
 }
 
-module.exports = { mutatingRoutes, parseEntry, entriesOf, balanced };
+function mutatingRoutes(root) { return collectRoutes(root, false); }
+function allRoutes(root) { return collectRoutes(root, true); }
+
+module.exports = { mutatingRoutes, allRoutes, parseEntry, entriesOf, balanced };

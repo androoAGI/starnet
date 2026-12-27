@@ -83,6 +83,17 @@ A.eq(kept, false, 'a specialist that still lacks a workstation keeps the require
 A.ok(!stillLine.removed && !stillChips.removed && stillChoices.has(stillChips),
   'the missing-desk path leaves its line and action intact');
 
+{ // PLACE ITS DESK pressed, Build closed without one (0.17, C13): the question stood there with both keys gone
+  const again = (placing, building, needs) => { const l = fakeRow(), k = fakeRow(); let asked = 0; if (placing) l.dataset = { placing: '1' };
+    vm.runInNewContext('(' + retire[0] + ')()', { log: { querySelectorAll: () => l.removed ? [] : [l, k] }, activeWs: { agentId: 'strategist' }, Build: { isOpen: () => building },
+      App: { needsWorkstation: () => needs }, activeChoiceRows: new Set(), Array, maybeEmptyState: () => {}, maybeDeskPrompt: () => { asked++; } }); return [l.removed, k.removed, asked]; };
+  A.eq(again(true, false, true), [true, true, 1], 'Build closed, still no desk: the old question goes and is asked again, with its keys');
+  A.eq(again(true, true, true), [false, false, 0], 'while Build is open the question waits');
+  A.eq(again(false, false, true), [false, false, 0], 'a question nobody pressed, or one answered "later", is left as it stands');
+  A.eq(again(true, false, false), [true, true, 0], 'the desk was placed: the question goes for good');
+  A.ok(/item\.value === 'desk'[\s\S]{0,80}dataset\.placing = '1'; App\.openDeskPlacement\(id\)/.test(beat[0]), 'the key marks its question before Build opens');
+}
+
 /* ---- and summonAgent no longer keeps a second, weaker copy of it ---- */
 A.ok(!/Chat\.localLine\([\s\S]{0,120}nowhere to sit/.test(app),
   'summonAgent no longer prints its own one-shot desk line — the session is the single source');

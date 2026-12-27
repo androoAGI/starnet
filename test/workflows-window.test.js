@@ -19,6 +19,7 @@ const WL = require('../frontend/app/workflowline.js');
 const LE = require('../frontend/app/lineedit.js');
 const FM = require('../sidecar/feedbackmemory.js');
 const WM = require('../frontend/app/worldmodel.js');
+const RunOutcome = require('../frontend/app/runoutcome.js');
 const rd = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const src = rd('frontend/app/windows/workflows.js');
 const tick = () => new Promise(r => setTimeout(r, 15));
@@ -28,13 +29,14 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   const registered = {}, opened = [], folded = [], fetches = [], busOn = {};
   let replyFor = () => ({ ok: true, jobs: [] });
   const ctx = vm.createContext({
+    crypto: require('node:crypto').webcrypto,
     console, setTimeout, clearTimeout, setInterval, clearInterval, Promise, JSON, Math, Date, Set, Map, encodeURIComponent,
     U: { bus: { on: (n, fn) => { (busOn[n] = busOn[n] || []).push(fn); } } },
     module: { exports: {} }, window: {}, document: { activeElement: null, querySelector: () => null },
     StationUI: { registerWindow: (k, t, fn, o) => { registered[k] = { t, fn, o }; }, openTerm: k => opened.push(k),
       h: { present: [{ id: 'nova', name: 'NOVA' }], sfx() {}, notify() {}, navigateWork: (from, to) => opened.push(from + '>' + to) } },
     App: { station: () => st },
-    Pipeline: P, WorkflowLine: WL, LineEdit: LE, WorldModel: WM,
+    Pipeline: P, WorkflowLine: WL, LineEdit: LE, WorldModel: WM, RunOutcome,
     Build: { nagWhy: c => 'nag:' + c, lineSchematic: () => null, machineStill: () => '',
       lineWords: () => ({ plain: { research_line: 'Research + write', front_desk: 'One agent', revision_loop: 'Draft + review', build_test: 'Build + test' }, purpose: { research_line: 'one agent digs up sources, the next writes the answer' } }) },
     World: { syncPlan: () => Promise.resolve({ errors: [] }), bayLive: () => null },
@@ -45,6 +47,345 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   vm.runInContext(src, ctx, { filename: 'workflows.js' });
   const WW = ctx.module.exports, S = WW._state;
   A.ok(registered.workflows && registered.workflows.t === 'WORKFLOWS' && registered.workflows.o.className === 'wfw-win', 'it is a station window: StationUI.registerWindow(\'workflows\', \'WORKFLOWS\', …) — the dock raises it from the bottom like every other');
+
+  // The focused room's physical inbox opens a fresh job on that exact
+  // line, even if both rows share a specialist. No clicks post a sample.
+  {
+    const demo = require('../dev/seed-living-repeat').fixture();
+    const testFloor = WM.create(demo.save.doc.station);
+    const repeat = require('../frontend/app/repeatwork');
+    const d = repeat.draft({ ...demo.run, status: 'produced', output: demo.run.deliveryText, ask: demo.run.title }, demo.rooms.r3, { kind: 'client' });
+    const env = { WorldModel: WM, Pipeline: P, WorkflowLine: WL, crew: demo.save.doc.agents, heroId: 'agent', builder: require('../frontend/app/stationbuilder') };
+    d.plan = repeat.preview(d, testFloor, env).plan;
+    const added = repeat.place(d, testFloor, env);
+    const local = vm.createContext({ ...ctx, U: { ...ctx.U, bus: { on() {} } }, module: { exports: {} }, App: { station: () => testFloor }, RepeatWork: repeat,
+      StationUI: { openTerm: () => {}, h: { present: env.crew } }, RoomScope: { activeRoomId: () => demo.rooms.r3 },
+      Build: { ...ctx.Build }, fetch: () => { throw Error('opening an inbox cannot send'); } });
+    vm.runInContext(src, local, { filename: 'workflows.js' });
+    const win = local.module.exports, opts = { propId: added.intakeId, onMachine: true };
+    const first = win._floor().lines.find(l => l.key !== added.lineKey);
+    A.ok(win.openInbox({ ...opts, propId: first.intakeId }) && win._state.line === first.key, 'upper inbox opens Design Line');
+    A.ok(win.openInbox(opts) && win._state.line === added.lineKey && !win._state.out, 'lower inbox opens Client waitlists');
+    A.ok(!win.openInbox({ ...opts, onMachine: false }) && win.openInbox({ ...opts, schedOff: true }), 'scheduler state never changes the physical machine action');
+    local.Build.testJobForProp = () => ({ text: 'saved test', line: added.lineKey });
+    A.ok(win.openInbox(opts) && win._state.draft['job:' + added.lineKey] === 'saved test', 'a saved test opens the same editable Inbox without sending');
+    win._state.draft['job:' + added.lineKey] = 'my new request';
+    A.ok(win.openInbox(opts) && win._state.draft['job:' + added.lineKey] === 'my new request', 'an unfinished request outranks the saved test');
+    local.Build.testJobForProp = () => null;
+    local.RoomScope.activeRoomId = () => demo.rooms.r2;
+    A.ok(win.openInbox(opts) && win._state.line === added.lineKey, 'a visible machine wins over a different focused room');
+    local.RoomScope.activeRoomId = () => null;
+    A.ok(win.openInbox({ ...opts, propId: first.intakeId }) && win._state.line === first.key, 'ordinary standalone inbox uses the same action in ALL');
+    const shell = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
+    const left = shell.slice(shell.indexOf('<aside id="left">'), shell.indexOf('<div id="stage-wrap">'));
+    A.ok(left.includes('id="crew"') && left.includes('id="workstreams"') &&
+      !/room-scope-bar|room-workstation|room-picker|room-back|New workflow/i.test(left), 'Crew has no room directory or workflow controls');
+    A.ok(shell.includes('id="room-back"') && shell.includes('id="room-picker"'), 'the stage has a return path and keyboard equivalent');
+
+    const fresh = require('../dev/seed-living-repeat').fixture({ prewired: false });
+    {
+      const team = require('../frontend/app/crewjob');
+      const station = WM.create(structuredClone(fresh.save.doc.station)), room = station.roomById(fresh.rooms.r3);
+      const proto = { ...env, crew: fresh.save.doc.agents,
+        LineEdit: require('../frontend/app/lineedit'), LineLayout: require('../frontend/app/linelayout'),
+        PropSprites: require('../frontend/app/propsprites'), RoomStyles: require('../frontend/app/roomstyles') };
+      local.App.station = () => station;
+      const crew = proto.crew;
+      const tasks = team.propose('Orion, draft a welcome email for Jo at Sunrise Bakery, then Luna, shorten it to two sentences.', crew, 'kai', [], false);
+      A.ok(team.split(team.example,crew)?.length === 2 && team.split('Write a sourced report on batteries.',crew)?.length === 2,
+        'a user can name the end product without supplying steps or operators');
+      A.ok(!team.split('Write this then ask @sage about it',crew), 'mentions remain in chat');
+      A.eq(tasks.map(t => t.aid), ['orion', 'luna'], 'explicit assignments take priority over chat focus');
+      A.eq(team.propose('Find news then write a summary', crew, 'orion', ['orion','luna'], false).map(t => t.aid),
+        ['orion', 'luna'], 'the local crew fills in unnamed steps');
+      A.ok(!team.split('We chatted then stopped.', crew) && !team.split('/write a draft then edit it', crew),
+        'chat and commands keep their ordinary composer');
+      A.ok(!team.propose('Draft a letter', crew, 'orion', [], false) &&
+        team.propose('Draft a letter', crew, 'orion', [], true).length === 2, 'single goals can invite a second agent explicitly');
+      A.eq(team.propose('Research art supplies then prepare a guide', crew, 'agent', [], false)[0].aid,
+        'sage', 'a general request can use an available specialist with a matching purpose');
+      const before = JSON.stringify(station.serialize());
+      const preview = team.prepare(win._floor(), room, tasks, proto);
+      A.ok(preview.plan?.ready && JSON.stringify(station.serialize()) === before, 'preview is local and does not build a conveyor');
+      A.ok(team.prepare(win._floor(), room, [{aid:'missing',text:'draft'}, tasks[1]], proto).error,
+        'a missing agent cannot silently change the proposed team');
+      const built = proto.builder.apply(station, preview.plan, proto);
+      const f = win._floor(), line = f.lines[0];
+      A.ok(built.ok && line && team.matches(line, tasks, room.id), 'the applied floor matches the reviewed route');
+      A.ok(!JSON.stringify(station.serialize()).includes('Sunrise Bakery'), 'personal requests are job data only');
+      const geo = station.projectGeometry();
+      A.ok(team.manual(P.compileRoutingPlan(geo),geo,line.intakeId), 'a direct team line needs no tutorial feed');
+      const edited = [{...tasks[0],text:'Write for Max.'},tasks[1]];
+      A.ok(team.request(edited).includes('Max') && !team.request(edited).includes('Jo') &&
+        team.prepare(f, room, edited, proto).line === line.key, 'the next job gets new text on the same route');
+      A.ok(!team.matches({...line, sends:[{}]},tasks,room.id) && !team.matches(line,tasks.slice().reverse(),room.id)
+        && !team.matches(line,tasks,'unrelated') && !team.matches({...line,senderNames:['other']},tasks,room.id),
+        'no implicit rerouting, cross-room reuse or extra recipients');
+      A.ok(team.signature(line) !== team.signature({...line, steps:line.steps.slice().reverse()}), 'a moved assignment invalidates a pending start');
+      station.undo();
+      A.ok(!win._floor().lines.length, 'one undo removes this whole team setup');
+      local.App.station = () => testFloor;
+    }
+    {
+      const localFloor = WM.create(structuredClone(fresh.save.doc.station));
+      const brief = 'Write a welcome email for Jo at Sunrise Bakery.';
+      const inbox = Object.assign(repeat.fresh('orion', fresh.rooms.r3, fresh.rooms.r3),
+        { manualInbox: true, name: 'ORION Inbox', brief });
+      inbox.plan = repeat.preview(inbox, localFloor, env).plan;
+      A.ok(inbox.plan?.ready && repeat.firstRequest(inbox) === brief, 'manual task previews its exact first request');
+      inbox.brief = 'Changed request';
+      A.ok(!repeat.place(inbox, localFloor, env).ok, 'a changed one-off request invalidates the preview');
+      inbox.brief = brief;
+      A.ok(repeat.place(inbox, localFloor, env).ok && !JSON.stringify(localFloor.serialize()).includes('Sunrise Bakery'),
+        'manual requests stay out of permanent workflow names and instructions');
+      const restored = WM.create(localFloor.serialize());
+      local.App.station = () => restored;
+      const lines = win._floor().lines;
+      A.ok(lines.length === 1 && lines[0].steps[0].brief === repeat.inboxTask && lines[0].steps[0].agentId === 'orion',
+        'the reusable Inbox belongs to the same specialist after reload');
+      const saved = require('../frontend/app/workhome').reusable(lines, 'orion', repeat.inboxTask,
+        l => ({ agent: l.steps[0].agentId, brief: l.steps[0].brief, hands: l.steps[0].hands }));
+      A.ok(saved && saved.roomId === fresh.rooms.r3, 'a new request can reuse that operator and room');
+    }
+    // Start with the room and a task. The first job is its own input, never part of the saved instructions.
+    {
+      const empty = WM.create(structuredClone(fresh.save.doc.station)), before = JSON.stringify(empty.serialize());
+      local.StationBuilder = env.builder;
+      local.App.station = () => empty;
+      local.RoomScope.activeRoomObj = () => ({ id: fresh.rooms.r3, crewIds: ['luna', 'orion'] });
+      local.RoomScope.roomOfAgent = () => fresh.rooms.r3;
+      local.App.railAgentFilter = () => 'orion';
+      const desk = win.deskAction('luna');
+      A.ok(desk?.label === 'AUTOMATE A TASK' && !win.deskAction('missing'), 'only an assigned computer offers setup');
+      local.RoomScope.activeRoomObj = () => ({ id: fresh.rooms.r2, crewIds: ['kai'] });
+      A.ok(win.openDeskAction(desk) && win._state.repeat?.agentId === 'luna' &&
+        win._state.repeat.roomId === fresh.rooms.r3 && win._state.repeat.fromDesk.id === desk.id,
+        'an explicit desk wins over both a different room and a different crew filter');
+      A.ok(!win.openDeskAction({ ...desk, id: 'old' }) && !win.openDeskAction({ ...desk, room: fresh.rooms.r2 }),
+        'a moved or replaced desk cannot redirect a click');
+      const draft = win._state.repeat;
+      draft.edited = true;
+      A.ok(win.openDeskAction(win.deskAction('orion')) && win._state.repeat === draft,
+        'a second desk cannot replace an unsaved setup');
+      draft.edited = false;
+      local.RoomScope.activeRoomObj = () => ({ id: fresh.rooms.r3, crewIds: ['luna', 'orion'] });
+      win.openNew();
+      A.ok(win._state.repeat?.agentId === 'orion', 'explicit agent wins');
+      local.App.railAgentFilter = () => null;
+      win.openNew();
+      const quick = win._state.repeat;
+      A.ok(quick.fresh && !quick.example && !quick.runId && quick.agentId === 'luna' &&
+        quick.roomId === fresh.rooms.r3 && quick.fixedRoom, 'new workflow uses the room without borrowing a chat');
+      A.ok(!repeat.preview(quick, empty, env).ok, 'an empty task needs an instruction');
+      const news = { ...quick, brief: 'Find the latest AI news every weekday at 8:30 AM.', name: '' };
+      A.ok(repeat.preview(news, empty, env).ok && news.name === 'Find the latest AI news' &&
+        repeat.firstRequest(news) === news.brief, 'a short automatic title keeps the full request and timing intact');
+      quick.brief = 'Sort my list by size.';
+      A.eq(repeat.firstRequest(quick), 'Sort my list by size.', 'a custom first request survives setup without asking twice');
+      const custom = repeat.preview(quick, empty, env);
+      A.ok(custom.ok && quick.name === 'Sort my list by size', 'a custom instruction needs no separate name');
+      repeat.chooseTask(quick, 'welcome');
+      A.ok(quick.custom.brief === 'Sort my list by size.', 'a previous custom instruction can be restored');
+      A.eq(repeat.firstRequest(quick), '', 'a template waits for actual job details');
+      const page = win._pageHTML(win._floor());
+      A.ok(page.includes('What should LUNA do each time?') && page.includes('Welcome emails') &&
+        page.includes('PREVIEW ON FLOOR') && !page.includes('PLACE WORKFLOW'), 'the first screen only offers preview');
+      A.ok(page.includes('<details class="wf-more rw-settings">') && !page.includes('class="wfw-mapwrap"') &&
+        page.includes('Change setup') && page.includes('More templates'), 'defaults stay out of the first question and can be edited');
+      const preview = repeat.preview(quick, empty, env);
+      A.ok(preview.ok && preview.plan.ready && preview.plan.preview.workstation &&
+        JSON.stringify(empty.serialize()) === before, 'preview can pair the actual workstation without changing the floor');
+      quick.plan = preview.plan;
+      A.ok(win._pageHTML(win._floor()).includes('PLACE WORKFLOW'), 'ready plan offers placement');
+      A.ok(repeat.place(quick, empty, env).ok, 'guided setup uses real placement');
+      const line = win._floor().lines[0], preset = repeat.guidance(line);
+      A.ok(preset.sample.includes('Sunrise Bakery') && line.steps[0].brief === preset.task &&
+        !line.steps[0].brief.includes('Sunrise Bakery'), 'the example stays out of the repeating task');
+      const job = { line: line.key, status: 'delivered', text: preset.sample, runs: [{ dockId: line.steps[0].id, agentId: quick.agentId }] };
+      A.ok(win._scheduleSource(line, job)?.text === preset.sample, 'an exact delivered job can seed schedule review');
+      A.ok(!win._scheduleSource({ ...line, sends: [{ toLine: 'elsewhere' }] }, job), 'a downstream handoff needs the full editor');
+      for (const change of [{ status: 'held' }, { status: 'failed' }, { text: '' }, { text: 'x'.repeat(2001) },
+        { inputStatus: 'preview' }, { inputStatus: 'review' }, { entry: 'steptest' },
+        { line: 'elsewhere' }, { from: 'other' }, { unapproved: true }, { runs: [] },
+        { runs: [{ ...job.runs[0], dockId: 'old' }] }, { runs: [{ ...job.runs[0], agentId: 'changed' }] }])
+        A.ok(!win._scheduleSource(line, { ...job, ...change }), 'no scheduling shortcut for stale, held or unrelated work');
+      Object.assign(win._state, { view: 'list', repeat: null, job: null, more: false });
+      win.openNew();
+      A.ok(win._state.repeat.agentId === 'orion', 'a second workflow prefers the unused desk in this room');
+      const inbox = win.deskAction('luna');
+      A.ok(!win.openDeskAction(desk) && inbox?.intake === line.intakeId && inbox.label === 'OPEN INBOX',
+        'after placement only the exact existing Inbox action works');
+      A.ok(win.openDeskAction(inbox) && win._state.line === line.key && win._state.port === line.key && !win._state.out,
+        'a connected desk opens its own physical Inbox without dispatching');
+      A.ok(!repeat.preview({ ...draft, brief: 'Check the forecast.' }, empty, env).ok,
+        'a desk connected while typing cannot quietly create a separate bay');
+      Object.assign(win._state, { view: 'list', repeat: null });
+      local.RoomScope.activeRoomObj = () => null;
+    }
+    const deskFloor = WM.create(fresh.save.doc.station);
+    const task = repeat.draft({ runId: fresh.run.runId, agentId: 'luna', status: 'produced', output: fresh.run.deliveryText }, fresh.rooms.r3);
+    task.plan = repeat.preview(task, deskFloor, env).plan;
+    A.eq(repeat.firstRequest(task), '', 'no prior reply or example becomes a new request');
+    const placed = repeat.place(task, deskFloor, env);
+    A.ok(placed.ok && placed.ready, 'real connected workstation placed');
+    local.App.station = () => deskFloor;
+    const linked = win._floor().lines[0];
+    const route = { key: linked.key, intake: linked.intakeId, outbox: linked.outboxes[0] };
+    A.ok(linked.roomId === fresh.rooms.r3 && linked.steps[0].agentId === 'luna' && route.intake === placed.intakeId,
+      'the physical line belongs to the exact room, specialist and intake');
+    A.ok(win.openInbox({ ...opts, propId: route.intake }) && win._state.line === route.key && !win._state.out, 'ALL and single-room physical INBOX open the brief without sending');
+    A.eq(win._state.port, route.key, 'the Inbox keeps its floor context');
+    local.Build.testJobForProp = () => ({ text: 'preserve this test' });
+    local.SchedPicker = {};
+    A.ok(win.openInbox({ ...opts, propId: route.intake }) && win._state.line === route.key, 'a paired workstation keeps its own Inbox after a Build test');
+    const form = win._pageHTML(win._floor());
+    A.ok(form.includes('What should LUNA do?') && form.includes('data-act="when"') && form.includes('RUN NOW'), 'running and scheduling are together in the Inbox');
+    A.ok(!win._state.out && !win._state.job, 'opening the form does not run anything');
+    local.Build.testJobForProp = () => null;
+    A.ok(win.openInbox({ propId: route.intake, onMachine: false }), 'the connected Inbox plate and body have one action');
+    {
+      const key = 'job:' + route.key, text = 'Find the latest most relevant AI news.';
+      const state = win._state, requests = [];
+      state.draft[key] = repeat.savedTask(linked);
+      const prefilled = win._pageHTML(win._floor());
+      A.ok(prefilled.includes('Your request') && prefilled.includes('Saved instructions <span hidden>'),
+        'matching saved instructions stay accessible without echoing the request');
+      delete state.draft[key];
+      const saved = { id: 'orion-proof', enabled: true };
+      local.WorkflowPanel = require('../frontend/app/workflowpanel');
+      local.fetch = (url, init) => {
+        const payload = init?.body && JSON.parse(init.body);
+        requests.push([url, payload]);
+        if (payload) Object.assign(saved, payload);
+        const reply = payload ? { ok: true, job: saved } : { enabled: true, jobs: saved.prompt ? [saved] : [] };
+        return Promise.resolve({ status: 200, json: () => Promise.resolve(reply) });
+      };
+      local.CronHuman = require('../frontend/app/cronhuman');
+      A.eq(win._suggestedTime('Find the latest AI news every weekday at 8:30 AM.'), '30 8 * * 1,2,3,4,5', 'weekdays keep the requested time');
+      A.eq(win._suggestedTime('Review this every Friday at 12 PM'), '0 12 * * 5', 'Friday noon in local time');
+      A.eq(win._suggestedTime('Send a summary every morning'), '0 9 * * *', 'morning offers the usual editable default');
+      for (const input of [text, 'Do not run this daily', 'Every Monday or every Tuesday', 'News every day at 9 PM UTC', 'Read news every day at 18 PM'])
+        A.eq(win._suggestedTime(input), '', 'no timing inferred from incomplete or conflicting requests');
+      state.draft[key] = text;
+      win._beginSchedule(win._floor().lines[0], false);
+      await tick();
+      const w = state.when;
+      A.ok(w && w.text === text && w.cron && !state.out && requests.length === 1 && !requests[0][1], 'opening Schedule reads the switch without starting or saving a request');
+      Object.assign(w, { valid: true, value: '0 9 * * *' });
+      await Promise.all([win._saveTime(w), win._saveTime(w)]);
+      const payloads = requests.filter(([url, body]) => url === '/api/cron' && body).map(r => r[1]);
+      A.ok(requests.length === 3 && requests.every(([url]) => url === '/api/cron') && payloads.length === 1, 'double save posts once and confirms the schedule by reading it back');
+      A.ok(saved.runsLine && saved.arm && saved.agentId === linked.steps[0].agentId && saved.dockId === linked.steps[0].id &&
+        saved.prompt === text && saved.schedule === w.value && !saved.provider && !saved.unattendedGrants && !state.when, 'the original brief, clock and exact operator stay together');
+      const wrong = await local.WorkflowPanel.saveLineSchedule(async (url, method) => ({ status: 200,
+        j: method ? { ok: true, job: saved } : { jobs: [{ ...saved, dockId: 'not-this-one' }] } }), saved);
+      A.ok(wrong.error && !wrong.saved, 'a read-back with a different dock cannot claim success');
+      state.draft[key] = 'Another request';
+      win._beginSchedule(win._floor().lines[0], false);
+      await tick();
+      const moved = state.when;
+      Object.assign(moved, { valid: true, value: '0 10 * * *' });
+      local.App.station = () => testFloor;
+      await win._saveTime(moved);
+      A.ok(moved.stale && requests.length === 4 && state.draft[key] === 'Another request', 'a stale schedule cannot fire at a different desk or lose the draft');
+      local.App.station = () => deskFloor;
+      state.when = null;
+    }
+    {
+      const before = JSON.stringify(deskFloor.serialize()), space = require('../frontend/app/repeatspace');
+      const agent = linked.steps[0].agentId, dock = linked.steps[0].id;
+      const spec = space.webSpot(deskFloor, agent, dock);
+      A.ok(spec && deskFloor.roomAt(spec.x, spec.y) === linked.roomId && JSON.stringify(deskFloor.serialize()) === before,
+        'a dish preview belongs to the operator’s room and never moves the workstation');
+      const copy = WM.create(deskFloor.serialize());
+      A.ok(!copy.bayObjects(agent, dock).includes('dish') && copy.addProp(spec).ok && copy.bayObjects(agent, dock).includes('dish') &&
+        !space.webSpot(copy, agent, dock), 'the real room gains web equipment once');
+      const rec = { id: 'news', line: linked.key, status: 'delivered', text: 'Find the latest most relevant AI news.',
+        output: 'No current information.', runs: [{ agentId: agent, dockId: dock, reason: 'done' }] };
+      win._state.proof.news = 'text';
+      const noSearch = win._resultHTML(linked, rec);
+      A.ok(noSearch.includes('NO WEB RESULTS VERIFIED') && !noSearch.includes('✓ DELIVERED') && !noSearch.includes('Schedule this job'),
+        'a tool-free news reply is not presented as successful research');
+      const call = (name, summary) => ({ name, summary, ok: true, isError: false });
+      const page = (s) => [call('browser.navigate', s),call('browser.get_text','read 14 chars')];
+      for (const s of ['navigated 302','navigated 401','navigated 404','navigated 503','navigated (failed)','verification wall 200']) {
+        const bad = page(s), valid = page('navigated 200');
+        const proofFor = toolTrace => win._runEvidence({toolTrace,toolsOk:toolTrace.length});
+        A.ok(!proofFor([...bad,...page('navigated')]).web, 'a legacy fragment jump cannot clear a failed status');
+        A.ok(!proofFor([...bad,call('tool.search','1 result')]).otherWork, 'tool discovery alone is not independent work');
+        A.ok(!proofFor(bad).web && proofFor([...bad,...valid]).web && proofFor([...valid,...bad]).web,
+          'failed pages never establish or erase research: '+s);
+        for (const action of ['browser_tab_select','browser_back']) {
+          const moved = [...bad,call(action,'tab 0')];
+          A.ok(!proofFor([...moved,call('browser_get_text','read 20 chars')]).web &&
+            proofFor([...moved,call('browser_get_text','read 20 chars (HTTP 200)')]).web,
+            'only an independently proven read on the restored page counts: '+action);
+        }
+        for (const t of [bad, bad.map(r=>({...r,isError:true,ok:false}))]) {
+          win._state.proof.news = proofFor(t);
+          const html = win._resultHTML(linked, {...rec,text:'Research this'});
+          A.ok(html.includes('NO WEB RESULTS VERIFIED') && !html.includes('✓ DELIVERED') && !html.includes('Schedule this job'),
+            'browser failure stays visible when only step instructions requested the web');
+        }
+      }
+      const withBrief = brief => ({...linked,steps:[{...linked.steps[0],brief}]});
+      const notes = {...rec,text:'Sort these notes'};
+      win._state.proof.news = win._runEvidence({toolTrace:[...page('navigated 404'),call('fs.write','saved')],artifacts:['notes.md']});
+      const saved = win._resultHTML(withBrief('Organize notes into notes.md'), notes);
+      A.ok(saved.includes('✓ DELIVERED') && saved.includes('No web results verified.') && saved.includes('Schedule this job') &&
+        saved.includes('>Run again</button>'), 'an incidental failed lookup keeps a completed local job and its actions');
+      for (const p of [undefined, 'text', win._state.proof.news]) {
+        win._state.proof.news = p;
+        const news = win._resultHTML(withBrief('Find the latest news'), notes);
+        A.ok(news.includes('NO WEB RESULTS VERIFIED') && !news.includes('Schedule this job'),
+          'the same operator’s saved web instructions count even when the Inbox is generic or the proof is pending');
+      }
+      A.ok(!win._runEvidence({ toolTrace: [call('browser.get_text','read 10 chars (status unknown)')] }).web,
+        'visible text with no observed HTTP status is not verified research');
+      const trace = [call('web_fetch', 'site declined (403)'), call('web_search', 'no results'), call('fs_read', '1 page')];
+      win._state.proof.news = win._runEvidence({ toolTrace: trace, toolsOk: 3 });
+      A.ok(win._resultHTML(linked, rec).includes('NO WEB RESULTS VERIFIED'), 'empty searches, denied pages and unrelated tools are not research');
+      trace.push(call('web_search', '8 result(s) via duckduckgo-html'), call('web_fetch', '6002 chars via direct'));
+      win._state.proof.news = win._runEvidence({ toolTrace: trace, toolsOk: 5 });
+      const receipt = win._resultHTML(linked, rec);
+      A.ok(receipt.includes('✓ DELIVERED') && receipt.includes('Schedule this job') && !receipt.includes('NO WEB RESULTS VERIFIED'),
+        'an actual web result can be used for a schedule');
+      const interrupted = win._resultHTML(linked, { ...rec, status: 'stopped',
+        stop: { code: 'station_fault', why: 'EPERM: rename private-folder/line-jobs.json.tmp to private-folder/line-jobs.json' } });
+      A.ok(interrupted.includes('DELIVERY INTERRUPTED') && interrupted.includes(rec.output) && !interrupted.includes('private-folder') &&
+        !interrupted.includes('>Run again</button>') && !interrupted.includes('✓ DELIVERED'), 'a storage interruption keeps the reply, not a raw path or a duplicate run button');
+    }
+    const grouped = win._listHTML(win._floor());
+    A.ok(/DESIGN DECK/i.test(grouped) && /LUNA · Workstation/.test(grouped) && /1 workflow/.test(grouped), 'workflow list identifies room, workstation and assignment');
+    const flow = win._floor().lines[0];
+    const groupedRows = win._listHTML({ st: deskFloor, lines: [flow, { ...flow, key: 'orphan', name: 'Shared intake', roomId: null }] });
+    A.ok(groupedRows.includes('Shared intake') && (groupedRows.match(/class="wfw-deck"/g) || []).length === 2, 'unresolved room does not hide an existing line');
+    A.ok(!win.openInbox({ ...opts, propId: 'moved' }), 'a stale machine cannot open a different line');
+    win._state.view = 'repeat';
+    win._state.repeat = { edited: true };
+    A.ok(win.openOutbox(route.outbox) && win._state.repeat.edited && win._state.view === 'repeat', 'outbox does not discard a workflow draft');
+    win._state.view = 'line';
+    win._state.repeat = null;
+
+    const reads = [];
+    let finish;
+    local.fetch = (url, init) => {
+      reads.push([url, init]);
+      const reply = j => ({ status: 200, json: () => Promise.resolve(j) });
+      if (url.includes('?line=')) return Promise.resolve(reply({ jobs: [{ id: 'delayed', status: 'delivered', line: route.key }] }));
+      return new Promise(resolve => { finish = () => resolve(reply({ ok: true, job: { id: 'delayed', line: route.key, status: 'delivered' } })); });
+    };
+    win.openOutbox(route.outbox);
+    await tick();
+    A.ok(reads.length === 2 && reads[0][0].includes('?line=' + encodeURIComponent(route.key)) && reads.every(r => !r[1].method), 'outbox only reads this line and its exact record');
+    win.openInbox({ ...opts, propId: route.intake });
+    finish();
+    await tick();
+    A.ok(!win._state.job && !win._state.out && win._state.line === route.key, 'a delayed result cannot overwrite the newly opened job brief');
+    deskFloor.undo();
+    A.ok(!win.openInbox({ ...opts, propId: route.intake }) && !win.openOutbox(route.outbox) && reads.length === 2,
+      'undo removes both floor targets before any new read');
+  }
 
   /* ---------- 1. a fresh one-agent station: a workflow in three clicks, no Build Mode ---------- */
   A.ok(WW._floor().lines.length === 0, 'a fresh station has no workflows (the window opens on "Make your first workflow")');
@@ -66,7 +407,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   /* ---------- 2. status is the compiled plan's readiness ---------- */
   st.assignPropAgent(line.steps[1].id, '');
   const unready = WW._floor().lines[0];
-  A.ok(!unready.ready.ready && unready.ready.blocking.some(b => /BAY 2 \(WRITER\) needs an agent/.test(b.what)), 'an unstaffed step: NEEDS SETUP, and which step needs whom');
+  A.ok(!unready.ready.ready && unready.ready.blocking.some(b => /STEP 2 \(WRITER\) needs an agent/.test(b.what)), 'an unstaffed step: NEEDS SETUP, and which step needs whom');
   st.assignPropAgent(line.steps[1].id, 'nova');
   A.ok(WW._floor().lines[0].ready.ready, 'crewed again: READY');
 
@@ -77,6 +418,11 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     if (/\/api\/line-jobs\/job-/.test(url)) return { ok: true, job };
     return { ok: true, jobs: [Object.assign({}, job, { steps: 1 })] };
   };
+  const jobKey = 'job:' + line.key;
+  S.draft[jobKey] = 'x'.repeat(2000) + '!';
+  WW._send(WW._floor().lines[0], S.draft[jobKey], null);
+  A.ok(!S.out && S.draft[jobKey].endsWith('!') && !fetches.some(x => x.url.endsWith('/routing/sample')), 'no dispatch or lost tail for an oversized Inbox draft');
+  S.draft[jobKey] = '  ' + job.text + '  ';
   WW._send(WW._floor().lines[0], 'three facts about the moon', null);
   A.ok(S.out && S.out.text === 'three facts about the moon', 'the job goes out at once (the window shows it riding the line)');
   for (let i = 0; i < 8; i++) await tick();
@@ -84,18 +430,109 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   A.ok(post && JSON.parse(post.init.body).line === line.key && JSON.parse(post.init.body).text === 'three facts about the moon' && JSON.parse(post.init.body).name === 'Research + write', 'it posts the line, the job and the line\'s name to the job route');
   A.ok(folded.length === 1 && folded[0].runId === 'r2', 'a clean delivery is folded into the OUTBOX');
   A.ok(S.out === null && S.job && S.job.id === job.id && S.job.status === 'delivered', 'the result shown is the job\'s server record');
+  A.ok(!S.draft[jobKey], 'after delivery a new job starts fresh, without the prior client’s brief');
+  S.job = { ...job, from: { line: 'another' } };
+  WW._sendAgain(WW._floor().lines[0]);
+  A.ok(!S.out && !S.draft[jobKey], 'a handed-on job never enters the retry box');
+  S.job = { ...job, entry: 'steptest' };
+  WW._sendAgain(WW._floor().lines[0]);
+  A.ok(!S.out && !S.draft[jobKey], 'a step test cannot launch a full delivery through retry');
+  A.ok(!WW._resultHTML(WW._floor().lines[0],S.job).includes('>Run again</button>'),'no full run shortcut on a step test');
+  for (const inputStatus of ['review', 'preview']) {
+    S.job = { ...job, entry: 'schedule', inputStatus, text: 'x'.repeat(2000) };
+    WW._sendAgain(WW._floor().lines[0]);
+    const html = WW._resultHTML(WW._floor().lines[0], S.job);
+    A.ok(!S.out && !S.draft[jobKey] && !html.includes('>Run again</button>'), 'no automatic replay or restored draft for ' + inputStatus);
+    A.eq(html.includes('REVIEW IN INBOX'), inputStatus === 'review', 'only an ambiguous record can be reviewed as a new job');
+  }
+  S.job = job;
+  WW._sendAgain(WW._floor().lines[0]);
+  A.eq(S.draft[jobKey], job.text, 'empty inbox retains the retry until delivery');
+  for (let i = 0; i < 8; i++) await tick();
+  A.ok(!S.draft[jobKey], 'successful retry leaves a clean inbox');
+  S.draft[jobKey] = job.text;
+  WW._sendAgain(WW._floor().lines[0]);
+  for (let i = 0; i < 8; i++) await tick();
+  A.eq(S.draft[jobKey], job.text, 'even an identical existing draft belongs to the user');
+  S.draft[jobKey] = 'another brief';
+  WW._send(WW._floor().lines[0], job.text, job.id);
+  for (let i = 0; i < 8; i++) await tick();
+  A.eq(S.draft[jobKey], 'another brief', 'explicit retries never consume a different unsent brief');
+  S.draft[jobKey] = job.text;
+  WW._send(WW._floor().lines[0], job.text, null);
+  S.draft[jobKey] = 'a new draft written while sending';
+  for (let i = 0; i < 8; i++) await tick();
+  A.eq(S.draft[jobKey], 'a new draft written while sending', 'late delivery never clears newer edits');
   // a refusal: nothing went down the line — the window says why and shows no job
   replyFor = url => /\/api\/routing\/sample$/.test(url) ? { __status: 409, ok: false, error: 'a sample job is already riding the line (started 4s ago) — wait for it to deliver.' } : { ok: true, jobs: [] };
+  S.job = job;
+  delete S.draft[jobKey];
+  WW._sendAgain(WW._floor().lines[0]);
+  for (let i = 0; i < 8; i++) await tick();
+  A.ok(!S.out && S.msg && S.msg.bad && S.draft[jobKey] === job.text, 'a refused retry stays available for correction');
   S.job = null;
+  S.draft[jobKey] = 'again';
   WW._send(WW._floor().lines[0], 'again', null);
   for (let i = 0; i < 8; i++) await tick();
   A.ok(S.out === null && S.job === null && S.msg && S.msg.bad && /already riding the line/.test(S.msg.text), 'a refused job says why, and no result is shown');
+  A.eq(S.draft[jobKey], 'again', 'a refused submission stays in the inbox for correction');
   // the plan gate: a floor the station refused is never run
   ctx.World.syncPlan = () => Promise.resolve({ errors: [{ code: 'CYCLE' }] });
   fetches.length = 0;
   WW._send(WW._floor().lines[0], 'gated', null);
   for (let i = 0; i < 8; i++) await tick();
   A.ok(!fetches.some(x => /\/api\/routing\/sample$/.test(x.url)) && S.msg && /nag:CYCLE/.test(S.msg.text), 'a floor with a blocking problem is not sent — the floor\'s own words say why');
+
+  // Hold both POSTs open. Navigating, stopping and settling the earlier
+  // workflow must never clear the foreground workflow or claim its receipt.
+  {
+    ctx.World.syncPlan = () => Promise.resolve({ errors: [] });
+    const first=WW._floor().lines[0], second={...first,key:'p777',name:'Design review'};
+    const active=new Map(), stopped=[], opened=[];
+    replyFor=(url,init)=>{
+      if(url.endsWith('/routing/sample')) {
+        const body=JSON.parse(init.body);
+        opened.push(body);
+        return new Promise(resolve=>active.set(body.line,resolve));
+      }
+      if(url.endsWith('/routing/sample/stop')) { stopped.push(JSON.parse(init.body)); return {ok:true}; }
+      return {ok:true,jobs:[]};
+    };
+    S.line=first.key; S.jobs=[]; S.job=null;
+    ctx.CrewJob=require('../frontend/app/crewjob');
+    const tasks=first.steps.map(s=>({aid:s.agentId,text:s.brief}));
+    const row={tasks:tasks.map(t=>({...t}))};
+    WW._send({...first,route:{row}},'Research');
+    row.tasks[1].text='Changed while waiting for the floor';
+    const before=S.out;
+    WW._send(first,'Repeat');
+    S.line=second.key;
+    A.eq(S.out,null,'an independent line has its own run control');
+    WW._send(second,'Design');
+    const foreground=S.out;
+    await tick();
+    A.ok(opened.length===2 && opened[0].requestId && opened[0].requestId!==opened[1].requestId,
+      'two distinct requests, one POST per line even on a double click');
+    A.eq(opened[0].expectedSteps,tasks,'send snapshots every saved instruction before waiting for the floor');
+    A.ok(!('expectedSteps' in opened[1]),'ordinary floor belts need no saved step proof');
+    delete ctx.CrewJob;
+    WW._stop(first.key);
+    await tick();
+    A.eq(stopped,[{requestId:before.requestId,line:first.key}],'Stop addresses exactly the earlier manual run');
+    A.ok(before.stopping && !foreground.stopping,'only the selected job says stopping');
+    active.get(first.key)({ok:false,__status:409,error:'Stopped before dispatch'});
+    await tick();
+    A.ok(S.out===foreground && !S.msg && !WW._pending(first.key),'a late stop or refusal cannot replace another run');
+    active.get(second.key)({ok:false,__status:409,error:'This job declined'});
+    await tick();
+    A.ok(!S.out && S.msg?.text==='This job declined','the right refusal stays with its workflow');
+    S.jobs=[{line:second.key,id:'cron',entry:'schedule',status:'running'},
+      {line:first.key,id:'manual',entry:'sample',status:'running'}];
+    WW._stop(second.key); WW._stop(first.key,'old'); WW._stop(first.key,'manual');
+    await tick();
+    A.eq(stopped.slice(1),[{jobId:'manual',line:first.key}],'reload Stop uses the live job id and never a schedule or stale receipt');
+    S.line=first.key; S.job=null; S.jobs=[]; S.msg=null;
+  }
 
   /* ---------- SEND TO (10-11 repair): a job another line HANDED ON is not the Commander's sample ---------- */
   {
@@ -118,7 +555,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     (busOn['workitem.delivered'] || []).forEach(fn => fn({ workitemId: 'w1', finalQueueId: 'outbox' }));
     await new Promise(r => setTimeout(r, 750));
     A.ok(folded.length === 1 && folded[0].runId === 'rh1' && folded[0].title === 'the first job', 'a delivered hand-off is folded into TO REVIEW from its own record, titled by the job as it first arrived — ' + JSON.stringify(folded));
-    S.jobs = []; S.out = null;
+    S.jobs = []; A.eq(S.out, null, 'the current request has settled');
   }
 
   /* ---------- a REFUSED hand-off says "not sent on" once (wave 2 review, conveyor-backend-09): the card's first line says it was
@@ -252,7 +689,7 @@ const tick = () => new Promise(r => setTimeout(r, 15));
   /* ---------- source locks ---------- */
   const html = rd('frontend/index.html'), app = rd('frontend/app/app.js'), build = rd('frontend/app/build.js'), outbox = rd('frontend/app/windows/outbox.js');
   const css = rd('frontend/css/workflows-window.css'), glass = rd('frontend/app/glass-demo.js'), sc = rd('frontend/app/stationcommands.js');
-  A.ok(/<button class="bb" id="bb-automate" data-family="automate"/.test(html) && /\{ id: 'workflows', k: 'workflows', label: 'WORKFLOWS'/.test(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8')) && !/bbWorkflows\.onclick/.test(app), 'WORK › AUTOMATE › WORKFLOWS opens this window through the dock (never Build Mode)');
+  A.ok(/id="bb-work"/.test(html) && /WorkflowsWindow\.openHome\(\)/.test(rd('frontend/app/navdock.js')), 'Work opens the room without an intermediate menu');
   A.ok(html.indexOf('app/windows/workflows.js') > html.indexOf('app/stationui.js') && /css\/workflows-window\.css/.test(html), 'it loads after the window manager, with its stylesheet');
   A.ok(/function editLine\(propId\) \{[\s\S]{0,400}openFlowCard\(propId\)/.test(build) && /lineWords: \(\) => \(\{ plain: LINE_PLAIN, purpose: LINE_PURPOSE \}\)/.test(build), 'EDIT WORKFLOW opens the full editor on this line; the window speaks the shelf\'s own words');
   A.ok(/class="consent-btn ob-wf" hidden>OPEN IN WORKFLOWS<\/button>/.test(outbox) && /WorkflowsWindow\.openJob\(resolvedJob\.id, 'deliverables'\)/.test(outbox), 'DELIVERABLES › TO REVIEW opens the exact durable job proved beside its provenance');
@@ -305,11 +742,21 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     // an E-STOP is named as the E-STOP, never as the scheduling switch
     ctx.World.startFacts = () => ({ cron: { enabled: true, halted: true, jobs: [job] }, lt: { triggers: [] }, chans: {} });
     A.eq(WW._startsText(l0), 'by hand · every 6h (stopped by E-STOP)', 'a schedule the E-STOP holds says stopped by E-STOP');
+    // its own schedule, switched off: paused is not "by hand only" (0.17 sweep A4). A one-time schedule that is over is not paused
+    const only = (patch, more) => { ctx.World.startFacts = () => ({ cron: { enabled: true, halted: false, jobs: [Object.assign({}, job, { enabled: false, state: 'paused' }, patch)].concat(more || []) }, lt: { triggers: [] }, chans: {} }); return WW._startsText(l0); };
+    A.eq(only({}), 'Schedule paused', 'a workflow whose only schedule is switched off says Schedule paused');
+    A.eq(only({ disabledReason: 'consecutive-failures', state: 'error', lastRunAt: 5 }), 'Schedule paused', '…also when failures switched it off');
+    A.eq(only({ schedule: { kind: 'once' } }), 'Schedule paused', 'a one-time schedule paused before it ran is paused');
+    for (const state of ['completed', 'stopped', 'error']) A.eq(only({ schedule: { kind: 'once' }, state, lastRunAt: 5 }), 'by hand only', 'a one-time schedule that is over (' + state + ') is not a paused one');
+    A.eq(only({ runsLine: false }), 'by hand only', 'an agent\'s own schedule never was this workflow\'s');
+    A.eq(only({}, [job]), 'by hand · every 6h', 'one that still runs is the start it says');
+    ctx.World.startFacts = () => ({ cron: { enabled: true, halted: false, jobs: [Object.assign({}, job, { enabled: false })] }, lt: { triggers: [] }, chans: null });
+    A.eq(WW._startsText(l0), 'Schedule paused · channels could not be read', 'what could not be read is still said');
     // a fact whose endpoint never answered is unknown: never 'by hand only'
     ctx.World.startFacts = () => ({ cron: null, lt: { triggers: [] }, chans: {} });
     A.eq(WW._startsText(l0), 'by hand · schedules could not be read', 'unread schedules are said unread, never as by hand only');
     ctx.World.startFacts = () => ({ cron: { enabled: true, halted: false, jobs: [job] }, lt: null, chans: null });
-    A.eq(WW._startsText(l0), 'by hand · every 6h · channels and folder/webhook triggers could not be read', 'a known start still shows beside the facts that were not read');
+    A.eq(WW._startsText(l0), 'by hand · every 6h · channels and event triggers could not be read', 'a known start still shows beside the facts that were not read');
     /* (org wire AUTO-P15-1) a start the server HOLDS is a start, held, with the server's reason — never 'by hand only' beside the panel's
        paused trigger; and another line's SEND TO into this one is a start (the panel's ✓ FED, BUILD's FED BY) */
     ctx.World.startFacts = () => ({ cron: { enabled: true, halted: true, jobs: [] }, chans: {},
@@ -333,15 +780,16 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     S.startsPolled = false;
     A.eq(WW._startsText(l0), null, 'before any read has finished: checking…');
     S.startsPolled = true;
-    A.eq(WW._startsText(l0), 'by hand · schedules, channels and folder/webhook triggers could not be read', 'a read that came back empty says what could not be read');
+    A.eq(WW._startsText(l0), 'by hand · schedules, channels and event triggers could not be read', 'a read that came back empty says what could not be read');
     S.startsPolled = polledWas;
     // org P16's RUN BY reads the same entry the INBOX form's schedule fires at
     const sl = WW.startLines().find(x => x.key === l0.key);
     A.ok(sl && sl.dockId === entry && sl.agentId === 'nova', 'startLines: the line\'s first routed step and its agent (SCHEDULES › RUN BY)');
     // the page: STARTS sits between Send it a job and Last jobs; its key opens EDIT WORKFLOW at 'Or start it automatically'
     A.ok(/\+ '<\/section>' \+ startsHTML\(l\) \+ '<section class="wfw-sec"><h3>Last jobs<\/h3>'/.test(src), 'STARTS: sits between the job box and LAST JOBS');
+    A.ok(/\+ \(started \|\| \/\^Schedule paused\/\.test\(t\)/.test(src), 'a paused schedule is a start to change, never an offer to make the line automatic');
     A.ok(/data-act="automatic" data-tip="[^"]+">⊕ MAKE IT AUTOMATIC<\/button>/.test(src) && /data-act="automatic" data-tip="[^"]+">⊕ CHANGE STARTS<\/button>/.test(src)
-      && /const started = !!t && t\.split\(' · '\)\.slice\(1\)\.some\(p => !\/could not be read\$\/\.test\(p\)\);/.test(src) && /B\(\)\.editLine\(l\.intakeId\)\)\) return;\s*\n\s*if \(typeof WorkflowPanel !== 'undefined' && WorkflowPanel\.revealStarts\)/.test(src), '⊕ MAKE IT AUTOMATIC opens the editor on the INBOX and reveals its starts');
+      && /const started = !!t && t\.split\(' · '\)\.slice\(1\)\.some\(p => !\/could not be read\$\/\.test\(p\)\);/.test(src) && /B\(\)\.editLine\(l\.intakeId\)\)\) return false;\s*\n\s*if \(typeof WorkflowPanel !== 'undefined' && WorkflowPanel\.revealStarts\)/.test(src), '⊕ MAKE IT AUTOMATIC opens the editor on the INBOX and reveals its starts');
     const panelSrc = rd('frontend/app/workflowpanel.js');
     A.ok(/<section class="wf-sec" id="wf-starts"><h3>Or start it automatically<\/h3>/.test(panelSrc) && /selectFromFloor, revealStarts, showTest,/.test(panelSrc), 'the panel names that section and exports revealStarts');
     // (live walk 10-14) the section lands BELOW the pinned line map (sticky at top:0), never under it
@@ -374,20 +822,20 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     A.ok(/Chat\.awayRate\(host, rw, clear\)/.test(src) && /ReturnStore\.resolve\(rw\.runId, 'workflows'\)/.test(src), 'rating here resolves the same crate TO REVIEW holds (the windows/outbox.js path), naming itself so ReturnStore repaints TO REVIEW');
     A.ok(/\brefresh\b/.test(src.slice(src.lastIndexOf('return {'))) && /const refresh = runIds => \{\s*if \(!alive\(\)\) return;/.test(src), 'WORKFLOWS exports refresh (ReturnStore\'s nudge when its run is rated in TO REVIEW or COMMS), a no-op while closed (returnstore-rate-sync runs it: only the shown run\'s rating repaints)');
     A.ok(!/toreview/.test(src) && !/waiting in DELIVERABLES/.test(src), 'no TO REVIEW door and no handler for one anywhere in WORKFLOWS');
-    A.ok(src.includes('The result comes back here, lands in this line’s OUTBOX and is also filed in DELIVERABLES.'), 'the send helper says the result lands in this line\'s OUTBOX and is also filed in DELIVERABLES (one wording with the panel, g7 D7)');
+    A.ok(src.includes('The result comes back here, lands in this line’s OUTBOX and is also filed in FILES &amp; REVIEWS.'), 'the send helper says the result lands in this line\'s OUTBOX and is also filed in FILES & REVIEWS (one wording with the panel, g7 D7)');
   }
 
   /* ---------- org P17 (2026-10-14): WORKFLOWS and the Workflow panel use ONE word set for the same line ---------- */
   {
     const panelSrc = rd('frontend/app/workflowpanel.js'), buildSrc = rd('frontend/app/build.js');
-    A.ok(src.includes('<span class="wfw-st ok">✓ DELIVERED</span>') && src.includes('<b class="ok">✓ DELIVERED</b>') && !src.includes('✓ DONE'), 'a finished job reads ✓ DELIVERED in LAST JOBS and on its result (the panel\'s ✓ DONE is its close key)');
+    A.ok(RunOutcome.jobLook({ status: 'delivered', outcome: 'delivered' }).word === 'delivered' && src.includes("const MARK = { delivered: '✓ '") && src.includes('<b class="ok">✓ DELIVERED</b>') && !src.includes('✓ DONE'), 'a finished job reads ✓ DELIVERED in LAST JOBS and on its result (the panel\'s ✓ DONE is its close key)');
     A.ok(src.includes('>▶ SEND A JOB</button>') && panelSrc.includes("'▶ SEND A JOB')") && panelSrc.includes('id="wf-sendnow" hidden>▶ SEND A JOB</button>'), '▶ SEND A JOB in both editors');
     A.ok(panelSrc.includes(": '▶ SEND A REAL JOB') + '</button>'") && panelSrc.includes("['real', 'SEND A REAL JOB',") && panelSrc.includes('real agents, real cost, and the result lands') && !/costs a run'/.test(panelSrc + buildSrc), 'TEST\'s key reads ▶ SEND A REAL JOB like the FINISH and COMMS cards; its cost is the help sentence above it (org D4 polish)');
-    A.ok(src.includes('>↻ SEND IT AGAIN</button>') && panelSrc.includes('id="wf-nr-again">↻ SEND IT AGAIN</button>') && !/RUN THE SAME JOB AGAIN</.test(src + panelSrc), '↻ SEND IT AGAIN after a fix, in both');
+    A.ok(src.split('>Run again</button>').length === 3 && !src.includes('>↻ RUN AGAIN<') && panelSrc.includes('id="wf-nr-again">↻ RUN AGAIN</button>') && !/RUN THE SAME JOB AGAIN</.test(src + panelSrc), 'a job is run again under one name in WORK (12-25: Run again, as on the workflow page); the panel in Build says ↻ RUN AGAIN');
     A.ok(panelSrc.includes('<span>✎ NEEDS CHANGES</span>') && panelSrc.includes("'SUGGEST CHANGES'") && panelSrc.includes('★ KEEP THIS STYLE</button>'), 'the panel says ✎ NEEDS CHANGES · SUGGEST CHANGES · ★ KEEP THIS STYLE, as WORKFLOWS does');
     A.ok(src.includes("'\">GIVE ' + esc(String(a.name || a.id).toUpperCase()) + ' EVERY STEP</button>'") && buildSrc.includes("'>GIVE '+esc(String(agentLabelFor(firstAid)).toUpperCase())+' EVERY STEP</button>'") && !src.includes('DOES EVERY STEP') && !buildSrc.includes('DOES EVERY STEP') && src.includes(' A DESK</button>') && buildSrc.includes(">⊕ GIVE '+esc(") && panelSrc.includes('id="wf-pc">⊕ GIVE \' + esc(') && src.includes('">⊕ GIVE \' + esc(NAME('), 'GIVE <NAME> EVERY STEP (an action, never a status beside a picker that names someone else) and GIVE <NAME> A DESK in WORKFLOWS, BUILD and the panel');
     A.ok(buildSrc.includes("▸ FINISH ${lname ? esc(lname.toUpperCase()) : 'SETUP'}") && !buildSrc.includes("'FINISH THE LINE'"), 'the FINISH card reads FINISH <LINE NAME>, or FINISH SETUP unnamed (org D4/D5: never FINISH SETUP · NAME, which wrapped)');
-    A.ok(!/Choose a workflow/.test(rd('frontend/app/windows/loops.js')) && /Choose a kind of loop/.test(rd('frontend/app/windows/loops.js')), 'GOAL LOOPS asks for a kind of loop, never "a workflow"');
+    A.ok(!/Choose a workflow/.test(rd('frontend/app/windows/loops.js')) && /How will you know it’s done/.test(rd('frontend/app/windows/loops.js')), 'Until complete asks how to verify the goal, never "a workflow"');
   }
 
   /* ---------- org P18 (2026-10-14): NEW WORKFLOW leads with the Commander's FOR YOUR GOAL line when it is not one of the four ---------- */
@@ -435,5 +883,48 @@ const tick = () => new Promise(r => setTimeout(r, 15));
     A.ok(WW._body() === null, 'a refresh after close repaints nothing');
   }
 
+  {
+    const home = require('../frontend/app/workhome'), intent = require('../frontend/app/repeatintent');
+    const room = { id: 'deck', crewIds: ['orion'] };
+    const lines = [{ key: 'a', roomId: 'deck' }, { key: 'b', roomId: 'bridge' }];
+    const result = { id: 'one', line: 'a', jobId: 'j', runId: 'job', status: 'produced', createdAt: 1 };
+    A.ok(home.inRoom(result, room, lines), 'a job belongs to the room with the actual Inbox');
+    A.ok(!home.inRoom({ ...result, line: 'b', agentId: 'orion' }, room, lines), 'crew membership never overrides a job location');
+    A.ok(!home.inRoom({ agentId: 'orion' }, room, lines, () => 'bridge'), 'known chat room precedes the current crew');
+    A.ok(home.inRoom({ agentId: 'orion' }, room, lines, () => ''), 'legacy replies use crew membership');
+    const target = () => ({ agent: 'orion', brief: 'Find news', hands: '' });
+    A.ok(!home.reusable(lines, 'orion', 'Find news', target), 'ambiguous workflows never decide a target');
+    A.ok(!home.reusable(lines.slice(0, 1), 'orion', 'Find prices', target), 'a different brief cannot inherit instructions');
+    A.ok(home.reusable(lines.slice(0, 1), 'orion', 'Find news', target) === lines[0], 'reuse an exact ready match');
+    const base = { surface: 'interactive', streamId: 's', agentId: 'orion', runId: 'r', ts: 5 };
+    const messages = () => ['r', 'other', 'hidden', 'job', 'failed', 'artifact'].map(id => ({ role: 'assistant', content: id, sourceRunId: id }));
+    const runs = [base, { ...base, runId: 'hidden', internal: true }, { ...base, runId: 'job' },
+      { ...base, runId: 'failed' }, { ...base, runId: 'artifact', artifacts: [{}] }];
+    const records = home.rows([result, { id: 'hidden', status: 'discarded' }], runs, messages, r => r.runId !== 'failed');
+    A.eq(records.map(x => x.id), ['chat:r', 'one'], 'visible chat and library outputs merge once, newest first');
+    A.eq(records[0].output, 'r', 'no later assistant text can replace the requested run');
+    const ask = 'Find the latest AI news every weekday at 8:30 AM.';
+    A.ok(intent.timedRequest(ask), 'self-contained weekday request offers a schedule from chat');
+    for (const v of ['Do this every day.', '/queue Find news every morning.', 'Find news every morning except Mondays', 'Find news', 'Find that every day.'])
+      A.ok(!intent.timedRequest(v), 'keep ambiguous messages in chat: ' + v);
+    const ws = { id: 'one', agentId: 'orion' }, context = { ws, focus: 1 }, seen = [];
+    const ctrl = intent.controller({ value: () => ask, hide() {}, show() {}, error() {} }, () => context,
+      () => { throw Error('no prior run lookup for schedules'); }, null, (id, text) => { seen.push([id, text]); return true; });
+    ctrl.input(); A.ok(ctrl.timed(), 'Enter can preview only a current typed schedule');
+    context.focus++; A.ok(!ctrl.timed(), 'a changed session cannot intercept Enter'); await ctrl.review();
+    A.eq(seen.length, 0, 'a stale chat suggestion cannot target a different session');
+    ctrl.input(); await ctrl.review(); await ctrl.review();
+    A.eq(seen, [['orion', ask]], 'one review opens the complete request once without sending a message');
+    let value = 'Luna, ' + ask;
+    context.crew = [{ id: 'luna', name: 'LUNA' }];
+    const named = intent.controller({ value: () => value, hide() {}, show() {}, error() {} }, () => context, null, null,
+      (id, text) => { seen.push([id, text]); return true; });
+    named.input(); await named.review();
+    A.eq(seen[1], ['luna', value], 'a named operator can be assigned directly in chat');
+    value = 'Unknown, ' + ask; named.input();
+    A.ok(!named.timed(), 'unknown agents never fall through to the current operator');
+    value = ask; named.input(); named.dismiss();
+    A.ok(!named.timed(), 'Just chat leaves timed text with the normal composer');
+  }
   A.report('workflows-window.test');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -253,7 +253,7 @@ async function heldIntegration() {
     const s = settled[0], result = s && s.result, rec = result && rig.record(result.jobId);
     A.ok(result && result.held === true && result.delivered === false && s.ok === false, 'the hub settles a held job as not delivered (its intake hears ok=false)');
     A.eq([rec && rec.status, rec && rec.endedAt, rig.counts.finish, crates(rig), rig.shipped.length], ['held', null, 0, 0, 0], 'the hub: the job is held, never finished, nothing delivered');
-    A.ok(sent.length === 1 && /paused/.test(sent[0]) && /WORKFLOWS/.test(sent[0]) && sent[0].includes(result.jobId), 'the chat is told the job is held and where to decide: ' + String(sent[0]).slice(-200));
+    A.ok(sent.length === 1 && /paused/.test(sent[0]) && /in WORK\./.test(sent[0]) && sent[0].includes(result.jobId), 'the chat is told the job is held and where to decide: ' + String(sent[0]).slice(-200));
     const c = rec && rec.continuation;
     A.eq(c && c.origin, { kind: 'channel', instanceId: 'dev', chatId: 'held-chat', senderId: 'owner', chatType: 'dm', threadId: null, boundAgentId: null }, 'the hold names the chat it came from');
     A.eq(c && [c.attempts.length === 2, Math.abs(c.accounting.entryUsd - 0.02) < 1e-9, c.accounting.dayReceipts.length, c.restriction.entryUntrusted, c.restriction.taints], [true, true, 0, false, []], 'the hub\'s entry run is the saved entry attempt; a trusted owner chat carries no taint');

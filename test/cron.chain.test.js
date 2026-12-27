@@ -31,7 +31,7 @@ function setup(opts) {
     getKey: () => 'sk-test', defaultModel: 'test/model', persona: 'PERSONA', maxRunMs: 480000,
     advanceChain: opts.advanceChain ? (o) => { chainCalls.push(o); return opts.advanceChain(o); } : undefined,
     stageBriefFor: opts.stageBriefFor,
-    contextFor: opts.contextFor
+    contextFor: opts.contextFor, billOf: opts.billOf, settleWorkitem: opts.settleWorkitem
   });
   return { driver, clock, events, runs, chainCalls, getJob: (id) => cronStore.getJob(store, id) };
 }
@@ -101,6 +101,19 @@ async function fireAndSettle(s, reply) {
     // (with the text it seeded the line with: stage one's TERMINAL text, line-job-runner — a line that changed nothing keeps the reply)
     A.ok(/foldLineIntoFire\(state, line, pressedText\)/.test(runNow), 'Run Now folds its line through foldLineIntoFire (stop note + stop facts), like the scheduled fire');
     A.ok(!/state\.buf = line\.text/.test(runNow), 'and no longer takes only the line\'s text');
+  }
+  {
+    // (0.17 sweep F10) the record keeps what the spend IS beside the amount: every run of the fire is asked, its line's steps too
+    const asked = [], s = setup({ advanceChain: async () => ({ text: 'DONE', hops: [{ agentId: 'writer' }], stopped: null }), billOf: ids => { asked.push(ids); return 'subscription'; },
+      settleWorkitem: () => ({ jobId: 'job-1', outcome: 'delivered', runs: [{ runId: 'hop-2' }, { runId: 'run-1' }] }) });
+    await fireAndSettle(s, 'raw');
+    A.eq([asked, s.getJob('j1').lastUsd, s.getJob('j1').lastBill], [[['hop-2', 'run-1']], 0, 'subscription'], 'a fire on a sign-in plan is recorded as one');
+    const plain = setup({ billOf: ids => { asked.push(ids); return ''; } });
+    await fireAndSettle(plain, 'raw');
+    A.eq([asked[1], plain.getJob('j1').lastBill], [['run-1'], ''], 'a routine with no line asks about its own run');
+    const old = setup({});
+    await fireAndSettle(old, 'raw');
+    A.ok(!('lastBill' in old.getJob('j1')), 'a host that cannot say records nothing');
   }
   {
     // a clean line leaves no facts behind (and clears an earlier fire's)

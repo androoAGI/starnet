@@ -540,8 +540,8 @@ body.glass-demo #comms-hud:not([hidden])::before {
 body.glass-demo #comms-hud:not([hidden]):is(:hover, :focus-visible) { color: var(--ph-bright); border-color: var(--ph); background: rgba(var(--ph-rgb), .12); box-shadow: 0 0 10px rgba(var(--ph-rgb), .18); }
 
 /* a routine's runs key (app.css): the glass rail's quiet line colour; the older runs it opens sit set in under the newest */
-body.glass-demo:not(.hud-mode) #left #workstreams .ws-runs { font-size: 16px; color: var(--cg-mute); }
-body.glass-demo:not(.hud-mode) #left #workstreams .ws-runs:is(:hover, :focus-visible) { color: var(--ph-bright); }
+body.glass-demo:not(.hud-mode) #left :is(#workstreams, #cf-stack) .ws-runs { font-size: 16px; color: var(--cg-mute); }
+body.glass-demo:not(.hud-mode) #left :is(#workstreams, #cf-stack) .ws-runs:is(:hover, :focus-visible) { color: var(--ph-bright); }
 body.glass-demo:not(.hud-mode) #left #workstreams .ws-row[data-runs="older"] { margin-left: 28px; }
 
 /* NEEDS YOU (2026-10-11, needsyou.js): every approval, question and failure on the station, pinned atop SESSIONS — the
@@ -805,7 +805,7 @@ body.glass-demo:not(.hud-mode) .term.sn-menu .con-rail-item:not(.con-toptab):is(
 /* the sweep 10-25: ABILITIES' rail (the one with INSTALLED / DISCOVER / CREATE) wrapped SAVED API CONNECTIONS, BUILT-IN
    ABILITIES and CONNECTED SERVICES onto two lines at the 16px floor — 32px more rail holds every label on one; and a
    scrolled rail sliced its top row on the divider: the list's top 8px (its padding at rest) now fades the row away */
-body.glass-demo:not(.hud-mode) .term.sn-menu .con-rail:has(.con-intents) { flex-basis: 222px; }
+body.glass-demo:not(.hud-mode) .term.sn-menu .con-rail:has(.con-intents) { flex-basis: calc(222px * var(--sn-tk, 1)); }
 body.glass-demo:not(.hud-mode) .term.sn-menu .con-rail-list { -webkit-mask-image: linear-gradient(transparent, #000 8px); mask-image: linear-gradient(transparent, #000 8px); }
 
 /* --- weak spots found by the live audit (10-02): tiny type, square boxes, black fields, glyph headers --- */
@@ -836,10 +836,10 @@ body.glass-demo:not(.hud-mode) .term :is(.mkt-cta-main, .mkt-recruit .mkt-cta-ma
 body.glass-demo:not(.hud-mode) .term :is(.mkt-cta-main, .mkt-recruit .mkt-cta-main):focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
 /* the bay's other primary actions (START SESSION, SAVE) were painted solid with !important in marketplace.css; the glass key
    answers in kind, here ahead of the dashboard pass */
-body.glass-demo:not(.hud-mode) .term :is(.mkt-do-launch, .mkt-do-save, .mkt-do-recipe-save):not(.armed) {
+body.glass-demo:not(.hud-mode) .term :is(.mkt-do-launch, .mkt-do-routine, .mkt-do-save, .mkt-do-recipe-save):not(.armed) {
   color: var(--ph-bright) !important; background: rgba(var(--ph-rgb), .16) !important; border-color: var(--ph) !important; text-shadow: none !important;
 }
-body.glass-demo:not(.hud-mode) .term :is(.mkt-do-launch, .mkt-do-save, .mkt-do-recipe-save):not(.armed):hover { background: rgba(var(--ph-rgb), .24) !important; }
+body.glass-demo:not(.hud-mode) .term :is(.mkt-do-launch, .mkt-do-routine, .mkt-do-save, .mkt-do-recipe-save):not(.armed):hover { background: rgba(var(--ph-rgb), .24) !important; }
 body.glass-demo:not(.hud-mode) .term :is(.mkt-cta-sub, .mkt-recruit .mkt-cta-sub) { font-size: 14px; line-height: 1.4; letter-spacing: .3px; color: var(--cg-mute); }
 body.glass-demo:not(.hud-mode) .term .mkt-card-side .mkt-chip { font-size: 13px; letter-spacing: 1px; }
 body.glass-demo:not(.hud-mode) .term .mkt-sect-h { font-size: 14px; letter-spacing: 2px; }
@@ -935,18 +935,18 @@ body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row[data-runs="
   margin-left: 28px; grid-template-areas: "dot title pin meta";
 }
 body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row[data-runs="older"] > .ws-agent { display: none; }
-body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row[data-runs="older"] .ws-title { font-size: 16px !important; -webkit-line-clamp: 1; }
+body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row[data-runs="older"] .ws-title { font-size: 16px !important; }
 
 /* the lamp is the station's own SQUARE glass lamp (glass-demo.css: empty when read, lit core when unread, the
    scan / reply strokes / approval mark / failure X inside it). Andrew 10-03: the one thing he did not want
    changed. This block only seats it on the agent's line. */
 body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row > .ws-dot { justify-self: start; align-self: center; margin: 0; }
 
-/* line 2: the session's title, full width, two lines at most */
+/* line 2: the session title takes the full width */
 body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-title {
   margin: 0; font-size: var(--sn-rail-title) !important; line-height: 1.2; letter-spacing: 0;   /* THE RAIL'S TYPE GRID */
   color: color-mix(in srgb, var(--text) 86%, var(--panel2));
-  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; overflow-wrap: anywhere;
+  white-space: normal; overflow-wrap: anywhere;
 }
 body.glass-demo.rows-inbox:not(.hud-mode) #left #workstreams .ws-row:is(.sel, .unread, .attn) .ws-title { color: var(--ph-bright); }
 
@@ -1289,7 +1289,7 @@ body.glass-demo:not(.hud-mode) #screen-game #left #crew-search-close:is(:hover, 
 body.glass-demo:not(.hud-mode) #screen-game #left .ws-needs .ny-head::after { content: ''; order: 2; flex: 1 1 auto; height: 1px; background: rgba(var(--gold-rgb), .4); }
 body.glass-demo:not(.hud-mode) #screen-game #left .ws-needs .ny-title { order: 1; }
 body.glass-demo:not(.hud-mode) #screen-game #left .ws-needs .ny-count { order: 3; margin-left: 0; color: var(--gold); }
-body.glass-demo:not(.hud-mode) #screen-game #left #workstreams .ws-runs { text-transform: uppercase; letter-spacing: 1.4px; }
+body.glass-demo:not(.hud-mode) #screen-game #left :is(#workstreams, #cf-stack) .ws-runs { text-transform: uppercase; letter-spacing: 1.4px; }
 
 @media (prefers-reduced-motion: reduce) {
   body.glass-demo:not(.hud-mode) #screen-game #crew .crew-row.working .crew-prog::after { animation: none; }
@@ -1307,7 +1307,6 @@ body.glass-demo:not(.hud-mode) #screen-game #left #workstreams .ws-runs { text-t
    ============================================================ */
 body.glass-demo:not(.hud-mode) #screen-game #bottombar { column-gap: 0; }
 body.glass-demo:not(.hud-mode) #screen-game #bottombar > #wr-bot { margin-left: 14px; }
-body.glass-demo:not(.hud-mode) #screen-game #bottombar > #term-strip { margin-left: 8px; }
 body.glass-demo:not(.hud-mode) #screen-game #bottombar > .bb-group { align-self: flex-start; margin-top: 4px; border-top: 1px solid var(--pip-line); }
 body.glass-demo:not(.hud-mode) #screen-game #bottombar > .bb-group[data-group="crew"] { background: linear-gradient(var(--pip-line), var(--pip-line)) left top / 1px 7px no-repeat; }
 body.glass-demo:not(.hud-mode) #screen-game #bottombar > .bb-group[data-group="system"] { background: linear-gradient(var(--pip-line), var(--pip-line)) right top / 1px 7px no-repeat; }
@@ -1828,7 +1827,7 @@ body.glass-demo:not(.hud-mode) #screen-game #crew .crew-step { font-size: 16px; 
 body.glass-demo:not(.hud-mode) #screen-game #crew :is(.crew-status, .crew-step) { letter-spacing: 1.6px; }
 body.glass-demo:not(.hud-mode) #screen-game #crew .crew-name .crew-room { letter-spacing: 1.6px; }
 /* LABEL: a session row's run tally */
-body.glass-demo:not(.hud-mode) #screen-game #left #workstreams .ws-row > .ws-runs { font-size: 16px; letter-spacing: 1.6px; }
+body.glass-demo:not(.hud-mode) #screen-game #left :is(#workstreams, #cf-stack) .ws-row > .ws-runs { font-size: 16px; letter-spacing: 1.6px; }
 /* LABEL: COMMS — who spoke and the day break, tracked like every caps label */
 body.glass-demo:not(.hud-mode) #screen-game #chat-panel :is(#chat-log, #gc-log) .cmsg .who { letter-spacing: 1.6px; }
 body.glass-demo:not(.hud-mode) #screen-game #chat-panel :is(#chat-log, #gc-log) .cmsg-timebreak .tb-when { font-size: 16px; letter-spacing: 1.6px; }
@@ -1837,20 +1836,10 @@ body.glass-demo:not(.hud-mode) #screen-game #bottombar #ctx-gauge :is(.ctx-lbl, 
 body.glass-demo:not(.hud-mode) #screen-game #topbar :is(#tb-station .tb-lbl, #sig) { letter-spacing: 1.6px; }
 /* KEYS: every terminal key is tracked .9 (the COMMS keys' own), the choice keys included */
 body.glass-demo:not(.hud-mode) #screen-game #chat-panel :is(#chat-log, #gc-log) .choice { letter-spacing: .9px; }
-/* A ROW'S TWO LINES sit 2px apart everywhere (a CREW card's status, a NEEDS YOU ask, a session's title), and a session's
-   title too long for its two lines fades out at its end rather than in VT323's flat "…" (read as a typo); an older run's
-   one-line title the same */
+/* Keep the same separation as the crew rail. Let the title set the
+   row height, including earlier runs, even on the narrowest rail. */
 body.glass-demo.rows-inbox:not(.hud-mode) #screen-game #left #workstreams .ws-title {
-  margin-top: 2px; display: block; -webkit-line-clamp: none; max-height: 2.4em; overflow: hidden;
-  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(90deg, #000 calc(100% - 28px), transparent);
-  -webkit-mask-size: 100% calc(100% - 1.2em), 100% 1.2em; -webkit-mask-position: top, bottom; -webkit-mask-repeat: no-repeat;
-  mask-image: linear-gradient(#000, #000), linear-gradient(90deg, #000 calc(100% - 28px), transparent);
-  mask-size: 100% calc(100% - 1.2em), 100% 1.2em; mask-position: top, bottom; mask-repeat: no-repeat;
-}
-body.glass-demo.rows-inbox:not(.hud-mode) #screen-game #left #workstreams .ws-row[data-runs="older"] .ws-title {
-  max-height: none; white-space: nowrap;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); -webkit-mask-size: auto;
-  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-size: auto;
+  margin-top: 2px; display: block; white-space: normal; overflow-wrap: anywhere;
 }
 
 /* ============================================================
@@ -2048,13 +2037,13 @@ body.glass-demo:not(.hud-mode) #chat-panel .fnv-stage { font-size: var(--sn-type
    ============================================================ */
 body.glass-demo:not(.hud-mode) #terms .term-head { padding-right: 10px; }
 body.glass-demo:not(.hud-mode) #terms .fam-tabs { margin-left: 10px; margin-right: 10px; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list) { scrollbar-width: auto; scrollbar-color: auto; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-track { background: linear-gradient(rgba(var(--ph-rgb), .24), rgba(var(--ph-rgb), .24)) 50% 0 / 1px 100% no-repeat; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-thumb { background-color: var(--ph); background-clip: padding-box; border: solid transparent; border-width: 0 2px; border-radius: 0; min-height: 26px; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-thumb:hover { background-color: var(--ph-bright); }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
-body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list)::-webkit-scrollbar-corner { background: transparent; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker) { scrollbar-width: auto; scrollbar-color: auto; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-track { background: linear-gradient(rgba(var(--ph-rgb), .24), rgba(var(--ph-rgb), .24)) 50% 0 / 1px 100% no-repeat; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-thumb { background-color: var(--ph); background-clip: padding-box; border: solid transparent; border-width: 0 2px; border-radius: 0; min-height: 26px; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-thumb:hover { background-color: var(--ph-bright); }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+body.glass-demo:not(.hud-mode) #terms .term :is(.term-body, .con-pane, .con-rail-list, .ag-list, .mkt-roster, .mkt-dos-scroll, .mkt-stage.form, .skin-picker)::-webkit-scrollbar-corner { background: transparent; }
 /* a side menu: its search, capsule and sections on the gutter; the list's lane inside the right one (2px + the 8px bar) */
 body.glass-demo:not(.hud-mode) #terms .term.sn-menu .con-search { padding-left: 10px; padding-right: 10px; }
 body.glass-demo:not(.hud-mode) #terms .term.sn-menu .con-intents { margin-left: 10px; margin-right: 10px; }

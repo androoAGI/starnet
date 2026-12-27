@@ -1,0 +1,214 @@
+/* Connect > Services. Scope these rules to the catalog; Skill Market uses the same card classes. */
+#screen-game #terms .term:has(> .fam-tabs[data-family="connect"]) {
+  & :is(.fam-tab, .con-rail-item, .cc-filter, #cc-list .bb):focus-visible {
+    outline: 2px solid var(--ph-bright) !important; outline-offset: 1px;
+  }
+}
+#terms #cc-list .cc-card { translate: none; }
+
+#terms .cc-heading {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 6px; margin-bottom: 5px;
+}
+#terms .cc-heading .con-sec-head { margin: 0 !important; padding: 0 !important; min-height: 36px !important; }
+#terms .cc-heading .platform-guide { margin: 0 !important; padding: 0 !important; }
+#terms .cc-heading .platform-guide[open] { flex-basis: 100%; padding: 12px !important; }
+#terms .cc-heading .platform-guide > summary { padding: 6px 13px !important; font-size: 16px !important; }
+#terms #cc-filters { margin: 0 !important; box-sizing: border-box; width: 100%; padding: 4px; gap: 4px; }
+#terms #cc-filters button { flex: auto; font-size: 16px !important; min-height: 34px; padding: 6px 10px !important; }
+
+#terms #cc-list { margin-top: 5px !important; row-gap: 8px !important; }
+#terms #cc-list .cc-group > summary { margin: 0 0 4px !important; min-height: 22px; }
+#terms #cc-list .cc-grid {
+  grid-template-columns: minmax(0, 1fr); padding: 0; gap: 4px;
+  container: services / inline-size;
+}
+#terms #cc-list .cc-service { min-width: 0; }
+#terms #cc-list .cc-service:not(:has(.cc-card:not([hidden]))) { display: none; }
+
+/* Let the action take its real height, including multiline warnings and extra recovery keys. */
+#terms #cc-list .cc-card:not([hidden]) {
+  display: grid; grid-template-columns: minmax(0, 1fr) 161px; align-items: center;
+  min-height: 0 !important; padding: 1px 8px 1px 12px !important;
+  gap: 0 10px !important; border-radius: 9px !important;
+}
+#terms #cc-list .cc-card > .cc-details {
+  min-height: 0 !important; margin: 0 !important; padding: 0 !important;
+  min-width: 0; border: 0 !important;
+}
+#terms #cc-list .cc-details > summary {
+  display: flex; gap: 12px; min-height: 45px !important; padding: 0 !important; margin: 0 !important;
+  height: auto !important; line-height: 1.1; box-sizing: border-box;
+}
+#terms #cc-list .cc-head { flex-wrap: nowrap; margin: 0 !important; gap: 12px; min-height: 0; flex: 0 1 250px; min-width: 0; }
+#terms #cc-list .cc-brand { width: 34px; height: 34px; flex: 0 0 34px; padding: 6px; border-radius: 7px; }
+#terms #cc-list .cc-brand-wide { width: 54px; flex-basis: 54px; }
+#terms #cc-list .cc-identity b { font-size: 21px !important; line-height: 1.1; letter-spacing: .4px; color: var(--ph-bright) !important; overflow-wrap: normal; }
+#terms #cc-list .cc-brief {
+  color: color-mix(in srgb, var(--ph) 58%, var(--ph-bright)); font-size: 17.5px !important;
+  min-width: 0; overflow-wrap: anywhere; line-height: 1.1;
+}
+/* what the service is for, on one line; the hover tip and the opened row have all of it. A warning is never cut */
+#terms #cc-list .cc-details > summary .cc-brief:not(.cc-warning) { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#terms #cc-list .cc-brief.cc-warning { color: var(--gold) !important; }
+/* opened, the card's own text says it; what it says of a saved service stays */
+#terms #cc-list .cc-card:not(.cc-on) > .cc-details[open] > summary .cc-brief:not(.cc-warning) { visibility: hidden; }
+#terms #cc-list .cc-acts {
+  min-height: 0; margin: 0 !important; padding: 4px 0; flex-wrap: wrap; justify-content: flex-end; gap: 4px;
+}
+#terms #cc-list .cc-acts > button {
+  width: min(161px, 100%); min-height: 36px; box-sizing: border-box; white-space: normal;
+  overflow-wrap: anywhere; font-size: 16px !important; padding: 6px 8px !important;
+}
+
+/* what the service answered, under its key */
+#terms #cc-list .cc-card > .cc-said { grid-column: 1 / -1; min-height: 0; margin: 0; padding: 0 0 5px; overflow-wrap: anywhere; }
+#terms #cc-list .cc-card > .cc-said:empty { display: none; }
+
+/* The two credential stores have independent search/filter matches. When
+   both match, use one disclosure and keep the API action in its footer. */
+#terms #cc-list .cc-api-label { display: none; }
+#terms #cc-list .cc-service > .cc-card:first-child:not([hidden]):not(.con-miss) {
+  &:has(> .cc-details:not([open])) + .cc-card { display: none; }
+}
+#terms #cc-list .cc-service:has(> .cc-card:nth-child(2):not([hidden]):not(.con-miss)) > .cc-card:first-child:not([hidden]):not(.con-miss) {
+  &:has(> .cc-details[open]):not(:has(.cc-key-open)) {
+    border-radius: 9px 9px 0 0 !important; border-bottom-width: 0;
+    & + .cc-card {
+      border-radius: 0 0 9px 9px !important;
+      background: rgba(var(--ph-rgb), .045) !important;
+      box-shadow: none !important;
+      & .cc-details { display: none; }
+      & .cc-api-label {
+        display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0;
+        padding: 6px 0; font-size: 17.5px; color: var(--ph-bright); overflow-wrap: anywhere;
+      }
+      & .cc-api-label :is(.mc-url, .mc-hint) { margin: 0; font-size: 16px; }
+    }
+  }
+}
+/* one key is asked at a time: the second part waits while the first one's field is open */
+#terms #cc-list .cc-service > .cc-card:first-child:not([hidden], .con-miss):has(.cc-key-open) + .cc-card { display: none; }
+#terms #cc-list .cc-details:not([open]) ~ .cc-acts .cc-token { display: none; }
+#terms #cc-list .cc-acts .cc-token { width: auto; }
+#terms #cc-list .cc-acts .cc-token.refit-primary { min-width: min(161px, 100%); }
+#terms #cc-list .cc-details[open] > summary { border-bottom: 1px solid rgba(var(--ph-rgb), .18); }
+#terms #cc-list .cc-details-body { margin: 5px 0; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+#terms #cc-list .cc-details-body .cc-blurb { display: block; color: var(--ph-bright); overflow: visible; }
+#terms #cc-list .cc-details-body .cc-source { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#terms #cc-list .cc-details-body :is(.cc-home, .mc-hint) { font-size: 16px !important; color: var(--ph-bright) !important; margin: 0; }
+
+/* A single native disclosure covers info, setup and the active form. */
+#terms #cc-list .cc-details[open],
+#terms #cc-list .cc-details[open] ~ .cc-acts { grid-column: 1 / -1; }
+#terms #cc-list .cc-details[open] ~ .cc-acts { padding: 5px 0 9px; gap: 8px; }
+#terms #cc-list .cc-details:has(.cc-key-open) .cc-details-body { display: none; }
+#terms #cc-list .cc-key { padding: 8px 4px; gap: 10px; font-size: 17.5px; color: var(--ph-bright); }
+#terms #cc-list .cc-key input { width: 100%; box-sizing: border-box; }
+#terms #cc-list .cc-key label { display: grid; gap: 5px; }
+#terms #cc-list .cc-key .mc-hint { color: var(--ph-bright) !important; font-size: 16px !important; margin: 0; }
+#terms :is(#cc-list .cc-key, #ky-guide, #ts-spotify) a { color: var(--ph) !important; }
+#terms #cc-list .cc-help > summary { padding: 4px 0; color: var(--ph); font-size: 16px; }
+
+@container services (max-width: 560px) {
+  #terms #cc-list .cc-head { flex: 1 1 auto; min-width: min-content; }
+  #terms #cc-list .cc-head + .cc-brief:not(.cc-warning) { display: none; }
+  #terms #cc-list .cc-warning { flex: 0 1 100px; }
+}
+@container services (max-width: 435px) {
+  #terms #cc-list .cc-details > summary { flex-wrap: wrap; row-gap: 3px; }
+  #terms #cc-list .cc-head { flex-basis: 75%; }
+  #terms #cc-list .cc-warning { flex-basis: 100%; }
+}
+/* the key goes under the name only where it has no room beside it */
+@container services (max-width: 390px) {
+  #terms #cc-list .cc-card:not([hidden]) { grid-template-columns: minmax(0, 1fr); }
+  #terms #cc-list .cc-acts > button { flex-grow: 1; }
+}
+
+/* Connect > Tools. One agent's effective access beside the saved station switches. */
+#terms .ts-console {
+  container: tools / inline-size;
+  --ts-ink: color-mix(in srgb, var(--text) 75%, var(--ph-bright));
+  --ts-line: rgba(var(--ph-rgb), .20);
+  color: var(--ts-ink);
+}
+#terms .ts-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
+  padding: 8px 10px; border: 1px solid var(--ts-line); border-radius: 10px;
+  background: var(--vx-pane, var(--menu-glass)); box-shadow: var(--vx-pane-shadow, none);
+}
+#terms .ts-bar .mc-hint { margin: 0; color: var(--ts-ink); opacity: 1; }
+#terms .ts-bar #ts-agent { width: auto; max-width: min(100%, 174px); min-width: 0; margin: 0; color: var(--ph-bright); }
+#terms .ts-bar #ts-agent:focus-visible, #terms #ts-list .ts-inspect > summary:focus-visible {
+  outline: 2px solid var(--ph-bright); outline-offset: 2px;
+}
+#terms #ts-authority { flex: 1 1 150px; min-width: 0; line-height: 1.2; font-size: 16px; overflow-wrap: anywhere; }
+#terms #ts-authority b { display: block; letter-spacing: 1px; font-weight: normal; color: var(--ph-bright); }
+#terms .ts-bar #ts-refresh { margin-left: auto; min-height: 34px; }
+#terms #ts-list { gap: 4px; }
+#terms #ts-list .ability-readout {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 3px 20px; margin: 10px 0 0;
+}
+#terms #ts-list .ability-readout::after { content: ''; flex: 1; height: 1px; background: var(--ts-line); }
+#terms #ts-list .ability-readout > div {
+  flex-direction: row; align-items: center; gap: 6px; padding: 0;
+  border: 0; background: none; box-shadow: none;
+}
+#terms #ts-list .ability-readout b { font-size: 21px; line-height: 1; color: var(--ph-bright); }
+#terms #ts-list .ability-readout span { font-size: 15px; letter-spacing: .5px; color: var(--ph); }
+#terms #ts-list .ability-legend { margin: 0 0 5px; max-width: none; font-size: 16px; line-height: 1.25; color: var(--ts-ink); }
+#terms #ts-list .ts-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+  margin: 0; padding: 1px 14px 1px 12px; gap: 0 16px; opacity: 1; animation: none;
+  border: 1px solid var(--ts-line); border-radius: 9px;
+  background: var(--vx-pane, var(--menu-glass)); box-shadow: var(--vx-pane-shadow, none);
+}
+#terms #ts-list .ts-row::before { content: none; }
+#terms #ts-list .ts-row:is(:hover, :focus-within) { border-color: rgba(var(--ph-rgb), .55); }
+#terms #ts-list .ts-row > input { margin: 11px 0 0; }
+#terms #ts-list .ts-inspect { min-width: 0; margin: 0; padding: 0; }
+#terms #ts-list .ts-inspect > summary {
+  display: grid; align-items: center; gap: 10px;
+  grid-template-columns: 10px 34px minmax(0, 1fr) 75px 110px;
+  min-height: 45px; margin: 0; padding: 0; color: var(--ph);
+}
+#terms #ts-list .ts-row .ts-glyph {
+  width: 34px; height: 32px; border-radius: 7px; color: var(--ph-bright);
+  background: rgba(var(--ph-rgb), .09);
+}
+#terms #ts-list .ts-row .ts-glyph svg { width: 20px; height: 20px; }
+#terms #ts-list .ts-name { color: var(--ph-bright); font-size: 18px; line-height: 1.1; overflow-wrap: anywhere; }
+#terms #ts-list .ts-count { text-align: right; color: var(--ts-ink); font-size: 16px; }
+#terms #ts-list .ts-availability { text-align: right; font-size: 16px; }
+#terms #ts-list .ts-availability:not(.available) { color: var(--gold); }
+#terms #ts-list .ts-main { margin: 0 0 12px 20px; padding-top: 5px; border-top: 1px solid var(--ts-line); }
+#terms #ts-list .ts-desc { color: var(--ts-ink); margin: 0; }
+#terms #ts-list .ts-meta, #terms #ts-list .ts-tag { color: var(--ph); font-size: 16px; }
+#terms #ts-list .ts-tools code { overflow-wrap: anywhere; max-width: 100%; }
+#terms #ts-list .ts-row > :is(.ts-inert, .ts-spotify) {
+  grid-column: 1 / -1; min-width: 0; margin: 0 0 8px 20px; font-size: 16px;
+  overflow-wrap: anywhere; color: var(--ts-ink);
+}
+#terms .ts-console .ts-core {
+  display: flex; flex-wrap: wrap; gap: 6px 10px; margin: 8px 0 0; padding: 6px 0;
+  background: none; border: 0; box-shadow: none; font-size: 16px;
+}
+@container tools (max-width: 580px) {
+  #terms #ts-authority { order: 1; flex-basis: 100%; }
+  #terms #ts-authority b { display: inline; margin-right: 6px; }
+  #terms #ts-list .ts-inspect > summary {
+    grid-template-columns: 10px 34px minmax(0, 1fr) auto; gap: 2px 8px; padding: 5px 0;
+  }
+  #terms #ts-list .ts-inspect > summary::before, #terms #ts-list .ts-glyph { grid-row: 1 / 3; }
+  #terms #ts-list .ts-name { grid-column: 3 / -1; }
+  #terms #ts-list .ts-count { grid-column: 3; text-align: left; }
+  #terms #ts-list .ts-row { gap: 0 8px; padding-inline: 8px; }
+}
+@container tools (max-width: 350px) {
+  #terms #ts-list .ts-inspect > summary { grid-template-columns: 10px minmax(0, 1fr) auto; }
+  #terms #ts-list .ts-row .ts-glyph { display: none; }
+  #terms #ts-list .ts-name { grid-column: 2 / -1; }
+  #terms #ts-list .ts-count { grid-column: 2; }
+  #terms #ts-list .ts-availability { overflow-wrap: anywhere; }
+}

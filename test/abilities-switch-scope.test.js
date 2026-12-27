@@ -19,7 +19,7 @@ const SC = readSidecarSource();
 A.ok(CONN.includes('<label class="mc-hint" for="ts-agent">Show abilities of</label>'), 'the picker caption says it SHOWS an agent’s abilities');
 A.ok(!CONN.includes('>Abilities of</label>'), 'the old caption that read as ownership is gone');
 const legend = (CONN.match(/<p class="ability-legend">([^<]+)<\/p>/) || [])[1] || '';
-A.ok(/Each switch below applies to every agent\.$/.test(legend), 'the legend directly above the rows says each switch applies to every agent');
+A.ok(/Each switch below applies to every agent without Full Access\.$/.test(legend), 'the legend directly above the rows says whom each switch reaches: Full Access ignores it (effective-toolsets.js switchEffective)');
 A.ok(/^AVAILABLE means this agent has the capability/.test(legend), 'and still explains AVAILABLE for the agent shown');
 
 // the truth behind the copy: the picker feeds only the read; the switch carries no agent
@@ -32,7 +32,7 @@ const toggleCode = toggle.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\/
 A.ok(toggle.length > 0 && !/agent/i.test(toggleCode), 'the toggle handler never reads an agent');
 A.ok(/if \(body\.enabled\) delete toolsetDisabled\[id\]; else toolsetDisabled\[id\] = false;/.test(toggle), 'it writes the one station-wide toolsetDisabled map, keyed by ability only');
 // (authority-census: runOnceCore hands the map to the one projection, capability/project-tools.js, which resolves with it)
-A.ok(/resolveTools\(agentId, station, undefined, \{ disabledCaps: unrestricted \? new Set\(\) : facts\.disabledCaps \}\)/.test(SC)
+A.ok(/resolveTools\(agentId, researchRoom, researchOnly \? RESEARCH_REGISTRY : undefined,\s*\{ disabledCaps: unrestricted \? new Set\(\) : facts\.disabledCaps \}\)/.test(SC)
   && /disabledCaps: disabledCapsSet\(\), unrestrictedHost: unrestrictedHostNow\(\)/.test(SC), 'and the run path applies that same map to whichever agent runs');
 
 A.report('abilities-switch-scope.test');

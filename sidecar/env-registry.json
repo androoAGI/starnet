@@ -1,0 +1,2365 @@
+{
+  "categories": [
+    "server",
+    "auth",
+    "providers",
+    "persistence",
+    "runtime",
+    "security",
+    "testing",
+    "platform",
+    "channels",
+    "features"
+  ],
+  "entries": [
+    {
+      "name": "STARNET_PORT",
+      "category": "server",
+      "type": "number",
+      "description": "HTTP port the StarNet sidecar binds on loopback.",
+      "default": 8787,
+      "legacyAlias": "SKYNET_PORT"
+    },
+    {
+      "name": "PORT",
+      "category": "server",
+      "type": "number",
+      "description": "Generic fallback HTTP port when STARNET_PORT is unset.",
+      "default": 8787
+    },
+    {
+      "name": "STARNET_HOST",
+      "category": "server",
+      "type": "string",
+      "description": "Target sidecar hostname used by the ACP and MCP bridge servers.",
+      "default": "127.0.0.1",
+      "legacyAlias": "SKYNET_HOST"
+    },
+    {
+      "name": "STARNET_CLOUD_URL",
+      "category": "server",
+      "type": "url",
+      "description": "Base URL of the StarNet Cloud account and managed-credits backend.",
+      "default": "https://account.starnetos.com",
+      "legacyAlias": "SKYNET_CLOUD_URL"
+    },
+    {
+      "name": "STARNET_REMOTE_LAN",
+      "category": "server",
+      "type": "boolean",
+      "description": "Enable the optional LAN listener for paired remote mobile devices.",
+      "default": false,
+      "legacyAlias": "SKYNET_REMOTE_LAN"
+    },
+    {
+      "name": "STARNET_REMOTE_PORT",
+      "category": "server",
+      "type": "number",
+      "description": "Port for the optional remote-control LAN gateway.",
+      "default": 8797,
+      "legacyAlias": "SKYNET_REMOTE_PORT"
+    },
+    {
+      "name": "STARNET_REMOTE_RELAY",
+      "category": "server",
+      "type": "url",
+      "description": "Remote-control relay server URL (set off/0 to disable relay).",
+      "default": "https://remote.starnetos.com",
+      "legacyAlias": "SKYNET_REMOTE_RELAY"
+    },
+    {
+      "name": "STARNET_STREAM_KA_MS",
+      "category": "server",
+      "type": "number",
+      "description": "Keepalive heartbeat interval (ms) for open NDJSON run streams.",
+      "default": 20000,
+      "legacyAlias": "SKYNET_STREAM_KA_MS"
+    },
+    {
+      "name": "STARNET_WAIT_HEARTBEAT_MS",
+      "category": "server",
+      "type": "number",
+      "description": "Heartbeat interval (ms) emitted while a run waits on a provider or tool.",
+      "default": 15000,
+      "legacyAlias": "SKYNET_WAIT_HEARTBEAT_MS"
+    },
+    {
+      "name": "STARNET_APP_VERSION",
+      "category": "server",
+      "type": "string",
+      "description": "Override the reported StarNet application version string (defaults to package.json).",
+      "legacyAlias": "SKYNET_APP_VERSION"
+    },
+    {
+      "name": "STARNET_BUILD_DESCRIBE",
+      "category": "server",
+      "type": "string",
+      "description": "Build-stamped git describe label reported in diagnostics without spawning git.",
+      "legacyAlias": "SKYNET_BUILD_DESCRIBE"
+    },
+    {
+      "name": "STARNET_BUILD_SHA",
+      "category": "server",
+      "type": "string",
+      "description": "Build-stamped commit SHA reported in diagnostics without spawning git.",
+      "legacyAlias": "SKYNET_BUILD_SHA"
+    },
+    {
+      "name": "STARNET_BUILD_DIRTY",
+      "category": "server",
+      "type": "string",
+      "description": "Build-stamped dirty-tree indicator reported in diagnostics metadata.",
+      "legacyAlias": "SKYNET_BUILD_DIRTY"
+    },
+    {
+      "name": "STARNET_V1_MAX_CONCURRENT",
+      "category": "server",
+      "type": "number",
+      "description": "Maximum concurrent requests accepted by the OpenAI-compatible /v1 API (0 = unlimited).",
+      "default": 0,
+      "legacyAlias": "SKYNET_V1_MAX_CONCURRENT"
+    },
+    {
+      "name": "STARNET_V1_MODEL",
+      "category": "server",
+      "type": "string",
+      "description": "Default model ID used by the OpenAI-compatible /v1 endpoint when unmapped.",
+      "legacyAlias": "SKYNET_V1_MODEL"
+    },
+    {
+      "name": "STARNET_V1_PROVIDER",
+      "category": "server",
+      "type": "string",
+      "description": "Default provider ID used by the OpenAI-compatible /v1 endpoint.",
+      "legacyAlias": "SKYNET_V1_PROVIDER"
+    },
+    {
+      "name": "STARNET_TZ_OFFSET_MIN",
+      "category": "server",
+      "type": "number",
+      "description": "Pinned timezone offset in minutes for deterministic local-day rollover.",
+      "legacyAlias": "SKYNET_TZ_OFFSET_MIN"
+    },
+    {
+      "name": "STARNET_DESKTOP_SHELL",
+      "category": "server",
+      "type": "boolean",
+      "description": "Indicates the sidecar was launched under the Tauri desktop shell with keychain access.",
+      "default": false,
+      "legacyAlias": "SKYNET_DESKTOP_SHELL"
+    },
+    {
+      "name": "STARNET_PARENT_PID",
+      "category": "server",
+      "type": "number",
+      "description": "PID of the owning launcher watched so the sidecar shuts down if the parent dies.",
+      "legacyAlias": "SKYNET_PARENT_PID"
+    },
+    {
+      "name": "STARNET_NO_CLI_LINK",
+      "category": "server",
+      "type": "boolean",
+      "description": "Disable automatic installation or relinking of the starnet CLI shim.",
+      "default": false,
+      "legacyAlias": "SKYNET_NO_CLI_LINK"
+    },
+    {
+      "name": "STARNET_MAPS_URL",
+      "category": "server",
+      "type": "url",
+      "description": "Override URL for the community station-maps catalog (set off to disable)."
+    },
+    {
+      "name": "STARNET_SKILL_MARKET_URL",
+      "category": "server",
+      "type": "url",
+      "description": "Override URL for the remote Skill Market catalog (set off to disable)."
+    },
+    {
+      "name": "SKYNET_SKILL_MARKET_PULL_MS",
+      "category": "server",
+      "type": "number",
+      "description": "Polling interval (ms) for refreshing the remote Skill Market catalog.",
+      "default": 300000
+    },
+    {
+      "name": "STARNET_API_TOKEN",
+      "category": "auth",
+      "type": "string",
+      "description": "Per-launch master bearer token authenticating /api/* and desk confirmation routes.",
+      "legacyAlias": "SKYNET_API_TOKEN",
+      "secret": true
+    },
+    {
+      "name": "STARNET_IPC_TOKEN",
+      "category": "auth",
+      "type": "string",
+      "description": "Per-launch desktop-shell IPC secret proving desk-level confirmation authority.",
+      "legacyAlias": "SKYNET_IPC_TOKEN",
+      "secret": true
+    },
+    {
+      "name": "STARNET_TOKEN",
+      "category": "auth",
+      "type": "string",
+      "description": "Station bearer token read by ACP and MCP bridge servers ahead of STARNET_API_TOKEN.",
+      "secret": true
+    },
+    {
+      "name": "STARNET_API_KEY",
+      "category": "auth",
+      "type": "string",
+      "description": "Static API key protecting the OpenAI-compatible /v1 HTTP endpoint.",
+      "legacyAlias": "SKYNET_API_KEY",
+      "secret": true
+    },
+    {
+      "name": "STARNET_V1_KEY",
+      "category": "auth",
+      "type": "string",
+      "description": "Fallback API key protecting the OpenAI-compatible /v1 HTTP endpoint.",
+      "legacyAlias": "SKYNET_V1_KEY",
+      "secret": true
+    },
+    {
+      "name": "STARNET_CREDITS_URL",
+      "category": "auth",
+      "type": "url",
+      "description": "Custom managed-credits ledger endpoint URL.",
+      "legacyAlias": "SKYNET_CREDITS_URL"
+    },
+    {
+      "name": "STARNET_CREDITS_API_KEY",
+      "category": "auth",
+      "type": "string",
+      "description": "API key authenticating direct requests to a custom managed-credits service.",
+      "legacyAlias": "SKYNET_CREDITS_API_KEY",
+      "secret": true
+    },
+    {
+      "name": "STARNET_CREDITS_ACCOUNT",
+      "category": "auth",
+      "type": "string",
+      "description": "Account identifier billed for managed-credits runs.",
+      "legacyAlias": "SKYNET_CREDITS_ACCOUNT"
+    },
+    {
+      "name": "STARNET_CREDITS_PURCHASE_URL",
+      "category": "auth",
+      "type": "url",
+      "description": "External web URL opened when the Commander tops up managed credits.",
+      "legacyAlias": "SKYNET_CREDITS_PURCHASE_URL"
+    },
+    {
+      "name": "STARNET_CREDITS_TOKEN",
+      "category": "auth",
+      "type": "string",
+      "description": "Keychain-injected device bearer token for the linked StarNet Cloud credits wallet.",
+      "legacyAlias": "SKYNET_CREDITS_TOKEN",
+      "secret": true
+    },
+    {
+      "name": "STARNET_CREDITS_LOW_USD",
+      "category": "auth",
+      "type": "number",
+      "description": "Low-balance warning threshold (USD) for managed credits.",
+      "default": 5,
+      "legacyAlias": "SKYNET_CREDITS_LOW_USD"
+    },
+    {
+      "name": "STARNET_CREDITS_HEAL_RETRY_MS",
+      "category": "auth",
+      "type": "number",
+      "description": "Retry backoff (ms) when healing a degraded credits-store link.",
+      "legacyAlias": "SKYNET_CREDITS_HEAL_RETRY_MS"
+    },
+    {
+      "name": "STARNET_SPOTIFY_CLIENT_ID",
+      "category": "auth",
+      "type": "string",
+      "description": "OAuth PKCE client ID for the Jukebox Spotify connector.",
+      "legacyAlias": "SKYNET_SPOTIFY_CLIENT_ID"
+    },
+    {
+      "name": "STARNET_GOOGLE_OAUTH_CLIENT_ID",
+      "category": "auth",
+      "type": "string",
+      "description": "Google OAuth desktop client ID for Workspace connector sign-in."
+    },
+    {
+      "name": "STARNET_GOOGLE_OAUTH_CLIENT_SECRET",
+      "category": "auth",
+      "type": "string",
+      "description": "Google OAuth desktop client secret for Workspace connector sign-in.",
+      "secret": true
+    },
+    {
+      "name": "STARNET_GOOGLE_DESKTOP_CLIENT_JSON",
+      "category": "auth",
+      "type": "json",
+      "description": "Publisher-staged JSON payload for the Google installed-app OAuth registration.",
+      "secret": true
+    },
+    {
+      "name": "STARNET_GOOGLE_EARLY_ACCESS",
+      "category": "auth",
+      "type": "boolean",
+      "description": "Enable Google Workspace early-access connector cards before full OAuth verification.",
+      "default": true
+    },
+    {
+      "name": "GOOGLE_CLOUD_PROJECT",
+      "category": "auth",
+      "type": "string",
+      "description": "Google Cloud project ID passed to Gemini Code Assist OAuth setup."
+    },
+    {
+      "name": "GOOGLE_CLOUD_PROJECT_ID",
+      "category": "auth",
+      "type": "string",
+      "description": "Alternate Google Cloud project ID passed to Gemini Code Assist OAuth setup."
+    },
+    {
+      "name": "STARNET_FULL_ACCESS",
+      "category": "security",
+      "type": "boolean",
+      "description": "Start the station in Full Access approval mode (still subject to hardline floors).",
+      "default": false,
+      "legacyAlias": "SKYNET_FULL_ACCESS"
+    },
+    {
+      "name": "STARNET_TRUST_LOCAL_PEERS",
+      "category": "security",
+      "type": "boolean",
+      "description": "Bypass Windows/POSIX local peer-owner verification for localhost API requests.",
+      "default": false,
+      "legacyAlias": "SKYNET_TRUST_LOCAL_PEERS"
+    },
+    {
+      "name": "STARNET_AUTHORITY_SEALED",
+      "category": "security",
+      "type": "boolean",
+      "description": "Desktop-shell flag indicating the workspace authority marker was previously sealed.",
+      "default": false,
+      "legacyAlias": "SKYNET_AUTHORITY_SEALED"
+    },
+    {
+      "name": "STARNET_DESK_CODE_IPC",
+      "category": "security",
+      "type": "boolean",
+      "description": "Send desk confirmation codes to the parent launcher over Node IPC instead of stderr.",
+      "default": false,
+      "legacyAlias": "SKYNET_DESK_CODE_IPC"
+    },
+    {
+      "name": "STARNET_DESK_CODE_TO_LOG",
+      "category": "security",
+      "type": "boolean",
+      "description": "Permit printing desk confirmation codes even when stderr is redirected to a log file.",
+      "default": false,
+      "legacyAlias": "SKYNET_DESK_CODE_TO_LOG"
+    },
+    {
+      "name": "STARNET_MCP_STDIO",
+      "category": "security",
+      "type": "boolean",
+      "description": "Allow spawning local stdio MCP server subprocesses when explicitly enabled.",
+      "default": false,
+      "legacyAlias": "SKYNET_MCP_STDIO"
+    },
+    {
+      "name": "STARNET_SANDBOX_FALLBACK",
+      "category": "security",
+      "type": "string",
+      "description": "Execution-router fallback policy when a requested sandbox backend is unavailable.",
+      "default": "refuse",
+      "legacyAlias": "SKYNET_SANDBOX_FALLBACK"
+    },
+    {
+      "name": "STARNET_CONNECTOR_ENCRYPTION_KEY",
+      "category": "security",
+      "type": "string",
+      "description": "Hex-encoded symmetric key from the OS keychain sealing stored connector tokens.",
+      "secret": true
+    },
+    {
+      "name": "STARNET_CONNECTOR_KEY_ERROR",
+      "category": "security",
+      "type": "string",
+      "description": "Diagnostic message injected by the desktop shell when the connector keychain key failed to load."
+    },
+    {
+      "name": "STARNET_CHANNEL_WEBHOOK_SECRET",
+      "category": "security",
+      "type": "string",
+      "description": "HMAC shared secret authenticating inbound remote channel relay webhooks.",
+      "secret": true
+    },
+    {
+      "name": "STARNET_MCP_STDIO_ALLOW",
+      "category": "security",
+      "type": "csv",
+      "description": "Allowlist of executables permitted for local stdio MCP servers."
+    },
+    {
+      "name": "STARNET_SKILL_MARKET_KEYS",
+      "category": "security",
+      "type": "csv",
+      "description": "Additional trusted Ed25519 public keys for verifying Skill Market packages."
+    },
+    {
+      "name": "STARNET_WORKSPACES",
+      "category": "persistence",
+      "type": "path",
+      "description": "Root directory storing agent workspaces, saves, ledgers, and protected state.",
+      "legacyAlias": "SKYNET_WORKSPACES"
+    },
+    {
+      "name": "STARNET_SCRATCH_ROOT",
+      "category": "persistence",
+      "type": "path",
+      "description": "Path-delimiter-separated extra scratch root directories recognized during recovery.",
+      "legacyAlias": "SKYNET_SCRATCH_ROOT"
+    },
+    {
+      "name": "STARNET_CHECKPOINTS",
+      "category": "persistence",
+      "type": "boolean",
+      "description": "Enable automatic git-backed workspace checkpoints before edits.",
+      "default": true,
+      "legacyAlias": "SKYNET_CHECKPOINTS"
+    },
+    {
+      "name": "STARNET_CHECKPOINT_MAX_BYTES",
+      "category": "persistence",
+      "type": "number",
+      "description": "Maximum total storage budget (bytes) retained by the workspace checkpoint store.",
+      "legacyAlias": "SKYNET_CHECKPOINT_MAX_BYTES"
+    },
+    {
+      "name": "STARNET_LOG_MAX_BYTES",
+      "category": "persistence",
+      "type": "number",
+      "description": "Maximum byte size before the sidecar log rotates.",
+      "default": 16777216,
+      "legacyAlias": "SKYNET_LOG_MAX_BYTES"
+    },
+    {
+      "name": "STARNET_TRANSCRIPT_SEGMENT_BYTES",
+      "category": "persistence",
+      "type": "number",
+      "description": "Target byte ceiling per segmented agent transcript file.",
+      "default": 4194304,
+      "legacyAlias": "SKYNET_TRANSCRIPT_SEGMENT_BYTES"
+    },
+    {
+      "name": "STARNET_SKILLS_COMPACT_BYTES",
+      "category": "persistence",
+      "type": "number",
+      "description": "Log-compaction threshold (bytes) for the skill-store append journal.",
+      "default": 4194304,
+      "legacyAlias": "SKYNET_SKILLS_COMPACT_BYTES"
+    },
+    {
+      "name": "STARNET_WORKSPACE_LEASE_WAIT_MS",
+      "category": "persistence",
+      "type": "number",
+      "description": "Maximum time (ms) to wait for an existing workspace owner lease to clear at startup.",
+      "legacyAlias": "SKYNET_WORKSPACE_LEASE_WAIT_MS"
+    },
+    {
+      "name": "STARNET_SWEEP_BACKUP_TEMPS",
+      "category": "persistence",
+      "type": "boolean",
+      "description": "Allow one-time startup cleanup of abandoned backup temp files in Downloads.",
+      "default": false,
+      "legacyAlias": "SKYNET_SWEEP_BACKUP_TEMPS"
+    },
+    {
+      "name": "STARNET_MODEL_CACHE",
+      "category": "persistence",
+      "type": "path",
+      "description": "Override root directory for cached local voice/TTS/ASR model weights."
+    },
+    {
+      "name": "STARNET_PROJECT_DISCOVERY_ROOTS",
+      "category": "persistence",
+      "type": "path",
+      "description": "Path-delimiter-separated extra roots scanned when discovering local projects."
+    },
+    {
+      "name": "STARNET_DEFAULT_MODEL",
+      "category": "providers",
+      "type": "string",
+      "description": "Default model ID used for runs, routines, and channels when none is chosen.",
+      "legacyAlias": "SKYNET_DEFAULT_MODEL"
+    },
+    {
+      "name": "STARNET_FALLBACK_MODELS",
+      "category": "providers",
+      "type": "csv",
+      "description": "Comma-separated fallback model chain used when no saved fallback list exists.",
+      "legacyAlias": "SKYNET_FALLBACK_MODELS"
+    },
+    {
+      "name": "STARNET_OPENROUTER_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Branded OpenRouter API key (also accepted via OPENROUTER_API_KEY / OPENROUTER_KEY).",
+      "legacyAlias": "SKYNET_OPENROUTER_KEY",
+      "secret": true
+    },
+    {
+      "name": "STARNET_OPENROUTER_BASE",
+      "category": "providers",
+      "type": "url",
+      "description": "Override base URL for OpenRouter API requests.",
+      "legacyAlias": "SKYNET_OPENROUTER_BASE"
+    },
+    {
+      "name": "STARNET_LIVE_PRICES",
+      "category": "providers",
+      "type": "boolean",
+      "description": "Enable background live model-pricing refresh (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_LIVE_PRICES"
+    },
+    {
+      "name": "STARNET_AUX_MODEL",
+      "category": "providers",
+      "type": "string",
+      "description": "Override model ID used for background auxiliary passes (reflection, mining, curation).",
+      "legacyAlias": "SKYNET_AUX_MODEL"
+    },
+    {
+      "name": "STARNET_REFLECT_MODEL",
+      "category": "providers",
+      "type": "string",
+      "description": "Legacy fallback model ID for reflection passes when STARNET_AUX_MODEL is unset.",
+      "legacyAlias": "SKYNET_REFLECT_MODEL"
+    },
+    {
+      "name": "STARNET_EMBED_MODEL",
+      "category": "providers",
+      "type": "string",
+      "description": "Override embedding model ID for semantic memory retrieval.",
+      "legacyAlias": "SKYNET_EMBED_MODEL"
+    },
+    {
+      "name": "STARNET_IMAGE_MODEL",
+      "category": "providers",
+      "type": "string",
+      "description": "Override default image-generation model ID.",
+      "legacyAlias": "SKYNET_IMAGE_MODEL"
+    },
+    {
+      "name": "STARNET_STT_MODELS",
+      "category": "providers",
+      "type": "csv",
+      "description": "Comma-separated OpenRouter/Gemini fallback model IDs for speech-to-text.",
+      "legacyAlias": "SKYNET_STT_MODELS"
+    },
+    {
+      "name": "STARNET_GROQ_BASE",
+      "category": "providers",
+      "type": "url",
+      "description": "Override Groq API base URL for speech-to-text transcription.",
+      "legacyAlias": "SKYNET_GROQ_BASE"
+    },
+    {
+      "name": "STARNET_OPENAI_BASE",
+      "category": "providers",
+      "type": "url",
+      "description": "Override OpenAI API base URL for speech-to-text transcription.",
+      "legacyAlias": "SKYNET_OPENAI_BASE"
+    },
+    {
+      "name": "STARNET_ANTHROPIC_TOOL_ANCHOR",
+      "category": "providers",
+      "type": "boolean",
+      "description": "Place an Anthropic prompt-cache breakpoint on the tool block (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_ANTHROPIC_TOOL_ANCHOR"
+    },
+    {
+      "name": "STARNET_CODEX_REASONING_REPLAY",
+      "category": "providers",
+      "type": "boolean",
+      "description": "Replay encrypted Codex reasoning blocks across tool steps (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_CODEX_REASONING_REPLAY"
+    },
+    {
+      "name": "STARNET_STABLE_PREFIX",
+      "category": "providers",
+      "type": "boolean",
+      "description": "Keep one cache-stable prompt prefix anchor per turn (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_STABLE_PREFIX"
+    },
+    {
+      "name": "SKYNET_ANTHROPIC_CACHE",
+      "category": "providers",
+      "type": "boolean",
+      "description": "Enable Anthropic prompt-caching breakpoints (set 0 to disable).",
+      "default": true
+    },
+    {
+      "name": "SKYNET_ANTHROPIC_CACHE_TTL",
+      "category": "providers",
+      "type": "string",
+      "description": "Anthropic prompt-cache TTL setting (e.g. 5m or 1h)."
+    },
+    {
+      "name": "SKYNET_ANTHROPIC_MAX_TOKENS",
+      "category": "providers",
+      "type": "number",
+      "description": "Override default max_tokens sent on Anthropic Messages API requests."
+    },
+    {
+      "name": "SKYNET_MODEL_PRICES",
+      "category": "providers",
+      "type": "json",
+      "description": "JSON map overriding per-model token pricing rates."
+    },
+    {
+      "name": "SKYNET_PROVIDER_CONNECT_MS",
+      "category": "providers",
+      "type": "number",
+      "description": "Default HTTP connect/first-header timeout (ms) for model provider calls.",
+      "default": 30000
+    },
+    {
+      "name": "SKYNET_PROVIDER_IDLE_MS",
+      "category": "providers",
+      "type": "number",
+      "description": "Default stream idle timeout (ms) between chunks on model provider calls.",
+      "default": 300000
+    },
+    {
+      "name": "SKYNET_LOCAL_CONNECT_TIMEOUT_MS",
+      "category": "providers",
+      "type": "number",
+      "description": "Connect timeout (ms) for local OpenAI-compatible model endpoints."
+    },
+    {
+      "name": "SKYNET_LOCAL_WAIT_NOTE_MS",
+      "category": "providers",
+      "type": "number",
+      "description": "Delay (ms) before showing a slow-local-model wait notice on local endpoints."
+    },
+    {
+      "name": "SKYNET_OLLAMA_CONNECT_TIMEOUT_MS",
+      "category": "providers",
+      "type": "number",
+      "description": "Connect/load timeout (ms) for native Ollama model requests."
+    },
+    {
+      "name": "SKYNET_OLLAMA_WAIT_NOTE_MS",
+      "category": "providers",
+      "type": "number",
+      "description": "Delay (ms) before emitting a model-loading wait notice for Ollama."
+    },
+    {
+      "name": "SKYNET_OLLAMA_MAX_TOKENS",
+      "category": "providers",
+      "type": "number",
+      "description": "Override max output tokens requested on Ollama tool/task turns."
+    },
+    {
+      "name": "SKYNET_OLLAMA_MAX_CHAT_TOKENS",
+      "category": "providers",
+      "type": "number",
+      "description": "Override max output tokens requested on Ollama plain chat turns."
+    },
+    {
+      "name": "SKYNET_OLLAMA_MAX_CTX",
+      "category": "providers",
+      "type": "number",
+      "description": "Ceiling on Ollama context-window ladder sizing."
+    },
+    {
+      "name": "SKYNET_OLLAMA_NUM_CTX",
+      "category": "providers",
+      "type": "number",
+      "description": "Pin an exact Ollama num_ctx context window instead of adaptive sizing."
+    },
+    {
+      "name": "STARNET_CLAUDE_BIN",
+      "category": "providers",
+      "type": "path",
+      "description": "Explicit path to the local claude CLI binary for Claude subscription runs."
+    },
+    {
+      "name": "STARNET_CLAUDE_CLI_PERSIST",
+      "category": "providers",
+      "type": "boolean",
+      "description": "Reuse persistent claude CLI worker processes across turns (set 0 for one-shot).",
+      "default": true
+    },
+    {
+      "name": "STARNET_CLAUDE_CLI_PERSIST_IDLE_MS",
+      "category": "providers",
+      "type": "number",
+      "description": "Idle timeout (ms) before a parked persistent claude CLI worker is reaped.",
+      "default": 300000
+    },
+    {
+      "name": "STARNET_CLAUDE_CLI_PERSIST_LOG",
+      "category": "providers",
+      "type": "boolean",
+      "description": "Log verbose lifecycle and usage diagnostics for persistent claude CLI workers.",
+      "default": false
+    },
+    {
+      "name": "STARNET_AGY_BIN",
+      "category": "providers",
+      "type": "path",
+      "description": "Explicit path to the local agy CLI binary for ACP-hosted agent runs."
+    },
+    {
+      "name": "CLAUDE_CODE_EFFORT_LEVEL",
+      "category": "providers",
+      "type": "string",
+      "description": "Ambient Claude CLI effort env var cleared when StarNet passes an explicit --effort flag."
+    },
+    {
+      "name": "OPENROUTER_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "OpenRouter API key.",
+      "secret": true
+    },
+    {
+      "name": "OPENROUTER_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Alternate OpenRouter API key env var.",
+      "secret": true
+    },
+    {
+      "name": "OPENROUTER_BASE",
+      "category": "providers",
+      "type": "url",
+      "description": "OpenRouter API base URL override."
+    },
+    {
+      "name": "OPENAI_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "OpenAI API key.",
+      "secret": true
+    },
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Anthropic API key.",
+      "secret": true
+    },
+    {
+      "name": "ANTHROPIC_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Anthropic API base URL override."
+    },
+    {
+      "name": "GEMINI_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Google Gemini API key.",
+      "secret": true
+    },
+    {
+      "name": "GOOGLE_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Alternate Google API key accepted by the Gemini provider.",
+      "secret": true
+    },
+    {
+      "name": "GOOGLE_AI_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Alternate Google AI Studio API key accepted by the Gemini provider.",
+      "secret": true
+    },
+    {
+      "name": "GEMINI_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Google Gemini API base URL override."
+    },
+    {
+      "name": "GOOGLE_AI_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Alternate Google AI base URL override for Gemini."
+    },
+    {
+      "name": "XAI_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "xAI (Grok) API key.",
+      "secret": true
+    },
+    {
+      "name": "X_AI_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Alternate xAI (Grok) API key env var.",
+      "secret": true
+    },
+    {
+      "name": "XAI_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "xAI API base URL override."
+    },
+    {
+      "name": "X_AI_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Alternate xAI API base URL override."
+    },
+    {
+      "name": "GROQ_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Groq API key.",
+      "secret": true
+    },
+    {
+      "name": "GROQ_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Groq API base URL override."
+    },
+    {
+      "name": "MISTRAL_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Mistral AI API key.",
+      "secret": true
+    },
+    {
+      "name": "MISTRAL_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Mistral AI API base URL override."
+    },
+    {
+      "name": "DEEPSEEK_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "DeepSeek API key.",
+      "secret": true
+    },
+    {
+      "name": "DEEPSEEK_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "DeepSeek API base URL override."
+    },
+    {
+      "name": "TOGETHER_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Together AI API key.",
+      "secret": true
+    },
+    {
+      "name": "TOGETHER_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Together AI API base URL override."
+    },
+    {
+      "name": "FIREWORKS_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Fireworks AI API key.",
+      "secret": true
+    },
+    {
+      "name": "FIREWORKS_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Fireworks AI API base URL override."
+    },
+    {
+      "name": "PERPLEXITY_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Perplexity API key.",
+      "secret": true
+    },
+    {
+      "name": "PERPLEXITY_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Perplexity API base URL override."
+    },
+    {
+      "name": "STARNET_PERPLEXITY_AGENT",
+      "category": "providers",
+      "type": "boolean",
+      "description": "Set to 1 to use Perplexity Agent API text streaming and credential probes for Sonar selections. Disabled by default."
+    },
+    {
+      "name": "CEREBRAS_API_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Cerebras API key.",
+      "secret": true
+    },
+    {
+      "name": "CEREBRAS_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Cerebras API base URL override."
+    },
+    {
+      "name": "OLLAMA_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Local or remote Ollama server base URL."
+    },
+    {
+      "name": "CUSTOM_OPENAI_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "API key for a custom OpenAI-compatible provider.",
+      "secret": true
+    },
+    {
+      "name": "OPENAI_COMPATIBLE_KEY",
+      "category": "providers",
+      "type": "string",
+      "description": "Alternate API key env var for a custom OpenAI-compatible provider.",
+      "secret": true
+    },
+    {
+      "name": "CUSTOM_OPENAI_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Base URL for a custom OpenAI-compatible provider."
+    },
+    {
+      "name": "OPENAI_COMPATIBLE_BASE_URL",
+      "category": "providers",
+      "type": "url",
+      "description": "Alternate base URL env var for a custom OpenAI-compatible provider."
+    },
+    {
+      "name": "STARNET_MAX_ITERS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum tool-loop iterations allowed per agent run (0 = unlimited).",
+      "default": 0,
+      "legacyAlias": "SKYNET_MAX_ITERS"
+    },
+    {
+      "name": "STARNET_MAX_CONCURRENT_AGENTS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum agents permitted to run concurrently (0 = unlimited).",
+      "default": 0,
+      "legacyAlias": "SKYNET_MAX_CONCURRENT_AGENTS"
+    },
+    {
+      "name": "STARNET_CONSENT_TIMEOUT_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Timeout (ms) before an unanswered permission card auto-declines.",
+      "default": 120000,
+      "legacyAlias": "SKYNET_CONSENT_TIMEOUT_MS"
+    },
+    {
+      "name": "STARNET_CRON_TICK_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Scheduler tick interval (ms) for checking due routines.",
+      "default": 60000,
+      "legacyAlias": "SKYNET_CRON_TICK_MS"
+    },
+    {
+      "name": "STARNET_MAX_SUBSCRIPTION_TOKENS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Weighted per-run token ceiling on subscription sign-in plans (0 = off).",
+      "default": 2000000,
+      "legacyAlias": "SKYNET_MAX_SUBSCRIPTION_TOKENS"
+    },
+    {
+      "name": "STARNET_MAX_UNPRICED_TOKENS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Per-run token ceiling for models without pricing metadata (0 = off).",
+      "default": 2000000,
+      "legacyAlias": "SKYNET_MAX_UNPRICED_TOKENS"
+    },
+    {
+      "name": "STARNET_BUDGET_PER_RUN",
+      "category": "runtime",
+      "type": "number",
+      "description": "Per-run dollar spending cap in USD (0 = no cap).",
+      "default": 0,
+      "legacyAlias": "SKYNET_BUDGET_PER_RUN"
+    },
+    {
+      "name": "STARNET_BUDGET_PER_AGENT",
+      "category": "runtime",
+      "type": "number",
+      "description": "Per-agent dollar spending cap in USD (0 = no cap).",
+      "default": 0,
+      "legacyAlias": "SKYNET_BUDGET_PER_AGENT"
+    },
+    {
+      "name": "STARNET_BUDGET_PER_DAY",
+      "category": "runtime",
+      "type": "number",
+      "description": "Station-wide daily spending rail in USD (0 = off).",
+      "default": 25,
+      "legacyAlias": "SKYNET_BUDGET_PER_DAY"
+    },
+    {
+      "name": "STARNET_BUDGET_GLOBAL",
+      "category": "runtime",
+      "type": "number",
+      "description": "All-time cumulative spending cap in USD (0 = no cap).",
+      "default": 0,
+      "legacyAlias": "SKYNET_BUDGET_GLOBAL"
+    },
+    {
+      "name": "STARNET_BUDGET_MANAGED_PER_RUN",
+      "category": "runtime",
+      "type": "number",
+      "description": "Default per-run USD ceiling on managed credits when PER RUN cap is unset.",
+      "default": 5,
+      "legacyAlias": "SKYNET_BUDGET_MANAGED_PER_RUN"
+    },
+    {
+      "name": "STARNET_BUDGET_PER_WORKER",
+      "category": "runtime",
+      "type": "number",
+      "description": "Per-delegated-worker USD spending cap (0 = inherit run family cap).",
+      "default": 0,
+      "legacyAlias": "SKYNET_BUDGET_PER_WORKER"
+    },
+    {
+      "name": "STARNET_MAX_TOOL_BYTES",
+      "category": "runtime",
+      "type": "number",
+      "description": "Pin the per-run tool-output byte floor instead of scaling with model window.",
+      "default": 120000,
+      "legacyAlias": "SKYNET_MAX_TOOL_BYTES"
+    },
+    {
+      "name": "STARNET_IMAGE_UNKNOWN_COST_MAX",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum unpriced generated images allowed per run family.",
+      "legacyAlias": "SKYNET_IMAGE_UNKNOWN_COST_MAX"
+    },
+    {
+      "name": "STARNET_IMAGE_UNKNOWN_COST_DAY_MAX",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum unpriced generated images allowed station-wide per 24 hours.",
+      "legacyAlias": "SKYNET_IMAGE_UNKNOWN_COST_DAY_MAX"
+    },
+    {
+      "name": "STARNET_UNKNOWN_CHARGE_USD",
+      "category": "runtime",
+      "type": "number",
+      "description": "Assumed minimum USD charge floor when a provider omits billing metadata.",
+      "legacyAlias": "SKYNET_UNKNOWN_CHARGE_USD"
+    },
+    {
+      "name": "STARNET_AUX_BUDGET",
+      "category": "runtime",
+      "type": "number",
+      "description": "Joint ceiling on background auxiliary passes executed after a run ends.",
+      "legacyAlias": "SKYNET_AUX_BUDGET"
+    },
+    {
+      "name": "STARNET_AUX_EFFORT",
+      "category": "runtime",
+      "type": "string",
+      "description": "Reasoning effort override applied to background auxiliary model calls.",
+      "legacyAlias": "SKYNET_AUX_EFFORT"
+    },
+    {
+      "name": "STARNET_WORKER_MAX_ITERS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum turns a delegated worker may take (0 = inherit station policy).",
+      "default": 0,
+      "legacyAlias": "SKYNET_WORKER_MAX_ITERS"
+    },
+    {
+      "name": "STARNET_WORKER_STALL_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Silence timeout (ms) before stopping a stalled delegated worker (0 = off).",
+      "default": 450000,
+      "legacyAlias": "SKYNET_WORKER_STALL_MS"
+    },
+    {
+      "name": "STARNET_WORKER_STALL_IN_TOOL_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Silence timeout (ms) while a delegated worker is blocked inside a tool call.",
+      "default": 1200000,
+      "legacyAlias": "SKYNET_WORKER_STALL_IN_TOOL_MS"
+    },
+    {
+      "name": "STARNET_DISPATCH_TIMEOUT_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Timeout (ms) for orchestrated worker dispatch calls.",
+      "legacyAlias": "SKYNET_DISPATCH_TIMEOUT_MS"
+    },
+    {
+      "name": "STARNET_CONTEXT_LIMIT_OVERRIDE",
+      "category": "runtime",
+      "type": "number",
+      "description": "Override model context-window token limit for compaction/fitting calculations.",
+      "legacyAlias": "SKYNET_CONTEXT_LIMIT_OVERRIDE"
+    },
+    {
+      "name": "STARNET_CONNECTOR_DEFER_BYTES",
+      "category": "runtime",
+      "type": "number",
+      "description": "Byte threshold above which connector tool schemas are deferred behind tool_search.",
+      "default": 8192,
+      "legacyAlias": "SKYNET_CONNECTOR_DEFER_BYTES"
+    },
+    {
+      "name": "STARNET_CONNECTOR_DEFER_TOOLS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Tool-count threshold above which connector schemas are deferred behind tool_search.",
+      "default": 12,
+      "legacyAlias": "SKYNET_CONNECTOR_DEFER_TOOLS"
+    },
+    {
+      "name": "STARNET_UNATTENDED_WINDOW_PCT",
+      "category": "runtime",
+      "type": "number",
+      "description": "Context-window percentage threshold gating unattended routine admission.",
+      "legacyAlias": "SKYNET_UNATTENDED_WINDOW_PCT"
+    },
+    {
+      "name": "STARNET_UNATTENDED_RAIL_TOKENS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Token-rail threshold gating unattended routine admission.",
+      "legacyAlias": "SKYNET_UNATTENDED_RAIL_TOKENS"
+    },
+    {
+      "name": "STARNET_ROUTINE_RETRY_AFTER_CHANGES",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Set to 1 to allow automatic retries after a routine has made changes. This can repeat external actions.",
+      "default": false,
+      "legacyAlias": "SKYNET_ROUTINE_RETRY_AFTER_CHANGES"
+    },
+    {
+      "name": "STARNET_CRON_ENABLED",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Arm the background routine/cron scheduler loop at startup.",
+      "default": false,
+      "legacyAlias": "SKYNET_CRON_ENABLED"
+    },
+    {
+      "name": "STARNET_CRON_MAX_PARALLEL",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum scheduled routines allowed to run in parallel (0 = default).",
+      "default": 0,
+      "legacyAlias": "SKYNET_CRON_MAX_PARALLEL"
+    },
+    {
+      "name": "STARNET_CRON_MAX_RUN_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Operational lease duration (ms) for a single scheduled routine run.",
+      "default": 480000,
+      "legacyAlias": "SKYNET_CRON_MAX_RUN_MS"
+    },
+    {
+      "name": "STARNET_CRON_MAX_WALL_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Hard wall-clock timeout (ms) for scheduled routine runs (0 = off).",
+      "default": 5400000,
+      "legacyAlias": "SKYNET_CRON_MAX_WALL_MS"
+    },
+    {
+      "name": "STARNET_CRON_MAX_CONSECUTIVE_FAILURES",
+      "category": "runtime",
+      "type": "number",
+      "description": "Consecutive routine failure count before auto-disabling the schedule.",
+      "default": 5,
+      "legacyAlias": "SKYNET_CRON_MAX_CONSECUTIVE_FAILURES"
+    },
+    {
+      "name": "STARNET_CRON_STALENESS_MULT",
+      "category": "runtime",
+      "type": "number",
+      "description": "Multiplier applied to CRON_MAX_RUN_MS to compute stale-heartbeat threshold.",
+      "default": 1,
+      "legacyAlias": "SKYNET_CRON_STALENESS_MULT"
+    },
+    {
+      "name": "STARNET_CRON_HEARTBEAT_STALE_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Heartbeat age (ms) after which a cron lease is considered stale and reclaimable.",
+      "legacyAlias": "SKYNET_CRON_HEARTBEAT_STALE_MS"
+    },
+    {
+      "name": "STARNET_CRON_DURABLE_HEARTBEAT_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Interval (ms) for persisting durable cron lease heartbeats to disk.",
+      "legacyAlias": "SKYNET_CRON_DURABLE_HEARTBEAT_MS"
+    },
+    {
+      "name": "STARNET_CRON_TZ",
+      "category": "runtime",
+      "type": "string",
+      "description": "Default IANA timezone used when evaluating cron routine schedules.",
+      "legacyAlias": "SKYNET_CRON_TZ"
+    },
+    {
+      "name": "STARNET_LOOP_TICK_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Polling interval (ms) for active loop-job evaluations.",
+      "default": 20000,
+      "legacyAlias": "SKYNET_LOOP_TICK_MS"
+    },
+    {
+      "name": "STARNET_LOOP_MAX_PARALLEL",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum loop-jobs permitted to run in parallel (0 = default).",
+      "default": 0,
+      "legacyAlias": "SKYNET_LOOP_MAX_PARALLEL"
+    },
+    {
+      "name": "STARNET_LOOP_MAX_RUN_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum duration (ms) for an individual loop-job execution.",
+      "default": 1800000,
+      "legacyAlias": "SKYNET_LOOP_MAX_RUN_MS"
+    },
+    {
+      "name": "STARNET_NIGHTSHIFT_ENABLED",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Arm the autonomous Night Shift background scheduler when Commander is away.",
+      "default": false,
+      "legacyAlias": "SKYNET_NIGHTSHIFT_ENABLED"
+    },
+    {
+      "name": "STARNET_NIGHTSHIFT_TICK_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Gate-evaluation interval (ms) for the Night Shift driver.",
+      "default": 60000,
+      "legacyAlias": "SKYNET_NIGHTSHIFT_TICK_MS"
+    },
+    {
+      "name": "STARNET_NIGHTSHIFT_AWAY_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Commander inactivity threshold (ms) before Night Shift engages.",
+      "legacyAlias": "SKYNET_NIGHTSHIFT_AWAY_MS"
+    },
+    {
+      "name": "STARNET_NIGHTSHIFT_BEAT_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Cadence interval (ms) between consecutive Night Shift beats.",
+      "legacyAlias": "SKYNET_NIGHTSHIFT_BEAT_MS"
+    },
+    {
+      "name": "STARNET_NIGHTSHIFT_AGENT",
+      "category": "runtime",
+      "type": "string",
+      "description": "Agent ID that executes Night Shift background beats.",
+      "default": "agent",
+      "legacyAlias": "SKYNET_NIGHTSHIFT_AGENT"
+    },
+    {
+      "name": "STARNET_TRIGGER_SETTLE_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Debounce settle window (ms) for file/event pipeline triggers.",
+      "default": 2000,
+      "legacyAlias": "SKYNET_TRIGGER_SETTLE_MS"
+    },
+    {
+      "name": "STARNET_TRIGGER_POLL_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Polling interval (ms) for pipeline trigger watchers.",
+      "default": 3000,
+      "legacyAlias": "SKYNET_TRIGGER_POLL_MS"
+    },
+    {
+      "name": "STARNET_TRIGGER_MAIL_POLL_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Minimum interval in milliseconds between successful Gmail Inbox checks for workflow rules.",
+      "default": 60000,
+      "legacyAlias": "SKYNET_TRIGGER_MAIL_POLL_MS"
+    },
+    {
+      "name": "STARNET_WORKSHOP_SHIFT_SCHEDULE",
+      "category": "runtime",
+      "type": "string",
+      "description": "Default schedule cadence for automated Workshop shifts.",
+      "default": "every 360m",
+      "legacyAlias": "SKYNET_WORKSHOP_SHIFT_SCHEDULE"
+    },
+    {
+      "name": "STARNET_THREAD_MINE_TIMEOUT_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Timeout (ms) for background thread-mining passes.",
+      "default": 45000,
+      "legacyAlias": "SKYNET_THREAD_MINE_TIMEOUT_MS"
+    },
+    {
+      "name": "STARNET_THREAD_MINE_COOLDOWN_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Minimum cooldown (ms) between thread-mining passes per agent.",
+      "default": 1200000,
+      "legacyAlias": "SKYNET_THREAD_MINE_COOLDOWN_MS"
+    },
+    {
+      "name": "STARNET_SKILL_CURATOR_INTERVAL_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Minimum interval (ms) between automatic skill-curator passes.",
+      "default": 86400000,
+      "legacyAlias": "SKYNET_SKILL_CURATOR_INTERVAL_MS"
+    },
+    {
+      "name": "STARNET_SKILL_CURATOR_MAX_USD",
+      "category": "runtime",
+      "type": "number",
+      "description": "Dollar spending ceiling per skill-curator pass.",
+      "default": 0.12,
+      "legacyAlias": "SKYNET_SKILL_CURATOR_MAX_USD"
+    },
+    {
+      "name": "STARNET_SKILL_REVIEW_EVERY",
+      "category": "runtime",
+      "type": "number",
+      "description": "Number of qualifying task runs between automatic skill-review nudges.",
+      "legacyAlias": "SKYNET_SKILL_REVIEW_EVERY"
+    },
+    {
+      "name": "STARNET_SKILL_REVIEW_MAX_USD",
+      "category": "runtime",
+      "type": "number",
+      "description": "Dollar spending ceiling per skill-review pass.",
+      "default": 0.08,
+      "legacyAlias": "SKYNET_SKILL_REVIEW_MAX_USD"
+    },
+    {
+      "name": "STARNET_SKILL_REVIEW_TIMEOUT_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Timeout (ms) for skill-review and skill-curator model passes.",
+      "default": 45000,
+      "legacyAlias": "SKYNET_SKILL_REVIEW_TIMEOUT_MS"
+    },
+    {
+      "name": "STARNET_CRASH_LOOP_BREAKER",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Enable the startup crash-loop circuit breaker (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_CRASH_LOOP_BREAKER"
+    },
+    {
+      "name": "STARNET_CRASH_LOOP_WINDOW_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Sliding time window (ms) counted by the startup crash-loop breaker.",
+      "legacyAlias": "SKYNET_CRASH_LOOP_WINDOW_MS"
+    },
+    {
+      "name": "STARNET_CRASH_LOOP_THRESHOLD",
+      "category": "runtime",
+      "type": "number",
+      "description": "Crash count within the window that trips the crash-loop breaker.",
+      "legacyAlias": "SKYNET_CRASH_LOOP_THRESHOLD"
+    },
+    {
+      "name": "STARNET_EXEC_BACKEND",
+      "category": "runtime",
+      "type": "string",
+      "description": "Default shell/tool execution backend (local, docker, or ssh).",
+      "default": "local",
+      "legacyAlias": "SKYNET_EXEC_BACKEND"
+    },
+    {
+      "name": "STARNET_DOCKER_BIN",
+      "category": "runtime",
+      "type": "path",
+      "description": "Docker CLI executable path for the docker execution backend.",
+      "default": "docker",
+      "legacyAlias": "SKYNET_DOCKER_BIN"
+    },
+    {
+      "name": "STARNET_DOCKER_IMAGE",
+      "category": "runtime",
+      "type": "string",
+      "description": "Default container image used by the docker execution backend.",
+      "legacyAlias": "SKYNET_DOCKER_IMAGE"
+    },
+    {
+      "name": "STARNET_DOCKER_WORKSPACE",
+      "category": "runtime",
+      "type": "path",
+      "description": "In-container mount path for the agent workspace.",
+      "default": "/workspace"
+    },
+    {
+      "name": "STARNET_DOCKER_NETWORK",
+      "category": "runtime",
+      "type": "string",
+      "description": "Docker network flag passed to sandbox containers (empty = default/isolated)."
+    },
+    {
+      "name": "STARNET_DOCKER_SECURITY",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Apply hardened Docker security options (no-new-privileges, cap-drop).",
+      "default": true
+    },
+    {
+      "name": "STARNET_DOCKER_CPUS",
+      "category": "runtime",
+      "type": "string",
+      "description": "CPU quota passed to Docker sandbox containers."
+    },
+    {
+      "name": "STARNET_DOCKER_MEMORY",
+      "category": "runtime",
+      "type": "string",
+      "description": "Memory limit passed to Docker sandbox containers."
+    },
+    {
+      "name": "STARNET_DOCKER_EXTRA_ARGS",
+      "category": "runtime",
+      "type": "csv",
+      "description": "Additional CLI arguments forwarded to docker run for sandboxes."
+    },
+    {
+      "name": "STARNET_DOCKER_IDLE_MINUTES",
+      "category": "runtime",
+      "type": "number",
+      "description": "Idle timeout (minutes) before stopping unused Docker sandbox containers.",
+      "default": 60
+    },
+    {
+      "name": "STARNET_SSH_BIN",
+      "category": "runtime",
+      "type": "path",
+      "description": "SSH executable path for the remote SSH execution backend.",
+      "default": "ssh"
+    },
+    {
+      "name": "STARNET_SCP_BIN",
+      "category": "runtime",
+      "type": "path",
+      "description": "SCP executable path for the remote SSH execution backend.",
+      "default": "scp"
+    },
+    {
+      "name": "STARNET_SFTP_BIN",
+      "category": "runtime",
+      "type": "path",
+      "description": "SFTP executable path for the remote SSH execution backend.",
+      "default": "sftp"
+    },
+    {
+      "name": "STARNET_SSH_CHECKPOINT_KEEP",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum remote SSH tar checkpoints retained per workspace.",
+      "default": 10
+    },
+    {
+      "name": "STARNET_SSH_CONNECT_TIMEOUT_SECONDS",
+      "category": "runtime",
+      "type": "number",
+      "description": "SSH connection timeout in seconds for remote execution targets.",
+      "default": 10
+    },
+    {
+      "name": "STARNET_BROWSER_CDP",
+      "category": "runtime",
+      "type": "number",
+      "description": "Chrome DevTools Protocol port used by the station browser.",
+      "default": 9347,
+      "legacyAlias": "SKYNET_BROWSER_CDP"
+    },
+    {
+      "name": "STARNET_BROWSER_HEADLESS",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Launch the station browser in headless mode without a visible window.",
+      "default": false,
+      "legacyAlias": "SKYNET_BROWSER_HEADLESS"
+    },
+    {
+      "name": "STARNET_CHROME",
+      "category": "runtime",
+      "type": "path",
+      "description": "Explicit path to a Chrome/Chromium executable for the station browser.",
+      "legacyAlias": "SKYNET_CHROME"
+    },
+    {
+      "name": "STARNET_BROWSER_DOWNLOAD",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Allow automatic Playwright/Chromium download when no browser is found (set 0 to disable).",
+      "default": true
+    },
+    {
+      "name": "STARNET_WEB_READER",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Enable the headless web-reader fallback for web_fetch (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_WEB_READER"
+    },
+    {
+      "name": "STARNET_COMPUTER_DRIVER",
+      "category": "runtime",
+      "type": "string",
+      "description": "Select desktop computer-control driver (win32, cua, or off).",
+      "legacyAlias": "SKYNET_COMPUTER_DRIVER"
+    },
+    {
+      "name": "STARNET_CUA_BINARY",
+      "category": "runtime",
+      "type": "path",
+      "description": "Custom executable path for the CUA desktop-control driver binary."
+    },
+    {
+      "name": "STARNET_BREAKAWAY_EXE",
+      "category": "runtime",
+      "type": "path",
+      "description": "Windows helper executable used to spawn breakaway detached processes.",
+      "legacyAlias": "SKYNET_BREAKAWAY_EXE"
+    },
+    {
+      "name": "STARNET_FFPROBE",
+      "category": "runtime",
+      "type": "path",
+      "description": "Explicit path to ffprobe for the DaVinci Resolve studio media tools.",
+      "legacyAlias": "SKYNET_FFPROBE"
+    },
+    {
+      "name": "STARNET_RESOLVE_PYTHON",
+      "category": "runtime",
+      "type": "path",
+      "description": "Explicit Python interpreter path for the DaVinci Resolve scripting bridge.",
+      "legacyAlias": "SKYNET_RESOLVE_PYTHON"
+    },
+    {
+      "name": "STARNET_LOCAL_VOICE",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Enable local ONNX/Kokoro voice synthesis and recognition (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_LOCAL_VOICE"
+    },
+    {
+      "name": "STARNET_KOKORO_DTYPE",
+      "category": "runtime",
+      "type": "string",
+      "description": "Override ONNX quantization dtype (e.g. q8, fp32) for local Kokoro TTS.",
+      "legacyAlias": "SKYNET_KOKORO_DTYPE"
+    },
+    {
+      "name": "STARNET_LOCAL_ASR_MODEL",
+      "category": "runtime",
+      "type": "string",
+      "description": "Override local ONNX Whisper ASR model repo slug (default Xenova/whisper-tiny.en).",
+      "default": "Xenova/whisper-tiny.en",
+      "legacyAlias": "SKYNET_LOCAL_ASR_MODEL"
+    },
+    {
+      "name": "STARNET_EDGE_TTS",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Enable the free Microsoft Edge TTS fallback floor (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_EDGE_TTS"
+    },
+    {
+      "name": "STARNET_EDGE_TTS_VOICE",
+      "category": "runtime",
+      "type": "string",
+      "description": "Override default Edge TTS neural voice name.",
+      "legacyAlias": "SKYNET_EDGE_TTS_VOICE"
+    },
+    {
+      "name": "STARNET_EDGE_TTS_HOST",
+      "category": "runtime",
+      "type": "string",
+      "description": "Override WebSocket host for Edge TTS (used by loopback test fixtures).",
+      "default": "speech.platform.bing.com",
+      "legacyAlias": "SKYNET_EDGE_TTS_HOST"
+    },
+    {
+      "name": "STARNET_EDGE_TTS_PORT",
+      "category": "runtime",
+      "type": "number",
+      "description": "Override WebSocket port for Edge TTS (defaults to 443, or 80 when insecure).",
+      "legacyAlias": "SKYNET_EDGE_TTS_PORT"
+    },
+    {
+      "name": "STARNET_EDGE_TTS_INSECURE",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Use plain ws:// instead of wss:// for Edge TTS loopback test fixtures.",
+      "default": false,
+      "legacyAlias": "SKYNET_EDGE_TTS_INSECURE"
+    },
+    {
+      "name": "STARNET_EDGE_TTS_PROBE",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Run the non-blocking Edge TTS startup self-probe (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_EDGE_TTS_PROBE"
+    },
+    {
+      "name": "STARNET_NATIVE_STT_MIN_CONFIDENCE",
+      "category": "runtime",
+      "type": "number",
+      "description": "Minimum confidence threshold accepted by Windows native SAPI speech-to-text."
+    },
+    {
+      "name": "STARNET_COMPACT_CHUNK_CHARS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Character budget per transcript chunk during history compaction summarization."
+    },
+    {
+      "name": "STARNET_COMPACT_MAX_CHUNKS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum chunks summarized in a single compaction pass."
+    },
+    {
+      "name": "STARNET_MCP_STDIO_IDLE_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Idle timeout (ms) before reaping an unused stdio MCP child process.",
+      "default": 900000
+    },
+    {
+      "name": "STARNET_MCP_STDIO_MAX_LIFETIME_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum lifetime (ms) before recycling a stdio MCP child process.",
+      "default": 21600000
+    },
+    {
+      "name": "OVERSEER_REPORT_CEILING_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum wait ceiling (ms) for an overseer status report.",
+      "default": 600000
+    },
+    {
+      "name": "SKYNET_ENV_DISCOVERY",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Enable periodic background environment discovery scans (set 0 to disable).",
+      "default": true
+    },
+    {
+      "name": "SKYNET_ENV_DISCOVERY_TICK_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Interval (ms) between background environment discovery sweeps.",
+      "default": 900000
+    },
+    {
+      "name": "SKYNET_QUEST_REFRESH",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Enable background quest-refresh passes (set 0 to disable).",
+      "default": true
+    },
+    {
+      "name": "SKYNET_TOOL_IMAGES",
+      "category": "runtime",
+      "type": "boolean",
+      "description": "Allow tool results to attach inline images to model requests (set 0 to disable).",
+      "default": true
+    },
+    {
+      "name": "SKYNET_TOOL_OUTPUT_MAX",
+      "category": "runtime",
+      "type": "number",
+      "description": "Override maximum character size of a single tool result returned to a model."
+    },
+    {
+      "name": "SKYNET_VERDICT_REVIEW_CAP",
+      "category": "runtime",
+      "type": "number",
+      "description": "Maximum pending entries retained in the verdict-review queue.",
+      "default": 40
+    },
+    {
+      "name": "SKYNET_VERDICT_REVIEW_TTL_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Retention TTL (ms) for verdict-review queue entries.",
+      "default": 259200000
+    },
+    {
+      "name": "SKYNET_VERDICT_REVIEW_GRACE_MS",
+      "category": "runtime",
+      "type": "number",
+      "description": "Grace window (ms) before firing a verdict-review follow-up."
+    },
+    {
+      "name": "STARNET_TELEGRAM_TOKEN",
+      "category": "channels",
+      "type": "string",
+      "description": "Primary Telegram bot token injected from the OS keychain or environment.",
+      "legacyAlias": "SKYNET_TELEGRAM_TOKEN",
+      "secret": true
+    },
+    {
+      "name": "STARNET_TELEGRAM_BOT_TOKENS",
+      "category": "channels",
+      "type": "json",
+      "description": "JSON map of additional numeric Telegram bot IDs to keychain-injected bot tokens.",
+      "legacyAlias": "SKYNET_TELEGRAM_BOT_TOKENS",
+      "secret": true
+    },
+    {
+      "name": "STARNET_TELEGRAM_API_BASE",
+      "category": "channels",
+      "type": "url",
+      "description": "Override Telegram Bot API base URL (for self-hosted API servers or tests).",
+      "legacyAlias": "SKYNET_TELEGRAM_API_BASE"
+    },
+    {
+      "name": "STARNET_TELEGRAM_STATUS_INDICATOR",
+      "category": "channels",
+      "type": "boolean",
+      "description": "Toggle Telegram bot online/offline bio status indicator updates.",
+      "default": false,
+      "legacyAlias": "SKYNET_TELEGRAM_STATUS_INDICATOR"
+    },
+    {
+      "name": "STARNET_TELEGRAM_STATUS_ONLINE",
+      "category": "channels",
+      "type": "string",
+      "description": "Status message shown on Telegram when the station is running.",
+      "legacyAlias": "SKYNET_TELEGRAM_STATUS_ONLINE"
+    },
+    {
+      "name": "STARNET_TELEGRAM_STATUS_OFFLINE",
+      "category": "channels",
+      "type": "string",
+      "description": "Status message shown on Telegram when the station shuts down.",
+      "legacyAlias": "SKYNET_TELEGRAM_STATUS_OFFLINE"
+    },
+    {
+      "name": "STARNET_DISCORD_TOKEN",
+      "category": "channels",
+      "type": "string",
+      "description": "Discord bot token injected from the OS keychain or environment.",
+      "legacyAlias": "SKYNET_DISCORD_TOKEN",
+      "secret": true
+    },
+    {
+      "name": "STARNET_SLACK_TOKEN",
+      "category": "channels",
+      "type": "string",
+      "description": "Slack bot token injected from the OS keychain or environment.",
+      "legacyAlias": "SKYNET_SLACK_TOKEN",
+      "secret": true
+    },
+    {
+      "name": "STARNET_MATRIX_TOKEN",
+      "category": "channels",
+      "type": "string",
+      "description": "Matrix access token injected from the OS keychain or environment.",
+      "legacyAlias": "SKYNET_MATRIX_TOKEN",
+      "secret": true
+    },
+    {
+      "name": "STARNET_DEBUG_CHANNELS",
+      "category": "channels",
+      "type": "boolean",
+      "description": "Enable verbose debug logging for channel transports and delivery.",
+      "default": false
+    },
+    {
+      "name": "STARNET_TOOL_SEARCH",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable deferred tool-schema discovery via tool_search (set 0 to send all schemas).",
+      "default": true,
+      "legacyAlias": "SKYNET_TOOL_SEARCH"
+    },
+    {
+      "name": "STARNET_COMPACT_MICRO",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable free micro-compaction elision before any paid summary fold (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_COMPACT_MICRO"
+    },
+    {
+      "name": "STARNET_CROSS_RUN_REPLAY",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable cross-run transcript replay hydration (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_CROSS_RUN_REPLAY"
+    },
+    {
+      "name": "STARNET_SCOUT",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable post-task background scout passes (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_SCOUT"
+    },
+    {
+      "name": "STARNET_THREAD_MINE",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable post-task thread-mining learning passes (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_THREAD_MINE"
+    },
+    {
+      "name": "STARNET_SKILL_CURATOR",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable periodic background skill-curation passes (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_SKILL_CURATOR"
+    },
+    {
+      "name": "STARNET_SKILL_CURATOR_LLM",
+      "category": "features",
+      "type": "boolean",
+      "description": "Allow the skill curator to invoke an LLM consolidation pass.",
+      "default": false,
+      "legacyAlias": "SKYNET_SKILL_CURATOR_LLM"
+    },
+    {
+      "name": "STARNET_SKILL_REVIEW",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable post-task skill-review nudges (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_SKILL_REVIEW"
+    },
+    {
+      "name": "STARNET_AUX_SMALL_MODEL",
+      "category": "features",
+      "type": "boolean",
+      "description": "Route background auxiliary passes to a smaller fast model when available (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_AUX_SMALL_MODEL"
+    },
+    {
+      "name": "STARNET_AUX_SMALL_REFLECTION",
+      "category": "features",
+      "type": "boolean",
+      "description": "Route reflection passes to a smaller fast model when available (set 0 to disable).",
+      "default": true,
+      "legacyAlias": "SKYNET_AUX_SMALL_REFLECTION"
+    },
+    {
+      "name": "STARNET_BATCHED_AGEING",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable W2.1 batched ageing of old tool results and write arguments.",
+      "default": false,
+      "legacyAlias": "SKYNET_BATCHED_AGEING"
+    },
+    {
+      "name": "STARNET_AGEING_SIGNIN",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable batched ageing on subscription sign-in routes using proxy cache weights.",
+      "default": false,
+      "legacyAlias": "SKYNET_AGEING_SIGNIN"
+    },
+    {
+      "name": "STARNET_BATCH_HINT",
+      "category": "features",
+      "type": "boolean",
+      "description": "Include the W2.3 tool-batching hint sentence in task prompts.",
+      "default": false,
+      "legacyAlias": "SKYNET_BATCH_HINT"
+    },
+    {
+      "name": "STARNET_BRIEF_IMPLICIT_PROCEED",
+      "category": "features",
+      "type": "boolean",
+      "description": "Auto-settle held Task Briefs on implicit proceed cues.",
+      "default": false,
+      "legacyAlias": "SKYNET_BRIEF_IMPLICIT_PROCEED"
+    },
+    {
+      "name": "STARNET_BRIEF_READONLY_SHELL",
+      "category": "features",
+      "type": "boolean",
+      "description": "Allow proven read-only shell commands to run without holding the Task Brief.",
+      "default": false,
+      "legacyAlias": "SKYNET_BRIEF_READONLY_SHELL"
+    },
+    {
+      "name": "STARNET_CLI_COMPACT_TOOLS",
+      "category": "features",
+      "type": "boolean",
+      "description": "Send compact tool signatures instead of full JSON Schemas on claude-cli runs.",
+      "default": false,
+      "legacyAlias": "SKYNET_CLI_COMPACT_TOOLS"
+    },
+    {
+      "name": "STARNET_CLI_EFFORT",
+      "category": "features",
+      "type": "string",
+      "description": "Wire --effort onto claude-cli runs (off, picked, or all).",
+      "default": "off",
+      "legacyAlias": "SKYNET_CLI_EFFORT"
+    },
+    {
+      "name": "STARNET_CLI_REPLAY_LEDGER",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable the claude-cli cross-turn replay ledger.",
+      "default": false,
+      "legacyAlias": "SKYNET_CLI_REPLAY_LEDGER"
+    },
+    {
+      "name": "STARNET_CREW_DEFAULTS",
+      "category": "features",
+      "type": "string",
+      "description": "Select the W3.3/W3.4 leaner crew effort/model defaults mode.",
+      "legacyAlias": "SKYNET_CREW_DEFAULTS"
+    },
+    {
+      "name": "STARNET_DELEGATION_HINT",
+      "category": "features",
+      "type": "boolean",
+      "description": "Include the W2.9 worker-cost line in the team orchestration note.",
+      "default": false,
+      "legacyAlias": "SKYNET_DELEGATION_HINT"
+    },
+    {
+      "name": "STARNET_FOLD_FROM_PREFIX",
+      "category": "features",
+      "type": "boolean",
+      "description": "Run W2.7 paid compaction folds from the cached prompt prefix.",
+      "default": false,
+      "legacyAlias": "SKYNET_FOLD_FROM_PREFIX"
+    },
+    {
+      "name": "STARNET_LEAN_CREW",
+      "category": "features",
+      "type": "string",
+      "description": "Toggle lean-crew prompt projection mode for specialist agents.",
+      "legacyAlias": "SKYNET_LEAN_CREW"
+    },
+    {
+      "name": "STARNET_NATIVE_DEFER",
+      "category": "features",
+      "type": "boolean",
+      "description": "Use Anthropic native deferred tool-loading wire fields when supported.",
+      "default": false,
+      "legacyAlias": "SKYNET_NATIVE_DEFER"
+    },
+    {
+      "name": "STARNET_SLIM_NOTE",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable slimmed system-note formatting on compatible routes.",
+      "default": false,
+      "legacyAlias": "SKYNET_SLIM_NOTE"
+    },
+    {
+      "name": "STARNET_WINDOW_STEP",
+      "category": "features",
+      "type": "boolean",
+      "description": "Enable stepped turn-window fitting and front-mark rendering.",
+      "default": false,
+      "legacyAlias": "SKYNET_WINDOW_STEP"
+    },
+    {
+      "name": "STARNET_WORKER_CHECKPOINT_RESUME",
+      "category": "features",
+      "type": "boolean",
+      "description": "Automatically resume crashed background workers from their journal checkpoint.",
+      "default": false,
+      "legacyAlias": "SKYNET_WORKER_CHECKPOINT_RESUME"
+    },
+    {
+      "name": "STARNET_PREFIX_TAIL",
+      "category": "features",
+      "type": "boolean",
+      "description": "Omit the specialist followup tail from the cached system prefix (W3.9a).",
+      "default": false,
+      "legacyAlias": "SKYNET_PREFIX_TAIL"
+    },
+    {
+      "name": "STARNET_PREFIX_DOCTRINE",
+      "category": "features",
+      "type": "boolean",
+      "description": "Move extended platform walkthrough prose behind manual.read (W3.9b).",
+      "default": false,
+      "legacyAlias": "SKYNET_PREFIX_DOCTRINE"
+    },
+    {
+      "name": "STARNET_PREFIX_RECIPES",
+      "category": "features",
+      "type": "boolean",
+      "description": "Send a compact recipe index with recipe.read instead of full recipe bodies.",
+      "default": false,
+      "legacyAlias": "SKYNET_PREFIX_RECIPES"
+    },
+    {
+      "name": "STARNET_LIVE_NAMES",
+      "category": "features",
+      "type": "boolean",
+      "description": "Point [HARNESS] at the active tool list instead of repeating every tool name.",
+      "default": false,
+      "legacyAlias": "SKYNET_LIVE_NAMES"
+    },
+    {
+      "name": "STARNET_TURNID_MERGE",
+      "category": "features",
+      "type": "string",
+      "description": "Turn-identity rollback mode for merge surface (legacy, shadow, or id).",
+      "default": "id"
+    },
+    {
+      "name": "STARNET_TURNID_WINDOW",
+      "category": "features",
+      "type": "string",
+      "description": "Turn-identity rollback mode for window surface (legacy, shadow, or id).",
+      "default": "shadow"
+    },
+    {
+      "name": "STARNET_TURNID_REPLAY",
+      "category": "features",
+      "type": "string",
+      "description": "Turn-identity rollback mode for replay surface (legacy or id).",
+      "default": "id"
+    },
+    {
+      "name": "STARNET_TURNID_DISPLAY",
+      "category": "features",
+      "type": "string",
+      "description": "Turn-identity rollback mode for display surface (legacy or id).",
+      "default": "id"
+    },
+    {
+      "name": "STARNET_DEV",
+      "category": "testing",
+      "type": "boolean",
+      "description": "Enable dev fast-path auto-resume boot payload and dev inbound injector.",
+      "default": false,
+      "legacyAlias": "SKYNET_DEV"
+    },
+    {
+      "name": "STARNET_UNCAUGHT_KEEP_SERVING",
+      "category": "testing",
+      "type": "boolean",
+      "description": "Keep serving degraded responses after an uncaught exception in resilience tests.",
+      "default": false,
+      "legacyAlias": "SKYNET_UNCAUGHT_KEEP_SERVING"
+    },
+    {
+      "name": "STARNET_UNCAUGHT_EXIT_DELAY_MS",
+      "category": "testing",
+      "type": "number",
+      "description": "Delay (ms) before exiting after an uncaught exception (widens test observation window).",
+      "default": 500,
+      "legacyAlias": "SKYNET_UNCAUGHT_EXIT_DELAY_MS"
+    },
+    {
+      "name": "STARNET_SIDECAR_NO_BOOT",
+      "category": "testing",
+      "type": "boolean",
+      "description": "Prevent sidecar/index.js from auto-booting when required by unit tests.",
+      "default": false
+    },
+    {
+      "name": "STARNET_FAILOPEN_SELFTEST",
+      "category": "testing",
+      "type": "boolean",
+      "description": "Enable the failopen diagnostic self-test route in sidecar tests.",
+      "default": false
+    },
+    {
+      "name": "STARNET_REMOTE_PUSH_HOSTS",
+      "category": "testing",
+      "type": "csv",
+      "description": "Extra push-notification hosts allowlisted exclusively for local remote-push tests."
+    },
+    {
+      "name": "APPDATA",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows roaming AppData fallback directory when LOCALAPPDATA is unset."
+    },
+    {
+      "name": "LOCALAPPDATA",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows local AppData directory used for workspaces, browser paths, and model cache."
+    },
+    {
+      "name": "USERPROFILE",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows user profile home directory."
+    },
+    {
+      "name": "HOME",
+      "category": "platform",
+      "type": "path",
+      "description": "POSIX home directory fallback for git config and workspace discovery."
+    },
+    {
+      "name": "HOMEDRIVE",
+      "category": "platform",
+      "type": "string",
+      "description": "Windows home drive letter combined with HOMEPATH as a home-dir fallback."
+    },
+    {
+      "name": "HOMEPATH",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows home path combined with HOMEDRIVE as a home-dir fallback."
+    },
+    {
+      "name": "XDG_DATA_HOME",
+      "category": "platform",
+      "type": "path",
+      "description": "Linux XDG base directory for persistent StarNet workspace data."
+    },
+    {
+      "name": "XDG_CONFIG_HOME",
+      "category": "platform",
+      "type": "path",
+      "description": "Linux XDG base directory for user git/app configuration."
+    },
+    {
+      "name": "XDG_CACHE_HOME",
+      "category": "platform",
+      "type": "path",
+      "description": "Linux XDG base directory for cached local voice models."
+    },
+    {
+      "name": "SystemRoot",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows system directory (mixed case) used to locate System32 binaries and protected roots."
+    },
+    {
+      "name": "SYSTEMROOT",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows system directory (uppercase) forwarded into isolated code-worker environments."
+    },
+    {
+      "name": "windir",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows directory fallback (lowercase) for System32 and protected OS roots."
+    },
+    {
+      "name": "WINDIR",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows directory (uppercase) forwarded into isolated code-worker environments."
+    },
+    {
+      "name": "ProgramFiles",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows Program Files directory treated as a protected OS path."
+    },
+    {
+      "name": "ProgramFiles(x86)",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows 32-bit Program Files directory treated as a protected OS path."
+    },
+    {
+      "name": "ProgramW6432",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows 64-bit Program Files directory treated as a protected OS path."
+    },
+    {
+      "name": "ProgramData",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows shared ProgramData directory treated as a protected OS path."
+    },
+    {
+      "name": "ComSpec",
+      "category": "platform",
+      "type": "path",
+      "description": "Windows default command processor path for interactive terminal sessions.",
+      "default": "cmd.exe"
+    },
+    {
+      "name": "SHELL",
+      "category": "platform",
+      "type": "path",
+      "description": "POSIX default login shell path for interactive terminal sessions.",
+      "default": "/bin/sh"
+    },
+    {
+      "name": "USERDOMAIN",
+      "category": "platform",
+      "type": "string",
+      "description": "Windows user domain prepended when identifying the local peer owner."
+    },
+    {
+      "name": "USERNAME",
+      "category": "platform",
+      "type": "string",
+      "description": "Windows username used when resolving current-user egress/profile paths."
+    },
+    {
+      "name": "DISPLAY",
+      "category": "platform",
+      "type": "string",
+      "description": "Linux X11 display identifier checked before launching a headed station browser."
+    },
+    {
+      "name": "WAYLAND_DISPLAY",
+      "category": "platform",
+      "type": "string",
+      "description": "Linux Wayland display identifier checked before launching a headed station browser."
+    },
+    {
+      "name": "npm_package_version",
+      "category": "platform",
+      "type": "string",
+      "description": "Package version injected by npm scripts, used as fallback version in ACP serve."
+    },
+    {
+      "name": "pm_id",
+      "category": "platform",
+      "type": "string",
+      "description": "PM2 process index indicating stderr is captured to PM2 logs."
+    },
+    {
+      "name": "pm_err_log_path",
+      "category": "platform",
+      "type": "path",
+      "description": "PM2 error log path indicating stderr is captured to disk."
+    },
+    {
+      "name": "PM2_HOME",
+      "category": "platform",
+      "type": "path",
+      "description": "PM2 home directory indicating the sidecar may be supervised by PM2."
+    },
+    {
+      "name": "HTTP_PROXY",
+      "category": "platform",
+      "type": "url",
+      "description": "Outbound HTTP proxy URL inspected for diagnostics and channel proxy-fetch."
+    },
+    {
+      "name": "http_proxy",
+      "category": "platform",
+      "type": "url",
+      "description": "Lowercase outbound HTTP proxy URL inspected for diagnostics and channel proxy-fetch."
+    },
+    {
+      "name": "HTTPS_PROXY",
+      "category": "platform",
+      "type": "url",
+      "description": "Outbound HTTPS proxy URL inspected for diagnostics and channel proxy-fetch."
+    },
+    {
+      "name": "https_proxy",
+      "category": "platform",
+      "type": "url",
+      "description": "Lowercase outbound HTTPS proxy URL inspected for diagnostics and channel proxy-fetch."
+    },
+    {
+      "name": "ALL_PROXY",
+      "category": "platform",
+      "type": "url",
+      "description": "Catch-all outbound proxy URL inspected for diagnostics and channel proxy-fetch."
+    },
+    {
+      "name": "all_proxy",
+      "category": "platform",
+      "type": "url",
+      "description": "Lowercase catch-all outbound proxy URL inspected for diagnostics and channel proxy-fetch."
+    },
+    {
+      "name": "NO_PROXY",
+      "category": "platform",
+      "type": "csv",
+      "description": "Comma-separated hostnames bypassed by outbound channel proxy-fetch."
+    },
+    {
+      "name": "no_proxy",
+      "category": "platform",
+      "type": "csv",
+      "description": "Lowercase comma-separated hostnames bypassed by outbound channel proxy-fetch."
+    },
+    {
+      "name": "STARNET_CREW_PROFILE",
+      "category": "server",
+      "type": "string",
+      "description": "Local Overseer name and short purpose for the Antigravity crew server.",
+      "secret": true
+    },
+    {
+      "name": "STARNET_CREW_URL",
+      "category": "server",
+      "type": "url",
+      "description": "Loopback station endpoint passed to the Antigravity crew-link stdio MCP bridge."
+    },
+    {
+      "name": "STARNET_CREW_TOKEN",
+      "category": "auth",
+      "type": "string",
+      "description": "Per-run auth token passed to the Antigravity crew-link stdio MCP bridge.",
+      "secret": true
+    }
+  ]
+}

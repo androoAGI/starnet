@@ -112,6 +112,10 @@
     for (const b of bays) {
       out.docks[b.propId] = { propId: b.propId, agentId: b.agentId || null, role: b.role || null,
         bound: !!b.agentId, routed: false, col: null, deadEnd: false, reachedBy: null, detached: false };
+      // Untargeted legacy routines resolve to one entry station, even when
+      // the same operator has an assignment on another line.
+      const first = b.agentId && plan?.entryDock?.[b.agentId];
+      if (first && first !== b.propId) out.docks[b.propId].secondary = true;
     }
     const mine = pid => !!out.docks[pid];
     const layerOf = pl => (P && P.dockLayer && pl) ? P.dockLayer(pl) : { dockChains: {}, reachDock: {} };
@@ -387,7 +391,7 @@
   function howItRuns(flow, opt) {
     const o = opt || {}, nameOf = o.nameOf || (a => String(a || '').toUpperCase()), segs = [];
     const T = s => segs.push({ t: 'text', s });
-    const dockName = d => d.agentId ? nameOf(d.agentId) : (d.role || 'an empty BAY');
+    const dockName = d => d.agentId ? nameOf(d.agentId) : (d.role || 'an empty workstation');
     /* UNDER A BELT CYCLE (station.layout audit 2026-09-28) reach is never computed and the router refuses the whole
        floor, so any "who hands to whom" or "not connected" line would be invented: say the one true thing. */
     if (flow && flow.cyclic) {
@@ -404,7 +408,7 @@
     else if (!starts.length && paused.length) T('Nothing starts it right now (' + paused.join('; ') + '); it runs when you send it a job. ');
     else if (!starts.length) T('It runs when you send it a job. ');   // (2026-09-30: short — the INBOX card lists what could start it by itself)
     else T(cap(joinOr(starts)) + ', ');
-    if (!flow || !flow.cols.length) { T('there is no BAY on it yet.'); return segs; }
+    if (!flow || !flow.cols.length) { T('there is no workstation on it yet.'); return segs; }
     const run = flow.cols.filter(c => !c.detached), apart = flow.cols.filter(c => c.detached);
     run.forEach((c, i) => {
       if (c.escalation) {
@@ -433,7 +437,7 @@
       const g = c.gate;
       if (g && g.kind === 'loop') {
         const back = g.backTo && flow.docks[g.backTo];
-        const who = back ? (back.agentId ? nameOf(back.agentId) : (back.role || 'the earlier bay')) : 'an earlier bay';
+        const who = back ? (back.agentId ? nameOf(back.agentId) : (back.role || 'the earlier step')) : 'an earlier step';
         const until = g.when === 'approved' ? 'until it is approved' : g.when === 'revise' ? 'until the verdict says revise'
           : g.when ? 'while it reads as ' + g.when + ' work' : 'every pass';
         segs.push({ t: 'loop', s: ' and sends it back to ' + who + ' ' + until + ' (' + (g.max || 5) + ' tries max)' });
@@ -492,7 +496,7 @@
   }
   function sendRefusalText(name, r) {
     if (!r) return '';
-    return r.code === 'CAP' ? name + ' has spent its $' + (+r.cap).toFixed(2) + ' daily limit' : name + ' has no agent on its first BAY yet';
+    return r.code === 'CAP' ? name + ' has spent its $' + (+r.cap).toFixed(2) + ' daily limit' : name + ' has no agent on its first step yet';
   }
   function onwardPromise(plan, lineKey, nOutboxes, P, o) {
     o = o || {};
@@ -543,8 +547,8 @@
      (station.layout audit 2026-09-28: the station-wide refusal, the per-BAY compute gate, crew membership, a loop's
      dead escalation lane, paused starts and the belt CYCLE were all read wrong or not at all.) */
   function readiness(flow, comp, facts) {
-    const f = facts || {}, blocking = [], hints = [];
-    if (!comp) return { ready: false, blocking: [{ what: 'Connect this BAY to a line: drag a machine onto it (or use the BELT tool)', propId: null }], hints };
+    const f = facts || {}, blocking = [], hints = [], step = f.stepWord || 'BAY ';
+    if (!comp) return { ready: false, blocking: [{ what: 'Connect this workstation to a line: drag a machine onto it (or use the BELT tool)', propId: null }], hints };
     const mine = {}; for (const id of (comp.props || [])) mine[id] = true;
     const onLine = e => (e.propId != null && mine[e.propId]) || !!(e.tile && comp.tiles && comp.tiles[key(e.tile.x, e.tile.y)]);
     const label = code => (f.labelOf ? f.labelOf(code) : code);
@@ -561,17 +565,17 @@
     let n = 0;
     for (const pid of flow.order) {
       n++;
-      const d = flow.docks[pid], nm = (f.stepName && f.stepName(pid)) || d.role, lbl = 'BAY ' + n + (nm ? ' (' + nm + ')' : '');
+      const d = flow.docks[pid], nm = (f.stepName && f.stepName(pid)) || d.role, lbl = step + n + (nm ? ' (' + nm + ')' : '');
       if (!d.agentId) { blocking.push({ what: lbl + ' needs an agent', propId: pid }); continue; }
       // an id that is not on the crew still RUNS — on the station's default identity (runOnce identityFallback)
       if (f.isCrew && !f.isCrew(d.agentId)) hints.push({ what: lbl + '\'s agent "' + d.agentId + '" is not on the crew: its runs use the station\'s default identity. Assign a crew agent', propId: pid });
       // PER BAY: a run gets the tools of the dock it runs at (router.stationFor(agentId, dockId))
-      if (f.hasCompute && !f.hasCompute(d.agentId, pid)) blocking.push({ what: lbl + ' needs a workstation', propId: pid });
+      if (f.hasCompute && !f.hasCompute(d.agentId, pid)) blocking.push({ what: lbl + (f.stepWord ? ' needs a desk' : ' needs a workstation'), propId: pid });
       if (f.briefOf && !f.briefOf(pid)) hints.push({ what: lbl + ' has no instructions', propId: pid });
     }
     // under a belt CYCLE reach is unknown: "not connected" and "no route to the OUTBOX" would be guesses
-    if (flow.trigger.propId && !cyclic) { let k = 0; for (const pid of flow.order) { k++; const d = flow.docks[pid]; if (d.detached && d.agentId) blocking.push({ what: 'BAY ' + k + ' is not connected to the INBOX', propId: pid }); } }
-    if (!flow.order.length) blocking.push({ what: 'add a BAY', propId: null });
+    if (flow.trigger.propId && !cyclic) { let k = 0; for (const pid of flow.order) { k++; const d = flow.docks[pid]; if (d.detached && d.agentId) blocking.push({ what: step + k + ' is not connected to the INBOX', propId: pid }); } }
+    if (!flow.order.length) blocking.push({ what: 'add a workstation', propId: null });
     // belts that already reach the OUTBOX once every bay is crewed are not a belt problem: the uncrewed bays' own
     // "needs an agent" items above are what is missing (sweep 2026-09-25)
     else if (!cyclic && !flow.outbox.reached && !(flow.outbox.reachedOnceCrewed && flow.order.some(pid => !flow.docks[pid].agentId))) blocking.push({ what: flow.outbox.propId ? 'connect the last step to the OUTBOX' : 'add an OUTBOX', propId: flow.outbox.propId });
@@ -588,7 +592,7 @@
     for (const g of (flow.gates || [])) if (g.kind === 'loop' && g.escTo && !g.when) hints.push({ what: 'the LOOP\'s escalation lane never runs: give the LOOP a pass condition (for example, until approved)', propId: g.propId || null });
     const t = f.triggers || {}, paused = t.paused || [];
     const live = (t.schedules || []).length || (t.channels || []).length || (t.events || []).length;
-    if (flow.trigger.propId && !live) hints.push({ what: paused.length ? 'nothing starts it right now: ' + paused.join('; ') : 'nothing starts it yet (no schedule, channel, folder or webhook)', propId: flow.trigger.propId });
+    if (flow.trigger.propId && !live) hints.push({ what: paused.length ? 'nothing starts it right now: ' + paused.join('; ') : 'nothing starts it yet (no schedule, channel, email, folder or webhook)', propId: flow.trigger.propId });
     else if (paused.length) hints.push({ what: 'paused: ' + paused.join('; '), propId: flow.trigger.propId });
     return { ready: !blocking.length, blocking, hints };
   }
@@ -619,17 +623,19 @@
   }
 
   /* ---------- cost estimate: ONLY from steps the Commander actually tested ----------
-     tests = { propId -> { usd } } (real server answers). Never guesses an untested step. */
+     tests = { propId -> { usd } } (real server answers). Never guesses an untested step, nor a tested one whose spend nobody
+     settled (spendUnknown): the sum is then "at least", in the step's own words (runoutcome.js costWords). */
   function costEstimate(flow, tests) {
-    let usd = 0, tested = 0, untested = 0;
+    let usd = 0, tested = 0, untested = 0, plan = 0, unknown = 0;
     for (const pid of (flow ? flow.order : [])) {
       const t = tests && tests[pid];
-      if (t && typeof t.usd === 'number' && isFinite(t.usd)) { usd += t.usd; tested++; } else untested++;
+      const paid = !!t && typeof t.usd === 'number' && isFinite(t.usd);
+      if (paid || t && t.spendUnknown) { if (paid) usd += t.usd; tested++; if (t.spendUnknown) unknown++; else if (t.unmetered) plan++; } else untested++;
     }
     const loops = !!(flow && flow.gates.some(g => g.kind === 'loop'));
     return { usd, tested, untested, loops,
       text: !tested ? 'Test a step to see its real cost'
-        : '≈ $' + usd.toFixed(3) + ' a run · from ' + tested + ' tested step' + (tested === 1 ? '' : 's')
+        : (plan && plan === tested ? 'subscription' : unknown && !(usd > 0) ? 'spend unknown' : (unknown ? 'at least $' : '≈ $') + usd.toFixed(3) + ' a run') + ' · from ' + tested + ' tested step' + (tested === 1 ? '' : 's')
           + (untested ? ', ' + untested + ' untested' : '') + (loops ? ' · a loop can repeat steps' : '') };
   }
 
@@ -672,25 +678,37 @@
     for (const a of (dockAgentIds || [])) docks[a] = true;
     for (const a of (entryAgentIds || [])) entry[a] = true;
     for (const d of (entryDockIds || [])) entryDock[d] = true;
+    // a one-time schedule that ran, failed or was stopped is over, not paused (SCHEDULES reads it the same way: windows/routines.js)
+    const over = j => !!j.done || j.state === 'completed' || (!!j.schedule && j.schedule.kind === 'once' && (j.state === 'stopped' || j.state === 'error' && !!j.lastRunAt));
     const atEntry = j => (j.dockId && entryDockIds) ? !!entryDock[j.dockId] : !!entry[j.agentId];
     return (Array.isArray(jobs) ? jobs : []).filter(j => j && docks[j.agentId]).map(j => ({
       id: j.id, name: j.name || '(unnamed)', agentId: j.agentId, dockId: j.dockId || null, enabled: j.enabled !== false, display: j.scheduleDisplay || '',
-      prompt: j.prompt || '', runsLine: j.runsLine === true, atEntry: atEntry(j),
-      startsLine: j.runsLine === true && atEntry(j) && j.enabled !== false }));
+      prompt: j.prompt || '', runsLine: j.runsLine === true, atEntry: atEntry(j), paused: j.enabled === false && !over(j),
+      startsLine: j.runsLine === true && atEntry(j) && j.enabled !== false && !j.waits, ...(j.waits && j.enabled !== false ? { waits: j.waits } : {}) }));
   }
 
-  /* ---------- LINE TRIGGERS: the folder / webhook events that start THIS line ----------
+  /* ---------- LINE TRIGGERS: the events that start THIS line ----------
      list = GET /api/routing/triggers .triggers. A trigger belongs to ONE line by id (lineId = the compiled line key).
      It counts as starting the line only when the SERVER says it is enabled and nothing blocks it (blockedBy null —
      the same preflight a fire runs: E-STOP, armed plan, the line on the floor, a crewed dock, the day cap). */
+  function eventStart(t) {
+    const cfg = t.config || {}, filtered = !!(cfg.conditions && cfg.conditions.length);
+    const name = t.name ? ' "' + t.name + '"' : '';
+    if (t.kind === 'folder') return 'when a ' + (filtered ? 'matching ' : '') + 'file lands in ' + (cfg.path || 'its folder');
+    if (t.kind === 'webhook') return 'when its webhook' + name + (filtered ? ' gets a matching request' : ' is called');
+    const source = t.kind === 'email' ? 'new mail' : 'a ' + (CHAN_LABEL[cfg.channel] || 'channel') + ' message';
+    return 'when ' + source + (filtered ? ' matches ' + (name || 'this rule').trim() : ' arrives');
+  }
   function lineEventTriggers(list, lineId) {
     const mine = (Array.isArray(list) ? list : []).filter(t => t && t.lineId === lineId);
     const live = mine.filter(t => t.enabled && !t.blockedBy);
     const sentences = [];
-    const folders = live.filter(t => t.kind === 'folder').map(t => 'when a file lands in ' + ((t.config && t.config.path) || 'its folder'));
-    const hooks = live.filter(t => t.kind === 'webhook');
-    for (const s of folders) sentences.push(s);
-    if (hooks.length === 1) sentences.push('when its webhook' + (hooks[0].name ? ' "' + hooks[0].name + '"' : '') + ' is called');
+    const hooks = [];
+    for (const t of live) {
+      if (t.kind === 'webhook' && !(t.config && t.config.conditions && t.config.conditions.length)) hooks.push(t);
+      else sentences.push(eventStart(t));
+    }
+    if (hooks.length === 1) sentences.push(eventStart(hooks[0]));
     else if (hooks.length > 1) sentences.push('when one of its ' + hooks.length + ' webhooks is called');
     return { mine, live, sentences };
   }
@@ -704,32 +722,45 @@
   const entryAgentsOf = flow => entryDocksOf(flow).map(p => flow.docks[p].agentId);
   const dockAgentsOf = flow => flow ? flow.order.map(p => flow.docks[p].agentId).filter(Boolean) : [];
   function lineStarts(flow, facts) {
-    const x = facts || {}, out = { schedules: [], channels: [], routines: [], chanRows: [], events: [], paused: [], offSchedules: [], held: [] };
+    const x = facts || {}, out = { schedules: [], channels: [], routines: [], chanRows: [], events: [], paused: [], offSchedules: [], pausedSchedules: [], held: [] };
     if (!flow) return out;
     const said = d => (x.human ? x.human(d) : String(d == null ? '' : d));
     // LINE TRIGGERS: only the ones the server reports enabled with nothing blocking them start the line; an enabled one
     // the server holds back is PAUSED, with the server's own reason (E-STOP, the day cap, …) — never silently dropped
+    const filteredChannels = new Set();
     if (x.lt) {
       const ev = lineEventTriggers(x.lt.triggers, x.lineKey);
       out.events = ev.sentences;
+      // An enabled message rule replaces normal chat on this line and platform, even while blocked.
+      for (const t of ev.mine) if (t.enabled && t.kind === 'channel' && t.config) filteredChannels.add(t.config.channel);
       for (const t of ev.mine) if (t && t.enabled && t.blockedBy) {
         out.paused.push((t.kind === 'folder' ? 'its folder trigger (' + ((t.config && t.config.path) || 'a folder') + ')'
-          : 'its webhook' + (t.name ? ' "' + t.name + '"' : '')) + ' is waiting: ' + t.blockedBy);
+          : 'its ' + (t.kind === 'webhook' ? 'webhook' : t.kind === 'email' ? 'email rule' : 'message rule') + (t.name ? ' "' + t.name + '"' : '')) + ' is waiting: ' + t.blockedBy);
         /* …and as the START it is, held with the server's own reason (org wire AUTO-P15-1): WORKFLOWS' STARTS line said 'by hand only'
            for a line whose folder trigger the E-STOP or the day cap held. `held` = the trigger and channel starts the server holds back
            (a routine held by the switch is offSchedules), each in the words of the start it is. */
-        out.held.push((t.kind === 'folder' ? 'when a file lands in ' + ((t.config && t.config.path) || 'its folder') : 'when its webhook' + (t.name ? ' "' + t.name + '"' : '') + ' is called')
-          + ' (waiting: ' + String(t.blockedBy).replace(/ · /g, ' — ') + ')');
+        out.held.push(eventStart(t) + ' (waiting: ' + String(t.blockedBy).replace(/ · /g, ' — ') + ')');
       }
     }
     if (x.cron && Array.isArray(x.cron.jobs)) {
-      out.routines = lineRoutines(x.cron.jobs, dockAgentsOf(flow), entryAgentsOf(flow), entryDocksOf(flow));
+      const jobs = x.cron.jobs.filter(j => {
+        if (!j) return false;
+        if (j.dockId) return flow.docks[j.dockId]?.agentId === j.agentId;
+        return flow.order.some(id => flow.docks[id].agentId === j.agentId && !flow.docks[id].secondary);
+      });
+      out.routines = lineRoutines(jobs, dockAgentsOf(flow), entryAgentsOf(flow), entryDocksOf(flow));
       const armed = !!(x.cron.enabled && !x.cron.halted);
       for (const r of out.routines) {
+        if (r.runsLine && r.atEntry && r.paused) out.pausedSchedules.push(said(r.display));   // this line's own schedule, switched off by itself
+        // on, but it waits for a person (its steps changed without a review): a start that is held, with its reason
+        if (r.waits && r.runsLine && r.atEntry) {
+          out.paused.push('its schedule "' + r.name + '" (' + said(r.display) + ') ' + r.waits);
+          out.held.push(said(r.display) + ' (' + r.waits + ')');
+        }
         if (!r.startsLine) continue;
         if (armed) out.schedules.push(said(r.display));
         else {
-          out.paused.push('its routine "' + r.name + '" (' + said(r.display) + ') is saved but ' + (x.cron.halted ? 'the scheduler is stopped (E-STOP)' : 'the scheduler is off'));
+          out.paused.push('its schedule "' + r.name + '" (' + said(r.display) + ') is saved but ' + (x.cron.halted ? 'the scheduler is stopped (E-STOP)' : 'the scheduler is off'));
           // …and named apart for the INBOX node and the INBOX section (2026-09-27 audit T1: the panel said "no schedule"
           // right above the schedule the Commander had just saved)
           if (r.enabled !== false) out.offSchedules.push(said(r.display));
@@ -740,6 +771,7 @@
       out.chanRows = channelFeeds(x.chans, entryAgentsOf(flow), x.agents);
       for (const c of out.chanRows) {
         if (c.feeds !== true) continue;
+        if (filteredChannels.has(c.id.split(':')[0])) { c.filtered = true; continue; }
         if (c.connected) { if (out.channels.indexOf(c.label.split(' ')[0]) < 0) out.channels.push(c.label.split(' ')[0]); }
         else { out.paused.push('its ' + c.label + ' channel answers as its first step but is not connected'); out.held.push('when a ' + c.label.split(' ')[0] + ' message arrives (not connected)'); }
       }
@@ -789,7 +821,7 @@
   function hopLabel(h, nameOf) {
     if (!h) return '';
     return (nameOf ? nameOf(h.agentId) : h.agentId) + (h.pass > 1 ? ' ×' + h.pass : '') + (h.rerun ? ' ↻' : '')
-      + (typeof h.usd === 'number' ? ' $' + h.usd.toFixed(3) : '') + (h.edited ? ' ✎' : '');
+      + (typeof h.usd === 'number' && !h.unmetered && !h.spendUnknown ? ' $' + h.usd.toFixed(3) : '') + (h.edited ? ' ✎' : '');
   }
   const TERMINAL = { done: 1, stopped: 1, failed: 1 };
   const isLive = s => !!s && !TERMINAL[s.state];

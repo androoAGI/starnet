@@ -50,7 +50,7 @@ const MAX_OPEN = 32;                   // a flood of challenges evicts the oldes
 const ID_RE = /^dc_[A-Za-z0-9_-]{16,64}$/;
 const CAPS = Object.freeze({ title: 120, summary: 1200, verb: 40, scope: 2000, action: 64 });
 const ACTIONS = Object.freeze(['bypass-on', 'consent-always', 'consent-full', 'grant', 'grant-import', 'approval-full',
-  'remote-enable', 'remote-pair', 'device-activate', 'device-desk-permissions',
+  'crew-access', 'remote-enable', 'remote-pair', 'device-activate', 'device-desk-permissions',
   // fix-sec2, review 3, 6 and 7: the authority changes the first pass left on the page token alone
   'consent-session', 'routine-grants', 'telegram-owner-pair', 'project-bless', 'hook-allow', 'plugin-allow', 'execution-profile',
   // fix-sec2, review2 #1: an owner code for Discord, Slack, Matrix, Signal or an agent's own Telegram bot
@@ -139,7 +139,9 @@ function makeDeskProof(deps) {
   }
   function tell(note) {
     if (!announce) return false;
-    try { announce(note); return true; } catch (_) { return false; }   // a code nobody was shown confirms nothing
+    // A console kept in a log may announce only the request, withholding the digits.
+    // Existing announcers return void on success. Only an explicit refusal or throw withholds proof.
+    try { return announce(note) !== false; } catch (_) { return false; }
   }
   // six uniform digits (rejection sampling keeps every code equally likely)
   function deskCode() {

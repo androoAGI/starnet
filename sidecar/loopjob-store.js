@@ -202,6 +202,7 @@
   }
 
   function createLoop(loops, spec, ctx) {
+    if (String(spec?.objective || '').length > TEXT_CAP) throw new Error('Goal exceeds ' + TEXT_CAP + ' characters.');
     loops = loops || [];
     const loop = makeLoop(spec, ctx);
     if (loops.some(l => l && l.id === loop.id)) throw new Error('loopjob-store: duplicate loop id ' + loop.id);
@@ -211,6 +212,7 @@
   /* updateLoop — patch EDITABLE fields. `id` is immutable (a patch.id is ignored, never copied). Budget is
      patched through its own nested keys so a partial patch can never blank the day bucket. */
   function updateLoop(loops, id, patch, ctx) {
+    if (String(patch?.objective || '').length > TEXT_CAP) throw new Error('Goal exceeds ' + TEXT_CAP + ' characters.');
     ctx = ctx || {}; patch = patch || {};
     const now = ctx.now || 0;
     return mapLoop(loops, id, (loop) => {
@@ -575,6 +577,7 @@
      Rejecting also clears the dry streak: the loop demonstrably still has work to do (it just did it wrong),
      so it must not be allowed to converge to DORMANT off the back of a rejected pass. */
   function recordVerdict(loops, id, n, verdict, ctx) {
+    if (String(ctx?.note || '').length > NOTE_CAP) throw new Error('Review note exceeds ' + NOTE_CAP + ' characters.');
     ctx = ctx || {};
     const now = ctx.now || 0;
     const num = parseInt(n, 10);

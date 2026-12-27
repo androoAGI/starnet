@@ -241,21 +241,51 @@
   function armStateLine(schedulerArmed) {
     if (schedulerArmed) return null;
     return {
-      text: 'saved, but the scheduler is off — this won’t run until you turn scheduling on (AUTOMATE › SCHEDULES → ▶ TURN SCHEDULING ON).',
+      text: 'saved, but the scheduler is off — this won’t run until you turn scheduling on (WORK › AUTOMATIONS › SCHEDULES → ▶ TURN SCHEDULING ON).',
       cta: { label: 'turn scheduling on', panel: 'routines' }
     };
   }
 
+  // SUGGEST SCHEDULES was pressed: the page it stands on says what is happening and what came of it (12-24, COMMS was covered for both)
+  function thinkingLine(name) { return (name || 'Your agent') + ' is thinking about what is worth repeating for you…'; }
+  function waitingLine() { return 'Suggestions are ready. First answer the question that is open in COMMS.'; }
+  function askingLine() { return 'Suggestions are in COMMS. Say yes or no to each.'; }
+  function noIdeaLine() { return 'No schedule worth suggesting right now. Tell your agent more about your work, or press NEW SCHEDULE to add one yourself.'; }
+  function failedLine(why) { return 'No suggestions came back' + (why ? ': ' + why : '') + '. Press SUGGEST SCHEDULES to try again.'; }
+  function pinnedLine() { return 'The suggestions are on your mission board, waiting for your yes or no.'; }
+  /* ONE SWITCH FOR EVERY SCHEDULE. A door that stands beside one app, one workflow or one saved job turns on all of them, and a
+     schedule whose time has passed runs at once: said and asked before it happens (two old schedules started, and cost money, from
+     an app's own key). jobs: GET /api/cron. mine: how many of them this door speaks of. -> the question, or '' when there are no others. */
+  function armAllQuestion(jobs, mine) {
+    const on = (Array.isArray(jobs) ? jobs : []).filter(j => j && j.enabled && j.state !== 'completed').length, others = on - Math.max(0, mine || 0);
+    return others > 0 ? 'ALSO STARTS ' + others + ' OTHER SCHEDULE' + (others === 1 ? '' : 'S') + ' — SURE?' : '';
+  }
+  // The first press asks when there are others, the second one goes. A list that cannot be read is not guessed: the switch goes as before.
+  async function armDoor(btn, read, mine, go) {
+    if (btn.dataset.asking) return;
+    if (btn.dataset.armed) { btn._calm(); return go(); }
+    btn.dataset.asking = '1';
+    let ask = '';
+    try { ask = armAllQuestion((await read()).jobs, mine()); } catch (_) { ask = ''; }
+    delete btn.dataset.asking;
+    if (!ask) return go();
+    const rest = btn.textContent;
+    let timer;
+    btn._calm = () => { clearTimeout(timer); delete btn.dataset.armed; btn.classList.remove('armed'); btn.textContent = rest; };
+    btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = ask;
+    timer = setTimeout(() => btn._calm(), 8000);
+  }
+
   function doneLine(scheduled, schedulerArmed) {
-    // ROUTINES is not a door any more (AUTOMATE › SCHEDULES is) — a pointer to it sent people hunting
-    if (scheduled <= 0) return "no worries — i'll keep waiting for your word. you can ask me to propose jobs anytime from AUTOMATE › SCHEDULES.";
+    // ROUTINES is not a door any more (WORK › AUTOMATIONS › SCHEDULES is) — a pointer to it sent people hunting
+    if (scheduled <= 0) return "no worries — i'll keep waiting for your word. you can ask me to propose jobs anytime from WORK › AUTOMATIONS › SCHEDULES.";
     // HONEST: don't claim it will run if the scheduler that fires it is off. When armed → the normal line; when off
     // → say it's saved-but-dormant and where to arm it (matches the ROUTINES panel's own disarmed copy).
-    const where = " you'll find " + (scheduled === 1 ? 'it' : 'them') + " (and what " + (scheduled === 1 ? 'it produces' : 'they produce') + ") in AUTOMATE › SCHEDULES.";
+    const where = " you'll find " + (scheduled === 1 ? 'it' : 'them') + " (and what " + (scheduled === 1 ? 'it produces' : 'they produce') + ") in WORK › AUTOMATIONS › SCHEDULES.";
     if (schedulerArmed === false) {
       return scheduled === 1
-        ? "done — it's saved, but scheduling is OFF so it won't run yet. turn scheduling on in AUTOMATE › SCHEDULES to start it." + where
-        : "done — " + scheduled + " jobs are saved, but scheduling is OFF so they won't run yet. turn scheduling on in AUTOMATE › SCHEDULES to start them." + where;
+        ? "done — it's saved, but scheduling is OFF so it won't run yet. turn scheduling on in WORK › AUTOMATIONS › SCHEDULES to start it." + where
+        : "done — " + scheduled + " jobs are saved, but scheduling is OFF so they won't run yet. turn scheduling on in WORK › AUTOMATIONS › SCHEDULES to start them." + where;
     }
     return scheduled === 1
       ? "done — it's on the schedule." + where
@@ -264,7 +294,7 @@
 
   return {
     shouldPropose, buildProposalDirective, parseProposals, toCronBody, cadenceById, cadenceLabel, deviceTz,
-    introLine, proposalLines, approveChoices, doneLine, armStateLine,
+    introLine, proposalLines, approveChoices, doneLine, thinkingLine, waitingLine, askingLine, noIdeaLine, failedLine, pinnedLine, armStateLine, armAllQuestion, armDoor,
     CADENCES, DEFAULT_CADENCE, REQUIRE_DIMS, MIN_KNOWN, MAX_PROPOSALS, MAX_JOBS, NAME_CHARS
   };
 });

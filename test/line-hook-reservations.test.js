@@ -121,6 +121,46 @@ function fixture(dir) {
       A.ok(failed.error && /reservation disk fault/.test(failed.error.message), 'write-ahead reservation failure is surfaced');
       A.eq([f.calls(), f.state().jobs.length], [0, 0], 'failed reservation creates no job and dispatches nothing');
     }
+    {
+      // a delivery refused because nothing could start (automation stopped) is not this key's answer for the next 24 hours
+      const f = fixture(path.join(root, 'refused')), request = f.args('stopped');
+      const refused = await f.ledger().run(request, async () => ({ status: 409, body: { ok: false }, unstarted: true }));
+      A.eq([refused.status, f.calls()], [409, 0], 'the sender hears the refusal and nothing ran');
+      const later = await f.ledger().run({ ...request, runId: 'job-afterresume1' }, f.execute);
+      A.eq([later.status, f.calls(), later.body.jobId], [202, 1, 'job-afterresume1'], 'sent again with the same key once automation is back, it runs');
+      A.eq((await f.ledger().run(request, f.execute)).body.jobId, 'job-afterresume1', 'and from then on the key keeps its one job');
+      A.eq(f.calls(), 1, 'the accepted delivery is never run twice');
+      const kept = f.args('answered');
+      await f.ledger().run(kept, async () => ({ status: 409, body: { ok: false } }));
+      A.eq((await f.ledger().run(kept, f.execute)).status, 409, 'an answer that does not say so stays the key’s answer');
+    }
+    /* THE DISK TAKES NEITHER THE JOB NOR THE KEY'S RELEASE (0.17 hold): nothing ran, so the same key may be sent again, as the answer says */
+    for (const lands of [false, true]) {
+      const dir = path.join(root, 'full-' + lands), f = fixture(dir), request = f.args('full'), other = f.args('other'); let full = false;
+      const ledger = makeRequestReservations({ fs, path, workspaces: dir, now: () => 1000, writeDurable: (d, file, value) => {
+        if (full && lands) writeFileDurable(d, file, value);
+        if (full) throw new Error('disk full');
+        return writeFileDurable(d, file, value);
+      } });
+      const refuse = async () => { full = true; return { status: 503, unstarted: true, body: { ok: false, error: 'Retry with the same Idempotency-Key.' } }; }, how = lands ? ' (the write landed after all)' : '';
+      A.eq((await attempt(() => ledger.run(request, refuse))).value, { status: 503, unstarted: true, body: { ok: false, error: 'Retry with the same Idempotency-Key.' } }, 'the sender hears that nothing was started' + how);
+      A.ok(/disk full/.test(String((await attempt(() => ledger.run(request, f.execute))).error)), 'while the disk is full the same key is refused for that reason' + how);
+      A.ok(/disk full/.test(String((await attempt(() => ledger.run(other, f.execute))).error)) && f.calls() === 0, 'so is a new one, and nothing runs' + how);
+      full = false;
+      const [one, two] = await Promise.all([attempt(() => ledger.run({ ...request, runId: 'job-roomagain001' }, f.execute)), attempt(() => ledger.run(request, f.execute))]);
+      A.eq([one.value && one.value.body.jobId, two.value && two.value.body.jobId, f.calls()], ['job-roomagain001', 'job-roomagain001', 1], 'once there is room the same key starts its work, once' + how);
+      A.eq([(await attempt(() => ledger.run(other, f.execute))).value.status, f.calls()], [202, 2], 'and so does the other' + how);
+      A.eq([(await attempt(() => f.ledger().run(request, f.execute))).value.body.jobId, f.calls()], ['job-roomagain001', 2], 'a restart keeps that' + how);
+    }
+    // the station restarts before the key is sent again: nothing knows any more that it started nothing, and the refusal says that
+    {
+      const dir = path.join(root, 'full-restart'), f = fixture(dir), request = f.args('full'); let full = false;
+      const ledger = makeRequestReservations({ fs, path, workspaces: dir, now: () => 1000, writeDurable: (d, file, value) => { if (full) throw new Error('disk full'); return writeFileDurable(d, file, value); } });
+      await attempt(() => ledger.run(request, async () => { full = true; return { status: 503, unstarted: true, body: {} }; }));
+      const held = await attempt(() => f.ledger().run(request, f.execute));
+      A.eq([held.error && held.error.code, f.calls()], ['request_interrupted', 0], 'after a restart the key is uncertain work, as ever');
+      A.eq(held.error && held.error.message, 'No job is on record for this Idempotency-Key, and StarNet cannot tell whether one ran. Look at the jobs of this workflow first, then send the work with a new key if it is still needed.', 'and the refusal names no run that never was');
+    }
     A.report('line-hook-reservations.test');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

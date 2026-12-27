@@ -19,13 +19,10 @@
   const P = require('node:path');
   const OS = require('node:os');
   const FS = require('node:fs');
-  const CP = require('../../child-env.js').guardChildProcess(require('node:child_process'));   // Chrome never inherits station secrets
-  const NET = require('node:net');
   const Egress = require('../../net/safe-egress.js');   // the ONE outbound boundary: classifier, one DNS answer, pinned dial
   const { swallow, note: failNote } = require('../../failopen.js');
   const RunPaths = require('../../run-paths.js');   // the run's one path decision: receipts name paths the next tool opens
   const RuntimeInfo = require('../../runtimeinfo.js');   // hostFacts: the platform phrase a tool description may state
-  const Challenge = require('./browserchallenge.js');
   const { deriveReadClient } = require('./browser-workflow.js');
   const Orphans = require('./browser-orphans.js');   // #61: end only the station's OWN orphaned Chromium
   const HandoffReasons = require('../../browser-handoff.js').REASONS.slice();   // STEP-IN: browser.need_human's closed reason list
@@ -33,428 +30,46 @@
   // authored by the SITE, not the Commander. web_* has fenced since the web lane; these reads did not, so
   // the most direct "read a hostile page" path arrived raw. Same marker pair as web — one model contract.
   const { fenceExternal } = require('../fence.js');
+  const LaunchIdentity = require('./browser/launch-identity.js');
+  const {
+    CP, CHROME_CANDIDATES, normalizeBrowserLocale, hostBrowserLocale, detectBrowserVersion,
+    makeLaunchIdentity, browserVersionFrom, cleanBrandRows, makeCdpIdentity,
+    allocateEphemeralPort, clamp, describeResponse, pickRefusal, explainRefusal,
+    setExtraChrome, macEditingCommands, pressPlan, profileOwnerPid, needsNoSandbox,
+    resolveChrome, findChrome, CdpClient, killTree, buildChromeLaunchArgs
+  } = LaunchIdentity;
+  const PageScripts = require('./browser/page-scripts.js');
+  const {
+    settleSource, settleProbeSource, SETTLE_BOOTSTRAP, SETTLE_PROBE,
+    makeDownloadLedger, downloadClickReceipt,
+    syntheticInputSource, SYNTHETIC_INPUT_BOOTSTRAP,
+    internalMarker, jsLiteral, CLIENT_HINTS_PROBE_EXPR
+  } = PageScripts;
+  const { makeCdpActions } = require('./browser/cdp-actions.js');
+  const { makeStreamController } = require('./browser/stream.js');
+  const { makeRefTracker } = require('./browser/ref-tracker.js');
+  const { makeUploadHandler } = require('./browser/upload-handler.js');
 
   const MAX_TEXT = 12000;
-  /* AUTO-WAIT (2026-07-25). The whole wait vocabulary used to be three fixed sleeps — navigate 900ms,
-     back 500ms, connect-retry 250ms — and click/type/press returned with ZERO settle time. So the
-     snapshot after a click read the PRE-CLICK DOM, and any SPA that hydrated past 900ms answered an
-     empty page, which the agent reported as "no interactive elements". A fixed sleep is wrong in both
-     directions: too short for a slow app, wasted latency on a static one.
-     Instead the page tells us when it went quiet. A MutationObserver counts DOM changes; we poll that
-     counter and proceed as soon as readyState is complete AND the count has held still across
-     SETTLE_QUIET_POLLS polls, giving up at a budget. A static page now settles in ~1 poll (FASTER than
-     the old 900ms blind wait) and a slow SPA gets the time it actually needs.
-     The page keeps a mutation COUNTER, never a timestamp: the determinism law bans ambient time in
-     backend logic, and a counter is the better primitive anyway — the sidecar owns the notion of
-     "quiet" (counter unchanged across N consecutive polls) and the page just reports what happened. */
   const SETTLE_POLL_MS = 40;
   const SETTLE_QUIET_POLLS = 3;         // consecutive unchanged polls (~120ms) before we call it settled
   const SETTLE_NAV_BUDGET_MS = 8000;    // ceiling for a navigation/history move
   const SETTLE_ACTION_BUDGET_MS = 3000; // ceiling after click/type/press/scroll
-  // Paid ONLY when a snapshot came back empty — see the re-read note in snapshot().
   const SETTLE_EMPTY_GRACE_MS = 1500;
   const SNAP_DEFAULT = 80;              // node cap shared by browser.snapshot and stale-ref recovery
-  // browser.find scans at the driver's own ceiling (collectNodes clamps to 200) and then filters, so a
-  // match on a dense page is found rather than lost past the default cap.
   const FIND_SCAN_CAP = 200;
-  /* browser.wait budget. Every ACTION already auto-settles (waitForSettle), so this is not "wait for the
-     page to calm down" — it is "wait for a CONDITION the agent can name": a spinner to clear, a result row
-     to appear, a redirect to land. Capped because an agent that can ask for an unbounded wait will
-     eventually spend a whole run budget sitting on a condition that is never going to be true. */
   const WAIT_DEFAULT_MS = 10000;
   const WAIT_MAX_MS = 30000;
   const WAIT_POLL_MS = 150;
-  // A click that starts a download waits for Chromium's terminal download event, but stays below the
-  // browser.click tool budget. Ordinary clicks pay none of this budget because we only wait after a
-  // Browser.downloadWillBegin event has actually arrived.
   const DOWNLOAD_WAIT_MS = 10000;
-  // browser.intercept's vocabulary → CDP resource types. Module-scoped because BOTH layers need it:
-  // the session validates the agent's kinds (so a bad kind fails loudly on any driver, including an
-  // injected test one) and the driver maps them onto Fetch.enable patterns.
   const INTERCEPT_TYPES = { image: 'Image', media: 'Media', font: 'Font', stylesheet: 'Stylesheet' };
-  /* A MINIMUM observation window before quiescence may be declared. DOM quiescence cannot see the
-     future: a click handler that renders from a setTimeout leaves the page genuinely still in the
-     meantime, so a pure quiet check returns before the work lands. Watching for at least this long
-     catches the ordinary handler/animation-frame delay while still being adaptive - a slow page
-     keeps waiting well past it, unlike the fixed sleeps this replaced. */
   const SETTLE_MIN_OBSERVE_MS = 400;
-  const SETTLE_BOOTSTRAP_TEMPLATE = String.raw`(() => {
-    const SLOT = __STARNET_SETTLE_SLOT__;
-    if (globalThis[SLOT]) return;
-    const s = { n: 0 };
-    try { Object.defineProperty(globalThis, SLOT, { value: s, configurable: false, writable: false }); } catch (e) { return; }
-    const bump = () => { s.n++; };
-    const observe = () => {
-      try { new MutationObserver(bump).observe(document.documentElement || document, { childList: true, subtree: true, attributes: true, characterData: true }); } catch (e) {}
-    };
-    // addScriptToEvaluateOnNewDocument runs before <html> exists, so defer until there is a root.
-    try { if (document.documentElement) observe(); else document.addEventListener('readystatechange', observe, { once: true }); } catch (e) {}
-    // A resource landing (or a history move) is a change even when it mutates no nodes.
-    try { addEventListener('load', bump); addEventListener('popstate', bump); } catch (e) {}
-  })()`;
-  // Cheap per-poll read: is the document done, and how many mutations has it seen so far?
-  const SETTLE_PROBE_TEMPLATE = `(() => { const s = globalThis[__STARNET_SETTLE_SLOT__];
-    return { ok: !!s, ready: document.readyState, n: s ? s.n : -1 }; })()`;
-  function settleSource(slot) { return SETTLE_BOOTSTRAP_TEMPLATE.replace('__STARNET_SETTLE_SLOT__', JSON.stringify(slot)); }
-  function settleProbeSource(slot) { return SETTLE_PROBE_TEMPLATE.replace('__STARNET_SETTLE_SLOT__', JSON.stringify(slot)); }
-  const SETTLE_BOOTSTRAP = settleSource('__STARNET_SETTLE__');
-  const SETTLE_PROBE = settleProbeSource('__STARNET_SETTLE__');
   const DEFAULT_PORT = Number(process.env.STARNET_BROWSER_CDP || process.env.SKYNET_BROWSER_CDP || 9347);
-
-  /* DOWNLOAD RECEIPTS. Browser.setDownloadBehavior already put bytes in the agent jail, but click()
-     returned only "clicked". That made a successful Google Drive export observationally identical to a
-     button that did nothing, so an agent kept inspecting the same page. This ledger turns Chromium's
-     browser-scoped download events into a receipt only when the named file also exists on disk.
-
-     The suggested filename is page/server metadata. Keep only its basename (no traversal) and fence it
-     when it is shown to the model; the trusted host claim is merely that the verified path exists. */
-  function makeDownloadLedger(downloadDir) {
-    const root = downloadDir ? P.resolve(downloadDir) : '';
-    const records = new Map();
-    const waiters = new Set();
-    let sequence = 0;
-
-    function wake() {
-      for (const fn of Array.from(waiters)) { try { fn(); } catch (_) {} }
-      waiters.clear();
-    }
-    function cursor() { return sequence; }
-    function begin(event) {
-      event = event || {};
-      const guid = String(event.guid || 'download-' + (sequence + 1));
-      const raw = String(event.suggestedFilename || 'download');
-      const filename = P.basename(raw) || 'download';
-      const record = {
-        guid, sequence: ++sequence, filename, state: 'inProgress',
-        receivedBytes: 0, totalBytes: 0
-      };
-      records.set(guid, record);
-      wake();
-      return Object.assign({}, record);
-    }
-    function progress(event) {
-      event = event || {};
-      const record = records.get(String(event.guid || ''));
-      if (!record) return null;
-      if (event.state) record.state = String(event.state);
-      if (Number.isFinite(Number(event.receivedBytes))) record.receivedBytes = Math.max(0, Number(event.receivedBytes));
-      if (Number.isFinite(Number(event.totalBytes))) record.totalBytes = Math.max(0, Number(event.totalBytes));
-      wake();
-      return Object.assign({}, record);
-    }
-    function startedAfter(after) {
-      let found = null;
-      for (const record of records.values()) {
-        if (record.sequence > Number(after || 0) && (!found || record.sequence < found.sequence)) found = record;
-      }
-      return found;
-    }
-    function verify(record) {
-      if (!record) return null;
-      if (record.state === 'canceled') return { status: 'canceled' };
-      if (record.state !== 'completed') return { status: 'started' };
-      if (!root) return { status: 'unverified' };
-      const absolute = P.resolve(root, record.filename);
-      const inside = absolute === root || absolute.startsWith(root + P.sep);
-      if (!inside) return { status: 'unverified' };
-      try {
-        const stat = FS.statSync(absolute);
-        if (!stat.isFile()) return { status: 'unverified' };
-        return {
-          status: 'completed', absolute, relative: 'downloads/' + record.filename.replace(/\\/g, '/'),
-          filename: record.filename, bytes: stat.size
-        };
-      } catch (_) { return { status: 'unverified' }; }
-    }
-    async function waitAfter(after, budgetMs) {
-      const record = startedAfter(after);
-      if (!record) return null;
-      const budget = Math.max(0, Number(budgetMs) || 0);
-      let expired = false;
-      let timer = null;
-      if (budget > 0) timer = setTimeout(() => { expired = true; wake(); }, budget);
-      try {
-        for (;;) {
-          const receipt = verify(record);
-          if (receipt.status !== 'started' || expired || budget === 0) return receipt;
-          await new Promise(resolve => waiters.add(resolve));
-        }
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-    }
-    return { cursor, begin, progress, startedAfter, waitAfter, _records: records };
-  }
-  /* downloadClickReceipt(receipt, { place, downloadDir }) -> the click's text for a download it started (review M4: the
-     contract's fake session used to copy this wording, so the real code was never run). Pure: clickOn calls it with the
-     ledger's receipt, and a test drives the very same function. place (the tool layer's run path object) names the
-     saved file — and the folder to check later — the way THIS run's fs.* resolve them: jail-relative outside a project,
-     absolute inside one (where a relative path means the project). */
-  function downloadClickReceipt(receipt, o) {
-    const place = o && typeof o.place === 'function' ? o.place : null;
-    const downloadDir = o && o.downloadDir ? String(o.downloadDir) : '';
-    if (receipt && receipt.status === 'completed') {
-      const savedPath = place ? place(receipt.absolute) : receipt.relative;
-      const metadata = fenceExternal('Saved path: ' + savedPath + '\nSize: ' + receipt.bytes + ' bytes', 'download filename and metadata reported by the controlled browser');
-      return 'clicked\nDownload completed and the host verified the saved file.\n' + metadata
-        + '\nRead it with fs.read using the saved path above; Word (.docx) files are extracted automatically.';
-    }
-    if (receipt && receipt.status === 'canceled') return 'clicked\nDownload canceled. No saved path was claimed.';
-    if (receipt && receipt.status === 'unverified') return 'clicked\nChromium reported the download complete, but the host could not verify a readable saved file. Do not claim it was saved.';
-    const listDir = place && downloadDir ? place(P.resolve(downloadDir)) : 'downloads';
-    return 'clicked\nDownload started but did not complete within the browser action budget. No saved path was claimed. Use fs.list on '
-      + (/^(?:[A-Za-z]:|[\\/])/.test(listDir) ? listDir : listDir + '/') + ' later to check for a completed file.';
-  }
-  // Installed Chrome's "new" headless mode can still enter the platform pointer-lock path after
-  // a CDP click. On Windows that path calls ClipCursor and moves the REAL cursor. Install this
-  // bootstrap before every navigation so game code observes a faithful logical lock while the
-  // browser never reaches native pointer/keyboard lock. CDP Input.* remains fully synthetic.
-  const SYNTHETIC_INPUT_TEMPLATE = String.raw`(() => {
-    const SLOT = __STARNET_INPUT_SLOT__;
-    if (globalThis[SLOT]) return;
-    const ALLOW_POPUPS = __STARNET_ALLOW_POPUPS__;
-    const state = { pointer: null, fullscreen: null, keyboard: false, ready: false, popupBlocked: false, error: null };
-    let request = null, exit = null, fullscreenRequest = null, fullscreenExit = null, blockedOpen = null, keyboardLock = null, keyboardUnlock = null, wakeRequest = null, orientationLock = null, orientationUnlock = null;
-    const attestation = {};
-    Object.defineProperties(attestation, {
-      allowPopups: { get: () => ALLOW_POPUPS },
-      pointer: { get: () => state.pointer },
-      fullscreen: { get: () => state.fullscreen },
-      ready: { get: () => state.ready },
-      popupBlocked: { get: () => state.popupBlocked },
-      error: { get: () => state.error },
-      requestPointerLock: { get: () => request },
-      exitPointerLock: { get: () => exit },
-      requestFullscreen: { get: () => fullscreenRequest },
-      exitFullscreen: { get: () => fullscreenExit },
-      blockedOpen: { get: () => blockedOpen },
-      keyboardLock: { get: () => keyboardLock },
-      keyboardUnlock: { get: () => keyboardUnlock },
-      wakeRequest: { get: () => wakeRequest },
-      orientationLock: { get: () => orientationLock },
-      orientationUnlock: { get: () => orientationUnlock }
-    });
-    Object.freeze(attestation);
-    Object.defineProperty(globalThis, SLOT, { value: attestation, configurable: false, writable: false });
-    const fire = (name) => queueMicrotask(() => document.dispatchEvent(new Event(name)));
-    try {
-      request = function () { state.pointer = this; fire('pointerlockchange'); return Promise.resolve(); };
-      exit = function () { state.pointer = null; fire('pointerlockchange'); };
-      Object.defineProperty(Document.prototype, 'pointerLockElement', { configurable: false, get() { return state.pointer; } });
-      Object.defineProperty(Element.prototype, 'requestPointerLock', { configurable: false, writable: false, value: request });
-      Object.defineProperty(Document.prototype, 'exitPointerLock', { configurable: false, writable: false, value: exit });
-      for (const name of ['webkitRequestPointerLock','mozRequestPointerLock']) {
-        if (name in Element.prototype) Object.defineProperty(Element.prototype, name, { configurable: false, writable: false, value: request });
-      }
-      for (const name of ['webkitExitPointerLock','mozExitPointerLock']) {
-        if (name in Document.prototype) Object.defineProperty(Document.prototype, name, { configurable: false, writable: false, value: exit });
-      }
-      for (const name of ['webkitPointerLockElement','mozPointerLockElement']) {
-        if (name in Document.prototype) Object.defineProperty(Document.prototype, name, { configurable: false, get() { return state.pointer; } });
-      }
-      fullscreenRequest = function () { state.fullscreen = this; fire('fullscreenchange'); return Promise.resolve(); };
-      fullscreenExit = function () { state.fullscreen = null; fire('fullscreenchange'); return Promise.resolve(); };
-      Object.defineProperty(Document.prototype, 'fullscreenElement', { configurable: false, get() { return state.fullscreen; } });
-      Object.defineProperty(Element.prototype, 'requestFullscreen', { configurable: false, writable: false, value: fullscreenRequest });
-      Object.defineProperty(Document.prototype, 'exitFullscreen', { configurable: false, writable: false, value: fullscreenExit });
-      for (const name of ['webkitRequestFullscreen','webkitRequestFullScreen','mozRequestFullScreen','msRequestFullscreen']) {
-        if (name in Element.prototype) Object.defineProperty(Element.prototype, name, { configurable: false, writable: false, value: fullscreenRequest });
-      }
-      for (const name of ['webkitExitFullscreen','webkitCancelFullScreen','mozCancelFullScreen','msExitFullscreen']) {
-        if (name in Document.prototype) Object.defineProperty(Document.prototype, name, { configurable: false, writable: false, value: fullscreenExit });
-      }
-      if (navigator.keyboard) {
-        keyboardLock = async function () { state.keyboard = true; return undefined; };
-        keyboardUnlock = function () { state.keyboard = false; };
-        Object.defineProperty(navigator.keyboard, 'lock', { configurable: false, writable: false, value: keyboardLock });
-        Object.defineProperty(navigator.keyboard, 'unlock', { configurable: false, writable: false, value: keyboardUnlock });
-      }
-      if (navigator.wakeLock) {
-        wakeRequest = async function (type) {
-          let released = false;
-          return Object.freeze({ type: String(type || 'screen'), get released() { return released; }, async release() { released = true; }, addEventListener() {}, removeEventListener() {} });
-        };
-        Object.defineProperty(navigator.wakeLock, 'request', { configurable: false, writable: false, value: wakeRequest });
-      }
-      if (globalThis.screen && screen.orientation) {
-        orientationLock = async function () { return undefined; };
-        orientationUnlock = function () {};
-        Object.defineProperty(screen.orientation, 'lock', { configurable: false, writable: false, value: orientationLock });
-        Object.defineProperty(screen.orientation, 'unlock', { configurable: false, writable: false, value: orientationUnlock });
-      }
-      /* A popup is a new CDP target and does NOT inherit a target-scoped preload, so it could run
-         unshimmed script and reach native pointer/keyboard locks. There are exactly two safe answers:
-         (a) block it here, or (b) pause every new page target before its first statement, inject the
-         same shim, and only then resume it. (b) is strictly better - it keeps _blank checkouts, SSO
-         popups and PDFs reachable - but it depends on browser-level auto-attach being armed, which is
-         a DRIVER fact this page cannot verify. So the driver decides and bakes the answer in here;
-         when it could not arm adoption it passes false and we fall back to blocking. Fail closed. */
-      if (!ALLOW_POPUPS) {
-        blockedOpen = function () { return null; };
-        Object.defineProperty(globalThis, 'open', { configurable: false, writable: false, value: blockedOpen });
-      }
-      /* A LINK OR FORM AIMED AT A NEW WINDOW OPENS IN THIS TAB. These used to be cancelled outright (preventDefault +
-         stopImmediatePropagation), from before popups could be adopted - so an Etsy result (target="etsy.123") or any
-         target=_blank link did nothing at all while browser.click said "clicked". A target that names a frame ON this
-         page (<iframe name=pf>, <a target=pf>) is not a new window, so it is left alone.
-         TWO MODES, because Chrome reads the target when the default action RUNS, after every page listener:
-         - popups ADOPTED: retarget to _self and let the event go on, so the page's own handlers still run. A page that
-           sets the target back to _blank only gets a new tab the driver pauses and shims anyway.
-         - popups BLOCKED (the page-endpoint fallback): a new window here would be UNSHIMMED, so the event is still
-           cancelled before any page listener sees it, and this tab loads the destination itself. Nothing the page does
-           afterwards can re-aim it. (A link aimed at an in-page frame then loads in this top frame.) */
-      // by the frame ELEMENTS' names, never window[name]: named access also returns any element with that id. Only while
-      // popups are adopted - with them blocked, a page that removed the frame mid-click must still not get a new window.
-      const inPageFrame = n => ALLOW_POPUPS && !!n && !!document.querySelectorAll && Array.prototype.some.call(document.querySelectorAll('iframe[name],frame[name]'), f => f.name === n);
-      const escapesTarget = (el, override) => {
-        const base=document.querySelector&&document.querySelector('base[target]');
-        const raw=String(override||el&&el.target||base&&base.target||'').trim();
-        const t=raw.toLowerCase();
-        return !!t && t !== '_self' && t !== '_top' && t !== '_parent' && !inPageFrame(raw);
-      };
-      // the NATIVE setter, taken before page script runs: a page that no-ops setAttribute must not keep its _blank
-      const setAttr = Element.prototype.setAttribute;
-      const toSelf = (el, attr) => { if (el && el instanceof Element) setAttr.call(el, attr, '_self'); };
-      const nativeSubmit = globalThis.HTMLFormElement ? HTMLFormElement.prototype.submit : null;
-      const stop = e => { e.preventDefault(); e.stopImmediatePropagation(); };
-      // A download link keeps the old cancel (no page to load), and a javascript: href never runs here.
-      const loadHere = el => {
-        const href = el.href ? String(el.href) : '';
-        if (href && !/^\s*javascript:/i.test(href) && !(el.hasAttribute && el.hasAttribute('download'))) location.assign(href);
-      };
-      // form.submit() never fires a submit event, so nothing can re-aim it between here and the navigation. It also
-      // ignores the submitter, so the button's name=value and form* overrides are carried over for the one call.
-      const submitHere = (form, sub) => {
-        toSelf(form, 'target');
-        const undo = [];
-        if (sub && sub.name) {
-          const h = document.createElement('input');
-          h.type = 'hidden'; h.name = sub.name; h.value = sub.value;
-          form.appendChild(h); undo.push(() => h.remove());
-        }
-        for (const a of ['formaction', 'formmethod', 'formenctype']) {
-          if (!sub || !sub.hasAttribute || !sub.hasAttribute(a)) continue;
-          const own = a.slice(4), had = form.getAttribute(own);
-          form.setAttribute(own, sub.getAttribute(a));
-          undo.push(() => had === null ? form.removeAttribute(own) : form.setAttribute(own, had));
-        }
-        try { if (!escapesTarget(form)) nativeSubmit.call(form); } finally { undo.forEach(f => f()); }
-      };
-      globalThis.addEventListener('click', e => {
-        const p=typeof e.composedPath==='function'?e.composedPath():[];
-        const el=p.find(x => x instanceof HTMLAnchorElement || x instanceof HTMLAreaElement);
-        if(!escapesTarget(el)) return;
-        if(ALLOW_POPUPS) return toSelf(el, 'target');
-        stop(e); loadHere(el);
-      }, true);
-      globalThis.addEventListener('submit', e => {
-        const ft=e.submitter&&(e.submitter.formTarget||e.submitter.getAttribute&&e.submitter.getAttribute('formtarget'));
-        const escapes=ft?escapesTarget(e.target,ft):escapesTarget(e.target);
-        if(!escapes) return;
-        if(ALLOW_POPUPS) return ft ? toSelf(e.submitter, 'formtarget') : toSelf(e.target, 'target');
-        stop(e);
-        if(nativeSubmit && e.target instanceof HTMLFormElement) submitHere(e.target, e.submitter);
-      }, true);
-      if (nativeSubmit) {
-        Object.defineProperty(HTMLFormElement.prototype,'submit',{configurable:false,writable:false,value:function(){
-          if(escapesTarget(this)) toSelf(this, 'target');
-          // blocked mode: a target that still escapes (a lying getter) is refused, as before - never an unshimmed window
-          if(!ALLOW_POPUPS && escapesTarget(this)) return undefined;
-          return nativeSubmit.call(this);
-        }});
-      }
-      // When popups are ADOPTED the block is deliberately absent, so it cannot gate readiness.
-      // The guarantee moved to the driver: no page target resumes before it is shimmed.
-      state.popupBlocked = ALLOW_POPUPS ? false : (globalThis.open === blockedOpen);
-      const popupOk = ALLOW_POPUPS || state.popupBlocked;
-      const aliasesReady = ['webkitRequestPointerLock','mozRequestPointerLock'].every(n => !(n in Element.prototype) || Element.prototype[n] === request)
-        && ['webkitExitPointerLock','mozExitPointerLock'].every(n => !(n in Document.prototype) || Document.prototype[n] === exit);
-      const keyboardReady = !navigator.keyboard || (navigator.keyboard.lock === keyboardLock && navigator.keyboard.unlock === keyboardUnlock);
-      const fullscreenReady = Element.prototype.requestFullscreen === fullscreenRequest && Document.prototype.exitFullscreen === fullscreenExit;
-      const wakeReady = !navigator.wakeLock || navigator.wakeLock.request === wakeRequest;
-      const orientationReady = !globalThis.screen || !screen.orientation || (screen.orientation.lock === orientationLock && screen.orientation.unlock === orientationUnlock);
-      state.ready = Element.prototype.requestPointerLock === request && Document.prototype.exitPointerLock === exit && aliasesReady && fullscreenReady && keyboardReady && wakeReady && orientationReady && popupOk;
-      if (!state.ready) throw new Error('user-control override did not stick');
-    } catch (e) {
-      state.ready = false;
-      state.error = String(e && e.message || e || 'bootstrap failed');
-    }
-  })();`;
-  // Environment-level headless selection. Production runOnce additionally passes forceHeadless,
-  // so neither model arguments nor desktop-shell presence can create a window there.
-  /* The bootstrap above is a TEMPLATE: __STARNET_ALLOW_POPUPS__ is substituted per run. The exported
-     constant keeps the fail-closed (popups blocked) form, which is also what every rig that installs
-     the raw string gets. */
-  function syntheticInputSource(allowPopups, slot) {
-    return SYNTHETIC_INPUT_TEMPLATE
-      .replace('__STARNET_ALLOW_POPUPS__', allowPopups === true ? 'true' : 'false')
-      .replace('__STARNET_INPUT_SLOT__', JSON.stringify(slot || '__STARNET_SYNTHETIC_INPUT__'));
-  }
-  const SYNTHETIC_INPUT_BOOTSTRAP = syntheticInputSource(false);
-
-  function internalMarker(seed, purpose) {
-    let n = 2166136261;
-    for (const ch of String(seed || '') + ':' + String(purpose || '')) {
-      n ^= ch.charCodeAt(0); n = Math.imul(n, 16777619) >>> 0;
-    }
-    return '__' + n.toString(16).padStart(8, '0');
-  }
 
   function headlessRequested(env) {
     env = env || process.env;
     return /^(1|true|yes|on)$/i.test(String(env.STARNET_BROWSER_HEADLESS || env.SKYNET_BROWSER_HEADLESS || ''));
   }
-  function playwrightChromes() {
-    // ms-playwright caches live under per-user app data with a versioned dir name;
-    // scan for them instead of pinning any machine-specific path or revision.
-    // Each candidate is tagged headless:true when it is a chrome-headless-shell build
-    // (those CANNOT run headed — a headed launch must skip them).
-    const roots = [];
-    if (process.env.LOCALAPPDATA) roots.push(P.join(process.env.LOCALAPPDATA, 'ms-playwright'));
-    roots.push(P.join(OS.homedir(), '.cache', 'ms-playwright'));
-    roots.push(P.join(OS.homedir(), 'Library', 'Caches', 'ms-playwright'));
-    const out = [];
-    for (const root of roots) {
-      let dirs = [];
-      try { dirs = FS.readdirSync(root); } catch (_) { continue; }
-      for (const d of dirs.sort().reverse()) {
-        if (/^chromium_headless_shell-\d+$/.test(d)) {
-          out.push({ path: P.join(root, d, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe'), headless: true });
-          out.push({ path: P.join(root, d, 'chrome-headless-shell-linux', 'headless_shell'), headless: true });
-        } else if (/^chromium-\d+$/.test(d)) {
-          out.push({ path: P.join(root, d, 'chrome-win64', 'chrome.exe'), headless: false });
-          out.push({ path: P.join(root, d, 'chrome-linux', 'chrome'), headless: false });
-          out.push({ path: P.join(root, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'), headless: false });
-        }
-      }
-    }
-    return out;
-  }
-  // Candidate list, each tagged whether it is a headless-only binary. Env overrides and
-  // real installed browsers are full Chrome (can run headed or headless).
-  const CHROME_CANDIDATES = [
-    process.env.STARNET_CHROME && { path: process.env.STARNET_CHROME, headless: false },
-    process.env.SKYNET_CHROME && { path: process.env.SKYNET_CHROME, headless: false },
-    ...playwrightChromes(),
-    { path: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: false },
-    { path: 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', headless: false },
-    process.env.LOCALAPPDATA && { path: P.join(process.env.LOCALAPPDATA, 'Google', 'Chrome', 'Application', 'chrome.exe'), headless: false },
-    { path: 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', headless: false },
-    { path: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', headless: false },
-    process.env.LOCALAPPDATA && { path: P.join(process.env.LOCALAPPDATA, 'Microsoft', 'Edge', 'Application', 'msedge.exe'), headless: false },
-    { path: '/usr/bin/google-chrome', headless: false },
-    { path: '/usr/bin/google-chrome-stable', headless: false },
-    { path: '/usr/bin/chromium-browser', headless: false },
-    { path: '/usr/bin/chromium', headless: false },
-    { path: '/snap/bin/chromium', headless: false },
-    { path: '/usr/bin/microsoft-edge', headless: false },
-    { path: '/usr/bin/brave-browser', headless: false },
-    { path: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: false },
-    { path: P.join(OS.homedir(), 'Applications', 'Google Chrome.app', 'Contents', 'MacOS', 'Google Chrome'), headless: false },
-    { path: '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', headless: false },
-    { path: '/Applications/Chromium.app/Contents/MacOS/Chromium', headless: false },
-    { path: '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', headless: false }
-  ].filter(Boolean);
 
   function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
   // How many browsers this process has started on each profile directory. A close that has to wait before it can remove
@@ -462,154 +77,6 @@
   // starts its next browser without waiting for the last close) owns it from then on, and the close leaves it alone.
   const PROFILE_LAUNCHES = new Map();
 
-  function normalizeBrowserLocale(value) {
-    const raw = String(value || '').trim().replace(/_/g, '-');
-    return /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(raw) ? raw : 'en-US';
-  }
-  function hostBrowserLocale(deps) {
-    if (deps && deps.locale) return normalizeBrowserLocale(deps.locale);
-    try { return normalizeBrowserLocale(Intl.DateTimeFormat().resolvedOptions().locale); }
-    catch (_) { return 'en-US'; }
-  }
-  function detectBrowserVersion(chromePath, deps) {
-    const injected = String(deps && deps.browserVersion || '').trim();
-    if (/^\d+\.\d+\.\d+\.\d+$/.test(injected)) return injected;
-    const run = deps && deps.spawnSync || CP.spawnSync;
-    try {
-      const out = run(chromePath, ['--version'], { encoding: 'utf8', windowsHide: true, timeout: 3000 });
-      const text = String(out && (out.stdout || out.stderr) || '');
-      const hit = text.match(/(\d+\.\d+\.\d+\.\d+)/);
-      if (hit) return hit[1];
-    } catch (_) {}
-    // GUI Chrome on Windows commonly detaches without writing `--version` to stdout. FileVersion is
-    // the same installed-binary fact and does not require launching a browser window.
-    if (String(deps && deps.platform || process.platform) === 'win32' && chromePath) {
-      try {
-        const ps = deps && deps.powerShellPath || 'powershell.exe';
-        const literal = String(chromePath).replace(/'/g, "''");
-        const out = run(ps, ['-NoProfile', '-NonInteractive', '-Command',
-          "(Get-Item -LiteralPath '" + literal + "').VersionInfo.ProductVersion"],
-        { encoding: 'utf8', windowsHide: true, timeout: 3000 });
-        const hit = String(out && (out.stdout || out.stderr) || '').match(/(\d+\.\d+\.\d+\.\d+)/);
-        if (hit) return hit[1];
-      } catch (_) {}
-    }
-    return '';
-  }
-  function makeLaunchIdentity(chromePath, deps) {
-    deps = deps || {};
-    const locale = hostBrowserLocale(deps);
-    const version = detectBrowserVersion(chromePath, deps);
-    if (!version) return { locale, version: '', userAgent: '' };
-    const platform = String(deps.platform || process.platform);
-    const arch = String(deps.arch || process.arch);
-    let osToken = 'X11; Linux ' + (arch === 'arm64' ? 'aarch64' : 'x86_64');
-    if (platform === 'win32') osToken = 'Windows NT 10.0; Win64; x64';
-    else if (platform === 'darwin') osToken = 'Macintosh; Intel Mac OS X 10_15_7';
-    return {
-      locale, version,
-      userAgent: 'Mozilla/5.0 (' + osToken + ') AppleWebKit/537.36 (KHTML, like Gecko) Chrome/' + version + ' Safari/537.36'
-    };
-  }
-
-  function browserVersionFrom(value) {
-    const hit = String(value || '').match(/(?:Headless)?Chrome\/(\d+\.\d+\.\d+\.\d+)|\b(\d+\.\d+\.\d+\.\d+)\b/);
-    return hit ? (hit[1] || hit[2]) : '';
-  }
-  function cleanBrandRows(rows, version, full) {
-    const major = String(version || '').split('.')[0];
-    const out = [], seen = new Set();
-    for (const row of (Array.isArray(rows) ? rows : [])) {
-      let brand = String(row && row.brand || '');
-      if (!brand) continue;
-      if (/headlesschrome/i.test(brand)) brand = 'Chromium';
-      if (seen.has(brand)) continue;
-      seen.add(brand);
-      out.push({ brand, version: brand === 'Chromium' ? (full ? version : major) : String(row.version || '') });
-    }
-    if (!seen.has('Chromium')) out.unshift({ brand: 'Chromium', version: full ? version : major });
-    return out;
-  }
-  /* Build one CDP-owned identity from the browser's OWN pre-navigation Client Hints, changing only
-     the headless product label and matching the UA version. This avoids the worse failure modes of
-     hand-invented fingerprint tables: blank high-entropy hints, a Windows UA paired with Linux hints,
-     or a Chrome/149 UA paired with HeadlessChrome/149 brands. */
-  function makeCdpIdentity(browserInfo, natural, deps) {
-    natural = natural || {};
-    const hints = natural.hints || {};
-    const version = browserVersionFrom(browserInfo && (browserInfo.product || browserInfo.userAgent)) ||
-      browserVersionFrom(natural.ua) || detectBrowserVersion(deps && deps.chromePath, deps);
-    if (!version) return null;
-    const launch = makeLaunchIdentity(deps && deps.chromePath || '', Object.assign({}, deps, { browserVersion: version }));
-    const nativeUa = String(natural.ua || '');
-    // Preserve the browser family and its native OS token (notably Edge's trailing Edg/* token);
-    // replace only Chromium's headless product component with the connected engine version.
-    const userAgent = /(?:HeadlessChrome|Chrome)\/\d+(?:\.\d+){0,3}/.test(nativeUa)
-      ? nativeUa.replace(/(?:HeadlessChrome|Chrome)\/\d+(?:\.\d+){0,3}/, 'Chrome/' + version)
-      : launch.userAgent;
-    return {
-      userAgent,
-      platform: natural.platform || (String(deps && deps.platform || process.platform) === 'win32' ? 'Win32' : ''),
-      userAgentMetadata: {
-        brands: cleanBrandRows(hints.brands, version, false),
-        fullVersionList: cleanBrandRows(hints.fullVersionList, version, true),
-        fullVersion: version,
-        platform: String(hints.platform || ''),
-        platformVersion: String(hints.platformVersion || ''),
-        architecture: String(hints.architecture || ''),
-        model: String(hints.model || ''),
-        mobile: hints.mobile === true,
-        bitness: String(hints.bitness || ''),
-        wow64: hints.wow64 === true
-      }
-    };
-  }
-
-  /* A private, per-run CDP endpoint plus an explicit automation-signal override.
-     `--remote-debugging-port=0` asks Chromium to pick the port, but Chromium's
-     content/child/runtime_features.cc special-cases port 0 and calls
-     WebRuntimeFeatures::EnableAutomationControlled(true). A non-zero private port avoids that
-     specific trigger and prevents cross-run attachment, but the real-browser gauntlet proved current
-     headless Chromium can still expose navigator.webdriver. Station-launched browsers therefore also
-     disable the AutomationControlled Blink feature. Attached Commander-owned Chrome is never launched
-     or modified here. We allocate the private endpoint ourselves: bind 127.0.0.1:0, keep whatever the
-     OS hands us, release it, and pass that number to Chromium. */
-  function allocateEphemeralPort() {
-    return new Promise((resolve, reject) => {
-      let srv;
-      try { srv = NET.createServer(); } catch (e) { reject(e); return; }
-      srv.unref();
-      srv.once('error', reject);
-      srv.listen(0, '127.0.0.1', () => {
-        const addr = srv.address();
-        const port = addr && addr.port;
-        srv.close(() => {
-          if (Number.isInteger(port) && port > 0 && port < 65536) resolve(port);
-          else reject(new Error('could not allocate a private CDP port'));
-        });
-      });
-    });
-  }
-  function clamp(s, n) { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n).trimEnd() + ' ...' : s; }
-  /* Embed an agent-supplied VALUE in a fixed page expression as a string literal. JSON.stringify covers
-     quotes/backslashes/control chars; U+2028 and U+2029 are legal in JSON but were line terminators in
-     JS before ES2019, so they are escaped explicitly rather than trusted to the engine's edition. */
-  function jsLiteral(v) {
-    var LS = String.fromCharCode(0x2028), PS = String.fromCharCode(0x2029);
-    return JSON.stringify(String(v == null ? '' : v)).split(LS).join('\\u2028').split(PS).join('\\u2029');
-  }
-  /* Render the main document's real HTTP outcome for the agent. A non-2xx is NOT an error the tool
-     throws on — the page may still be worth reading — but the agent must be told, or it will report an
-     error page's contents as the answer. A driver that cannot observe the network says nothing. */
-  function describeResponse(r) {
-    if (!r) return { text: '', summary: '' };
-    if (r.failure) return { text: ' — REQUEST FAILED (' + r.failure + ')', summary: ' (failed)' };
-    const code = Number(r.status) || 0;
-    if (!code) return { text: '', summary: '' };
-    if (code >= 200 && code < 300) return { text: ' (HTTP ' + code + ')', summary: ' ' + code };
-    return { text: ' — HTTP ' + code + (r.statusText ? ' ' + r.statusText : '') +
-             ' (the page below is the server\'s error response, not the content you asked for)', summary: ' ' + code };
-  }
   /* The host, normalized for COMPARISON: lowercase, IPv6 brackets off, and the FQDN root dots off. `http://localhost./`
      is the root spelling of `localhost`, and WHATWG strips that dot only for IP literals, so every name rule was one
      keystroke from a bypass (`localhost.`, `svc.internal.`, `router.lan.`, `wiki.`). The boundary's normalizeHost is
@@ -619,10 +86,7 @@
   const isPrivateV4 = h => /^\d{1,3}(\.\d{1,3}){3}$/.test(String(h)) && !Egress.classifyHost(String(h)).public;
   const isPrivateV6 = h => String(h).indexOf(':') >= 0 && !Egress.classifyHost(String(h)).public;
   /* A refusal the HOST wrote (never page bytes): it does not taint the run (index.js taint observation), and its row
-     says why in a few words instead of "✗ error" (registry toolSummary). Live walkthrough 2026-10-13: an agent's
-     browser.navigate to its OWN saved file:// page was refused, the refusal latched "outside content", and a later
-     shell call was locked with a false reason. The URL guard's refusals come from the boundary, marked the same way
-     for the caller's own URL; this one serves the browser's other refusals (the loopback test URL rule). */
+     says why in a few words instead of "✗ error" (registry toolSummary). */
   function hostRefusal(msg, summary) {
     const e = new Error(msg);
     e.hostAuthored = true;
@@ -631,61 +95,18 @@
   }
   // the browser's URL rule (POLICIES.browser): http(s) only, and no private, loopback, intranet or metadata host
   function assertSafeUrl(raw) { return Egress.validateUrl(raw, 'browser'); }
-  /* DNS-REBINDING GUARD — the half assertSafeUrl structurally cannot do. Name rules only ever see the STRING; a public
-     name that RESOLVES to 127.0.0.1 / RFC-1918 (nip.io, localtest.me, or simply an attacker-controlled A record) walked
-     straight through them, and the browser is the tool that then RUNS the page's scripts. The boundary asks DNS ONCE
-     and checks every answer; resolution fails closed. The owned browser's proxy checks each of its connections the
-     same way (page subresources included) and pins that connection's one answer to its TCP dial. lookup: absent = this
-     computer's DNS (read at call time); null = no DNS, only in injected driver tests. origin 'redirect' for a URL the
-     site chose: its refusal is never the host's own. */
   // every validated address ({address, family}), in DNS order; [] for an IP literal or with lookup:null
   async function resolveVerified(u, lookup, origin) {
     const dest = await Egress.resolveValidated(u, { policy: 'browser', lookup, origin });
     return dest.literal ? [] : dest.addresses;
   }
   async function assertResolvedSafe(u, lookup) { return (await resolveVerified(u, lookup))[0]; }
-  /* The caller's OWN URL (navigate, the login window): validated, and its DNS asked once. Its refusal is the host's own
-     (it never taints the run, as web_fetch's never did), and a PUBLIC name answered privately says which setting on
-     this computer answered, in explainRefusal's words. */
   async function resolveCallerUrl(u, lookup) {
     try { return await resolveVerified(u, lookup); }
     catch (e) { throw Egress.withAnswerExit(e, 'browser'); }
   }
-  /* The owned browser's proxy guards (makeCdpDriver starts the proxy for every Chromium it spawns): the browser's URL
-     rule, and every address of ONE validated DNS answer, which the proxy pins to its dial. */
   function proxyGuards(lookup) {
     return { validate: assertSafeUrl, resolve: u => resolveVerified(u, lookup) };
-  }
-  /* The proxy's refusal behind a tunnel failure: the one for the host this navigation asked for, else the latest (a
-     redirect hop, e.g. etsy.com -> www.etsy.com, is refused under ITS name). */
-  function pickRefusal(list, url) {
-    if (!Array.isArray(list) || !list.length) return null;
-    let want = '';
-    try { want = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, ''); } catch (e) { failNote('browser.refusal.host', e); }
-    for (let i = list.length - 1; i >= 0; i--) if (list[i] && list[i].host === want) return list[i];
-    return list[list.length - 1];
-  }
-  /* What the refusal means on THIS computer, in words a user can act on. The private-address case is the common one:
-     a DNS filter (Pi-hole, AdGuard, NextDNS, router parental controls), a VPN, a security app or the hosts file answers
-     0.0.0.0 / a private address for a name. A browser with its own secure DNS (DoH) skips that resolver, which is why
-     the same site can open in the user's everyday browser. A lookup or dial failure may be passing: the session's one
-     retry for NAVIGATION_FAILED covers it. */
-  function explainRefusal(r) {
-    const reason = String((r && r.reason) || 'refused');
-    const host = String((r && r.host) || 'the site');
-    const priv = /resolves to private address (\S+)/.exec(reason);
-    // the DNS-filter exit lives with the boundary now (web_fetch and web_request say it too), in the browser's voice here
-    if (priv) return { code: 'NETWORK_REFUSED', text: Egress.privateAnswerExit(host, priv[1], 'browser') };
-    if (/ENOTFOUND|EAI_AGAIN|ESERVFAIL|ETIMEOUT|ECONNREFUSED.*53|getaddrinfo|no verified DNS address/i.test(reason)) {
-      return { code: 'NAVIGATION_FAILED', text: 'this computer could not look up ' + host + ' (' + reason + '). Its DNS did not answer for that name; ' +
-        'if it keeps failing, check this computer\'s DNS or VPN settings.' };
-    }
-    if (r && r.code === 'DIAL_FAILED') {
-      const every = /^could not reach any of /.test(reason);
-      return { code: 'NAVIGATION_FAILED', text: reason + ' from this computer: ' + (every ? 'every address its DNS gave was tried and none answered' : 'the address was found but did not answer') +
-        '. A firewall, VPN or security app may be blocking StarNet\'s connection to ' + host + '.' };
-    }
-    return { code: 'NETWORK_REFUSED', text: 'StarNet\'s browser safety check refused it: ' + reason };
   }
   // Separate from assertSafeUrl: public browsing retains its SSRF boundary. Only the workbench-
   // scoped browser.test_navigate tool may use this validator, and only for an agent's local dev UI.
@@ -698,233 +119,6 @@
       throw hostRefusal('local browser tests are restricted to loopback (127.0.0.1/localhost/::1)', 'not a local address');
     }
     return u;
-  }
-  // Resolve a Chrome binary. Always prefer a full browser: headless-shell exposes a materially
-  // different browser surface (no plugins/window.chrome and HeadlessChrome Client Hints) even when
-  // its legacy UA is overridden. A shell remains a compatibility fallback when no full build exists.
-  // Returns { path, headless } where headless=true means a visible window is impossible.
-  /* The Chromium StarNet downloaded itself (sidecar/browser-install.js) for a computer with no Chrome, Edge or
-     Chromium installed. The composition root registers the finder; it is used only when nothing installed exists. */
-  let extraChrome = () => null;
-  function setExtraChrome(fn) { extraChrome = typeof fn === 'function' ? fn : () => null; }
-  /* macOS EDITING SHORTCUTS (2026-10-01, proving the Mac). On a Mac, Chrome runs Cmd+A/C/X/Z, Cmd/Option+arrows and
-     their deletes in the BROWSER process (AppKit key bindings), which a CDP key event never reaches — Cmd+A would
-     select nothing and Cmd+Z undo nothing in the station browser. CDP's `commands` names the editing command instead
-     (what Puppeteer does on macOS). Elsewhere Blink runs those shortcuts itself from the key event: nothing is added. */
-  const MAC_META_COMMANDS = { a: 'SelectAll', c: 'Copy', x: 'Cut', ArrowLeft: 'MoveToBeginningOfLine', ArrowRight: 'MoveToEndOfLine',
-    ArrowUp: 'MoveToBeginningOfDocument', ArrowDown: 'MoveToEndOfDocument', Backspace: 'DeleteToBeginningOfLine' };
-  const MAC_ALT_COMMANDS = { ArrowLeft: 'MoveWordLeft', ArrowRight: 'MoveWordRight', Backspace: 'DeleteWordBackward', Delete: 'DeleteWordForward' };
-  function macEditingCommands(ev, platform) {
-    if ((platform || process.platform) !== 'darwin' || !ev || ev.type !== 'key' || ev.action === 'up') return null;
-    const m = Number(ev.modifiers) || 0, alt = m & 1, ctrl = m & 2, meta = m & 4, shift = m & 8;
-    const k = String(ev.key || ''), key = k.length === 1 ? k.toLowerCase() : k;
-    const moves = /^(Arrow|Backspace|Delete)/.test(k);
-    let cmd = null;
-    if (meta && !ctrl && !alt) cmd = key === 'z' ? (shift ? 'Redo' : 'Undo') : (MAC_META_COMMANDS[key] || null);
-    else if (alt && !ctrl && !meta) cmd = MAC_ALT_COMMANDS[k] || null;
-    if (!cmd) return null;
-    if (shift && moves && /^Move/.test(cmd)) cmd += 'AndModifySelection';
-    return [cmd];
-  }
-  /* REAL KEY PRESSES (plan 2.3b, 2026-11-30). browser.press used to send a keyDown/keyUp pair carrying only `key`:
-     no keyCode, no text, no modifiers. Blink runs its default key actions from the virtual key code and the
-     character, so Enter never submitted a form or broke a textarea line, Tab never moved focus, Backspace deleted
-     nothing, and "Control+A" was a key named "Control+A" — every one answered "pressed" and did nothing. This turns
-     the agent's key name into the events a real keyboard sends (US layout, what Puppeteer and Playwright model):
-     each held modifier goes down first, the key carries key/code/windowsVirtualKeyCode and, when it types, its
-     text; then everything comes up in reverse. Pure: the platform is passed in. */
-  const PRESS_MODIFIERS = {
-    alt: { name: 'Alt', bit: 1, code: 'AltLeft', vk: 18 }, option: { name: 'Alt', bit: 1, code: 'AltLeft', vk: 18 },
-    control: { name: 'Control', bit: 2, code: 'ControlLeft', vk: 17 }, ctrl: { name: 'Control', bit: 2, code: 'ControlLeft', vk: 17 },
-    meta: { name: 'Meta', bit: 4, code: 'MetaLeft', vk: 91 }, cmd: { name: 'Meta', bit: 4, code: 'MetaLeft', vk: 91 },
-    command: { name: 'Meta', bit: 4, code: 'MetaLeft', vk: 91 }, win: { name: 'Meta', bit: 4, code: 'MetaLeft', vk: 91 },
-    shift: { name: 'Shift', bit: 8, code: 'ShiftLeft', vk: 16 }
-  };
-  // Control on Windows/Linux, Cmd on a Mac: the "select all / copy / undo" modifier wherever the browser runs
-  const PRESS_PLATFORM_MOD = { controlormeta: 1, cmdorctrl: 1, commandorcontrol: 1, mod: 1 };
-  const PRESS_NAMED = {};
-  [['Enter', 'Enter', 13, '\r'], ['Tab', 'Tab', 9], ['Backspace', 'Backspace', 8], ['Escape', 'Escape', 27], ['Delete', 'Delete', 46],
-    ['Insert', 'Insert', 45], ['Home', 'Home', 36], ['End', 'End', 35], ['PageUp', 'PageUp', 33], ['PageDown', 'PageDown', 34],
-    ['ArrowLeft', 'ArrowLeft', 37], ['ArrowUp', 'ArrowUp', 38], ['ArrowRight', 'ArrowRight', 39], ['ArrowDown', 'ArrowDown', 40],
-    [' ', 'Space', 32, ' '], ['CapsLock', 'CapsLock', 20], ['ContextMenu', 'ContextMenu', 93]]
-    .forEach(([key, code, vk, text]) => { PRESS_NAMED[key.toLowerCase()] = { key, code, vk, text: text || '' }; });
-  for (let i = 1; i <= 12; i++) PRESS_NAMED['f' + i] = { key: 'F' + i, code: 'F' + i, vk: 111 + i, text: '' };
-  Object.entries({ esc: 'escape', return: 'enter', del: 'delete', up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'arrowright',
-    space: ' ', spacebar: ' ', pgup: 'pageup', pgdn: 'pagedown', ins: 'insert' }).forEach(([a, k]) => { PRESS_NAMED[a] = PRESS_NAMED[k]; });
-  // US-layout printable keys: [unshifted, shifted, code, windowsVirtualKeyCode]
-  const PRESS_PRINTABLE = {};
-  [['1', '!', 'Digit1', 49], ['2', '@', 'Digit2', 50], ['3', '#', 'Digit3', 51], ['4', '$', 'Digit4', 52], ['5', '%', 'Digit5', 53],
-    ['6', '^', 'Digit6', 54], ['7', '&', 'Digit7', 55], ['8', '*', 'Digit8', 56], ['9', '(', 'Digit9', 57], ['0', ')', 'Digit0', 48],
-    ['-', '_', 'Minus', 189], ['=', '+', 'Equal', 187], ['[', '{', 'BracketLeft', 219], [']', '}', 'BracketRight', 221],
-    [String.fromCharCode(92), '|', 'Backslash', 220], [';', ':', 'Semicolon', 186], ["'", '"', 'Quote', 222], [',', '<', 'Comma', 188],
-    ['.', '>', 'Period', 190], ['/', '?', 'Slash', 191], ['`', '~', 'Backquote', 192]]
-    .forEach(([lo, hi, code, vk]) => { PRESS_PRINTABLE[lo] = { lo, hi, code, vk, shifted: false }; PRESS_PRINTABLE[hi] = { lo, hi, code, vk, shifted: true }; });
-  for (let i = 0; i < 26; i++) {
-    const lo = String.fromCharCode(97 + i), hi = lo.toUpperCase(), row = { lo, hi, code: 'Key' + hi, vk: 65 + i };
-    PRESS_PRINTABLE[lo] = Object.assign({ shifted: false }, row); PRESS_PRINTABLE[hi] = Object.assign({ shifted: true }, row);
-  }
-  /* "Enter", "Shift+Tab", "Control+A", "ctrl+shift+z", "Meta+ArrowLeft", "ControlOrMeta+a", "a", "@", "é".
-     -> { ok: true, label, modifiers, downs: [CDP params...], ups: [...] } or { ok: false, reason }. */
-  function pressPlan(spec, platform) {
-    platform = String(platform || process.platform);
-    const raw = String(spec == null ? '' : spec);
-    if (!raw.length) return { ok: false, reason: 'no key was named' };
-    // "+" and "Control++" name the plus key itself
-    let parts = raw === '+' ? ['+'] : /.\+\+$/.test(raw) ? raw.slice(0, -2).split('+').concat(['+']) : raw.split('+');
-    parts = parts.map(p => p.trim() || p);   // "Control + A" reads as Control+A; a lone " " stays the space key
-    if (parts.some(p => p === '')) return { ok: false, reason: '"' + raw + '" is not a key or a chord of keys' };
-    const mods = [];
-    let bits = 0;
-    for (const p of parts.slice(0, -1)) {
-      let m = PRESS_MODIFIERS[p.toLowerCase()];
-      if (!m && PRESS_PLATFORM_MOD[p.toLowerCase()]) m = platform === 'darwin' ? PRESS_MODIFIERS.meta : PRESS_MODIFIERS.control;
-      if (!m) return { ok: false, reason: '"' + p + '" in "' + raw + '" is not a modifier (use Control, Shift, Alt or Meta)' };
-      if (bits & m.bit) continue;
-      bits |= m.bit; mods.push(m);
-    }
-    const last = parts[parts.length - 1], lower = last.toLowerCase();
-    let k;
-    const named = last.length > 1 ? PRESS_NAMED[lower] : (last === ' ' ? PRESS_NAMED[' '] : null);
-    const lone = last.length > 1 ? (PRESS_MODIFIERS[lower] || (PRESS_PLATFORM_MOD[lower] ? (platform === 'darwin' ? PRESS_MODIFIERS.meta : PRESS_MODIFIERS.control) : null)) : null;
-    if (named) k = { key: named.key, code: named.code, vk: named.vk, text: named.text };
-    else if (lone) {
-      // a modifier pressed alone ("Shift"): it goes down and up on its own
-      if (!(bits & lone.bit)) { bits |= lone.bit; mods.push(lone); }
-      k = null;
-    } else if (Array.from(last).length === 1) {
-      const row = PRESS_PRINTABLE[last];
-      if (row) {
-        // with a modifier a letter is named by the key it sits on ("Control+A" is Ctrl + the A key); Shift picks its case
-        const shift = !!(bits & 8) || (mods.length === 0 && row.shifted);
-        const ch = mods.length === 0 || !/^[a-z]$/i.test(last) ? last : (shift ? row.hi : row.lo);
-        k = { key: ch, code: row.code, vk: row.vk, text: ch };
-      } else k = { key: last, code: '', vk: 0, text: last };   // a character off the US layout (é, ß, 😀): typed as itself
-    } else return { ok: false, reason: '"' + last + '" is not a key name (for example Enter, Tab, Escape, Backspace, ArrowDown, F5, a, or a chord such as Control+A)' };
-    // any modifier but Shift turns a typing key into a shortcut: no character is typed (what a real keyboard does)
-    if (k && (bits & ~8)) k.text = '';
-    const downs = [], ups = [];
-    let held = 0;
-    for (const m of mods) {
-      held |= m.bit;
-      downs.push({ type: 'rawKeyDown', key: m.name, code: m.code, windowsVirtualKeyCode: m.vk, nativeVirtualKeyCode: m.vk, modifiers: held, location: 1 });
-    }
-    if (k) {
-      const ev = { key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, modifiers: bits };
-      const commands = macEditingCommands({ type: 'key', action: 'down', key: k.key, modifiers: bits }, platform);
-      const down = Object.assign({ type: k.text ? 'keyDown' : 'rawKeyDown' }, k.text ? { text: k.text, unmodifiedText: k.text } : {}, ev);
-      if (commands) down.commands = commands;
-      downs.push(down);
-      ups.push(Object.assign({ type: 'keyUp' }, ev));
-    }
-    for (let i = mods.length - 1; i >= 0; i--) {
-      held &= ~mods[i].bit;
-      ups.push({ type: 'keyUp', key: mods[i].name, code: mods[i].code, windowsVirtualKeyCode: mods[i].vk, nativeVirtualKeyCode: mods[i].vk, modifiers: held, location: 1 });
-    }
-    const label = mods.map(m => m.name).concat(k ? [k.key === ' ' ? 'Space' : k.key] : []).join('+');
-    return { ok: true, label, modifiers: bits, downs, ups };
-  }
-  /* WHO HOLDS THIS PROFILE (macOS / Linux). A running Chromium marks its user-data-dir with a SingletonLock symlink
-     whose target is "<hostname>-<pid>". A second Chromium started on that profile while the owner is still alive hands
-     its command line to the owner and exits ("exited before CDP ownership"). Returns the owner's pid when it is THIS
-     machine's and still alive, else null (no lock, a stale lock, or another host's). Pure: every effect is injected. */
-  function profileOwnerPid(o) {
-    o = o || {};
-    let target;
-    try { target = String((o.readlink || FS.readlinkSync)(P.join(String(o.dir || ''), 'SingletonLock'))); } catch (_) { return null; }
-    const m = /^(.*)-(\d+)$/.exec(target);
-    if (!m) return null;
-    if (m[1] !== (o.hostname || OS.hostname())) return null;
-    const pid = Number(m[2]);
-    try { (o.alive || (p => process.kill(p, 0)))(pid); return pid; } catch (_) { return null; }
-  }
-  /* LINUX + THE DOWNLOADED BROWSER (release review 2026-09-30). Chrome for Testing has no setuid sandbox helper and no
-     AppArmor profile; on Ubuntu 23.10+ / 24.04 (kernel.apparmor_restrict_unprivileged_userns = 1) it aborts with
-     "No usable sandbox!". An INSTALLED Chrome/Chromium ships the profile that lets it sandbox, so it is never
-     affected. Only in that exact case — our own download, on Linux, with the restriction on — the browser starts with
-     --no-sandbox (what Playwright does for its bundled Chromium); every other case keeps Chrome's sandbox. */
-  function needsNoSandbox(o) {
-    o = o || {};
-    if ((o.platform || process.platform) !== 'linux' || !o.chromePath) return false;
-    let own = null; try { own = o.ownChrome !== undefined ? o.ownChrome : extraChrome(); } catch (_) { own = null; }
-    if (!own || P.resolve(String(own)) !== P.resolve(String(o.chromePath))) return false;
-    try {
-      const read = o.readFile || (p => FS.readFileSync(p, 'utf8'));
-      return String(read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns')).trim() === '1';
-    } catch (_) { return false; }   // no such setting: user namespaces are not restricted, the sandbox works
-  }
-  function resolveChrome(wantHeaded, existsSync) {
-    existsSync = existsSync || FS.existsSync;
-    const exists = (c) => { try { return existsSync(c.path); } catch (_) { return false; } };
-    /* A WINDOW THE COMMANDER USES is their own installed Chrome / Edge / Chromium first — a Playwright test build shows
-       "Chrome for Testing" banners and is what sign-in pages trust least. Headless work keeps the old order. */
-    if (wantHeaded) for (const c of CHROME_CANDIDATES) { if (!c.headless && !/ms-playwright/.test(c.path) && exists(c)) return { path: c.path, headless: false }; }
-    for (const c of CHROME_CANDIDATES) { if (!c.headless && exists(c)) return { path: c.path, headless: false }; }
-    let own = null; try { own = extraChrome(); } catch (e) { failNote('browser.extra-chrome', e); }
-    if (own && exists({ path: own })) return { path: own, headless: false };
-    for (const c of CHROME_CANDIDATES) { if (c.headless && exists(c)) return { path: c.path, headless: true }; }
-    return null;
-  }
-  // Back-compat shim (tests/other callers): return just the path of the first existing binary.
-  function findChrome(existsSync) {
-    const r = resolveChrome(false, existsSync);
-    return r ? r.path : '';
-  }
-
-  class CdpClient {
-    constructor(ws, timeoutMs) {
-      this.ws = ws;
-      this.timeoutMs = timeoutMs || 15000;
-      this.id = 0;
-      this.pending = new Map();
-      this.handlers = new Map();
-      /* A DEAD BROWSER ANSWERS NOTHING. When Chromium exits (the station window closed, a crash) its socket closes,
-         and every command in flight used to sit out its whole timeout — and every later command went into a dead
-         socket and did the same (measured: 15 s per call after the station window was closed). Now the close fails
-         them at once, and `closed` lets the driver report itself dead so the session starts a fresh browser. */
-      this.closed = false;
-      const gone = () => {
-        if (this.closed) return;
-        this.closed = true;
-        for (const [id, p] of this.pending) { this.pending.delete(id); if (p.timer) clearTimeout(p.timer); p.reject(new Error('CDP connection closed: the browser went away')); }
-      };
-      ws.addEventListener('close', gone);
-      ws.addEventListener('error', gone);
-      ws.addEventListener('message', e => {
-        let m; try { m = JSON.parse(e.data); } catch (_) { return; }
-        if (m.id && this.pending.has(m.id)) {
-          const p = this.pending.get(m.id); this.pending.delete(m.id);
-          if (p.timer) clearTimeout(p.timer);
-          m.error ? p.reject(new Error(m.error.message || 'CDP error')) : p.resolve(m.result || {});
-        } else if (m.method) {
-          const hs = this.handlers.get(m.method) || [];
-          // The sessionId rides along as a second argument: a handler that must REPLY to an event
-          // (Fetch.requestPaused) has to answer on the session the event came from, not the active one.
-          for (const h of hs) { try { h(m.params || {}, m.sessionId); } catch (_) {} }
-        }
-      });
-    }
-    // `timeoutMs` overrides the client default for ONE call. Navigation needs a much larger budget than an
-    // ordinary command: Page.navigate does not resolve until the navigation COMMITS, so a slow origin, a
-    // redirect chain, or an anti-bot challenge can legitimately outlast a budget sized for Runtime.evaluate.
-    send(method, params, sessionId, timeoutMs) {
-      const id = ++this.id;
-      const budget = timeoutMs || this.timeoutMs;
-      return new Promise((resolve, reject) => {
-        if (this.closed) { reject(new Error('CDP connection closed: the browser went away')); return; }
-        const timer = setTimeout(() => { if (this.pending.has(id)) { this.pending.delete(id); reject(new Error('CDP timeout: ' + method)); } }, budget);
-        if (timer && typeof timer.unref === 'function') timer.unref();
-        this.pending.set(id, { resolve, reject, timer });
-        const message = { id, method, params: params || {} };
-        if (sessionId) message.sessionId = sessionId;
-        try { this.ws.send(JSON.stringify(message)); }
-        catch (e) { this.pending.delete(id); clearTimeout(timer); reject(new Error('CDP connection closed: ' + ((e && e.message) || e))); }
-      });
-    }
-    on(method, fn) {
-      const hs = this.handlers.get(method) || [];
-      hs.push(fn); this.handlers.set(method, hs);
-    }
-    close() { try { this.ws.close(); } catch (_) {} }
   }
 
   /* What Storage.getCookies returns → what Storage.setCookies takes. A cookie with no expiry stays one; a host-only cookie
@@ -1077,7 +271,28 @@
        simply rendered nothing were indistinguishable to the agent — it would "read" an error page and
        report its contents as the answer. The Network domain gives the main document's real status, and
        an in-flight request count that makes auto-wait aware of XHR that has not landed yet. */
-    let mainFrameId = null, lastResponse = null;
+    let mainFrameId = null;
+    const responses = new Map(), mainRequests = new Map();
+    const pageKey = sid => sid || openerSession || '__root__';
+    const responseKey = () => pageKey(activeSession);
+    // A fragment jump and a back/forward-cache restore can reuse a document
+    // without another network response. Remember only observed loader IDs.
+    const documents = new Map();
+    function documentResponse() {
+      const key = responseKey();
+      const loader = mainLoaders.get(activeSession || openerSession || '');
+      return responses.get(key) || (loader && documents.get(loader)) || null;
+    }
+    function rememberResponse(key, loader, response) {
+      responses.set(key, response);
+      if (!loader) return;
+      documents.set(loader, response);
+      if (documents.size > 64) documents.delete(documents.keys().next().value);
+    }
+    function mainDocument(p, sid) {
+      const frame = !sid || sid === openerSession ? mainFrameId : pageSessions.get(sid);
+      return p.type === 'Document' && (!frame || !p.frameId || p.frameId === frame);
+    }
     const inflight = new Set();
     const runtimeConsoleSessions = new Set();
     /* REQUEST LOG. `browser.console` already lets the agent see what the page SAID; this is what the
@@ -1087,46 +302,6 @@
     const NETLOG_MAX = 200;
     let netLog = [];
     const netById = new Map();
-    /* INTERCEPT state. The kinds currently blocked (by CDP resource type). Kinds live on the DRIVER,
-       not per tab, because "block images" is a statement about the RUN's browsing posture — but CDP's
-       Fetch domain is session-scoped, so applyIntercept walks every known tab session and selectTab
-       re-applies to tabs adopted later. */
-    let interceptKinds = [];
-    /* EMULATION state, kept for two reasons: selectTab must re-apply it to a newly-focused tab
-       (Emulation.* overrides are per-session too), and the tool must be able to report truthfully
-       what is currently being emulated instead of guessing. */
-    let emulation = null;
-    /* INPUT CADENCE. One deterministic seed per run gives natural-looking bounded paths without
-       ambient randomness, flaky tests, or unbounded latency. Long text is grouped into at most 40
-       paced inserts, so a large form body cannot turn into minutes of artificial delay. */
-    let inputSeed = 2166136261;
-    for (const ch of String(deps.inputSeed || profileDir)) {
-      inputSeed ^= ch.charCodeAt(0); inputSeed = Math.imul(inputSeed, 16777619) >>> 0;
-    }
-    function inputRandom() {
-      inputSeed ^= inputSeed << 13; inputSeed ^= inputSeed >>> 17; inputSeed ^= inputSeed << 5;
-      return (inputSeed >>> 0) / 4294967296;
-    }
-    function inputBetween(min, max) { return Math.round(min + inputRandom() * (max - min)); }
-    async function inputPause(min, max) { await inputSleep(inputBetween(min, max)); }
-    let pointer = { x: 720, y: 450 };
-    async function movePointer(c, target, button) {
-      const start = { x: pointer.x, y: pointer.y };
-      const dx = target.x - start.x, dy = target.y - start.y;
-      const dist = Math.sqrt(dx * dx + dy * dy);
-      const steps = Math.max(3, Math.min(9, Math.ceil(dist / 180) + inputBetween(2, 4)));
-      const bend = (inputRandom() - 0.5) * Math.min(70, dist * 0.18);
-      const nx = dist ? -dy / dist : 0, ny = dist ? dx / dist : 0;
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps, eased = t * t * (3 - 2 * t);
-        const arc = Math.sin(Math.PI * t) * bend;
-        const x = Math.round(start.x + dx * eased + nx * arc);
-        const y = Math.round(start.y + dy * eased + ny * arc);
-        await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: button || 'none' });
-        await inputPause(6, 18);
-      }
-      pointer = { x: target.x, y: target.y };
-    }
     function netRecord(requestId, patch) {
       let row = netById.get(requestId);
       if (!row) {
@@ -1184,14 +359,20 @@
       return true;
     }
     function prepareAdoptedPage(sessionId, targetId, allowPopups) {
+      // The preload needs the Page domain on this target too. Queue it
+      // before the shim and resume, without waiting on a paused renderer.
+      cdp.send('Page.enable', {}, sessionId).catch(e => failNote('browser.tab-page', e));
       installStationIdentity(sessionId).catch(() => {});
       installStationMetrics(sessionId).catch(() => {});
       cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: syntheticInputSource(allowPopups, inputMarker) }, sessionId).catch(() => {});
       cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: settleBootstrap }, sessionId).catch(() => {});
       pageSessions.set(sessionId, targetId);
+      cdp.send('Network.enable', {}, sessionId).catch(e => failNote('browser.tab-network', e));
       wakeTabWaiters();
       cdp.send('Runtime.runIfWaitingForDebugger', {}, sessionId).catch(() => {
         pageSessions.delete(sessionId);
+        mainRequests.delete(sessionId);
+        responses.delete(sessionId);
         wakeTabWaiters();
         if (cdp && targetId) cdp.send('Target.closeTarget', { targetId }).catch(() => {});
       });
@@ -1271,7 +452,7 @@
       for (let attempt = 0; attempt < 10 && !natural; attempt++) {
         try {
           const raw = await cdp.send('Runtime.evaluate', {
-            expression: `(async()=>{let hints={};try{hints=navigator.userAgentData?await navigator.userAgentData.getHighEntropyValues(['architecture','bitness','model','platformVersion','uaFullVersion','fullVersionList','wow64']):{};}catch(e){}return{ua:navigator.userAgent,platform:navigator.platform,hints};})()`,
+            expression: CLIENT_HINTS_PROBE_EXPR,
             awaitPromise: true, returnByValue: true
           }, sessionId);
           const value = raw && raw.result && raw.result.value;
@@ -1309,70 +490,8 @@
     /* ASYNCHRONOUS (release review 2026-09-30): taskkill (≤10 s) and the PowerShell profile sweep (≤15 s, measured >15 s
        on a starved box) ran as synchronous child calls on the retry / revive / profile-wait paths — exactly when the
        machine is starved — freezing every request and stream of the station for their whole run. */
-    function runQuiet(cmd, args, timeout) {
-      return new Promise((resolve, reject) => {
-        CP.execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 1024 * 1024 }, err => (err ? reject(err) : resolve()));
-      });
-    }
-    async function killTree(pid) {
-      if (!pid) return;
-      try {
-        if (process.platform === 'win32') await runQuiet('taskkill', ['/T', '/F', '/PID', String(pid)], 10000);
-        else process.kill(pid, 'SIGKILL');
-      } catch (e) {
-        if (e && (e.code === 128 || e.status === 128 || e.code === 'ESRCH')) return;   // 128/ESRCH: already gone
-        failNote('browser.kill-tree', e);
-        /* Measured 2026-09-30: `taskkill /T /F` can fail part-way through Chromium's tree (a helper exiting under it) and
-           leave the BROWSER process itself running — the profile stays locked and close() reports a stuck browser.
-           End the browser process directly; its helpers exit with it. */
-        try { process.kill(pid, 'SIGKILL'); } catch (e2) { if (!(e2 && e2.code === 'ESRCH')) failNote('browser.kill-tree.direct', e2); }
-      }
-    }
-    async function killProfileOrphans(dir) {
-      if (spawn !== CP.spawn || !dir) return;   // a test rig's fake spawn owns no real processes
-      const needle = String(dir).replace(/\\/g, '/');
-      try {
-        if (process.platform === 'win32') {
-          const esc = needle.replace(/'/g, "''");
-          const ps = "Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -and $_.CommandLine.Replace('\\','/') -like '*--user-data-dir=" + esc + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }";
-          await runQuiet('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], 15000);
-        } else {
-          await runQuiet('pkill', ['-f', '--', '--user-data-dir=' + needle], 5000);
-        }
-      } catch (e) { if (!(e && (e.code === 1 || e.status === 1))) failNote('browser.launch-retry.orphans', e); }   // pkill exits 1 when nothing matched
-    }
-    /* NEVER START ON A PROFILE ANOTHER CHROMIUM STILL HOLDS. Measured 2026-09-30, Andrew's "go to github so i can
-       sign in": browser.login relaunches hidden → visible on the SAME profile; the visible one started while the
-       hidden one's processes were still letting go, handed off to them and exited — four times — and GitHub never
-       opened. On Windows a running Chromium holds `lockfile` in its user-data-dir; it can be removed only once every
-       process on the profile is gone. Wait for that (cheap when already free), and if it is still held after ~8 s,
-       end whatever runs on this profile (ours by construction) and go. POSIX uses a SingletonLock symlink that a
-       dead owner does not pin, so this is Windows-only. */
-    async function waitProfileFree(dir) {
-      if (!dir) return true;
-      if ((deps.platform || process.platform) !== 'win32') {
-        /* macOS / Linux: the SingletonLock symlink names the owner. Wait while that owner is alive (a closed window's
-           Chromium lingers for seconds), then end what is left on this profile — same rule as the Windows lockfile. */
-        for (let waited = 0; waited <= 8000; waited += 200) {
-          if (!profileOwnerPid({ dir, readlink: deps.readlinkSync, hostname: deps.hostname, alive: deps.pidAlive })) return true;
-          await sleep(200);
-        }
-        failNote('browser.profile-free', new Error('profile still held after 8 s: ending its processes'));
-        await killProfileOrphans(dir);
-        await sleep(600);
-        return false;
-      }
-      const lock = P.join(dir, 'lockfile');
-      for (let waited = 0; waited <= 8000; waited += 200) {
-        try { if (!FS.existsSync(lock)) return true; FS.rmSync(lock, { force: true }); return true; }
-        catch (e) { if (!/^(EBUSY|EPERM|EACCES)$/.test(String((e && e.code) || ''))) { failNote('browser.profile-free', e); return true; } }
-        await sleep(200);
-      }
-      failNote('browser.profile-free', new Error('profile still held after 8 s: ending its processes'));
-      await killProfileOrphans(dir);
-      await sleep(600);
-      return false;
-    }
+    const killProfileOrphans = dir => LaunchIdentity.killProfileOrphans(dir, spawn === CP.spawn);
+    const waitProfileFree = dir => LaunchIdentity.waitProfileFree(dir, deps, spawn === CP.spawn, sleep);
     function cleanStart(dir) {
       const d = P.join(dir, 'Default');
       for (const name of ['Sessions', 'Current Session', 'Current Tabs', 'Last Session', 'Last Tabs']) {
@@ -1540,32 +659,7 @@
         for (const origin of allowedLocalOrigins) networkProxy.allowLocal(origin);
       }
       PROFILE_LAUNCHES.set(profileDir, (PROFILE_LAUNCHES.get(profileDir) || 0) + 1);
-      const args = ['--disable-blink-features=AutomationControlled', '--no-first-run', '--no-default-browser-check',
-        '--remote-debugging-port=' + launchPort, '--window-size=1440,900',
-        '--user-data-dir=' + profileDir];
-      if (networkProxy) args.push('--proxy-server=http://127.0.0.1:' + networkProxy.port,
-        '--proxy-bypass-list=<-loopback>');
-      if (needsNoSandbox({ chromePath })) { args.push('--no-sandbox'); failNote('browser.no-sandbox', new Error('downloaded Chromium on a Linux host that restricts user namespaces: running without the Chromium sandbox')); }
-      args.push('--lang=' + hostBrowserLocale(deps));
-      if (headed) {
-        // Visible window the user can watch (and hear — no --mute-audio in headed mode). No --new-window: on a profile
-        // whose last Chrome did not exit cleanly (the window was closed hard, or it crashed) it made Chrome open a second
-        // tab beside its startup one, and the driver could bind to the tab that then went away — its first command hung
-        // for a full CDP timeout (measured: 2 of 3 relaunches stalled 15 s). Only a crash bubble is disabled on top.
-        args.push('--hide-crash-restore-bubble');
-        /* A COVERED WINDOW MUST KEEP DRAWING. Measured 2026-09-30 in the desktop app: StarNet's own window sits on top of
-           the station's Chrome window, Chrome's native occlusion tracking decides nobody can see it and stops painting,
-           and the in-app BROWSER view froze on the old page (0 frames/s) while the agent kept browsing. The BROWSER
-           window IS somebody watching, so a covered station window keeps rendering. Only the two flags that fix that:
-           background TABS keep Chrome's normal throttling (renderer backgrounding and timer throttling stay ON), so a
-           page left animating in another tab does not drain a laptop for hours (release review 2026-09-30). */
-        // macOS has its OWN occlusion checker, gated by the MacWebContentsOcclusion feature (read from Chromium's
-        // content/app_shim_remote_cocoa/web_contents_occlusion_checker_mac.mm, 2026-10-01): turned off by name too.
-        args.push('--disable-features=CalculateNativeWinOcclusion,MacWebContentsOcclusion', '--disable-backgrounding-occluded-windows');
-      } else {
-        args.push('--headless=new', '--hide-scrollbars', '--mute-audio');
-      }
-      args.push('about:blank');
+      const args = [...buildChromeLaunchArgs({ launchPort, profileDir, networkProxy, chromePath, deps, headed })];
       startupTabs = true;
       { const t = setTimeout(() => { startupTabs = false; }, STARTUP_TAB_MS); if (t && t.unref) t.unref(); }
       proc = spawn(chromePath, args, { stdio: 'ignore', windowsHide: !headed });
@@ -1633,6 +727,7 @@
             });
             cdp = new CdpClient(ws, timeoutMs);
             mainLoaders.clear();   // a new connection: no document of the last one is known to be shown
+            mainRequests.clear(); responses.clear(); documents.clear();
             attachedPort = port;
             // Browser.* download events are emitted on the root connection, not a page session. Register
             // before enabling downloads so a fast local/file response cannot finish between setup steps.
@@ -1745,6 +840,8 @@
               frameSessions.delete(p.sessionId);
               pageSessions.delete(p.sessionId);
               mainLoaders.delete(p.sessionId);
+              mainRequests.delete(p.sessionId);
+              responses.delete(p.sessionId);
               wakeTabWaiters();
               // A closed tab must never leave the driver pointed at a dead session - nor its refs aimed at tab 0.
               if (activeSession === p.sessionId) { activeSession = null; tabEpoch++; }
@@ -1770,7 +867,7 @@
                   // Existing Commander tabs arrive as the same attachedToTarget event as future popups,
                   // and protocol order is not UI-focus order. Wait for the initial set, then make the
                   // actually visible/focused page tab 0 before any snapshot or action can run.
-                  if (initialPageCount > 1) await waitForTabCount(initialPageCount, timeoutMs);
+                  if (initialPageCount > 1) await actions.waitForTabCount(initialPageCount, timeoutMs);
                   await preferVisibleAttachedPage();
                 }
               }
@@ -1847,31 +944,41 @@
               if (!p || !p.requestId) return;
               Promise.resolve(cdp.send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'BlockedByClient' }, sid)).catch(() => {});
             });
-            cdp.on('Network.requestWillBeSent', p => {
+            cdp.on('Network.requestWillBeSent', (p, sid) => {
               if (!p || !p.requestId) return;
+              if (mainDocument(p, sid)) mainRequests.set(pageKey(sid), { id: p.requestId, loader: p.loaderId });
+              // Keep document status per tab. Background traffic must not fill
+              // the active page's request log or keep its auto-wait busy.
+              if (pageKey(sid) !== responseKey()) return;
               requestsStarted++;
               inflight.add(p.requestId);
               const req = p.request || {};
               netRecord(p.requestId, { method: req.method || 'GET', url: req.url || '', type: p.type || '' });
             });
-            cdp.on('Network.loadingFinished', p => {
+            cdp.on('Network.loadingFinished', (p, sid) => {
               if (!p || !p.requestId) return;
               inflight.delete(p.requestId);
+              if (pageKey(sid) !== responseKey()) return;
               netRecord(p.requestId, { bytes: Math.max(0, Math.round(Number(p.encodedDataLength) || 0)), done: true });
             });
-            cdp.on('Network.responseReceived', p => {
+            cdp.on('Network.responseReceived', (p, sid) => {
               if (!p) return;
               const r = p.response || {};
-              if (p.requestId) netRecord(p.requestId, { status: Number(r.status) || 0, url: r.url || '', type: p.type || '' });
-              if (p.type !== 'Document') return;
-              if (mainFrameId && p.frameId && p.frameId !== mainFrameId) return;
-              lastResponse = { status: Number(r.status) || 0, statusText: r.statusText || '', url: r.url || '', mimeType: r.mimeType || '', failure: null };
+              const key = pageKey(sid);
+              if (p.requestId && key === responseKey()) netRecord(p.requestId, { status: Number(r.status) || 0, url: r.url || '', type: p.type || '' });
+              if (!mainDocument(p, sid)) return;
+              if (p.requestId && mainRequests.has(key) && mainRequests.get(key).id !== p.requestId) return;
+              rememberResponse(key, p.loaderId, { status: Number(r.status) || 0, statusText: r.statusText || '', url: r.url || '', mimeType: r.mimeType || '', failure: null });
             });
-            cdp.on('Network.loadingFailed', p => {
+            cdp.on('Network.loadingFailed', (p, sid) => {
               if (!p) return;
-              if (p.requestId) { inflight.delete(p.requestId); netRecord(p.requestId, { failure: p.errorText || 'request failed', done: true }); }
+              const key = pageKey(sid);
+              if (p.requestId) inflight.delete(p.requestId);
+              if (p.requestId && key === responseKey()) netRecord(p.requestId, { failure: p.errorText || 'request failed', done: true });
               // A transport-level failure (DNS, refused, cert) never produces a response at all.
-              if (p.type === 'Document') lastResponse = { status: 0, statusText: '', url: '', mimeType: '', failure: p.errorText || 'request failed' };
+              const request = mainRequests.get(key);
+              if (mainDocument(p, sid) && (!request || request.id === p.requestId))
+                rememberResponse(key, request?.loader, { status: 0, statusText: '', url: '', mimeType: '', failure: p.errorText || 'request failed' });
             });
             cdp.on('Runtime.consoleAPICalled', p => {
               const text = (p.args || []).map(a => a.value != null ? a.value : (a.description || a.type || '')).join(' ');
@@ -1890,6 +997,12 @@
               const f = p && p.frame;
               if (!f || f.parentId || !f.loaderId || (sid && frameSessions.has(sid))) return;   // a main frame of a page, never an iframe's
               mainLoaders.set(sid || '', String(f.loaderId));
+              const key = pageKey(sid);
+              if (p.type === 'BackForwardCacheRestore') {
+                mainRequests.delete(key);
+                responses.delete(key);
+              } else if (documents.has(f.loaderId)) responses.set(key, documents.get(f.loaderId));
+              else responses.delete(key);   // a new document cannot inherit the previous page's status
             });
             return cdp;
           }
@@ -1974,1218 +1087,68 @@
         on: (n, fn) => c.on(n, fn)
       };
     }
-    async function evalJS(expression, pinned) {
-      const c = pinned || await page();
-      const r = await c.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-      if (r.exceptionDetails) throw new Error('page eval failed: ' + ((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || r.exceptionDetails.text || 'exception'));
-      return r.result && r.result.value;
+    // False once the Chromium WE started has exited (the Commander closed the station browser window, or it crashed),
+    // and once no page target is left to drive (tab 0 went away with no other tab to take its place: openerLost).
+    function alive() {
+      if (proxyFailed || pageLost) return false;
+      // our own pinned proxy stopped listening (closed/errored): the browser behind it can load nothing
+      if (networkProxy && typeof networkProxy.listening === 'function' && !networkProxy.listening()) return false;
+      return !(proc && procExited) && !(cdp && cdp.closed);
     }
-    /* Wait for the page to go quiet. Returns true if it genuinely settled, false if the budget ran out
-       or the settle marker was unavailable (a page that blocked the bootstrap, or a bare CDP endpoint).
-       NEVER throws and NEVER waits past the budget: a wait helper that can hang would be worse than the
-       fixed sleeps it replaces. `fallbackMs` is the legacy blind sleep used only when we cannot measure. */
-    async function waitForSettle(c, opts) {
-      opts = opts || {};
-      const quietPolls = opts.quietPolls == null ? settleQuietPolls : opts.quietPolls;
-      const budgetMs = opts.budgetMs || settleActionBudgetMs;
-      // The budget is a TIMER, not a clock read — determinism law bans ambient time in backend logic,
-      // and a timer expresses "stop waiting" just as well.
-      let expired = false, observed = settleMinObserveMs <= 0;
-      const timer = setTimeout(() => { expired = true; }, budgetMs);
-      const minTimer = observed ? null : setTimeout(() => { observed = true; }, settleMinObserveMs);
-      try {
-        let lastN = null, stable = 0;
-        for (;;) {
-          let probe = null;
-          try {
-            const r = await c.send('Runtime.evaluate', { expression: settleProbe, returnByValue: true });
-            probe = r && r.result && r.result.value;
-          } catch (_) { probe = null; }
-          // Marker absent (or a non-object answer from a stub endpoint): we cannot measure quiescence.
-          if (!probe || typeof probe !== 'object' || probe.ok !== true) {
-            const fb = Number(opts.fallbackMs || 0);
-            if (fb > 0) await sleep(fb);
-            return false;
-          }
-          stable = (lastN !== null && probe.n === lastN) ? stable + 1 : 0;
-          lastN = probe.n;
-          // A quiet DOM is not proof of a quiet page: an XHR can still be in flight with nothing
-          // rendered yet. Wait for the network too — but a long-poll/SSE/websocket connection never
-          // finishes, so a much longer run of DOM stillness releases us regardless.
-          const netIdle = inflight.size === 0;
-          if (observed && probe.ready === 'complete' && stable >= quietPolls && (netIdle || stable >= quietPolls * 3)) return true;
-          if (expired) return false;                  // spend the budget, then proceed with what we have
-          await sleep(SETTLE_POLL_MS);
-        }
-      } finally { clearTimeout(timer); if (minTimer) clearTimeout(minTimer); }
-    }
-    async function navigate(url) {
-      const c = await page();
-      lastResponse = null;   // this navigation's status, never the previous page's
-      netLog = []; netById.clear();   // the log describes THIS page, not whatever came before
-      /* A stalled navigation used to poison the WHOLE session. Page.navigate blocks until commit, so a slow
-         or challenge-walled origin blew the 15s command budget and threw "CDP timeout: Page.navigate" - and
-         because nothing ever cancelled it, the renderer stayed busy loading and the NEXT tool call
-         (browser.snapshot's Runtime.evaluate) queued behind it and timed out too. A user hit exactly that
-         pair on a listing page, which reads as "the browser is broken" rather than "that page did not load".
-         Now: navigation gets its own larger budget, and on timeout we ALWAYS Page.stopLoading (best-effort,
-         on a short budget of its own) so the session is usable for the very next call. */
-      let navResult = null;
-      const refusalMark = (networkProxy && typeof networkProxy.refusalMark === 'function') ? networkProxy.refusalMark() : 0;
-      try {
-        navResult = await c.send('Page.navigate', { url }, undefined, navTimeoutMs);
-      } catch (e) {
-        if (!/CDP timeout/.test(String(e && e.message))) throw e;
-        try { await c.send('Page.stopLoading', {}, undefined, Math.min(timeoutMs, 5000)); } catch (_) {}
-        let host = url;
-        try { host = new URL(url).host; } catch (e) { failNote('browser.load-fail.host', e); }
-        throw new Error('the page did not finish loading within ' + Math.round(navTimeoutMs / 1000) + 's, so the ' +
-          'navigation to ' + host + ' was stopped (the browser is still usable). The site may be slow, may be ' +
-          'refusing automated browsers, or may be holding a challenge page. Try browser.get_text to see what ' +
-          'did load, or reach the site through its API with web_request instead.');
-      }
-      // Replaces the blind 900ms sleep: wait for the page to actually go quiet, keeping the fixed sleep
-      // only as the fallback for a page whose quiescence we cannot measure.
-      await waitForSettle(c, { budgetMs: settleNavBudgetMs, fallbackMs: 900 });
-      const finalUrl = await evalJS('location.href');
-      /* A NAVIGATION THAT NEVER LOADED (#61). Page.navigate reports a network failure in errorText and the tab
-         stays where it was — about:blank for a freshly launched browser. That errorText was ignored, so the caller
-         read "about:blank" as a redirect and told the agent "blocked unsafe redirect: only http(s) URLs are
-         allowed" (the Etsy report) while the real cause — here, a station proxy that had died — stayed hidden. */
-      const navError = navResult && navResult.errorText ? String(navResult.errorText) : '';
-      if (navError && !/^https?:/i.test(String(finalUrl || ''))) {
-        let host = url;
-        try { host = new URL(url).host; } catch (e) { failNote('browser.load-fail.host', e); }
-        /* A TUNNEL FAILURE IS A REFUSAL, NOT A DEAD PROXY (the Etsy reports, 2026-10-08). Measured with real Chromium:
-           ERR_TUNNEL_CONNECTION_FAILED is our LIVE proxy answering the CONNECT with a refusal (its DNS answer was
-           private, the lookup failed, the address did not answer). Restarting the browser changes none of that, and
-           "not answering" sent users hunting for a VPN or a remote gateway StarNet does not have. Name the reason. */
-        const refusal = (attachPort === null && networkProxy && typeof networkProxy.refusalsSince === 'function' &&
-          /ERR_TUNNEL_CONNECTION_FAILED/i.test(navError)) ? pickRefusal(networkProxy.refusalsSince(refusalMark), url) : null;
-        if (refusal) {
-          const why = explainRefusal(refusal);
-          const err = new Error('could not load ' + host + ': ' + navError + ' - ' + why.text);
-          err.code = why.code;
-          err.navigationError = navError;
-          err.refusal = refusal.reason;
-          throw err;
-        }
-        const viaProxy = /ERR_PROXY|ERR_TUNNEL_CONNECTION_FAILED|ERR_MANDATORY_PROXY/i.test(navError);
-        if (viaProxy && attachPort === null) proxyFailed = true;   // alive() turns false: the session starts a fresh browser + proxy
-        const err = new Error('could not load ' + host + ': ' + navError + (viaProxy
-          ? ' - the station browser network proxy is not answering' + (attachPort === null ? '; StarNet is restarting the browser' : ' (this browser was started by an earlier StarNet session: run browser.reset)')
-          : ''));
-        err.code = viaProxy ? 'STATION_PROXY_DOWN' : 'NAVIGATION_FAILED';
-        err.navigationError = navError;
-        if (viaProxy && attachPort !== null) err.revealTools = ['browser.reset'];   // deferred: the hint must make it callable
-        throw err;
-      }
-      if (deps.syntheticInputOnly !== false) {
-        const isolation = await evalJS(`(() => {
-          const s=${inputStateExpr};
-           const rd=Object.getOwnPropertyDescriptor(Element.prototype,'requestPointerLock');
-           const ed=Object.getOwnPropertyDescriptor(Document.prototype,'exitPointerLock');
-           const fd=Object.getOwnPropertyDescriptor(Element.prototype,'requestFullscreen');
-           const fe=Object.getOwnPropertyDescriptor(Document.prototype,'exitFullscreen');
-           const od=Object.getOwnPropertyDescriptor(globalThis,'open');
-          const kd=navigator.keyboard&&Object.getOwnPropertyDescriptor(navigator.keyboard,'lock');
-          const ku=navigator.keyboard&&Object.getOwnPropertyDescriptor(navigator.keyboard,'unlock');
-           const pointerReady=!!(s&&rd&&ed&&rd.value===s.requestPointerLock&&ed.value===s.exitPointerLock&&rd.writable===false&&ed.writable===false&&rd.configurable===false&&ed.configurable===false);
-           const fullscreenReady=!!(s&&fd&&fe&&fd.value===s.requestFullscreen&&fe.value===s.exitFullscreen&&fd.writable===false&&fe.writable===false&&fd.configurable===false&&fe.configurable===false);
-           const popupReady=(s&&s.allowPopups===true)?true:!!(s&&od&&od.value===s.blockedOpen&&od.writable===false&&od.configurable===false);
-           const keyboardReady=!navigator.keyboard||!!(kd&&ku&&kd.value===s.keyboardLock&&ku.value===s.keyboardUnlock&&kd.writable===false&&ku.writable===false&&kd.configurable===false&&ku.configurable===false);
-           const wakeReady=!navigator.wakeLock||navigator.wakeLock.request===s.wakeRequest;
-           const orientationReady=!globalThis.screen||!screen.orientation||(screen.orientation.lock===s.orientationLock&&screen.orientation.unlock===s.orientationUnlock);
-           return {ready:!!(s&&s.ready&&pointerReady&&fullscreenReady&&popupReady&&keyboardReady&&wakeReady&&orientationReady),error:s&&s.error||null};
-        })()`);
-        if (!isolation || isolation.ready !== true) {
-          // Fail closed before the caller can dispatch a click/user gesture. Pointer lock cannot
-          // normally activate without that gesture, so an unsuccessful shim never gets driven.
-          try { await c.send('Page.navigate', { url: 'about:blank' }); } catch (_) {}
-          throw new Error('synthetic input isolation failed to install: ' + ((isolation && isolation.error) || 'unknown bootstrap failure'));
-        }
-      }
-      return finalUrl;
-    }
-    /* Where an adopted iframe sits in the TOP page. Elements inside a frame report coordinates relative
-       to that frame, so without this offset every click into an iframe would land somewhere else. If the
-       offset cannot be determined the frame's elements are OMITTED rather than offered at coordinates we
-       know are wrong — an invisible element is a gap, a mis-aimed one is a wrong action. */
-    async function frameOffset(c, frameId) {
-      try {
-        const owner = await c.send('DOM.getFrameOwner', { frameId });
-        if (!owner || !owner.backendNodeId) return null;
-        const box = await c.send('DOM.getBoxModel', { backendNodeId: owner.backendNodeId });
-        const quad = box && box.model && box.model.content;
-        if (!quad || quad.length < 2) return null;
-        return { x: Math.round(quad[0]), y: Math.round(quad[1]) };
-      } catch (e) {
-        if (e && e.code === 'TARGET_DETACHED') throw e;   // tab 0 itself went away: see evalIn
-        return null;
-      }
-    }
-    /* A failed read is "nothing readable" (null) - EXCEPT the tab itself going away. That error (the proxy's backstop
-       or a page already lost) used to be swallowed here too, so browser.snapshot answered [] - an empty page - for a
-       tab that no longer existed. It propagates; every other failure is noted and stays a null. */
-    async function evalIn(c, expression, sessionId) {
-      try {
-        const r = await c.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, sessionId);
-        if (r && r.exceptionDetails) return null;
-        return r && r.result && r.result.value;
-      } catch (e) {
-        if (e && e.code === 'TARGET_DETACHED') throw e;
-        failNote('browser.eval-in', e);
-        return null;
-      }
-    }
-    async function snapshot(limit) {
-      const c = await page();
-      const cap = Math.max(1, Math.min(200, Number(limit || 80)));
-      let out = await collectNodes(c, cap);
-      /* AUTO-WAIT + RE-READ. DOM quiescence cannot see the future: a page whose framework renders from
-         a setTimeout is genuinely STILL at load time, goes quiet, and only then paints. That is exactly
-         the reported symptom — an empty snapshot the agent reports as "no interactive elements".
-         An empty page is already a dead end, so it is the one case worth paying for: wait a bounded
-         grace and look once more. A page that HAS content pays nothing. */
-      if (!out.length && settleEmptyGraceMs > 0) {
-        await sleep(settleEmptyGraceMs);
-        await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-        out = await collectNodes(c, cap);
-      }
-      return out.map((n, i) => Object.assign({}, n, { index: i }));
-    }
-    async function collectNodes(c, cap) {
-      const expr = snapshotExpr(cap);
-      const raw = await evalIn(c, expr);
-      const out = Array.isArray(raw) ? raw : [];   // a non-array answer means 'nothing readable', not a crash
-      let frameNo = 0;
-      // Out-of-process frames are tracked per driver, not per tab, so only merge them while the
-      // ORIGINAL tab is active — attributing tab 0's frames to tab 2 would be exactly the
-      // wrong-DOM failure this design exists to avoid.
-      for (const [sid, frameId] of ((activeSession && activeSession !== openerSession) ? [] : frameSessions)) {
-        if (out.length >= cap) break;
-        frameNo++;
-        const off = await frameOffset(c, frameId);
-        if (!off) continue;
-        const nodes = (await evalIn(c, expr, sid)) || [];
-        for (const n of nodes) {
-          if (out.length >= cap) break;
-          out.push(Object.assign({}, n, { x: n.x + off.x, y: n.y + off.y, frame: frameNo }));
-        }
-      }
-      return out;
-    }
-    /* Walks SAME-ORIGIN iframes as well as the top document. An out-of-process (cross-origin) frame
-       gets its own CDP session and is handled by frameSessions; a same-origin frame does NOT — it
-       shares this execution context, and document.querySelectorAll simply does not descend into it.
-       Without this walk a same-origin embedded form is invisible for the same reason a cross-origin
-       one was. Offsets accumulate down the tree so every coordinate is in TOP-page space. */
-    function snapshotExpr(cap) {
-      return `(() => {
-        const q = 'a,button,input,textarea,select,[role="button"],[role="link"],[role="tab"],[role="menuitem"],[role="option"],[role="checkbox"],[role="radio"],[role="switch"],[tabindex]:not([tabindex="-1"]),[onclick],summary,label';
-        const out = [];
-        const visit = (doc, dx, dy, frame, depth) => {
-          if (!doc || depth > 4 || out.length >= ${cap}) return;
-          // Framework handlers usually live on DOM properties or delegated listeners, not HTML
-          // onclick attributes. A pointer cursor is a candidate hint, not proof a click succeeded.
-          // Walk open shadow roots too; querySelectorAll never crosses that boundary by itself.
-          for (const el of doc.querySelectorAll('*')) {
-            if (out.length >= ${cap}) return;
-            if (el.shadowRoot) visit(el.shadowRoot, dx, dy, frame, depth + 1);
-            if (out.length >= ${cap}) return;
-            const r = el.getBoundingClientRect();
-            const x = r.left + dx, y = r.top + dy;
-            if (!(r.width > 1 && r.height > 1 && y + r.height >= 0 && x + r.width >= 0 && y <= innerHeight && x <= innerWidth)) continue;
-            const view = el.ownerDocument.defaultView;
-            const style = view.getComputedStyle(el);
-            if (style.visibility === 'hidden' || style.visibility === 'collapse' || style.display === 'none') continue;
-            const parent = el.parentElement || (el.getRootNode().host || null);
-            const pointer = style.cursor === 'pointer' && (!parent || view.getComputedStyle(parent).cursor !== 'pointer');
-            const semantic = el.matches(q);
-            if (!semantic && typeof el.onclick !== 'function' && !pointer) continue;
-            const tag = el.tagName.toLowerCase();
-            const role = el.getAttribute('role') || (tag === 'a' ? 'link' : tag === 'input' || tag === 'textarea' ? 'textbox' : semantic ? tag : 'clickable');
-            const text = (el.innerText || el.value || el.getAttribute('aria-label') || el.getAttribute('title') || '').replace(/\\s+/g, ' ').trim().slice(0, 160);
-            const node = { index: out.length, role, text, x: Math.round(x), y: Math.round(y), w: Math.round(r.width), h: Math.round(r.height) };
-            if (frame) node.frame = frame;
-            out.push(node);
-          }
-          let n = frame;
-          for (const f of doc.querySelectorAll('iframe,frame')) {
-            let sub = null;
-            try { sub = f.contentDocument; } catch (e) { sub = null; }   // cross-origin: handled via its own CDP session
-            if (!sub) continue;
-            const fr = f.getBoundingClientRect();
-            visit(sub, dx + fr.left, dy + fr.top, (n = (n || 0) + 1), depth + 1);
-          }
-        };
-        visit(document, 0, 0, 0, 0);
-        return out;
-      })()`;
-    }
-    // Every mutating action settles before it returns, so the NEXT snapshot/get_text reads the DOM the
-    // action produced rather than the one it replaced. This is the fix for the silent corrupter: these
-    // three used to return with zero settle time.
-    function center(node) {
-      return { x: node.x + Math.max(1, Math.floor(node.w / 2)), y: node.y + Math.max(1, Math.floor(node.h / 2)) };
-    }
-    // Every input action below runs on a pinTab() channel: the tab it started on, or a refusal (see pinTab).
-    async function click(node, opts) { return clickOn(await pinTab(), node, opts); }
-    async function clickOn(c, node, opts) {
-      // opts.place (the tool layer's run path object): names the saved download so THIS run's fs.read opens it
-      const place = opts && typeof opts.place === 'function' ? opts.place : null;
-      const downloadCursor = downloads ? downloads.cursor() : 0;
-      const tabsBefore = new Set(pageSessions.keys());
-      const x = node.x + Math.max(1, Math.floor(node.w / 2));
-      const y = node.y + Math.max(1, Math.floor(node.h / 2));
-      await movePointer(c, { x, y }, 'none');
-      await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-      await inputPause(35, 90);
-      await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
-      await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      // Do not make every click ten seconds slower. A wait is justified only when Chromium proved this
-      // click started a download; then the terminal event plus an on-disk stat produce the receipt.
-      if (downloads && downloads.startedAfter(downloadCursor)) {
-        // the saved path (or the folder to check) as THIS run's fs.read resolves it (downloadClickReceipt)
-        return downloadClickReceipt(await downloads.waitAfter(downloadCursor, downloadWaitMs), { place, downloadDir });
-      }
-      /* A popup the page opened (window.open: a checkout, SSO, a PDF viewer) is adopted as a NEW tab, and switching is
-         never implicit - so "clicked" alone left the agent reading the old page, unaware the result was elsewhere. */
-      const sessions = tabSessions();
-      const opened = sessions.findIndex((sid, i) => i > 0 && !tabsBefore.has(sid));
-      if (opened > 0) {
-        const here = Math.max(0, sessions.indexOf(activeSession || openerSession));
-        return 'clicked\nThis click opened a NEW tab (index ' + opened + '). You are still on tab ' + here
-          + '; use browser.tab_select ' + opened + ' to read it (browser.tabs lists every tab).';
-      }
-      return 'clicked';
-    }
-    /* CLEAR + READ-BACK (2026-11-30: a customer on Windows 0.15.4, and GH #189's TikTok caption editor). type() inserts
-       at the caret its focusing click left, so 'new' into a field holding 'old' became 'oldnew' and the call still said
-       "typed" — the agent could neither replace a prefilled field nor see that it had not. `clear` selects the focused
-       field's whole content (select() for an input/textarea, a range over a contenteditable's editing host) so the
-       insert REPLACES it; an empty replacement deletes the selection with one Backspace. Every type then reads the
-       settled field back. Deep focus is followed through open shadow roots and same-origin frames; a cross-origin
-       frame is asked through its own adopted session. A disabled field takes no focus, so the click point names it. */
-    function fieldExpr(mode, pt) {
-      return `(() => {
-        const field = (el) => {
-          if (!el || el.nodeType !== 1) return null;
-          if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return el;
-          if (!el.isContentEditable) return null;
-          let h = el; while (h.parentElement && h.parentElement.isContentEditable) h = h.parentElement;
-          return h;
-        };
-        let el = document.activeElement, cross = false;
-        for (let i = 0; i < 12 && el; i++) {
-          if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
-          if (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME') break;
-          let d = null; try { d = el.contentDocument; } catch (e) { d = null; }
-          if (!d) { cross = true; el = null; break; }
-          el = d.activeElement;
-        }
-        let f = field(el);
-        const focused = !!f, pt = ${JSON.stringify(pt || null)};
-        if (!f && pt && !cross) {
-          let doc = document, x = pt.x, y = pt.y, hit = null;
-          for (let i = 0; i < 12; i++) {
-            hit = doc.elementFromPoint(x, y);
-            for (let j = 0; j < 8 && hit && hit.shadowRoot; j++) { const inner = hit.shadowRoot.elementFromPoint(x, y); if (!inner || inner === hit) break; hit = inner; }
-            if (!hit || (hit.tagName !== 'IFRAME' && hit.tagName !== 'FRAME')) break;
-            let d = null; try { d = hit.contentDocument; } catch (e) { d = null; }
-            if (!d) break;
-            const r = hit.getBoundingClientRect(); x -= r.left + hit.clientLeft; y -= r.top + hit.clientTop; doc = d;
-          }
-          f = field(hit) || (hit && hit.closest ? hit.closest('input,textarea') : null);
-        }
-        const out = { starnetField: 1, hasFocus: document.hasFocus(), cross, focused };
-        if (!f) return out;
-        const plain = f.tagName === 'INPUT' || f.tagName === 'TEXTAREA';
-        out.kind = plain ? f.tagName.toLowerCase() : 'editable';
-        out.disabled = plain && f.matches(':disabled');
-        out.readonly = plain && !!f.readOnly;
-        if (${JSON.stringify(mode)} === 'select' && focused && !out.disabled && !out.readonly) {
-          if (plain) f.select();
-          else {
-            const root = f.getRootNode(), sel = (root.getSelection && root.getSelection()) || f.ownerDocument.getSelection();
-            const r = f.ownerDocument.createRange(); r.selectNodeContents(f); sel.removeAllRanges(); sel.addRange(r);
-          }
-        }
-        const cps = Array.from(String(plain ? f.value : (f.innerText || '')));
-        out.length = cps.length;
-        if (plain && f.type === 'password') out.password = true;
-        else out.preview = cps.slice(0, 200).join('');
-        return out;
-      })()`;
-    }
-    // quiet (the read-back): any failure is "nothing to report"; otherwise a closed tab still fails the action
-    async function probeField(c, mode, pt, quiet) {
-      const ask = async (sid) => {
-        try {
-          const r = await c.send('Runtime.evaluate', { expression: fieldExpr(mode, sid === undefined ? pt : null), returnByValue: true }, sid, 5000);
-          const v = r && !r.exceptionDetails && r.result && r.result.value;
-          return v && v.starnetField === 1 ? v : null;
-        } catch (e) {
-          if (!quiet && e && (e.code === 'REF_TAB_CLOSED' || e.code === 'TARGET_DETACHED')) throw e;
-          return null;
-        }
-      };
-      const top = await ask(undefined);
-      // out-of-process frames belong to the ORIGINAL tab only (see collectNodes)
-      if (!top || !top.cross || (activeSession && activeSession !== openerSession)) return top;
-      for (const [sid] of frameSessions) {
-        const f = await ask(sid);
-        if (f && f.focused && f.hasFocus) return f;
-      }
-      return top;
-    }
-    function fieldLine(f, verb) {
-      if (!f || !f.kind) return '';
-      const what = (f.kind === 'editable' ? 'the editor ' : 'the field ') + verb + ' ' + f.length + ' character' + (f.length === 1 ? '' : 's');
-      if (f.password) return what + ' (a password field: its value is not shown)';
-      return what + (f.length > 200 ? ', the first 200 of them: ' : ': ')
-        + fenceExternal(JSON.stringify(f.preview), 'field value read back from the controlled browser');
-    }
-    async function type(node, text, opts) {
-      const clear = !!(opts && opts.clear);
-      const c = await pinTab();
-      await clickOn(c, node);   // the focusing click rides the SAME pin: one tab for the whole action
-      const chars = Array.from(String(text || ''));
-      let said = 'typed';
-      if (clear) {
-        const f = await probeField(c, 'select', center(node));
-        if (f && f.kind && (f.disabled || f.readonly)) {
-          return 'not typed: the field is ' + (f.disabled ? 'disabled' : 'read-only') + ', so nothing was cleared or typed\n' + fieldLine(f, 'still holds');
-        }
-        if (!f || !f.kind || !f.focused) {
-          return 'not typed: clicking that ref did not put the cursor in a text field, so nothing was cleared or typed. '
-            + 'Take a fresh browser.snapshot and target the input itself.';
-        }
-        if (!chars.length) {
-          for (const step of ['rawKeyDown', 'keyUp']) {
-            await c.send('Input.dispatchKeyEvent', { type: step, key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 });
-            if (step === 'rawKeyDown') await inputPause(25, 70);
-          }
-        }
-        said = chars.length ? 'typed (replacing what the field held)' : 'typed: cleared the field';
-      }
-      const paced = Math.min(chars.length, 40);
-      let at = 0;
-      try {
-        for (let i = 0; i < paced; i++) {
-          const take = Math.ceil((chars.length - at) / (paced - i));
-          await c.send('Input.insertText', { text: chars.slice(at, at + take).join('') });
-          at += take;
-          if (i + 1 < paced) await inputPause(25, 70);
-        }
-      } catch (e) {
-        // say how much of the text reached the tab it was meant for before that tab went away
-        if (e && (e.code === 'REF_TAB_CLOSED' || e.code === 'TARGET_DETACHED')) e.message = at + ' of ' + chars.length + ' characters were typed before the tab closed; ' + e.message;
-        throw e;
-      }
-      await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      const line = fieldLine(await probeField(c, 'read', null, true), 'now holds');
-      return line ? said + '\n' + line : said;
-    }
-    /* What a key press did, as the page shows it (plan 2.3b). The answer names only what was SEEN: the document
-       (a new page = a new timeOrigin), its address, whether the DOM changed, and where focus sits (followed through
-       open shadow roots and same-origin frames; `path` is a structural position used only to tell "same element"
-       from "another one", and is never shown). Page-authored words in the focus description are fenced. */
-    const PRESS_PROBE = `(() => {
-      const s = globalThis[${JSON.stringify(settleMarker)}];
-      let el = document.activeElement;
-      for (let i = 0; i < 12 && el; i++) {
-        if (el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
-        if (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME') break;
-        let d = null; try { d = el.contentDocument; } catch (e) { d = null; }
-        if (!d || !d.activeElement) break;
-        el = d.activeElement;
-      }
-      let focus = null, path = '';
-      if (el && el.nodeType === 1 && el !== document.body && el !== document.documentElement) {
-        const parts = [];
-        for (let n = el, i = 0; n && n.nodeType === 1 && i < 40; i++) {
-          const p = n.parentNode;
-          parts.push(n.tagName + ':' + (p && p.children ? Array.prototype.indexOf.call(p.children, n) : 0));
-          n = p && p.nodeType === 11 ? p.host : p;
-        }
-        path = parts.join('<');
-        const clip = (t) => String(t || '').replace(/\\s+/g, ' ').trim().slice(0, 80);
-        const label = clip(el.getAttribute('aria-label')) || clip(el.labels && el.labels[0] && el.labels[0].innerText)
-          || clip(el.getAttribute('placeholder')) || clip(el.getAttribute('name')) || clip(el.id)
-          || (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' ? '' : clip(el.innerText));
-        focus = { element: el.tagName.toLowerCase() + (el.getAttribute('type') ? '[type=' + clip(el.getAttribute('type')) + ']' : '')
-          + (el.getAttribute('role') ? '[role=' + clip(el.getAttribute('role')) + ']' : ''), label };
-      }
-      return { starnetPress: 1, href: String(location.href), t: performance.timeOrigin, n: s ? s.n : -1, focus, path };
+    const isolationCheckExpr = `(() => {
+      const s=${inputStateExpr};
+       if(!s)return {ready:false,error:'missing synthetic input state'};
+       const rd=Object.getOwnPropertyDescriptor(Element.prototype,'requestPointerLock');
+       const ed=Object.getOwnPropertyDescriptor(Document.prototype,'exitPointerLock');
+       const fd=Object.getOwnPropertyDescriptor(Element.prototype,'requestFullscreen');
+       const fe=Object.getOwnPropertyDescriptor(Document.prototype,'exitFullscreen');
+       const od=Object.getOwnPropertyDescriptor(globalThis,'open');
+      const kd=navigator.keyboard&&Object.getOwnPropertyDescriptor(navigator.keyboard,'lock');
+      const ku=navigator.keyboard&&Object.getOwnPropertyDescriptor(navigator.keyboard,'unlock');
+       const pointerReady=!!(s&&rd&&ed&&rd.value===s.requestPointerLock&&ed.value===s.exitPointerLock&&rd.writable===false&&ed.writable===false&&rd.configurable===false&&ed.configurable===false);
+       const fullscreenReady=!!(s&&fd&&fe&&fd.value===s.requestFullscreen&&fe.value===s.exitFullscreen&&fd.writable===false&&fe.writable===false&&fd.configurable===false&&fe.configurable===false);
+       const popupReady=(s&&s.allowPopups===true)?true:!!(s&&od&&od.value===s.blockedOpen&&od.writable===false&&od.configurable===false);
+       const keyboardReady=!navigator.keyboard||!!(kd&&ku&&kd.value===s.keyboardLock&&ku.value===s.keyboardUnlock&&kd.writable===false&&ku.writable===false&&kd.configurable===false&&ku.configurable===false);
+       const wakeReady=!navigator.wakeLock||navigator.wakeLock.request===s.wakeRequest;
+       const orientationReady=!globalThis.screen||!screen.orientation||(screen.orientation.lock===s.orientationLock&&screen.orientation.unlock===s.orientationUnlock);
+       return {ready:!!(s&&s.ready&&pointerReady&&fullscreenReady&&popupReady&&keyboardReady&&wakeReady&&orientationReady),error:s&&s.error||null};
     })()`;
-    async function pressProbe(c) {
-      try {
-        const r = await c.send('Runtime.evaluate', { expression: PRESS_PROBE, returnByValue: true }, undefined, 5000);
-        const v = r && !r.exceptionDetails && r.result && r.result.value;
-        return v && v.starnetPress === 1 ? v : null;
-      } catch (e) {
-        if (e && (e.code === 'REF_TAB_CLOSED' || e.code === 'TARGET_DETACHED')) throw e;
-        return null;
-      }
-    }
-    async function press(key) {
-      const plan = pressPlan(key == null || key === '' ? 'Enter' : key, deps.platform);
-      if (!plan.ok) return 'not pressed: ' + plan.reason + '. Nothing was sent to the page.';
-      const c = await pinTab();
-      const tabsBefore = new Set(pageSessions.keys());
-      const dialogBefore = dialog;
-      const before = await pressProbe(c);
-      const fieldBefore = before ? await probeField(c, 'read', null, true) : null;
-      /* A key handler that opens alert()/confirm() holds Chrome's acknowledgement of that key event until the dialog
-         is answered, so awaiting it would hang the call until the CDP timeout. Each event therefore races the
-         dialog: once one opens, the rest of the key-ups are still sent (queued behind the dialog, so no key stays
-         held) and the answer names the dialog. */
-      const dialogOpened = () => !!dialog && dialog !== dialogBefore;
-      const dialogLine = () => 'pressed ' + plan.label + '\nThe page opened a JavaScript ' + dialog.type
-        + ' dialog in answer to the key; it waits for an answer (browser.dialog accept or dismiss) and the page cannot be read until then.';
-      const sendRacing = async (ev) => {
-        let done = false, failed = null;
-        c.send('Input.dispatchKeyEvent', ev).then(() => { done = true; }, e => { done = true; failed = e; });
-        while (!done) { if (dialogOpened()) return false; await sleep(30); }
-        if (failed) throw failed;
-        return true;
-      };
-      const flushUps = () => { for (const ev of plan.ups) c.send('Input.dispatchKeyEvent', ev).catch(e => failNote('browser.press.key-up-behind-dialog', e)); };
-      for (const ev of plan.downs) if (!(await sendRacing(ev))) { flushUps(); return dialogLine(); }
-      await inputPause(25, 70);
-      for (let i = 0; i < plan.ups.length; i++) {
-        if (!(await sendRacing(plan.ups[i]))) {
-          for (const ev of plan.ups.slice(i + 1)) c.send('Input.dispatchKeyEvent', ev).catch(e => failNote('browser.press.key-up-behind-dialog', e));
-          return dialogLine();
-        }
-      }
-      const lines = ['pressed ' + plan.label];
-      if (dialogOpened()) return dialogLine();
-      // Enter/Escape routinely submit or dismiss, so a keypress gets a navigation-sized budget.
-      await waitForSettle(c, { budgetMs: settleNavBudgetMs });
-      if (dialogOpened()) return dialogLine();
-      const sessions = tabSessions();
-      const opened = sessions.findIndex((sid, i) => i > 0 && !tabsBefore.has(sid));
-      if (opened > 0) {
-        const here = Math.max(0, sessions.indexOf(activeSession || openerSession));
-        lines.push('This key opened a NEW tab (index ' + opened + '). You are still on tab ' + here + '; use browser.tab_select ' + opened + ' to read it.');
-      }
-      const after = await pressProbe(c);
-      // a page (or a bare CDP endpoint) that cannot be read: the answer claims nothing beyond the key itself
-      if (!before || !after) return lines.join('\n');
-      const seen = [];
-      const newDoc = after.t !== before.t;
-      if (newDoc) seen.push('a new page loaded' + (after.href !== before.href ? ' at another address' : ' (same address)'));
-      else if (after.href !== before.href) seen.push('the address changed without a new page loading');
-      // the settle marker's mutation count: markup only (a field's typed value is not markup; it is read back below)
-      else seen.push(before.n < 0 ? 'the address did not change' : after.n !== before.n ? 'the page markup changed' : 'the page markup did not change');
-      if (!newDoc) {
-        if (!after.focus) seen.push(before.focus ? 'focus left the element it was on (nothing is focused now)' : 'nothing is focused');
-        else seen.push(!before.focus ? 'focus moved onto an element' : after.path === before.path ? 'focus stayed on the same element' : 'focus moved to another element');
-      } else if (after.focus) seen.push('an element of the new page has focus');
-      lines.push('Seen after the key: ' + seen.join('; ') + '.');
-      const shown = {};
-      if (newDoc || after.href !== before.href) shown.address = after.href;
-      if (after.focus) shown.focus = after.focus;
-      if (Object.keys(shown).length) lines.push(fenceExternal(JSON.stringify(shown), 'page address and focused element read back from the controlled browser'));
-      if (!newDoc) {
-        const f = await probeField(c, 'read', null, true);
-        if (f && f.kind && f.focused) {
-          // "now holds" only when the SAME field's text changed; a field focus moved onto simply "holds"
-          const sameField = !!before.focus && after.path === before.path && !!fieldBefore && !!fieldBefore.kind && fieldBefore.focused;
-          const sameText = sameField && fieldBefore.length === f.length && fieldBefore.preview === f.preview;
-          lines.push(fieldLine(f, !sameField ? 'holds' : sameText ? 'still holds' : 'now holds'));
-        }
-      }
-      return lines.join('\n');
-    }
-    /* Hover is not a nicety: menus, tooltips and disclosure widgets render their real targets only on
-       mouseover, so without it whole navigations are unreachable from a snapshot. */
-    async function hover(node) {
-      const c = await pinTab();
-      const p = center(node);
-      await movePointer(c, p, 'none');
-      await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      return 'hovered';
-    }
-    /* HTML5 drag-and-drop needs intermediate move events — a press/release pair at two points is
-       ignored by every library that listens for dragover. */
-    async function drag(from, to) {
-      const c = await pinTab();
-      const a = center(from), b = center(to);
-      await movePointer(c, a, 'none');
-      await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: a.x, y: a.y, button: 'left', clickCount: 1 });
-      await inputPause(45, 100);
-      await movePointer(c, b, 'left');
-      await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b.x, y: b.y, button: 'left', clickCount: 1 });
-      await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      return 'dragged';
-    }
-    /* A <select> cannot be driven by synthetic clicks — the popup is native chrome, outside the page.
-       Set the value and fire the events a framework listens for. The agent supplies only a VALUE, never
-       code: it is embedded as a JS string literal, so no page script can be composed from tool input. */
-    async function selectOption(node, value) {
-      const c = await pinTab();
-      const p = center(node);
-      const lit = jsLiteral(value);
-      const r = await evalJS(`(() => {
-        const el = document.elementFromPoint(${p.x}, ${p.y});
-        const sel = el && (el.tagName === 'SELECT' ? el : el.closest && el.closest('select'));
-        if (!sel) return { ok: false, reason: 'no <select> at this ref' };
-        const want = ${lit};
-        const opts = Array.from(sel.options || []);
-        const hit = opts.find(o => o.value === want) || opts.find(o => (o.label || o.text || '').trim() === want);
-        if (!hit) return { ok: false, reason: 'no option matching ' + JSON.stringify(want), options: opts.slice(0, 40).map(o => o.value) };
-        sel.value = hit.value;
-        sel.dispatchEvent(new Event('input', { bubbles: true }));
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-        return { ok: true, value: hit.value, label: (hit.label || hit.text || '').trim() };
-      })()`, c);
-      await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      return r;
-    }
-    /* The viewport was pinned to the launch flag --window-size=1440,900, so mobile layouts and
-       responsive breakpoints were simply unreachable. */
-    async function viewport(width, height, opts) {
-      opts = opts || {};
-      const c = await page();
-      await c.send('Emulation.setDeviceMetricsOverride', {
-        width: Math.max(1, Math.round(Number(width) || 0)),
-        height: Math.max(1, Math.round(Number(height) || 0)),
-        deviceScaleFactor: Number(opts.scale) > 0 ? Number(opts.scale) : 1,
-        mobile: opts.mobile === true
-      });
-      await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      return Math.round(Number(width) || 0) + 'x' + Math.round(Number(height) || 0);
-    }
-    /* PDF — Page.printToPDF renders the CURRENT document (whole page, not the viewport crop a
-       screenshot gives). It can legitimately take longer than an ordinary command on a long page, so
-       it gets the navigation-class budget. Headed Chrome builds that refuse the command reject the
-       CDP call; the caller reports that honestly rather than synthesizing an empty file. */
-    async function pdf(opts) {
-      opts = opts || {};
-      const c = await page();
-      const r = await c.send('Page.printToPDF', { printBackground: true, landscape: opts.landscape === true }, undefined, navTimeoutMs);
-      return (r && r.data) || '';
-    }
-    /* Fetch.enable's patterns pre-filter by resource type, so only requests of BLOCKED kinds ever
-       pause — everything else flows with zero interception overhead. Session-scoped, hence the walk
-       over every known tab session; disabling walks the same set so no background tab keeps blocking. */
-    async function applyIntercept(c) {
-      for (const sid of tabSessions()) {
-        const sessionId = sid === null ? undefined : sid;
-        try {
-          if (!interceptKinds.length) await c.send('Fetch.disable', {}, sessionId);
-          else await c.send('Fetch.enable', { patterns: interceptKinds.map(k => ({ urlPattern: '*', resourceType: INTERCEPT_TYPES[k], requestStage: 'Request' })) }, sessionId);
-        } catch (_) {}
-      }
-    }
-    async function intercept(kinds) {
-      const list = (Array.isArray(kinds) ? kinds : []).map(k => String(k || '').trim().toLowerCase()).filter(Boolean);
-      const bad = list.filter(k => !INTERCEPT_TYPES[k]);
-      if (bad.length) throw new Error('browser.intercept: unknown kind(s): ' + bad.join(', ') + ' (supported: ' + Object.keys(INTERCEPT_TYPES).join(', ') + ')');
-      interceptKinds = Array.from(new Set(list));
-      await applyIntercept(await page());
-      return interceptKinds.slice();
-    }
-    /* EMULATION. Overrides are all-or-nothing per call for the fields given; reset returns an owned
-       browser to its station identity (not Chromium's HeadlessChrome default). Attached Chrome still
-       clears to its real identity because stationIdentity is intentionally never created there. */
-    async function applyEmulation(c) {
-      const e = emulation;
-      if (!e) {
-        try {
-          if (attachPort === null && !headed) await c.send('Emulation.setDeviceMetricsOverride', stationMetrics);
-          else await c.send('Emulation.clearDeviceMetricsOverride', {});
-        } catch (_) {}
-        try { await c.send('Emulation.setTouchEmulationEnabled', { enabled: false }); } catch (_) {}
-        try { await c.send('Emulation.setUserAgentOverride', stationIdentity || { userAgent: '' }); } catch (_) {}
-        try { await c.send('Emulation.setLocaleOverride', {}); } catch (_) {}
-        try { await c.send('Emulation.setTimezoneOverride', { timezoneId: '' }); } catch (_) {}
-        return;
-      }
-      if (e.width && e.height) await c.send('Emulation.setDeviceMetricsOverride', { width: e.width, height: e.height, deviceScaleFactor: e.scale || 1, mobile: e.mobile === true });
-      if (e.touch != null) { try { await c.send('Emulation.setTouchEmulationEnabled', { enabled: e.touch === true }); } catch (_) {} }
-      if (e.userAgent || e.locale) await c.send('Emulation.setUserAgentOverride', Object.assign({ userAgent: e.userAgent || '' }, e.locale ? { acceptLanguage: e.locale } : {}));
-      if (e.locale) { try { await c.send('Emulation.setLocaleOverride', { locale: e.locale }); } catch (_) {} }
-      if (e.timezone) await c.send('Emulation.setTimezoneOverride', { timezoneId: e.timezone });
-    }
-    async function emulate(next) {
-      emulation = next || null;
-      const c = await page();
-      await applyEmulation(c);
-      await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      return emulation ? Object.assign({}, emulation) : null;
-    }
-    /* INSPECT — the bounded half of "page eval".
-       The audit's real complaint about the loopback-only eval gate was concrete: no computed style, no
-       data-* attributes, no shadow DOM. Those are READS, and they do not need arbitrary code. This
-       returns them as structured data from a FIXED expression, so it is available on any page with no
-       eval gate at all - and it can never reach cookies or storage, which is where the risk actually
-       lives. */
-    async function inspect(node) {
-      const p = center(node);
-      return evalJS(`(() => {
-        const el = document.elementFromPoint(${p.x}, ${p.y});
-        if (!el) return { ok: false, reason: 'nothing at this ref (take a fresh browser.snapshot)' };
-        const cs = getComputedStyle(el);
-        const want = ['display','visibility','opacity','position','color','backgroundColor','fontSize',
-          'fontWeight','width','height','zIndex','overflow','pointerEvents','cursor','textAlign','border'];
-        const styles = {}; for (const k of want) styles[k] = cs[k];
-        const attrs = {}; for (const a of el.attributes) attrs[a.name] = String(a.value).slice(0, 300);
-        const data = {}; for (const k of Object.keys(el.dataset || {})) data[k] = String(el.dataset[k]).slice(0, 300);
-        const r = el.getBoundingClientRect();
-        // Shadow DOM is the other thing the gate cost us; expose its interactive contents, not a handle.
-        let shadow = null;
-        if (el.shadowRoot) {
-          shadow = Array.from(el.shadowRoot.querySelectorAll('a,button,input,textarea,select'))
-            .slice(0, 20).map(x => ({ tag: x.tagName.toLowerCase(), type: x.type || '', text: (x.innerText || x.value || '').trim().slice(0, 80) }));
-        }
-        return { ok: true, tag: el.tagName.toLowerCase(),
-          role: el.getAttribute('role') || '', text: (el.innerText || el.value || '').trim().slice(0, 400),
-          disabled: !!el.disabled, checked: el.checked === undefined ? null : !!el.checked,
-          box: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) },
-          styles, attrs, data, shadow };
-      })()`);
-    }
-    /* PUBLIC PAGE EVAL — allowed only while the EPHEMERAL profile is in use.
-       Keeping the loopback-only gate forever costs real capability, but lifting it outright is not
-       safe either: browser.login puts REAL signed-in sessions in the persistent profile, so arbitrary
-       eval there plus web_request is an account-takeover primitive on a prompt-injected run. The
-       honest line is not "eval is dangerous" - it is "eval is dangerous WHERE THE CREDENTIALS ARE".
-       So the driver reports which profile is live and the session refuses accordingly.
-       Results come back JSON-serialized: an object graph (a Window, a DOM node) would either blow up
-       CDP serialization or hand the model a reference it cannot use. */
-    async function evalPublic(expression) {
-      const lit = jsLiteral(String(expression == null ? '' : expression));
-      const r = await evalJS(`(() => {
-        try {
-          const v = (0, eval)(${lit});
-          if (v === undefined) return { ok: true, value: '(undefined)' };
-          try { return { ok: true, value: JSON.stringify(v) === undefined ? String(v) : JSON.parse(JSON.stringify(v)) }; }
-          catch (e) { return { ok: true, value: String(v) }; }
-        } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
-      })()`);
-      return r;
-    }
-    /* Tab 0 is always the ORIGINAL target (sessionId null); adopted tabs follow in the order they
-       appeared. Switching is explicit and never implicit — a multi-target driver's worst failure is
-       silently reading the wrong DOM, so nothing moves the agent between tabs on its own. */
-    function tabSessions() { return [openerSession].concat(Array.from(pageSessions.keys())); }
-    /* Popup adoption is delivered by Target.attachedToTarget, not by a page mutation. Callers that
-       must act on a newly opened tab need a bounded observation of that event; repeatedly sampling
-       tabs() guesses at scheduler speed and becomes flaky when the full QA suite is loading Chromium.
-       This resolves on the actual state transition and returns false on timeout, so a missing popup is
-       still an honest failure rather than an ever-widening sleep. */
-    async function waitForTabCount(count, budgetMs) {
-      const wanted = Math.max(1, Math.floor(Number(count) || 1));
-      const budget = Math.max(250, Math.min(WAIT_MAX_MS, Number(budgetMs || WAIT_DEFAULT_MS)));
-      if (tabSessions().length >= wanted) return true;
-      return await new Promise(resolve => {
-        let timer = null, done = false;
-        const finish = ok => {
-          if (done) return;
-          done = true;
-          tabWaiters.delete(wake);
-          if (timer) clearTimeout(timer);
-          resolve(ok);
-        };
-        const wake = () => {
-          if (tabSessions().length >= wanted) finish(true);
-        };
-        tabWaiters.add(wake);
-        timer = setTimeout(() => finish(tabSessions().length >= wanted), budget);
-        wake();
-      });
-    }
-    async function tabs() {
-      const c = await page();
-      const out = [];
-      const sessions = tabSessions();
-      for (let i = 0; i < sessions.length; i++) {
-        const sid = sessions[i];
-        const info = await evalIn(c, '({ url: location.href, title: document.title })', sid === null ? undefined : sid);
-        out.push({
-          index: i,
-          url: (info && info.url) || '(unknown)',
-          title: (info && info.title) || '',
-          active: (activeSession || openerSession || null) === sid
-        });
-      }
-      return out;
-    }
-    async function selectTab(index) {
-      const sessions = tabSessions();
-      const i = Number(index);
-      if (!Number.isInteger(i) || i < 0 || i >= sessions.length) throw new Error('no such tab: ' + index + ' (there are ' + sessions.length + ')');
-      /* Tab 0 is selected as null ("whatever tab 0 is"), never by its session id: openerLost only clears a selection
-         of the PROMOTED tab, so a stored opener id outlived its tab and wedged the driver on a dead session (every
-         navigate "Session with given id not found", tabs() with no active tab, snapshot reading as an empty page). */
-      activeSession = i === 0 ? null : sessions[i];
-      const c = await page();
-      /* Intercept and emulation are session-scoped in CDP but run-scoped in intent: a tab adopted
-         after they were set (a popup, a target=_blank checkout) has neither. Re-applying on focus is
-         what keeps "block images" true on the tab the agent is actually driving. */
-      if (interceptKinds.length) { try { await applyIntercept(c); } catch (_) {} }
-      if (emulation) { try { await applyEmulation(c); } catch (_) {} }
-      await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      return (await evalIn(c, 'location.href')) || '(unknown)';
-    }
-    async function closeTab(index) {
-      const sessions = tabSessions();
-      const i = Number(index);
-      if (i === 0) throw new Error('the first tab cannot be closed');
-      if (!Number.isInteger(i) || i < 0 || i >= sessions.length) throw new Error('no such tab: ' + index);
-      const sid = sessions[i];
-      const targetId = pageSessions.get(sid);
-      pageSessions.delete(sid);
-      if (activeSession === sid) { activeSession = null; tabEpoch++; }   // never leave the driver on a dead session (nor its refs aimed at tab 0)
-      const c = await connect();
-      if (targetId) { try { await c.send('Target.closeTarget', { targetId }); } catch (_) {} }
-      return 'closed tab ' + i;
-    }
-    async function forward() {
-      await evalJS('history.forward()');
-      await waitForSettle(await page(), { budgetMs: settleNavBudgetMs, fallbackMs: 500 });
-      return evalJS('location.href');
-    }
-    /* #104: click a control with the file chooser intercepted, and answer with the input the PAGE opened (a backend node id),
-       or null when the click opened none (browser-upload.js clickForChooser). The chooser stays intercepted only for this
-       click: no dialog shows, and a later real click behaves as usual. THE GRACE covers a page whose handler opens the
-       chooser after a tick, and a loaded box where Chrome's event trails the click's own answer: only a control that
-       opens nothing waits it out. ONE CLICK PER TAB: interception is the tab's, so a second upload clicking on the same
-       tab would turn it off under the first; it is refused, and uploads on other tabs do not touch each other. */
-    const CHOOSER_GRACE_MS = 2000;
-    const chooserBoundMs = Math.min(timeoutMs, Math.max(8000, settleActionBudgetMs + 5000));
-    function pageFileChooser(pinned, node) {
-      const key = pinned.sid || '';
-      if (chooserWaits.has(key)) throw Object.assign(new Error('another browser.upload is clicking on this tab; no file was selected. Try again when it has finished'), { notClicked: true });
-      return require('./browser-upload.js').clickForChooser({ cdp: pinned, node, click: clickOn, graceMs: CHOOSER_GRACE_MS, boundMs: chooserBoundMs,
-        listen: handlers => { chooserWaits.set(key, handlers); return () => { chooserWaits.delete(key); }; } });
-    }
-    // #104: the pinned tab owns selection and its readback; never guess remote upload completion.
-    // a page's own answer about its document is bounded: a busy renderer answers nothing, and "unknown" is the answer then
-    const DOC_READ_MS = Math.min(2000, timeoutMs);
-    async function upload(node, absPaths, expectedFiles) {
-      const pinned = await pinTab();
-      /* THE PAGE THE FILES GO INTO (review round 6): its main frame's loaderId, read BEFORE the hand-off (a form that
-         submits on change navigates during it). Every new document gets a new loaderId, so the tool layer can tell
-         when this page is gone and drop the staged copies it was handed (uploadDocAlive). Bounded (DOC_READ_MS): a page
-         that cannot say is a page this driver cannot name, and its copy lives only until the reply ends. */
-      let doc = null;
-      try {
-        const t = await pinned.send('Page.getFrameTree', {}, undefined, DOC_READ_MS);
-        const f = t && t.frameTree && t.frameTree.frame;
-        if (f && f.loaderId) doc = { sid: pinned.sid || null, loader: String(f.loaderId) };
-      } catch (e) { failNote('browser.upload.doc', e); }
-      try {
-        const receipt = await require('./browser-upload.js').selectFiles({ cdp: pinned, node, paths: absPaths, expected: expectedFiles, openChooser: pageFileChooser, requestsSeen: () => requestsStarted,
-          settle: c => waitForSettle(c, { budgetMs: settleActionBudgetMs }) });
-        return doc ? Object.assign({}, receipt, { doc }) : receipt;
-      } catch (e) {
-        // a failed hand-off still names its page, so the tool can empty that page's inputs before it drops the copies (m1)
-        if (doc && e && typeof e === 'object') e.uploadDoc = doc;
-        throw e;
-      }
-    }
-    // cancel a selection (hand the input an empty FileList) when the staged copy changed around the hand-off
-    async function clearUpload(node) { return require('./browser-upload.js').clearFiles({ cdp: await pinTab(), node }); }
-    /* the page an upload went into (upload's doc): true while it is still that tab's document; false once it navigated
-       or its tab or browser is gone; null when it cannot be told in time. ROBUST (review round 7 minor 4; P1 keeps a
-       copy while its page lives, so a wrong "gone" deletes a file the person is about to submit): the browser's own
-       facts first (the browser alive, the tab's session open, the main document Chrome last reported for that tab:
-       mainLoaders), and only when no event has spoken, the page's renderer, bounded (DOC_READ_MS). A timeout or any
-       other failure to read is null, never false. */
-    async function uploadDocAlive(doc) {
-      if (!doc || !doc.loader) return null;
-      if (!cdp || !alive()) return false;
-      const sid = doc.sid || undefined;
-      if (sid ? (sid !== openerSession && !pageSessions.has(sid)) : pageLost) return false;   // its tab closed
-      const shown = mainLoaders.get(sid || '');
-      if (shown) return shown === String(doc.loader);
-      let t;
-      try { t = await cdp.send('Page.getFrameTree', {}, sid, DOC_READ_MS); }
-      catch (e) {
-        const m = String((e && e.message) || '');
-        if (TARGET_GONE.test(m) || /CDP connection closed/.test(m)) return false;
-        failNote('browser.upload.doc-alive', e);
-        return null;
-      }
-      const f = t && t.frameTree && t.frameTree.frame;
-      return f && f.loaderId ? String(f.loaderId) === String(doc.loader) : null;
-    }
-    // empty every file input of that page holding one of `paths` (by the File's own path: DOM.getFileInfo), whatever
-    // ref, scroll or layout it has now, and only while it still holds those very Files (Codex A3-LIFE-01). opts.signal:
-    // the registry stopped waiting, so nothing is changed after it. -> { cleared, gone? }
-    async function clearStagedInputs(doc, paths, opts) {
-      const Up = require('./browser-upload.js');
-      const signal = opts && opts.signal;
-      if (!doc) return Up.clearFilesHolding({ cdp: await pinTab(), paths, caseless: process.platform === 'win32', signal });
-      if (await uploadDocAlive(doc) === false) return { cleared: 0, gone: true };   // that page is gone: no input of it is left
-      const sid = doc.sid || undefined;
-      return Up.clearFilesHolding({ cdp: { send: (m, p) => cdp.send(m, p, sid) }, paths, caseless: process.platform === 'win32', signal });
-    }
-    async function testInput(action) {
-      const a = Object.assign({}, action || {});
-      const c = await page();
-      const kind = String(a.action || '');
-      const code = String(a.key || a.code || '');
-      const key = code.indexOf('Key') === 0 ? code.slice(3).toLowerCase()
-        : code.indexOf('Digit') === 0 ? code.slice(5) : (code || '');
-      if (kind === 'key_down' || kind === 'key_up') {
-        await c.send('Input.dispatchKeyEvent', { type: kind === 'key_down' ? 'keyDown' : 'keyUp', key, code });
-        return kind + ' ' + code;
-      }
-      if (kind === 'key_press') {
-        await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code });
-        await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code });
-        if (/^Escape$/i.test(code || key)) await evalJS('document.exitPointerLock()');
-        return 'key_press ' + code;
-      }
-      const x = Number(a.x) || 0, y = Number(a.y) || 0;
-      const button = String(a.button || 'left');
-      if (kind === 'mouse_move' && (a.dx != null || a.dy != null)) {
-        // Pointer lock is emulated, so synthesize relative motion in the page realm. The game
-        // receives movementX/Y while no platform cursor exists to confine or warp.
-        const dx = Number(a.dx) || 0, dy = Number(a.dy) || 0;
-        await evalJS(`(() => {
-          const s=${inputStateExpr};
-          if(!s||!s.ready) throw new Error('synthetic input isolation is not active');
-          const e=new MouseEvent('mousemove',{bubbles:true,clientX:${JSON.stringify(x)},clientY:${JSON.stringify(y)}});
-          Object.defineProperty(e,'movementX',{value:${JSON.stringify(dx)}});
-          Object.defineProperty(e,'movementY',{value:${JSON.stringify(dy)}});
-          (s.pointer||document).dispatchEvent(e);
-        })()`);
-        return 'mouse_move relative ' + dx + ',' + dy;
-      }
-      if (kind === 'mouse_move') {
-        await c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y, button: 'none' });
-        return 'mouse_move ' + x + ',' + y;
-      }
-      if (kind === 'mouse_down' || kind === 'mouse_up') {
-        await c.send('Input.dispatchMouseEvent', { type: kind === 'mouse_down' ? 'mousePressed' : 'mouseReleased', x, y, button, clickCount: 1 });
-        return kind + ' ' + button;
-      }
-      if (kind === 'click') {
-        await c.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button, clickCount: 1 });
-        await c.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button, clickCount: 1 });
-        return 'click ' + x + ',' + y;
-      }
-      throw new Error('unsupported synthetic browser input action: ' + kind);
-    }
-    async function testEval(expression) { return evalJS(String(expression || '')); }
-    async function testState(selector) {
-      const sel = selector == null ? 'null' : JSON.stringify(String(selector));
-      return evalJS(`(() => {
-        const s=${inputStateExpr};
-        const q=${sel}; const el=q?document.querySelector(q):null;
-        let element=null;
-        if(q){
-          const r=el&&el.getBoundingClientRect();
-          element={exists:!!el,tag:el&&el.tagName||null,text:el&&String(el.innerText||el.textContent||'').trim().slice(0,4000),value:el&&'value'in el?String(el.value).slice(0,1000):null,visible:!!(r&&r.width>0&&r.height>0),className:el&&String(el.className||'').slice(0,1000)};
-        }
-        return {url:location.href,title:document.title,syntheticReady:!!(s&&s.ready),popupBlocked:!!(s&&s.popupBlocked),pointerLockTag:document.pointerLockElement&&document.pointerLockElement.tagName||null,element};
-      })()`);
-    }
-    // Scrolling is what triggers lazy-load / infinite-scroll, so it settles too — otherwise the very
-    // content the scroll was meant to reveal is missing from the next snapshot.
-    async function scroll(x, y) {
-      const c = await pinTab();
-      const totalX = Number(x) || 0, totalY = Number(y) || 0;
-      const steps = inputBetween(3, 6);
-      let sentX = 0, sentY = 0;
-      for (let i = 1; i <= steps; i++) {
-        const nextX = Math.round(totalX * i / steps), nextY = Math.round(totalY * i / steps);
-        await c.send('Input.dispatchMouseEvent', {
-          type: 'mouseWheel', x: pointer.x, y: pointer.y,
-          deltaX: nextX - sentX, deltaY: nextY - sentY
-        });
-        sentX = nextX; sentY = nextY;
-        if (i < steps) await inputPause(20, 55);
-      }
-      await waitForSettle(c, { budgetMs: settleActionBudgetMs });
-      return 'scrolled';
-    }
-    async function back() {
-      await evalJS('history.back()');
-      await waitForSettle(await page(), { budgetMs: settleNavBudgetMs, fallbackMs: 500 });
-      return evalJS('location.href');
-    }
-    async function getText(selector) {
-      const sel = selector ? jsLiteral(String(selector)) : 'null';
-      // Same-origin frames are appended for the same reason snapshot walks them: their content is
-      // invisible to a top-document read even though the agent can see it on screen.
-      const expr = `(() => {
-        const pick = doc => { const el = ${sel} ? doc.querySelector(${sel}) : doc.body; return (el && (el.innerText || el.textContent) || '').replace(/\\s+\\n/g, '\\n').trim(); };
-        const parts = [pick(document)];
-        let n = 0;
-        for (const f of document.querySelectorAll('iframe,frame')) {
-          let sub = null;
-          try { sub = f.contentDocument; } catch (e) { sub = null; }
-          if (!sub) continue;
-          const t = pick(sub);
-          if (t) parts.push('\\n--- frame ' + (++n) + ' ---\\n' + t);
-        }
-        return parts.join('').trim();
-      })()`;
-      const c = await page();
-      const parts = [String((await evalIn(c, expr)) || '')];
-      // Read adopted iframes too. A consent wall, a payment form or an SSO login is routinely the
-      // ONLY meaningful text on the page and lives entirely inside a frame — reading just the top
-      // document returns an empty-looking page and the agent concludes there is nothing there.
-      let frameNo = 0;
-      for (const [sid] of frameSessions) {
-        frameNo++;
-        const t = String((await evalIn(c, expr, sid)) || '').trim();
-        if (t) parts.push('\n--- frame ' + frameNo + ' ---\n' + t);
-      }
-      return parts.join('').trim();
-    }
-    async function challengeStatus() {
-      // password/otp: does a VISIBLE sign-in or one-time-code field sit on this page? (STEP-IN hint only — booleans,
-      // never a field value.)
-      const pageState = await evalJS(`(() => {
-        const vis = el => { try { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; } catch (e) { return false; } };
-        const any = sel => { try { return Array.prototype.some.call(document.querySelectorAll(sel), vis); } catch (e) { return false; } };
-        return {
-          title: String(document.title || '').slice(0, 300),
-          text: String(document.body && (document.body.innerText || document.body.textContent) || '').trim().slice(0, 1200),
-          password: any('input[type=password]'),
-          otp: any('input[autocomplete="one-time-code"],input[name*="otp" i],input[id*="otp" i],input[name*="totp" i],input[name*="2fa" i]')
-        };
-      })()`);
-      const detected = Challenge.detectChallenge(pageState || {});
-      const auth = Challenge.detectAuthWall(pageState || {});
-      return Object.assign({ title: pageState && pageState.title || '', authWall: auth.wall, authSignal: auth.signal }, detected);
-    }
-    async function readConsoleLog() {
-      const c = await page();
-      const sessionKey = activeSession || openerSession || '__root__';
-      if (!runtimeConsoleSessions.has(sessionKey)) {
-        await c.send('Runtime.enable', {});
-        runtimeConsoleSessions.add(sessionKey);
-        // Runtime.enable flushes buffered console entries asynchronously. Give that bounded protocol
-        // delivery one turn before reading the local ring.
-        await sleep(20);
-      }
-      return consoleLog.slice();
-    }
-
-    /* waitFor — poll a NAMED condition until it holds or the budget expires.
-
-       This is the piece that was missing. Every action already auto-settles, but settling answers "has the
-       page stopped changing", not "has the thing I am waiting for happened". A result list that arrives
-       800ms after an XHR, a spinner that clears, a redirect that lands — the agent's only previous options
-       were to re-snapshot in a loop or guess a sleep, and a guessed sleep is why agent browsing is flaky.
-
-       The predicate is BUILT HERE from structured parameters and every model-supplied string goes through
-       jsLiteral. The model never supplies the expression — browser.eval is the deliberate, profile-gated
-       door for that, and this must not become a second one that bypasses its credential check.
-
-       Returns {ok, hit, ms, url, error} and NEVER throws on a timeout: "the condition did not become true"
-       is a real, useful answer that the agent must be able to act on, not a tool failure. */
-    async function waitFor(cond, budgetMs) {
-      cond = cond || {};
-      const sel = cond.selector ? jsLiteral(String(cond.selector)) : null;
-      const txt = cond.text != null && cond.text !== '' ? jsLiteral(String(cond.text)) : null;
-      const inUrl = cond.urlContains ? jsLiteral(String(cond.urlContains)) : null;
-      const gone = cond.gone === true;
-      if (!sel && !txt && !inUrl) throw new Error('browser.wait needs one of: selector, text, urlContains');
-      /* A "visible" element is not merely present: a display:none node, a zero-box node and a node inside a
-         collapsed parent all match querySelector while being invisible to the user. Waiting for presence
-         alone is how an agent proceeds into a still-hidden dialog. offsetParent covers the display chain;
-         the rect check covers the zero-size case. */
-      const expr = `(() => {
-        try {
-          const vis = el => {
-            if (!el) return false;
-            const r = el.getBoundingClientRect();
-            if (!r || (r.width <= 0 && r.height <= 0)) return false;
-            const s = window.getComputedStyle ? getComputedStyle(el) : null;
-            if (s && (s.visibility === 'hidden' || s.display === 'none' || s.opacity === '0')) return false;
-            return el.offsetParent !== null || (s && s.position === 'fixed');
-          };
-          let hit = true;
-          ${sel ? `hit = hit && Array.prototype.some.call(document.querySelectorAll(${sel}), vis);` : ''}
-          ${txt ? `hit = hit && ((document.body ? (document.body.innerText || '') : '').indexOf(${txt}) >= 0);` : ''}
-          ${inUrl ? `hit = hit && (location.href.indexOf(${inUrl}) >= 0);` : ''}
-          return { ok: true, hit: ${gone ? '!hit' : 'hit'}, url: location.href };
-        } catch (e) { return { ok: false, error: String(e && e.message || e) }; }
-      })()`;
-      const budget = Math.max(250, Math.min(WAIT_MAX_MS, Number(budgetMs || WAIT_DEFAULT_MS)));
-      // Timer, not a clock read — the determinism law bans ambient time in backend logic, and elapsed
-      // time is reported from the poll count so the number stays honest without reading a clock.
-      let expired = false;
-      const timer = setTimeout(() => { expired = true; }, budget);
-      let polls = 0;
-      try {
-        for (;;) {
-          const c = await page();
-          let probe = null;
-          try {
-            const r = await c.send('Runtime.evaluate', { expression: expr, returnByValue: true });
-            probe = r && r.result && r.result.value;
-          } catch (e) { probe = null; }
-          // A THROWN predicate is a bad selector, not a false condition. Saying so immediately beats
-          // burning the whole budget and then reporting a timeout the agent would misread as "not there".
-          if (probe && probe.ok === false) return { ok: false, hit: false, ms: polls * WAIT_POLL_MS, error: probe.error };
-          if (probe && probe.hit === true) return { ok: true, hit: true, ms: polls * WAIT_POLL_MS, url: probe.url || '' };
-          if (expired) return { ok: true, hit: false, ms: budget, url: (probe && probe.url) || '', timedOut: true };
-          polls++;
-          await sleep(WAIT_POLL_MS);
-        }
-      } finally { clearTimeout(timer); }
-    }
-    async function handleDialog(action, promptText) {
-      const c = await page();
-      await c.send('Page.handleJavaScriptDialog', { accept: action !== 'dismiss', promptText: promptText || '' });
-      const d = dialog; dialog = null; return d || { type: 'none', message: '' };
-    }
-    async function screenshot() {
-      const c = await page();
-      const r = await c.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-      return r.data || '';
-    }
-    /* STEP-IN SURFACE (2026-09-29). While the Commander holds the wheel, THIS browser — same process, same page,
-       same profile — is streamed into a docked station window and driven by the Commander's own pointer and keys.
-       Frames go to the handoff host (sidecar/browser-handoff.js) and from there only to the station page; nothing
-       here ever returns page pixels or keystrokes to a tool result. Input is CDP Input.* on the page session, the
-       same synthetic path browser.test_input uses: it never touches the operating system's real cursor or keyboard.
-
-       WHY A CAPTURE LOOP AND NOT Page.startScreencast (measured 2026-09-29): in headless=new the screencast mixes
-       frames of the EMULATED 1440x900 viewport with frames of the hidden window's real content area (1424x749),
-       each labelled with its own size — so a click mapped off one frame lands somewhere else on the next.
-       Page.captureScreenshot always renders the emulated viewport, i.e. the exact CSS space Input.* coordinates
-       live in. The loop is fast right after the Commander acts and backs off when the page is still, and an
-       unchanged picture is never re-sent. */
-    const CAST_FAST_MS = 140, CAST_IDLE_MS = 700, CAST_IDLE_AFTER = 12;
-    let castOn = false, castHandler = null, castGen = 0, castKick = null, castSame = 0;
-    /* the generation the screencast was LAST started for. The frame listener below is attached once per connection and
-       outlives every start, so it must read the CURRENT generation, never one it captured (release review 2026-09-30:
-       it kept the first start's, so after any restart every screencast frame was dropped and the view fell back to the
-       slow capture loop — the "laggy" picture again). */
-    let castLiveGen = 0;
-    async function castSize(c) {
-      try {
-        const m = await c.send('Page.getLayoutMetrics', {});
-        const v = (m && (m.cssVisualViewport || m.visualViewport)) || {};
-        if (v.clientWidth > 0 && v.clientHeight > 0) return { width: Math.round(v.clientWidth), height: Math.round(v.clientHeight) };
-      } catch (e) { failNote('browser.cast-size', e); }
-      return { width: stationMetrics.width, height: stationMetrics.height };
-    }
-    /* SCREENCAST FIRST (2026-09-30, Andrew: the in-app browser was "SUPER laggy"). The capture loop above polls a
-       full screenshot every 140-700 ms. Chrome's screencast PUSHES a frame whenever the page repaints (up to the
-       display rate, nothing while still), which is what makes a streamed browser feel live. Each frame carries its
-       own CSS size, and — the headless=new trap measured above — a frame whose size is not the page viewport's is
-       dropped, never shown with the wrong geometry. If no usable frame arrives, the capture loop takes over. */
-    let castRoot = null, castSession, castMode = null, castExpect = null, castGood = 0, castWatch = null;
-    const castTarget = () => activeSession || openerSession || undefined;
-    async function startScreencast(c, gen) {
-      const root = c.__cdp;
-      if (castRoot !== root) {
-        castRoot = root;
-        root.on('Page.screencastFrame', (p, sid) => {
-          // ACK every frame on the session that sent it, or Chrome stops sending
-          root.send('Page.screencastFrameAck', { sessionId: p.sessionId }, sid).catch(swallow('browser.cast-ack'));
-          if (!castOn || castMode !== 'screencast' || castLiveGen !== castGen || (sid || undefined) !== castSession) return;
-          const m = p.metadata || {};
-          const w = Math.round(m.deviceWidth || 0), h = Math.round(m.deviceHeight || 0);
-          if (!(w > 0 && h > 0) || !p.data) return;
-          if (castExpect && (Math.abs(w - castExpect.width) > 2 || Math.abs(h - castExpect.height) > 2)) return;
-          castGood++;
-          try { if (castHandler) castHandler({ data: p.data, mime: 'image/jpeg', width: w, height: h }); } catch (e) { failNote('browser.cast-frame', e); }
-        });
-      }
-      castLiveGen = gen;
-      castSession = castTarget();
-      castExpect = await castSize(c);
-      await root.send('Page.startScreencast', { format: 'jpeg', quality: 70, maxWidth: castExpect.width, maxHeight: castExpect.height, everyNthFrame: 1 }, castSession);
-    }
-    async function stopScreencast() {
-      if (castWatch) { clearInterval(castWatch); castWatch = null; }
-      if (castMode !== 'screencast' || !castRoot) return;
-      try { await castRoot.send('Page.stopScreencast', {}, castSession); } catch (e) { failNote('browser.cast-stop', e); }
-    }
-    /* A MINIMIZED STATION WINDOW IS A DEAD PICTURE (Andrew 2026-10-02: "I can't interact with the browser whatsoever from
-       the built in browser, I have to manually 'show window' and then I can control it"). Measured: with the station's
-       Chrome window minimized the page is hidden and renders nothing — the in-app picture sat at 0 frames/s while the
-       Commander's clicks and keys DID land, so the BROWSER window looked like a frozen mirror; SHOW WINDOW un-minimized
-       it, which is why it then "worked". While the in-app picture is in use (a stream runs, or the Commander clicks into
-       it) a minimized window is put back to normal — Windows keeps it behind the active app (no focus steal) and it
-       renders again. Only our own headed window; never an attached browser. */
-    let keepShownBusy = false;
-    async function keepWindowShown() {
-      // only over the connection that is already open: this must NEVER start (revive) a browser the Commander closed
-      if (!headed || attachPort !== null || keepShownBusy || !cdp || cdp.closed || procExited) return false;
-      keepShownBusy = true;
-      try {
-        const c = cdp, sid = activeSession || openerSession || undefined;
-        const w = await c.send('Browser.getWindowForTarget', {}, sid);
-        if (w && w.bounds && w.bounds.windowState === 'minimized') {
-          await c.send('Browser.setWindowBounds', { windowId: w.windowId, bounds: { windowState: 'normal' } }, sid);
-          return true;
-        }
-      } catch (e) { failNote('browser.keep-shown', e); }
-      finally { keepShownBusy = false; }
-      return false;
-    }
-    async function streamStart(onFrame) {
-      const c = await page();
-      await keepWindowShown();
-      castHandler = typeof onFrame === 'function' ? onFrame : null;
-      await stopScreencast();
-      castOn = true; castSame = 0; castGood = 0;
-      const gen = ++castGen;
-      if (deps.screencast !== false) {
-        try {
-          castMode = 'screencast';
-          await startScreencast(c, gen);
-          // the tab can change under the stream (a popup adopted, a tab selected): follow it; and if the screencast
-          // gives nothing usable within ~1.5 s, fall back to the capture loop rather than show a frozen picture
-          let ticks = 0;
-          castWatch = setInterval(() => {
-            if (!castOn || gen !== castGen) { clearInterval(castWatch); castWatch = null; return; }
-            ticks++;
-            if (ticks % 3 === 0) keepWindowShown().catch(e => failNote('browser.keep-shown', e));   // minimized while watched (~1.5 s)
-            if (castTarget() !== castSession) startScreencast(c, gen).catch(e => failNote('browser.cast-retarget', e));
-            if (ticks === 3 && castGood === 0) { failNote('browser.cast-fallback', new Error('no screencast frames')); clearInterval(castWatch); castWatch = null; castMode = null; stopScreencastSafe(); startCaptureLoop(c, gen); }
-          }, 500);
-          return true;
-        } catch (e) { failNote('browser.cast-start', e); castMode = null; }
-      }
-      await startCaptureLoop(c, gen);
-      return true;
-    }
-    function stopScreencastSafe() { if (castRoot) castRoot.send('Page.stopScreencast', {}, castSession).catch(swallow('browser.cast-stop')); }
-    async function startCaptureLoop(c, gen) {
-      castMode = 'capture';
-      let last = '';
-      // the first frame is taken before we return, so the window never opens on a blank screen
-      const shoot = async () => {
-        const size = await castSize(c);
-        const r = await c.send('Page.captureScreenshot', { format: 'jpeg', quality: 72, captureBeyondViewport: false });
-        if (!r || !r.data || !castOn || gen !== castGen) return;
-        if (r.data === last) { castSame++; return; }
-        last = r.data; castSame = 0;
-        try { if (castHandler) castHandler({ data: r.data, mime: 'image/jpeg', width: size.width, height: size.height }); } catch (e) { failNote('browser.cast-frame', e); }
-      };
-      await shoot();
-      (async () => {
-        while (castOn && gen === castGen) {
-          await new Promise(resolve => { const t = setTimeout(resolve, castSame >= CAST_IDLE_AFTER ? CAST_IDLE_MS : CAST_FAST_MS); castKick = () => { clearTimeout(t); resolve(); }; });
-          castKick = null;
-          if (!castOn || gen !== castGen || !cdp || castMode !== 'capture') break;
-          try { await shoot(); } catch (_) { await sleep(CAST_IDLE_MS); }
-        }
-      })();
-    }
-    async function streamStop() {
-      await stopScreencast();
-      castOn = false; castHandler = null; castGen++; castMode = null;
-      if (castKick) { try { castKick(); } catch (e) { failNote('browser.cast-kick', e); } }
-      return true;
-    }
+    const actions = makeCdpActions({
+      connect, page, pinTab, alive, sleep, deps,
+      SETTLE_POLL_MS, WAIT_DEFAULT_MS, WAIT_MAX_MS, WAIT_POLL_MS, INTERCEPT_TYPES, TARGET_GONE,
+      stationMetrics, timeoutMs, navTimeoutMs,
+      settleQuietPolls, settleNavBudgetMs, settleActionBudgetMs, settleEmptyGraceMs, settleMinObserveMs,
+      downloadWaitMs, inputSleep, inputStateExpr, isolationCheckExpr, settleProbe, settleMarker, attachPort,
+      initialProfileDir: profileDir,
+      getHeaded: () => headed,
+      getCdp: () => cdp,
+      getNetworkProxy: () => networkProxy,
+      setProxyFailed: v => { proxyFailed = v; },
+      getDownloadDir: () => downloadDir,
+      getDownloads: () => downloads,
+      getStationIdentity: () => stationIdentity,
+      clearNavTelemetry: () => { responses.delete(responseKey()); mainRequests.delete(responseKey()); netLog = []; netById.clear(); },
+      inflight, runtimeConsoleSessions,
+      getConsoleLog: () => consoleLog.slice(),
+      getDialog: () => dialog,
+      setDialog: v => { dialog = v; },
+      frameSessions, pageSessions, mainLoaders, tabWaiters, chooserWaits,
+      getRequestsStarted: () => requestsStarted,
+      getActiveSession: () => activeSession,
+      setActiveSession: v => { activeSession = v; },
+      getOpenerSession: () => openerSession,
+      getPageLost: () => pageLost,
+      bumpTabEpoch: () => { tabEpoch++; }
+    });
+    const stream = makeStreamController({
+      page, sleep, deps, stationMetrics,
+      getHeaded: () => headed,
+      getAttachPort: () => attachPort,
+      getCdp: () => cdp,
+      getProcExited: () => procExited,
+      getActiveSession: () => activeSession,
+      getOpenerSession: () => openerSession
+    });
     /* Re-point downloads at another agent's jail (the station's shared browser changes hands between runs). Before
        Chrome is connected this only records the folder — connect applies it; after, Chrome is told at once. The
        ledger is replaced with the folder: a receipt is only ever a claim about the CURRENT driver's own jail. */
@@ -3201,59 +1164,8 @@
       catch (e) { failNote('browser.download-dir.browser', e); try { await cdp.send('Page.setDownloadBehavior', behavior); } catch (e2) { failNote('browser.download-dir.page', e2); } }
       return true;
     }
-    // One sanitized event from the handoff host (browser-handoff.js sanitizeInput owns the vocabulary).
-    async function humanInput(ev) {
-      const c = await page();
-      ev = ev || {};
-      // the Commander just acted: show the result at the fast cadence, starting now
-      castSame = 0;
-      if (castKick && !(ev.type === 'mouse' && ev.action === 'move')) { const k = castKick; castKick = null; setTimeout(k, 60); }
-      if (ev.type === 'mouse') {
-        if (ev.action === 'down') await keepWindowShown();   // clicking into the picture of a minimized window: show it first
-        const type = ev.action === 'move' ? 'mouseMoved' : ev.action === 'down' ? 'mousePressed' : 'mouseReleased';
-        const button = ev.action === 'move' ? (ev.button || 'none') : (ev.button || 'left');
-        const buttons = button === 'left' ? 1 : button === 'right' ? 2 : button === 'middle' ? 4 : 0;
-        await c.send('Input.dispatchMouseEvent', { type, x: ev.x, y: ev.y, button, buttons: ev.action === 'up' ? 0 : buttons, clickCount: ev.clickCount || 0, modifiers: ev.modifiers || 0 });
-        return true;
-      }
-      if (ev.type === 'wheel') {
-        await c.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: ev.x, y: ev.y, deltaX: ev.dx || 0, deltaY: ev.dy || 0, modifiers: ev.modifiers || 0 });
-        return true;
-      }
-      if (ev.type === 'key') {
-        const base = { key: ev.key, code: ev.code, windowsVirtualKeyCode: ev.keyCode || 0, nativeVirtualKeyCode: ev.keyCode || 0, modifiers: ev.modifiers || 0 };
-        const commands = macEditingCommands(ev, deps.platform);
-        if (commands) base.commands = commands;
-        if (ev.action === 'up') await c.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyUp' }, base));
-        else if (ev.text) await c.send('Input.dispatchKeyEvent', Object.assign({ type: 'keyDown', text: ev.text, unmodifiedText: ev.text }, base));
-        else await c.send('Input.dispatchKeyEvent', Object.assign({ type: 'rawKeyDown' }, base));
-        return true;
-      }
-      if (ev.type === 'text') { await c.send('Input.insertText', { text: String(ev.text || '') }); return true; }
-      throw new Error('unsupported handoff input');
-    }
-    // Where the page is, for the handoff header and the agent's resume line — browser history, not page script.
-    async function pageInfo() {
-      const c = await page();
-      try {
-        const h = await c.send('Page.getNavigationHistory', {});
-        const cur = h && Array.isArray(h.entries) ? h.entries[h.currentIndex] : null;
-        if (cur) return { url: String(cur.url || ''), title: String(cur.title || '') };
-      } catch (e) { failNote('browser.page-info', e); }
-      return { url: '', title: '' };
-    }
-    // False once the Chromium WE started has exited (the Commander closed the station browser window, or it crashed),
-    // and once no page target is left to drive (tab 0 went away with no other tab to take its place: openerLost).
-    function alive() {
-      if (proxyFailed || pageLost) return false;
-      // our own pinned proxy stopped listening (closed/errored): the browser behind it can load nothing
-      if (networkProxy && typeof networkProxy.listening === 'function' && !networkProxy.listening()) return false;
-      return !(proc && procExited) && !(cdp && cdp.closed);
-    }
     // the Chromium we started, while it has not exited — never a number that may have been reused since
     function ownedPid() { return proc && proc.pid && !procExited ? proc.pid : null; }
-    // Raise the station browser's window (the Commander asked to see it).
-    async function bringToFront() { const c = await page(); await c.send('Page.bringToFront'); return true; }
     async function close(opts) {
       const owned = proc, waitForClose = procClosePromise;
       async function exitedWithin(ms) {
@@ -3335,7 +1247,7 @@
     // actually on the user's screen. Headless mode, or a headless-only binary fallback in
     // a headed request, both read as not visible.
     function visible() { return headed; }
-    return { chooserEventCount: () => chooserEvents, navigate, snapshot, click, type, press, hover, drag, selectOption, viewport, forward, upload, clearUpload, uploadDocAlive, clearStagedInputs, tabs, waitForTabCount, selectTab, closeTab, inspect, evalPublic, waitFor, pdf, intercept, emulate, usingPersistentProfile: onPersistent, holdsSavedSignIns, exportCookies, profileFallback: () => heldFallback, testInput, testEval, testState, scroll, back, getText, challengeStatus, handleDialog, screenshot, streamStart, streamStop, humanInput, pageInfo, setDownloadDir, alive, ownedPid, bringToFront, close, consoleLog: readConsoleLog, networkLog: () => netLog.map(r => Object.assign({}, r)), lastDialog: () => dialog, lastResponse: () => lastResponse, tabEpoch: () => tabEpoch, visible, headed, headlessFallback: wantHeaded && binIsHeadlessOnly, attachedPort: () => attachedPort, allowLocal, profileDir, lastOrphanSweep: () => lastOrphanSweep };
+    return Object.assign({}, actions, stream, { chooserEventCount: () => chooserEvents, usingPersistentProfile: onPersistent, holdsSavedSignIns, exportCookies, profileFallback: () => heldFallback, setDownloadDir, alive, ownedPid, close, consoleLog: actions.readConsoleLog, networkLog: () => netLog.map(r => Object.assign({}, r)), lastDialog: () => dialog, lastResponse: documentResponse, tabEpoch: () => tabEpoch, visible, headed, headlessFallback: wantHeaded && binIsHeadlessOnly, attachedPort: () => attachedPort, allowLocal, profileDir, lastOrphanSweep: () => lastOrphanSweep });
   }
 
   function makeBrowserSession(deps) {
@@ -3345,7 +1257,7 @@
     const makeDriver = deps.makeDriver || makeCdpDriver;   // seam so tests can observe the headed flag
     let driverHeaded = null;                    // the REAL driver's current mode (null = none yet)
     let teardownFailure = null;                 // fail-closed latch: a possibly-live headed driver is never reusable
-    let version = 0, seq = 0, localMode = false, localOrigin = null;
+    let version = 0, localMode = false, localOrigin = null;
     /* navEpoch is deliberately NOT `version`. `version` bumps on every snapshot AND every navigation, so it
        cannot distinguish the two — and the difference decides whether a stale ref may be RECOVERED.
        Re-snapshotting the same page only renumbers refs, so re-finding "the Submit button" is the same
@@ -3353,7 +1265,6 @@
        different page — recovering across it would click something the agent never saw. So refs remember
        the epoch they were minted in, and recovery refuses across an epoch change. */
     let navEpoch = 0;
-    const refs = new Map();
     // ATTENDED LOGIN (persistent profile): deps.persistentProfile = { dir, acquire(), release() } names the
     // ONE durable station browser profile (cookies survive run end and sidecar restarts). acquire/release is
     // an in-process single-owner lease supplied by the host — Chrome cannot share a user-data-dir between
@@ -3541,183 +1452,16 @@
       if (attachedToUserBrowser || injected || driverHeaded === headed) return driver;
       return relaunch({ headed });
     }
-    /* THE TAB A REF WAS MINTED ON. The driver's tabEpoch bumps when the tab it acts on went away underneath us (tab 0
-       closed and another tab promoted, the selected tab closed). Nodes act by their x/y, so a ref from the dead tab would
-       click or type on whatever page took its place - one the agent never snapshotted (a signed-in checkout or SSO popup)
-       - and report a bare "clicked". A tab mark is { driver, epoch }; only the SAME driver's epochs compare (a fresh
-       driver already bumped version and navEpoch). syncTab turns a change the session has not seen yet into a document
-       change (version + navEpoch), so role+text recovery can never re-find the "same" control on the new tab.
-       The mark names its driver by a small id (0 = none), never the object: refs and old marks outlive the driver they
-       were minted on, and holding the driver itself kept every replaced browser alive for the life of the session. */
-    const driverIds = new WeakMap();
-    let driverIdSeq = 0;
-    function driverId(d) {
-      if (!d || (typeof d !== 'object' && typeof d !== 'function')) return 0;
-      let id = driverIds.get(d);
-      if (!id) { id = ++driverIdSeq; driverIds.set(d, id); }
-      return id;
-    }
-    let seenTab = { d: 0, e: 0 };
-    function tabMark() {
-      const d = driver;
-      return { d: driverId(d), e: (d && typeof d.tabEpoch === 'function') ? d.tabEpoch() : 0 };
-    }
-    function syncTab() {
-      const m = tabMark();
-      if (m.d && m.d === seenTab.d && m.e !== seenTab.e) { version++; navEpoch++; }
-      seenTab = m;
-      return m;
-    }
-    /* THE TAB THE AGENT LAST READ. press and scroll take no ref, so the ref check never saw them: after tab 0 closed
-       and another tab was promoted, browser.press Enter went to that tab - which could submit a form the agent never
-       read. lookedAt is the tab mark of the last snapshot, find, navigate or tab_select; a ref-less input refuses when
-       the same driver has moved to another tab since (a fresh driver starts a fresh page: nothing to compare). */
-    let lookedAt = { d: 0, e: 0 };
-    function requireReadTab(what) {
-      const now = syncTab();
-      if (now.d && now.d === lookedAt.d && now.e !== lookedAt.e) {
-        const err = new Error(what + ' was refused: the tab you last read was closed and another page took its place, so it '
-          + 'would land on a page you have not read. Take a fresh browser.snapshot (browser.tabs lists what is open).');
-        err.code = 'REF_TAB_CLOSED';
-        throw err;
-      }
-    }
-    /* RETIRED REFS. `refs` holds the refs of the current document's last few DOM reads only. A ref minted before the
-       document changed can never act again (version moves with navEpoch) and is never recovered (recovery refuses
-       across navEpoch), so its node is dead weight - and the map used to keep every one, for the life of the station
-       browser. A click that navigates moves no navEpoch, so the plain snapshot-click loop never changed "document"
-       either (review 2026-10-21: 2000 pages = 160 000 entries, +35 MB): refs of the same document older than its last
-       KEEP_REF_READS reads retire too - recovery re-finds a renumbered ref from a recent read, not one many reads ago.
-       All a later use of a retired ref still needs is WHICH refusal it gets: its tab mark (a closed tab) and whether it
-       was minted on THIS document (the plain stale refusal) or an earlier one (the page navigated). So retired entries
-       collapse into seq ranges per tab mark and document (refs are numbered in order, one read shares one mark), and
-       every earlier document shares epoch -1: a handful of ranges, however long the session runs.
-       ONLY READS THE AGENT SEES MINT REFS (review 2026-10-21). Stale-ref recovery re-reads the page itself. Counted as
-       a read, every recovered action pushed one more version through the window, so after ~7 recoveries the refs the
-       agent was actually holding retired and recovery refused them; minted uncounted, a session that recovers on every
-       click (a pagination "Next" clicked over and over) added a whole read of refs per click that nothing ever retired
-       (2000 clicks = 160 000 entries again). So recovery mints NO refs for its re-read: it acts on the re-found node
-       directly. Only an ambiguity refusal, which names its candidates for the agent to pick from, mints theirs - a
-       read the agent sees, counted like any other. */
-    const KEEP_REF_READS = 8;
-    const retiredRefs = [];   // [{ lo, hi, tab, epoch }] ascending, inclusive seq ranges; epoch -1 = an earlier document
-    const refReads = [];      // the versions of the agent's reads that minted the live refs, oldest first (at most KEEP_REF_READS)
-    function addRetired(lo, hi, epoch, tab) {
-      const last = retiredRefs[retiredRefs.length - 1];
-      if (last && last.hi === lo - 1 && last.epoch === epoch && last.tab.d === tab.d && last.tab.e === tab.e) last.hi = hi;
-      else retiredRefs.push({ lo, hi, epoch, tab: { d: tab.d, e: tab.e } });
-    }
-    function retireOld() {
-      // a range retired on a document the session has since left is now "earlier" too, and joins its neighbour
-      const left = retiredRefs[retiredRefs.length - 1];
-      if (left && left.epoch !== -1 && left.epoch !== navEpoch) { retiredRefs.pop(); addRetired(left.lo, left.hi, -1, left.tab); }
-      const keepFrom = refReads[0];
-      // insertion order is seq order, and version and navEpoch only grow along it: the first kept entry ends the sweep
-      for (const [ref, r] of refs) {
-        if (r.navEpoch === navEpoch && r.version >= keepFrom) break;
-        const n = Number(ref.slice(1));
-        addRetired(n, n, r.navEpoch === navEpoch ? navEpoch : -1, r.tab);
-        refs.delete(ref);
-      }
-    }
-    function refEntry(ref) {
-      const key = String(ref || '');
-      const live = refs.get(key);
-      if (live) return live;
-      const m = /^b([1-9]\d*)$/.exec(key);
-      if (!m) return null;
-      const n = Number(m[1]);
-      for (let i = retiredRefs.length - 1; i >= 0; i--) {
-        const g = retiredRefs[i];
-        if (n > g.hi) return null;
-        if (n >= g.lo) return { version: -1, navEpoch: g.epoch, tab: g.tab, node: null };   // minted here, its node released
-      }
-      return null;
-    }
-    function refFor(node, mark) {
-      if (refReads[refReads.length - 1] !== version) {   // the first ref of a new read
-        refReads.push(version);
-        if (refReads.length > KEEP_REF_READS) refReads.shift();
-        retireOld();
-      }
-      const ref = 'b' + (++seq);
-      refs.set(ref, { version, navEpoch, tab: mark || tabMark(), node });
-      return ref;
-    }
-    // the tab a read was taken on (its mark) has been closed since: anything from that read would land on another page
-    function tabClosedSince(mark, ref) {
-      const now = syncTab();
-      if (!(mark && mark.d && mark.d === now.d && mark.e !== now.e)) return null;
-      const err = new Error('stale browser ref: ' + ref + ' - the tab that snapshot was taken on was closed, so it would '
-        + 'land on a different page. Take a fresh browser.snapshot.');
-      err.code = 'REF_TAB_CLOSED';   // never recovered: there is no "same element" on another tab
-      return err;
-    }
-    function requireRef(ref) {
-      const r = refEntry(ref);
-      if (!r) throw new Error('unknown browser ref: ' + ref + ' (take a fresh browser.snapshot)');
-      const closed = tabClosedSince(r.tab, ref);
-      if (closed) throw closed;
-      if (r.version !== version) throw new Error('stale browser ref: ' + ref + ' (refs expire after each browser.snapshot)');
-      return r.node;
-    }
-    /* STALE-REF RECOVERY. The single most common way an agent browser run dies: snapshot, act, act again —
-       and the second act fails because something re-snapshotted in between, so every ref the agent is
-       holding went stale at once. The page did not change; only our numbering did. Re-snapshot and re-find
-       the SAME element by its identity (role + text), then act on it.
-
-       Deliberately conservative, because this recovers a MUTATING action:
-         · refuses across a navigation (see navEpoch above),
-         · requires a UNIQUE role+text match — ambiguity fails loudly and names the candidates rather than
-           guessing which "Delete" the agent meant,
-         · never silent. The caller reports that it recovered, because an action the agent believes it aimed
-           at ref b7 and which actually landed on a re-found node is a different claim. */
-    function nodeIdentity(n) {
-      return (n && n.role ? String(n.role) : '') + '\u0000' + String((n && n.text) || '').trim().slice(0, 120);
-    }
-    async function withRefRecovery(refList, act) {
-      const list = Array.isArray(refList) ? refList : [refList];
-      try { return { out: await act(list.map(requireRef)), recovered: false }; }
-      catch (e) {
-        // Only a STALE ref is recoverable - an unknown one was never minted here, so there is nothing to
-        // re-find, and a genuine failure thrown by act() must propagate untouched.
-        if (!/^stale browser ref/.test(String(e && e.message)) || (e && e.code === 'REF_TAB_CLOSED')) throw e;
-        const known = list.map(refEntry);
-        if (known.some(k => !k)) throw e;
-        if (known.some(k => k.navEpoch !== navEpoch)) {
-          throw new Error('stale browser ref: ' + list.join('/') + ' - the page navigated since that snapshot, '
-            + 'so it points at the previous page. Take a fresh browser.snapshot.');
-        }
-        if (known.some(k => !k.node)) throw e;   // a retired ref of this page: its node was released, nothing to re-find
-        const wants = known.map(k => nodeIdentity(k.node));
-        if (wants.some(w => !w.replace(/ /g, '').trim())) throw e;   // an unlabelled node: nothing to match on
-        /* ONE re-snapshot resolves EVERY ref in the call. Snapshotting per-ref would invalidate the refs
-           resolved by the previous pass - which is exactly what makes a two-ref drag unrecoverable. */
-        const { nodes: fresh, mark } = await readNodes(SNAP_DEFAULT);
-        const nodes = [];
-        for (let i = 0; i < list.length; i++) {
-          const hits = fresh.filter(n => nodeIdentity(n) === wants[i]);
-          if (!hits.length) {
-            throw new Error('stale browser ref: ' + list[i] + ' - it was ' + describeNode(known[i].node)
-              + ', which is no longer on the page. Take a fresh browser.snapshot.');
-          }
-          if (hits.length > 1) {
-            // the refusal names the candidates, so the agent now holds them: they are minted, like any read it sees
-            throw new Error('stale browser ref: ' + list[i] + ' - ' + hits.length + ' elements now match '
-              + describeNode(known[i].node) + ' (' + hits.map(h => refFor(h, mark)).join(', ') + '), so which one you '
-              + 'meant is ambiguous. Take a fresh browser.snapshot and pick one.');
-          }
-          // the mark was taken before the re-read: a tab that went away during it leaves the re-found node dead
-          const closed = tabClosedSince(mark, list[i]);
-          if (closed) throw closed;
-          nodes.push(hits[0]);
-        }
-        return { out: await act(nodes), recovered: true };
-      }
-    }
-    function describeNode(n) {
-      return '[' + ((n && n.role) || 'element') + ']' + ((n && n.text) ? ' "' + String(n.text).slice(0, 60) + '"' : '');
-    }
+    const {
+      refs, tabMark, syncTab, markLookedAt, requireReadTab, refFor, withRefRecovery
+    } = makeRefTracker({
+      getDriver: () => driver,
+      getVersion: () => version,
+      getNavEpoch: () => navEpoch,
+      bumpDoc: () => { version++; navEpoch++; },
+      readNodes: limit => readNodes(limit),
+      snapDefault: SNAP_DEFAULT
+    });
     // DNS-rebinding resolver for PUBLIC navigation (never for the loopback test tool, which is an explicit
     // allowlist). Absent: this computer's DNS, read at call time; deps.lookup === null disables it for rigs/tests.
     const doLookup = deps.lookup;
@@ -3799,7 +1543,7 @@
       localOrigin = local ? u.origin : null;
       version++;
       navEpoch++;   // a new document: every existing ref is now unrecoverable, not merely renumbered
-      lookedAt = syncTab();   // the agent asked for this page: it is the one a press or scroll may now land on
+      markLookedAt(syncTab());   // the agent asked for this page: it is the one a press or scroll may now land on
       return finalUrl || u.href;
     }
     // A driver predating this accessor (an injected test fake) simply reports no status.
@@ -3814,7 +1558,7 @@
       const mark = syncTab();
       const nodes = await d.snapshot(limit);
       version++;
-      lookedAt = mark;
+      markLookedAt(mark);
       return { nodes: nodes || [], mark };
     }
     async function snapshot(limit) {
@@ -3921,7 +1665,7 @@
       const mark = syncTab();   // taken before the read, as in snapshot
       const nodes = await d.snapshot(FIND_SCAN_CAP);
       version++;
-      lookedAt = mark;
+      markLookedAt(mark);
       const hits = [];
       for (const n of (nodes || [])) {
         if (role && String(n.role || '').toLowerCase() !== role) continue;
@@ -4086,7 +1830,7 @@
       const mark = tabMark();   // before the switch, like snapshot's: a tab lost during it leaves press/scroll refused
       const out = await driverFn(d, 'selectTab')(i);
       version++; navEpoch++;
-      lookedAt = mark;
+      markLookedAt(mark);
       return out;
     }
     async function closeTab(i) { const d = ensureDriver(); const out = await driverFn(d, 'closeTab')(i); version++; return out; }
@@ -4314,6 +2058,15 @@
   function makeBrowserTools(deps) {
     deps = deps || {};
     const session = deps.session || makeBrowserSession(deps);
+    // Keep the HTTP diagnostic for the agent. A failed page's text is never source evidence.
+    const pageResponse = () => {
+      const r = session.lastResponse && session.lastResponse();
+      const status = Number(r && r.status) || 0;
+      if (status === 304 && !r.failure) return { status, failed: false, text: ' (HTTP 304, cached document)', summary: ' 304' };
+      if (status === 204 || status === 205) return { status, failed: true, text: ' (HTTP ' + status + ', no page content)', summary: ' ' + status };
+      return { ...describeResponse(r), status, failed: !!r?.failure || (status > 0 && (status < 200 || status >= 300) && status !== 304) };
+    };
+    const refused = http => http.status >= 400 && http.status < 500;   // the site answered, and may still show a page
     const allowVisible = deps.allowVisible === true;
     // gh#128 family: a description goes to every model on this machine, so a platform it names is this machine's
     const hostFacts = RuntimeInfo.hostFacts(String(deps.platform || process.platform));
@@ -4332,115 +2085,11 @@
     const shotFsp = deps.fsp, shotPath = deps.pathMod, shotRoot = deps.root;
     const canSaveShots = !!(shotFsp && shotPath && shotRoot);
     const shotJail = canSaveShots ? require('./fs.js').makeFsTools({ fsp: shotFsp, pathMod: shotPath, root: shotRoot })._internals : null;
-    /* AN UPLOAD IS A FILE LEAVING THE STATION (review round 3, M-B). It used fs.read's authority, so a website received
-       anything fs.read reached: another blessed root, This Computer, and under Full Power ~/.ssh, with no card. Every
-       upload path now goes through the ONE egress reader (sidecar/egress-files.js) in its probe mode: the file's real
-       path must lie in this run's own private workspace or its own approved project root, the credential / repository
-       floor holds on every spelling, and a file with more than one name (a hard link) is refused. deps.egress is the
-       host's reader (its guard re-checks the root's approval); a rig without one gets a reader with no guard, which sends
-       from the private workspace only.
-       THE BROWSER GETS A COPY (review round 4, minor-1; round 5). The browser opens the path it is handed later,
-       outside the reader's verified handle, so a folder swapped for a junction after the proof changed the bytes
-       uploaded. The reader's stage mode copies the proven bytes, through that handle, into a fresh random folder of the
-       station-owned staging root OUTSIDE every jail (egress-files.js defaultStagingRoot), one fresh file under the
-       original name, and the browser is handed that copy. At most uploadMaxBytes (200 MB) a file. THE LIFECYCLE
-       (run-paths-polish P1; upload-stage.js, the registry the SESSION keeps): a copy lives while the page it went into
-       lives, so the form can still be submitted after the reply ends, and goes when that page navigates away or its tab
-       or browser closes, after a bounded TTL (30 min, inputs still holding it emptied), when another agent takes the
-       station browser, and at boot for any a crash left behind. The host's run-end release (releaseUploads) keeps a copy
-       whose page is alive and drops the rest (live walk W-R7 (b): it used to drop every copy, so the person's later
-       Submit failed with ERR_FILE_NOT_FOUND while the input still showed the file). Only the STATION browser outlives
-       the run: a run's own browser, and the private one a COMMS run gets while the station is busy, close at the run
-       end with their copies, and the receipt says so (outlivesRun below; review round 1).
-       THE THREAT MODEL (owner decision, review round 6; egress-files.js header). These checks guard the browser.upload
-       TOOL path and accidental leaks. A run with an unsandboxed local shell already has the user's own file and network
-       reach, so a hostile same-user shell is out of scope here; its own sandbox and consent govern it. What follows
-       makes a swap of the staged copy get caught and refused where it cheaply can be; it does not stop such a shell.
-       CHROME READS THE FILE AT SUBMIT (review round 6 BLOCKER, scratchpad rr6-chrome-submit.js). Selection hands the
-       input a PATH; the bytes are read when the form is submitted (or page script reads the File), which is a later,
-       separate browser action. A copy overwritten in place, or swapped for a hard link to a secret, AFTER browser.upload
-       returned was sent. So every staged copy stays registered with its proof (realpath, nlink 1, dev/ino, size and
-       the sha256 of the bytes written at stage time), and before EVERY later browser action that can submit or read
-       (every tool but the pure observers in OBSERVES below: click, press, type, select, navigate, back, eval, dialog,
-       test_input, upload itself, ...) each live copy is re-verified with a bounded streaming re-hash. On any change the
-       file input(s) holding it are emptied (clearStagedInputs by the File's own path, else clearUpload by ref), the
-       copy is dropped (a submit that still reaches a stale selection finds no file and sends none) and the action is
-       refused. After each action a copy whose page is gone (that tab's main document changed, or the tab or browser
-       closed; a driver that cannot tell falls back to the session's navigation epoch) is dropped. The page's lifetime
-       is used, not "is it still in a file input": a page may keep the File in script after emptying its input (the
-       /clears fixture), and would send it at its next click.
-       RESIDUAL RISK (review round 7 minor 5): the full re-check runs only before AGENT actions. A swap that lands after
-       it and before Chrome or the page has finished reading the file (the whole upload: Chrome reads it for as long as
-       the request body takes, and a page's own chunked uploader reads it whenever it likes), a page that submits by
-       itself on a timer, and any human input to the station browser (its window, the BROWSER pane, STEP-IN, sign-in,
-       a Submit the person clicks after the reply ended) are not re-hashed; the registry's sweep re-checks each copy's
-       identity every 15 s, which catches a swapped or resized copy, not an in-place overwrite of the same size.
-       FOLLOW-UP (not built): verify at the network boundary with CDP Fetch interception, refusing any multipart part
-       whose sha256 is not a proven one. The receipt says only what is true: the file was selected, the copy's lifecycle
-       as above, and that it is re-checked before each later browser action. */
-    const EgressFiles = require('../../egress-files.js');
-    const uploadEgress = deps.egress && typeof deps.egress.readFor === 'function' ? deps.egress
-      : (canSaveShots ? EgressFiles.makeEgressReader({ fsp: shotFsp, pathMod: shotPath, workspaces: shotRoot }) : null);
-    const uploadMaxBytes = Number(deps.uploadMaxBytes) > 0 ? Number(deps.uploadMaxBytes) : EgressFiles.STAGE_MAX_BYTES;
-    // THE STAGED COPIES' REGISTRY is the SESSION's (upload-stage.js: a copy lives as long as its page, and the station
-    // browser outlives a run). A copy: { dir, name (bounds the delete), path, size, ino, dev, nlink, sha256, shown (the
-    // chat-safe name), ref, agentId, doc (the page it went into), epoch (navigation epoch then), verify(), unstage() }
-    const UploadStage = require('./upload-stage.js');
-    // #104: only a complete look can say "nothing happened": an ancestor frame this page cannot read leaves it partial
-    const pageSilent = r => !!(r && r.pageReaction && !r.pageReaction.partial && !r.pageReaction.domChanges && !r.pageReaction.requests);
-    function navEpochNow() {
-      const i = session && session._internals;
-      return i && typeof i.navEpoch === 'function' ? i.navEpoch() : null;
-    }
-    let ownStage = null;
-    const usedStages = new Set();   // the registries this run's tools touched (the host's run-end release reaches only these)
-    const ownCopies = new Set();    // ...and the copies this run's browser.upload put in them (the only ones its end releases)
-    function stageNow() {
-      let st = null;
-      try { st = session.uploadStage; } catch (e) { failNote('browser.upload.stage', e); }
-      if (!UploadStage.isUploadStage(st)) {
-        // a session with no registry of its own (an injected rig): one for this tool set, over the session's own methods
-        if (!ownStage) {
-          ownStage = UploadStage.makeUploadStage({
-            docAlive: doc => (typeof session.uploadDocAlive === 'function' ? session.uploadDocAlive(doc) : null),
-            clearInputs: (doc, paths, opts) => (typeof session.clearStagedInputs === 'function' ? session.clearStagedInputs(doc, paths, opts) : null),
-            clearByRef: ref => (typeof session.clearUpload === 'function' ? session.clearUpload(ref) : null),
-            navEpoch: navEpochNow, keepMs: deps.uploadKeepMs, sweepMs: deps.uploadSweepMs, maxLive: deps.uploadMaxLive, maxLiveBytes: deps.uploadMaxLiveBytes
-          });
-        }
-        st = ownStage;
-      }
-      usedStages.add(st);
-      return st;
-    }
-    /* THE HOST'S REPLY / RUN END (index.js runOnceCore). It closes no page: a copy whose page is alive (or cannot be
-       read in time) is kept, a copy whose page is gone is dropped, and a copy no page identity was read for is dropped
-       after its inputs are emptied (upload-stage.js release). The run's OWN browser closes at run end, and its copies
-       go with it (session.close).
-       ONLY THIS RUN'S COPIES (polish review round 1, minor 2; coordinator call 2026-10-30). The station's registry is
-       shared, and a run whose first browser tool is a test_*, login or need_human call binds it before any take (those
-       skip waitForProfile), even when that run then browses privately. Its end used to release every copy in it,
-       dropping the driving run's copy mid-reply. A run's end now releases only the copies its own browser.upload
-       selected. A copy an earlier reply selected lives on for a later run of the SAME agent while its page does (the
-       egress decision was made and proven when it was staged, and it is re-proved before every action); another agent
-       taking the station browser drops it (upload-stage.js handTo). */
-    async function releaseUploads() { for (const st of Array.from(usedStages)) await st.release(ownCopies); }
-    /* DOES THIS BROWSER OUTLIVE THE RUN? The receipt promises a submit after the reply only when it does (review round 1:
-       it promised one from every browser that names its page). A tool set's OWN browser (no deps.session: every
-       unattended run, and a COMMS run with no station browser) closes at the run end (index.js runOnceCore
-       session.close -> upload-stage.js dropAll), and so does the private one a COMMS run gets while another run drives
-       the station: that view says outlivesRun false (browser-view.js). A session the caller keeps (the station view)
-       outlives the run. */
-    const outlivesRun = () => !!deps.session && session.outlivesRun !== false;
-    // a refusal the host wrote (no page bytes): it never taints the run, and its tool line shows why (P2)
-    const uploadRefusal = msg => Object.assign(new Error(msg), { hostAuthored: true });
-    /* THE RECEIPT NAMES A PATH THE NEXT TOOL CAN OPEN (run-paths lane). A frame, a PDF or a download is saved on the
-       private shelf and named relative to it. In a project run a relative path means the PROJECT, so fs.read of
-       "shots/x.png" looked there and failed. The run's path object places the name: unchanged outside a project, the
-       absolute private-workspace path inside one (path trust serves an agent's own workspace by absolute path). */
     const shelfPaths = canSaveShots ? RunPaths.makeResolver({ fsp: shotFsp, pathMod: shotPath, root: shotRoot }) : null;
     const runPathsOf = (ctx) => (shelfPaths ? RunPaths.pathsFor(ctx, shelfPaths, (ctx && ctx.agentId) || 'agent') : null);
     const placeShelf = (ctx, rel) => { const p = runPathsOf(ctx); return p ? p.placeJail(rel) : rel; };
+    const uploadHandler = makeUploadHandler({ deps, session, canSaveShots, shotFsp, shotPath, shotRoot, runPathsOf });
+    const releaseUploads = uploadHandler.releaseUploads;
     async function saveShot(ctx, b64) {
       if (!canSaveShots) return null;
       const aid = (ctx && ctx.agentId) || 'agent';
@@ -4509,7 +2158,7 @@
             const http = describeResponse(session.lastResponse && session.lastResponse());
             return {
               content: 'Browser reached a human-verification wall at ' + host + http.text + '. This is not page content. If the Commander is available, use browser.attach for their own Chrome or browser.login when sign-in is required; otherwise report the wall plainly.' + stepInHint('captcha'),
-              summary: 'verification wall' + http.summary
+              summary: 'verification wall' + http.summary, isError: true
             };
           }
           let vis = true;
@@ -4521,7 +2170,13 @@
               : ' (headless — not visible to the user)');
           // HONEST STATUS. Without this the agent cannot tell a 403/404 from a page that simply
           // rendered nothing, and will happily read an error page back as the answer.
-          const http = describeResponse(session.lastResponse && session.lastResponse());
+          const http = pageResponse();
+          if (http.failed) {
+            // a 401/403/404 often still shows a page (a sign-in form, a page moved to the site's own words): say so, it is still no success
+            const shown = refused(http) ? String(await session.getText('').catch(e => { failNote('browser.refused-text', e); return ''; }) || '').trim().length : 0;
+            return { content: shown ? 'Browser opened ' + url + http.text + suffix + '. It shows ' + shown + ' characters of text: browser.get_text gives them.' + authHint(challenge) : 'Browser could not load ' + url + http.text,
+              summary: 'navigation failed' + http.summary, isError: true };
+          }
           const held = session.profileNote ? session.profileNote() : '';
           return { content: 'Browser navigated to ' + url + http.text + suffix + authHint(challenge) + (held ? ' ' + held : ''), summary: 'navigated' + http.summary };
         }), { timeoutMs: NAV_TOOL_TIMEOUT_MS }),
@@ -4675,130 +2330,7 @@
       exec('browser.tab_close', 'Close a tab by index from browser.tabs. Tab 0 cannot be closed.', { type: 'object', required: ['index'], properties: { index: { type: 'number' } } },
         async a => ({ content: await session.closeTab(a.index), summary: 'tab closed' })),
       exec('browser.upload', 'Select files in a page file input and read back the selection. A relative path resolves in this run\'s project, otherwise its private workspace; only a file inside one of those two can be uploaded. "ref" is the file input, its associated label, or the page\'s upload button from the latest browser.snapshot (a control named as an upload control is clicked once to find the input it opens, with no chooser shown; a submit button, a link, or any other control is never clicked, and the only file input near it is used instead). This may trigger the website\'s upload handler, but the receipt proves selection only: inspect its thumbnail/status or network response before claiming the website received the file.', { type: 'object', required: ['ref', 'paths'], properties: { ref: { type: 'string' }, paths: { type: 'array', items: { type: 'string' } } } },
-        async (a, ctx) => {
-          if (!uploadEgress) throw uploadRefusal('browser.upload needs a workspace; this run has none');
-          const aid = (ctx && ctx.agentId) || 'agent';
-          const rels = Array.isArray(a.paths) ? a.paths : [a.paths];
-          if (!rels.length || rels.some(p => typeof p !== 'string' || !p.trim())) throw uploadRefusal('browser.upload needs at least one non-empty file path');
-          const shelf = runPathsOf(ctx) || (ctx && RunPaths.isRunPaths(ctx.paths) ? ctx.paths : null);
-          if (!shelf || !shelf.jail) throw uploadRefusal('browser.upload needs a workspace; this run has none');
-          const P = shotPath || require('node:path');
-          // the staged copy lives in a STATION-OWNED root OUTSIDE this agent's jail (review round 5), under a per-agent
-          // subfolder — never <jail>/.upload-staging, a folder a same-run process could find and swap
-          const stageDir = typeof uploadEgress.stageDirFor === 'function' ? uploadEgress.stageDirFor(aid) : null;
-          if (!stageDir) throw uploadRefusal('browser.upload needs a workspace; this run has none');
-          const stage = stageNow();
-          // STRICTLY BOUNDED (Codex A3-CAP-01): a selection over the registry's bound (32 files, 1 GB) is refused whole,
-          // before a byte is staged when the count says so, else as soon as the staged bytes pass it
-          const maxLive = Number(stage.maxLive) > 0 ? Number(stage.maxLive) : Infinity, maxLiveBytes = Number(stage.maxLiveBytes) > 0 ? Number(stage.maxLiveBytes) : Infinity;
-          const overBound = typeof stage.boundRefusal === 'function' ? stage.boundRefusal : () => 'too many files at once; nothing was selected or uploaded';
-          if (rels.length > maxLive) throw uploadRefusal('browser.upload: ' + overBound(rels.length, 0));
-          const abs = [], expected = [], staged = [];
-          let stagedBytes = 0;
-          try {
-            for (const rel of rels) {
-              // proven by the egress reader through THIS run's path object, then copied through its verified handle into
-              // the station staging root: the browser is handed the staged copy (never the name as written, never a path
-              // a later swap can redirect), and its proof (dev/ino, size, sha256 of the bytes written) rides with it so
-              // it is re-proven around the hand-off and before every later browser action (review round 6)
-              const got = await uploadEgress.readFor(aid, rel, ctx, RunPaths.rootOf(ctx), { stage: { dir: stageDir, maxBytes: uploadMaxBytes }, allowEmpty: true });
-              if (!got || !got.ok) throw uploadRefusal('browser.upload: ' + ((got && got.error) || 'that file cannot be uploaded'));
-              if (!got.staged) throw uploadRefusal('browser.upload: that file could not be staged for the browser');
-              const name = P.basename(got.abs);
-              const c = { dir: got.staged, name, path: got.abs, size: got.size, ino: got.ino, dev: got.dev, nlink: got.nlink, sha256: got.sha256,
-                shown: got.shown || name, ref: a.ref, agentId: aid, doc: null, epoch: null };
-              // the full proof (bytes re-hashed), or with { quick } the copy's identity only (the registry's sweep)
-              c.verify = o => uploadEgress.verifyStaged(c.path, o && o.quick ? { size: c.size, ino: c.ino, dev: c.dev } : c);
-              c.unstage = () => uploadEgress.unstage(c.dir, c.name);
-              staged.push(c);
-              abs.push(got.abs); expected.push({ name, size: got.size });
-              stagedBytes += Number(got.size) || 0;
-              if (stagedBytes > maxLiveBytes) throw uploadRefusal('browser.upload: ' + overBound(rels.length, stagedBytes));
-            }
-            await stage.add(staged);   // registered BEFORE the hand-off, so a concurrent action re-proves them too
-          } catch (e) {   // a refused selection leaves no copy behind (add registers none of a selection it refuses)
-            const held = new Set(stage.copies());
-            for (const c of staged) { try { if (held.has(c)) await stage.drop([c]); else await c.unstage(); } catch (e2) { failNote('browser.upload.unstage', e2); } }
-            if (e && e.code === 'EUPLOADBOUND') throw uploadRefusal('browser.upload: ' + e.message);
-            throw e;
-          }
-          for (const c of staged) ownCopies.add(c);   // this run's own: its end releases them (releaseUploads)
-          // RE-PROVE EACH STAGED COPY IS UNCHANGED immediately before the hand-off: a same-run process that found the
-          // staging root and swapped a copy (a hard link, a junction, an in-place overwrite) since staging is caught here.
-          // Nothing was handed yet, so no input can hold these copies: they are dropped and no input is touched (review
-          // round 7 minor 2: emptying "the input at the ref" here destroyed an earlier, valid selection).
-          for (const c of staged) {
-            const v = await c.verify();
-            if (!v.ok) {
-              await stage.drop(staged);
-              throw uploadRefusal('browser.upload: the file to upload changed before it was selected (' + v.error + '); nothing was selected or uploaded. Select it again; if it keeps changing, something on this computer is rewriting it');
-            }
-          }
-          /* AN EARLIER SELECTION, BEFORE A CLICK: the gate re-proved every live copy when this tool started, but staging above
-             can take a while on a big file, and the hand-off may now click a control on the page holding an earlier copy.
-             This is a browser action like any other, so those copies are re-proved once more right before it. */
-          if (stage.copies().some(c => !staged.includes(c))) {
-            try { await stage.recheck('browser.upload', aid); }
-            catch (e) { await stage.drop(staged.filter(c => stage.copies().includes(c))); throw e; }
-          }
-          const epoch = navEpochNow();
-          for (const c of staged) c.epoch = epoch;
-          let receipt;
-          try { receipt = await session.upload(a.ref, abs, expected); }
-          catch (e) {
-            /* A FAILED HAND-OFF NEVER KEEPS ITS COPIES (review round 7 minor 1). Before the files reached the input (no
-               associated input, an ambiguous or disabled one, a one-file input) nothing can hold them, and they are
-               dropped. After (e.handed; or the page went away during the readback, e.effectUnknown: a form that submits
-               on change had sent them by the time its new page committed) every input of that page holding them is
-               emptied by the File's own path, then they are dropped. Every drop re-proves the folder before each unlink. */
-            stage.settle(staged, e && e.uploadDoc && typeof e.uploadDoc === 'object' ? e.uploadDoc : null);
-            if (e && (e.handed || e.effectUnknown)) await stage.cancel(staged);
-            else await stage.drop(staged);
-            throw e;
-          }
-          // the page the copies went into (CDP driver: its main document), so they live while it does (upload-stage.js)
-          stage.settle(staged, receipt && receipt.doc && typeof receipt.doc === 'object' ? receipt.doc : null);
-          // ...and again right after the hand-off returns. This does NOT cover the read: the browser reads the file at
-          // submit, a later action, and the gate before every such action (the registry's recheck) re-proves it then.
-          // The inputs holding a changed copy are emptied by the File's own path (review round 7 minor 2), never by ref.
-          for (const c of staged) {
-            const v = await c.verify();
-            if (!v.ok) {
-              const r = await stage.cancel(staged);
-              throw uploadRefusal('browser.upload: the file to upload changed after it was selected (' + v.error + '); '
-                + (r.emptied ? 'the selection was cancelled (its file input was emptied) and nothing was uploaded. Select it again'
-                  : 'nothing was uploaded, but its file input could not be emptied: do not submit that form until the file is selected again'));
-            }
-          }
-          if (!receipt || receipt.status !== 'selected' || !Array.isArray(receipt.files)
-            || receipt.files.length !== expected.length || receipt.files.some((f, i) => f.name !== expected[i].name || f.size !== expected[i].size)) {
-            const r = await stage.cancel(staged);   // m1: an unproven selection keeps no copy
-            throw uploadRefusal('browser.upload did not return verified file-selection evidence' + (r.emptied ? '' : ' (and its file input could not be emptied: do not submit that form)') + '; inspect the page before retrying');
-          }
-          const readback = Object.assign({}, receipt);
-          delete readback.doc;   // host bookkeeping (a CDP session and loader id), not the page's readback
-          /* HONEST: selected, the copy's lifecycle exactly as the registry runs it (upload-stage.js), and re-checked before
-             each later browser action. Never "verified" bytes that can still change. */
-          const keep = Math.max(1, Math.round(stage.keepMs / 60000)) + ' min';
-          const life = !staged[0].doc
-            ? 'This browser cannot name the page, so StarNet keeps that copy only until this reply ends (an input still holding it is then emptied) and re-checks it before each later browser action: submit the form in this reply, or select the file again later. '
-            : outlivesRun()
-              ? 'StarNet keeps that copy while this page stays open, at most ' + keep + ', so the form can still be submitted after this reply (by you later, or by the person), and re-checks it before each later browser action. '
-                + 'When the page navigates away, its tab or the browser closes, another agent takes this browser, or ' + keep + ' pass, the copy is dropped and an input still holding it is emptied. '
-              // its browser closes at the run end (upload-stage.js dropAll), and the copy with it: no later submit is promised
-              : 'This run browses in its own browser, which closes when this reply ends: StarNet keeps that copy until then (at most ' + keep + ') and re-checks it before each later browser action, so submit the form in this reply; after it, that page and its file are gone. '
-                + 'If the page navigates away or its tab closes first, the copy is dropped and an input still holding it is emptied. ';
-          return { content: 'File selected for upload: the input was handed a checked copy of it. ' + life
-            + (receipt.retained ? 'The input holds the requested ' + (receipt.files.length > 1 ? 'files' : 'file') + ' now. ' : 'The input was cleared, replaced, or no longer retains the selection after a file-selection event. ')
-            // #104: how the input was found, and what the page did: never acceptance, but a silent page must not read as a working one
-            + (/^position/.test(String(receipt.resolvedBy || '')) ? 'This input was found by position, not because the page opened it, so the page may not be listening on it. ' : '')
-            + (receipt.clicked ? 'This control was clicked to look for the page\'s own file chooser. ' : '')
-            + (pageSilent(receipt)
-              ? 'THE PAGE DID NOT REACT: no page change and no network request appeared during the wait. A plain form that sends on submit looks like this too, but a photo tile or drop zone has probably ignored the selection: check with a screenshot and do not report the file as attached until you see it. ' : '')
-            + fenceExternal(JSON.stringify(readback), 'file input readback from the controlled browser')
-            + '\nRemote upload/server acceptance is not verified. Inspect the page\'s thumbnail/status or network response before reporting upload success. Submit the form only when the task requires it.',
-            summary: 'selected ' + receipt.files.length + ' file(s)' + (pageSilent(receipt) ? '; the page did not react' : '') };
-        }),
+        (a, ctx) => uploadHandler.runUpload(a, ctx)),
       exec('browser.back', 'Go back in browser history.', { type: 'object', properties: {} },
         async () => ({ content: 'Browser went back to ' + await session.back(), summary: 'back' }), false),
       exec('browser.press', 'Press a keyboard key in the browser.', { type: 'object', required: ['key'], properties: { key: { type: 'string' } } },
@@ -4860,10 +2392,27 @@
           if (challenge && challenge.challenged) {
             return {
               content: 'The current page is a human-verification wall, not readable page content. Use browser.attach for the Commander\'s own Chrome or browser.login when sign-in is required; otherwise report the wall plainly.' + stepInHint('captcha'),
-              summary: 'verification wall'
+              summary: 'verification wall', isError: true
             };
           }
-          return { content: fenceExternal(clamp(await session.getText(a.selector || ''), MAX_TEXT), 'page text from the controlled browser'), summary: 'text' };
+          const failedRead = http => ({ content: 'Cannot read this page' + http.text + '. Try another source.', summary: 'read failed' + http.summary, isError: true });
+          const before = pageResponse();
+          if (before.failed && !refused(before)) return failedRead(before);
+          const pageText = clamp(await session.getText(a.selector || ''), MAX_TEXT);
+          const after = pageResponse();
+          if (after.failed && (before.status !== after.status || !pageText.trim())) return failedRead(after);
+          // the warning first, then what the page shows; never a successful read (the summary is what a run is credited by)
+          if (after.failed) return { ...failedRead(after), content: 'This page came back as an error' + after.text + '. What it shows:\n' + fenceExternal(pageText, 'page text from the controlled browser') };
+          if (!pageText.trim()) return {
+            content: a.selector ? 'No visible text matched the selector. Check the page or try reading without a selector.' :
+              'The page returned no readable text. Check whether it is still loading.',
+            summary: 'no readable text', isError: true
+          };
+          // The trace outlives this tab. A later read must prove recovery
+          // independently of a previous failed navigation on another tab.
+          const verified = before.status >= 200 && before.status < 300 && before.status === after.status;
+          const stamp = verified ? ' (HTTP ' + after.status + ')' : ' (status unknown)';
+          return { content: fenceExternal(pageText, 'page text from the controlled browser'), summary: 'read ' + pageText.length + ' chars' + stamp };
         }),
       // ATTENDED LOGIN: requiresConsent stays false because the flow runs its OWN two-phase live consent
       // (open-window ask + done-wait) — the generic broker card would double-prompt. timeoutMs must outlive
@@ -5025,34 +2574,7 @@
           return { content: 'Emulating: ' + parts.join(', ') + '. Take a fresh browser.snapshot — earlier refs expired. reset:true clears it.', summary: 'emulating ' + (a.device || parts.join(',')) };
         }, false)
     ];
-    /* THE STAGED-UPLOAD GATE (review round 6 BLOCKER; the browser.upload comment above). Innermost wrapper, so it runs
-       after the frozen and profile checks and as close to the action as it can: before every browser tool that can
-       submit a form or let page script read a File (everything but the pure observers below), every live staged copy
-       of this BROWSER (whichever run selected it: the registry is the session's) is re-proven or the action is
-       refused; after it, a copy whose page is gone is dropped, and what the registry did meanwhile (a TTL drop, a
-       swapped copy the sweep caught) is said on the result, only ever about the acting agent's own copies (the station
-       registry is shared by every agent that drives it: upload-stage.js WHO IS TOLD). With no staged copy live it
-       costs nothing. A NEW browser tool is gated by default; only a tool that dispatches no input, runs no page script
-       and navigates nowhere belongs in OBSERVES. */
-    const OBSERVES = /^browser\.(snapshot|find|wait|tabs|console|inspect|network|get_text|vision|screenshot|pdf|test_snapshot|test_state|attach|detach|reset|intercept)$/;
-    const uploadAgent = ctx => (ctx && ctx.agentId) || 'agent';   // the agent browser.upload files a copy under
-    const withUploadNotes = (stage, out, ctx) => {
-      const said = stage.takeNotes(uploadAgent(ctx));
-      if (said.length && out && typeof out === 'object' && typeof out.content === 'string') out.content += '\n[StarNet, staged uploads] ' + said.join(' ');
-      return out;
-    };
-    for (const tool of tools) {
-      if (OBSERVES.test(tool.name)) continue;
-      const run = tool.run;
-      tool.run = async (args, ctx) => {
-        const stage = stageNow();
-        await stage.recheck(tool.name, uploadAgent(ctx));
-        let out;
-        try { out = await run(args, ctx); }
-        finally { if (stage.size) await stage.dropGone(); }
-        return withUploadNotes(stage, out, ctx);
-      };
-    }
+    uploadHandler.wrapTools(tools);
     // Reserve before driver creation, within the tool's existing abort/timeout budget. Local test tools
     // and explicit attach/detach retain their separate lifecycle; login keeps its human-consent boundary.
     for (const tool of tools) {

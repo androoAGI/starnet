@@ -29,7 +29,7 @@ const ids = rows => rows.map(r => r.rowId);
     const cur = [], live = [], undone = [];
     const put = (extra, stream) => { const row = seed.appendDurable(Object.assign({ streamId: stream || 'cur', agentId: 'agent', role: 'user', kind: 'turn', taintKnown: true, ts: ++ts }, extra)); if (!stream) cur.push(row); return row; };
     const gone = [1, 2, 3].map(i => put({ role: i % 2 ? 'user' : 'assistant', content: 'GONE_ROW_' + i }, 'gone'));
-    let station, other;
+    let station, other, retried;
     for (let i = 0; cur.length < 60; i++) {
       if (i % 5 === 2) other = put({ content: 'OTHER_STREAM_ROW_' + i }, 'other');
       if (i % 10 === 9) { const row = put({ role: 'assistant', kind: 'station', content: 'HIDDEN_STATION_' + i }); station = station || row; continue; }
@@ -39,7 +39,7 @@ const ids = rows => rows.map(r => r.rowId);
         if (i === 55) live.splice(2, 1);
         undone.push(target); continue;
       }
-      if (i === 40) { put({ role: 'system', kind: 'retract', targets: [live[live.length - 1]], reason: 'retry', content: '' }); continue; }
+      if (i === 40) { retried = live[live.length - 1]; put({ role: 'system', kind: 'retract', targets: [retried], reason: 'retry', content: '' }); continue; }
       const row = put({ role: i % 2 ? 'assistant' : 'user', content: 'cur row ' + i });
       live.push(row.rowId);
     }
@@ -47,7 +47,7 @@ const ids = rows => rows.map(r => r.rowId);
     A.eq(cur.length, 60, 'the seeded stream has exactly 60 durable rows');
     A.ok(live.length > 40 && undone.length === 2, 'live rows and two undone rows (' + live.length + ' live)');
     const byId = new Map(cur.map(r => [r.rowId, r]));
-    const liveRows = live.map(id => byId.get(id));
+    const liveRows = live.map(id => id === retried ? Object.assign({}, byId.get(id), { replaced: true }) : byId.get(id));   // shown, and named as the try a retry took back
 
     await fixture.start();
     const json = (method, route, body) => fixture.json(method, route, body);

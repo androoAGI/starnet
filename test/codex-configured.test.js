@@ -18,9 +18,10 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const harnessSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/harness.js'), 'utf8');
-const appSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
+const appSrc = readFrontendFile('frontend/app/app.js');
 
 /* ---------- 1. boot-time: init() asks the sidecar about codex ---------- */
 const initStart = harnessSrc.indexOf('async function init()');

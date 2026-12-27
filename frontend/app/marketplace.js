@@ -38,7 +38,7 @@ const Marketplace = (() => {
   let editSteps = [], editAcceptance = [];
   // R3 launch/routine state: the live cron jobs (fetched once when the recipes dossier renders) so a recipe can
   // show a "● live — every morning" indicator, and whether the launch pane is in RUN-NOW or MAKE-ROUTINE mode.
-  let cronJobs = null, cronArmed = false, launchMode = 'run', launchCadence = null;
+  let cronJobs = null, cronHeld = '', launchMode = 'run', launchWhen = null;
   let launchRunAs = null;   // MAKE ROUTINE's RUN AS pick (an agent id); null = the host's ctx.agentId
   let launchPreviewOpen = false;                  // "WHAT GETS SENT" — open by default: seeing the real directive before you commit IS the point
   let tab = 'agents';                            // 'agents' | 'recipes'
@@ -260,7 +260,7 @@ const Marketplace = (() => {
   }
   // the nameplate for a view: what the window can actually do there (LABEL LAW: a dock button's name where one opened it)
   function titleFor(c, onTab, recipesLoaded) {
-    if (onTab === 'recipes' && recipesLoaded && !(c && c.mode === 'pick')) return 'MY WORK';
+    if (onTab === 'recipes' && recipesLoaded && !(c && c.mode === 'pick')) return 'TASK LIBRARY';
     return (c && c.mode === 'pick' && c.summon) ? 'RECRUITMENT BAY' : 'CLASSES';
   }
 
@@ -282,7 +282,6 @@ const Marketplace = (() => {
     importStep = 'detect'; importFound = null; importDetecting = false; importScanning = false; importDetectErr = '';
     importScan = null; importOrigin = null; importName = ''; importErr = '';
     laneFilter = 'all'; catFilter = 'all'; query = '';
-    lastDecodedHero = null;   // a fresh bay open replays the hero decode beat once
     recipeRuns = null; recipeDrift = null;   // re-read the run log (+ drift) on every open: work done since the last visit shows up
     invalidateFit();          // …and so does a folder granted or a channel connected in another panel since
     // SCOUT: re-read server truth on open (fresh drafts/interests land) and push the browser-only dedup context.
@@ -295,7 +294,7 @@ const Marketplace = (() => {
     // count the VISIT, not the render — forYouShelfHTML re-runs on every filter and search keystroke, and
     // seeding the rotation from that would reshuffle the shelf under the Commander's cursor as they type.
     if (tab === 'recipes') bumpRecipeVisits();
-    glassOpen = !acked();
+    glassOpen = !acked() && tab !== 'recipes';   // the TASK LIBRARY says it in its own strip (consentStripHTML)
     scoutLogOpen = false;
     pickedSummonSkin = null;
     pickedSummonModel = null;
@@ -309,14 +308,14 @@ const Marketplace = (() => {
     root.innerHTML =
       '<div class="mkt" tabindex="-1">' +
         '<div class="mkt-head">' +
-          '<div class="mkt-nameplate"><span class="mkt-sub" id="mkt-sub">' + esc(subtitle()) + '</span></div>' +
-          '<div class="mkt-search">⌕ <input id="mkt-q" type="text" autocomplete="off" spellcheck="false" placeholder="Find a class…" aria-label="Search classes"></div>' +
+          '<div class="mkt-nameplate"><span class="mkt-sub" id="mkt-sub">' + subtitleHTML() + '</span></div>' +
+          '<div class="mkt-search"><input id="mkt-q" type="text" autocomplete="off" spellcheck="false" placeholder="Find a class…" aria-label="Search classes"></div>' +
         '</div>' +
         '<div class="mkt-bar" id="mkt-bar"></div>' +
         '<div class="mkt-stage" id="mkt-stage"></div>' +
       '</div>';
-    // The normal window manager owns the frame, focus, drag, resize, minimize and saved geometry.
-    // Keep this mounted host intact when it is minimized so recipe/summon drafts survive restore.
+    // The normal window manager owns the frame, focus, drag, resize and saved geometry.
+    // Keep this mounted host intact during HUD mode so recipe/summon drafts survive.
     const mounted = root;
     StationUI.toggleTerm('marketplace', plainTitle(), body => {
       body.classList.add('mkt-window-body');
@@ -326,7 +325,14 @@ const Marketplace = (() => {
     if (q) q.addEventListener('input', () => { query = (q.value || '').toLowerCase().trim(); renderStage(); restoreSearchFocus(); });
     root.addEventListener('keydown', onKey);
     sfx('open');
-    pendingCardAnim = true;   // the first paint gets the staggered card entrance
+    // Show the whole Crew tab at once. Keep the decode effect for explicit class picks.
+    pendingCardAnim = intent !== 'recruit';
+    lastDecodedHero = intent === 'recruit' ? focusAgent : null;
+    if (ctx.capReady) ctx.capReady.then(cap => {
+      if (root !== mounted || !(cap > 0)) return;
+      ctx.concurrentCap = cap;
+      syncSub();
+    });
     renderBar();
     renderStage();
     const panel = root.querySelector('.mkt'); if (panel) panel.focus();
@@ -355,6 +361,7 @@ const Marketplace = (() => {
       if (archs.some(a => a && a.id === spec.id)) archiveOpen = true;
     } catch (_) {}
     renderBar(); renderStage();
+    if (isNarrowBay()) { const m = root && root.querySelector('.mkt'); if (m) m.classList.add('show-dossier'); }   // its sheet, not the top of the list
   }
   // R5 "BOTTLE A RUN" consume: app.js seeds ctx.recipeMint (a Recipes.mintFromRun proposal — a DRAFT custom recipe
   // pre-filled from a 👍-rated run's directive, carrying sourceRunId) before opening the bay on the RECIPES tab.
@@ -387,7 +394,7 @@ const Marketplace = (() => {
     launchId = r.id;
     launchMode = (seed.mode === 'routine') ? 'routine' : 'run';
     if (launchMode === 'routine') {
-      launchCadence = (r.cadence && cadenceOpt(r.cadence)) ? r.cadence : 'morning';
+      launchWhen = cadenceSchedule(r.cadence);
       loadCronJobs().then(() => { if (view === 'launch') renderStage(); });   // refresh the armed-state note
     }
     view = 'launch';
@@ -465,15 +472,17 @@ const Marketplace = (() => {
   }
   function title() { return '▮ ' + plainTitle(); }
 
-  function subtitle() {
+  // Who gets a job started here: app.js launchRecipe opens its session with the lead agent, whichever chat is open.
+  function starterName() { return (typeof App !== 'undefined' && App.agentName && App.agentName('agent')) || 'your agent'; }
+  function subtitleHTML() {
     // ORG P22 — ONE LANGUAGE: a new agent is RECRUITED from a CLASS; rewriting an existing agent is a RE-SPEC.
     if (ctx && ctx.mode === 'pick') return ctx.summon
-      ? ('Recruit a new agent onto your crew — it gets its own session'
-         + (ctx.concurrentCap > 0 ? ' · up to ' + ctx.concurrentCap + ' run at once' : ''))
+      ? 'Each recruit gets its own <span data-hint="workstream">session</span>' +
+        (ctx.concurrentCap > 0 ? ' · up to ' + esc(ctx.concurrentCap) + ' run at once' : '')
       : 'Choose a class for your agent';
-    const who = (ctx && ctx.agentName) || 'your agent';
+    const who = esc((ctx && ctx.agentName) || 'your agent');
     return tab === 'recipes'
-      ? 'Ready-made jobs. Pick one and ' + who + ' starts it in a new session.'
+      ? 'Ready-made jobs. Pick one and ' + esc(starterName()) + ' starts it in a new session.'
       : 'Re-spec ' + who + ' as a class — or save this one as a template';
   }
 
@@ -490,7 +499,7 @@ const Marketplace = (() => {
       // NAV CONDENSE (2026-08-04): the tab is labelled CLASSES, not AGENTS — 'AGENTS' already names the
       // CREW dossier of the crew you HAVE; this tab is the catalog of classes you can summon. The tab id
       // ('agents') is untouched: deep-links (openSummonBay/openDeployBay) and the persisted tab bind to it.
-      html += '<div class="mkt-tabs" role="tablist">' + t('agents', '☰ CLASSES') + t('recipes', '❒ RECIPES') + '</div>';
+      html += '<div class="mkt-tabs" role="tablist">' + t('agents', '☰ CLASSES') + t('recipes', '❒ TASK LIBRARY') + '</div>';
     }
     if (tab === 'recipes' && hasRecipes()) {
       // R6 CATEGORY RAIL — persona buckets (developer/research/creator/ops/general) + ALL + MINE, each with a
@@ -501,16 +510,20 @@ const Marketplace = (() => {
       const counts = { all: all.length, mine: customs.length };
       railBuckets().forEach(b => counts[b] = 0);
       all.forEach(r => { const rb = railBucket(r); counts[rb] = (counts[rb] || 0) + 1; });
-      const cat = (id, label) => '<button class="mkt-lane' + (catFilter === id ? ' on' : '') + '" aria-pressed="' + (catFilter === id) + '" data-cat="' + id + '">' +
-        label + '<span class="ct">' + (counts[id] || 0) + '</span></button>';
+      // Short keys leave space for live counts. Keep the full category in the tip and accessible name.
+      const short = { general: 'LIFE', research: 'RESEARCH', creator: 'WRITING', ops: 'WORK' };
+      const cat = (id, label) => {
+        const count = counts[id] || 0;
+        return '<button class="mkt-lane' + (catFilter === id ? ' on' : '') + '" aria-pressed="' + (catFilter === id) + '" data-cat="' + esc(id) + '"' +
+          ' aria-label="' + esc(label) + ' (' + count + ')"' + (short[id] ? ' data-tip="' + esc(label) + '"' : '') + '>' +
+          esc(short[id] || label) + '<span class="ct">' + count + '</span></button>';
+      };
       let rail = cat('all', 'ALL');
       railBuckets().forEach(b => { if (counts[b] > 0 || b === 'general') rail += cat(b, CAT_LABEL[b] || b); });
       rail += cat('mine', 'MINE');
-      // `mkt-cats` names THIS rail (ten categories, where the class tab's rail holds four or five): the sheet that
-      // paints keys seats them close enough to share one line at a normal window width. They still wrap, never cut.
       html += '<span class="mkt-lanes-lbl">BROWSE</span><div class="mkt-lanes mkt-cats">' + rail + '</div>' +
-        '<button class="mkt-from-notes bb sm" title="turn notes or a sample into a useful draft">DRAFT FROM YOUR NOTES</button>' +
-        '<button class="mkt-import bb sm" title="import a recipe from a JSON file">⇪ IMPORT</button>' +
+        '<button class="mkt-from-notes bb sm" title="turn notes or a sample into a useful draft">DRAFT FROM NOTES</button>' +
+        '<button class="mkt-import bb sm" title="import a task from a JSON file">⇪ IMPORT</button>' +
         '<input type="file" id="mkt-import-file" accept="application/json,.json" hidden>';
     } else {
       // FILTER counts span the WHOLE roster — built-ins AND the Commander's customs (audit item 8) — so a lane
@@ -519,7 +532,7 @@ const Marketplace = (() => {
       const pool = Specialties.builtins().concat(customs);
       const counts = { all: pool.length, code: 0, research: 0, general: 0, mine: customs.length };
       pool.forEach(it => { counts[laneOf(it)] = (counts[laneOf(it)] || 0) + 1; });
-      const lane = (id, label) => '<button class="mkt-lane' + (laneFilter === id ? ' on' : '') + '" data-lane="' + id + '">' +
+      const lane = (id, label) => '<button class="mkt-lane' + (laneFilter === id ? ' on' : '') + '" aria-pressed="' + (laneFilter === id) + '" data-lane="' + id + '">' +
         label + '<span class="ct">' + (counts[id] || 0) + '</span></button>';
       let rail = lane('all', 'ALL') + lane('code', 'CODE') + lane('research', 'RESEARCH') + lane('general', 'OPS');
       if (customs.length) rail += lane('mine', 'MINE');
@@ -534,14 +547,14 @@ const Marketplace = (() => {
     bar.innerHTML = html;
     // per-tab search placeholder (audit item 8): name what "search" actually spans on this tab.
     const q = root && root.querySelector('#mkt-q');
-    if (q) { const ph = (tab === 'recipes') ? 'search recipes…' : 'Find a class…';
-      q.placeholder = ph; q.setAttribute('aria-label', tab === 'recipes' ? 'Search recipes' : 'Search classes'); }
+    if (q) { const ph = (tab === 'recipes') ? 'Search tasks…' : 'Find a class…';
+      q.placeholder = ph; q.setAttribute('aria-label', tab === 'recipes' ? 'Search tasks' : 'Search classes'); }
     bar.querySelectorAll('.mkt-tab').forEach(b => b.addEventListener('click', () => {
       const next = b.dataset.tab; if (!next || next === tab) return;
       tab = next; view = 'grid'; laneFilter = 'all'; catFilter = 'all'; sfx('click');
       if (next === 'recipes') bumpRecipeVisits();   // arriving via the tab IS a visit (open() only sees ctx.tab)
       pendingCardAnim = true;   // a tab switch is a fresh context — animate; a filter/search rebuild is not
-      renderBar(); renderStage(); syncTitle(); syncSub(); syncFoot();
+      renderBar(); renderStage(); syncTitle(); syncSub();
     }));
     bar.querySelectorAll('.mkt-lane[data-lane]').forEach(b => b.addEventListener('click', () => {
       const next = b.dataset.lane; if (next === laneFilter) return;
@@ -562,27 +575,20 @@ const Marketplace = (() => {
   }
   // the nameplate + the close button's aria-label follow the tab, exactly like syncSub does for the subtitle.
   function syncTitle() {
-    const win = root && root.closest('.term'); if (!win) return;
+    const win = root && root.closest('.term'); if (!win || win.querySelector('.fam-tabs')) return;
     win.querySelector('.term-title').textContent = plainTitle();
     win.querySelector('.term-x').setAttribute('aria-label', 'Close ' + plainTitle());
     win.querySelector('.term-foot-k').textContent = plainTitle();
   }
-  function syncSub() { const s = root && root.querySelector('#mkt-sub'); if (s) s.textContent = subtitle(); }
-  // the footer legend explains the CARD glyphs of the CURRENT tab — clearance pips on AGENTS, setup marks on
-  // RECIPES (the pips legend was plain wrong on the recipes grid). Swapped on every tab change (audit item 8).
-  function footLegendHTML() {
-    return (tab === 'recipes' && hasRecipes())
-      ? 'SETUP&nbsp;&nbsp;<b>▤</b> needs inputs&nbsp;·&nbsp;<b>◷</b> no setup'
-      : 'CLEARANCE&nbsp;&nbsp;<b>◆◆◆</b> DEEP&nbsp;·&nbsp;<b>◆◆</b> BALANCED&nbsp;·&nbsp;<b>◆</b> FAST';
-  }
-  function syncFoot() { const f = root && root.querySelector('#mkt-foot-legend'); if (f) f.innerHTML = footLegendHTML(); }
+  function syncSub() { const s = root && root.querySelector('#mkt-sub'); if (s) s.innerHTML = subtitleHTML(); }
 
   /* ---------- stage: two-pane (roster + dossier) OR a full-width form ---------- */
   function renderStage() {
     const stage = root && root.querySelector('#mkt-stage'); if (!stage) return;
     root.classList.toggle('mkt-firstvalue', view === 'firstvalue');
+    root.classList.toggle('mkt-classform', view === 'recipesave' || (tab !== 'recipes' && view !== 'grid'));   // a search or a filter draws the page again, and what was typed in the form was gone
     const draftButton = root.querySelector('.mkt-from-notes');
-    if (draftButton) draftButton.textContent = view === 'firstvalue' ? '← ALL RECIPES' : 'DRAFT FROM YOUR NOTES';
+    if (draftButton) draftButton.textContent = view === 'firstvalue' ? '← TASK LIBRARY' : 'DRAFT FROM NOTES';
     if (firstValueForm) { firstValueForm.destroy(); firstValueForm = null; }
     if (view === 'firstvalue') {
       stage.className = 'mkt-stage form';
@@ -706,7 +712,7 @@ const Marketplace = (() => {
     // THE PLUS IS AT THE TOP (Andrew 12-07: "on the top of the classes their should honestly be the plus button up there so the
     // user can create one without scrolling so far"): the tile is the first one drawn, in every view, and drawn once.
     const buildTile = '<button class="mkt-build" type="button" aria-label="build a custom class">' +
-      '<span class="mkt-build-plus" aria-hidden="true">＋</span><span class="mkt-build-lbl">BUILD A CUSTOM CLASS</span></button>';
+      '<span class="mkt-build-plus" aria-hidden="true">＋</span><span class="mkt-build-lbl">CUSTOM CLASS</span></button>';
     const allBuiltins = Specialties.builtins();
     const builtins = filt(allBuiltins);
     const customs = filt(Specialties.customs());
@@ -749,8 +755,11 @@ const Marketplace = (() => {
       else html += '<div class="mkt-grid mkt-rows">' + customs.map(cardHTML).join('') + '</div>';
     }
     if (!filtering) html += '<details class="mkt-library-more"><summary>Suggestions for your station</summary>' +
-      glassHTML() + recShelfHTML() + interestGapShelfHTML() + prospectShelfHTML() + scoutLogHTML() + '</details>';
+      '<div class="mkt-suggestions">' + suggestionsHTML() + '</div></details>';
     return html;
+  }
+  function suggestionsHTML() {
+    return glassHTML() + recShelfHTML() + interestGapShelfHTML() + prospectShelfHTML() + scoutLogHTML();
   }
   /* ---------- SPECIALIST ARCHIVE: the deep-cut archetype pool (never gated, never in the way) ----------
      The default roster is the curated 12; the demoted deep cuts stay one click away here — full specs,
@@ -774,23 +783,25 @@ const Marketplace = (() => {
       '<p class="mkt-hint">niche classes held off the main roster — fully specified, recruit any time. When your real work points at one, the station drafts it onto the shelf above for you.</p>' +
       '<div class="mkt-grid mkt-rows">' + archs.map(cardHTML).join('') + '</div>';
   }
-  /* Name and the live character preview lead. Skin choices stay visible; model controls expand
-     in place. Choices and model drawer state survive class changes within this session. */
-  function agentReferenceHTML(s) {
+  // The selected class gets one short line above the portrait. Keep its full brief in Role.
+  function agentReferenceHTML(s, lead) {
+    const details = [s.blurb, s.purpose].map(text => String(text || '').trim()).filter(text => text && text !== lead);
+    // a class with a job and nothing more has it in the short line already: the Role page, on its own tab, says it again, never an empty gap
+    const only = ctx && ctx.mode === 'pick' && ctx.summon && !(s.starters && s.starters.length) && !String(s.manual || '').trim();
+    const brief = details[0] || (only ? lead || 'No job is written for this class yet.' : '');
+    const instructions = [details[1], s.manual].filter(text => text && text !== brief).join('\n\n');
     return '<div class="mkt-agent-reference">' +
-      (s.purpose ? '<p class="mkt-agent-purpose">' + esc(s.purpose) + '</p>' : '') +
+      (brief ? '<p class="mkt-agent-purpose">' + esc(brief) + '</p>' : '') +
       (s.starters && s.starters.length ? '<div class="bh">EXAMPLE REQUESTS</div><ul class="mkt-agent-examples">' +
         s.starters.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
-      (s.manual ? '<details class="mkt-recipe-instructions"><summary>Standing instructions</summary><pre>' + esc(s.manual) + '</pre></details>' : '') + '</div>';
+      (instructions ? '<details class="mkt-recipe-instructions"><summary>Standing instructions</summary><pre>' + esc(instructions) + '</pre></details>' : '') + '</div>';
   }
-  function summonConfigPanelHTML(s) {
+  function summonConfigPanelHTML(s, lead) {
     if (!(ctx && ctx.mode === 'pick' && ctx.summon)) return '';
     const panels = [
-      '<section class="mkt-appearance" aria-label="Choose a skin"><div class="mkt-appearance-heading">APPEARANCE <span class="mkt-appearance-choice">' +
-        esc((typeof DATA !== 'undefined' && DATA.SKINS && DATA.SKINS[pickedSummonSkin || DATA.DEFAULT_SKIN] || {}).name || 'Choose a character') +
-        '</span></div>' + summonSkinBarHTML() + '</section>',
-      '<p class="mkt-detail-note">Keep the first choice below, or choose a model for this agent.</p>' + summonModelBarHTML(s),
-      agentReferenceHTML(s)
+      summonSkinBarHTML(),
+      summonModelBarHTML(s),
+      agentReferenceHTML(s, lead)
     ];
     return '<section class="mkt-config" aria-label="configure this agent">' +
       '<div class="mkt-recruit-identity">' + summonSkinStageHTML() + '<div class="mkt-recruit-fields">' + summonNameBarHTML() + '</div></div>' +
@@ -823,8 +834,8 @@ const Marketplace = (() => {
       (pin && pin.effort ? ', at <b>' + esc(String(pin.effort).toUpperCase()) + '</b> effort' : '') + '.';
     if (pin && pin.effort) return 'copies the model of the agent on the line now, at <b>' + esc(String(pin.effort).toUpperCase()) + '</b> effort.';
     // `effort: auto` is what applies the class's own effort (app.js summonAgent), so the line says so in the select's word
-    return 'Copies the model of the agent on the line now; tuned for ' + tier +
-      (s && s.reasoningEffort ? '. Effort auto gives it this class’s <b>' + esc(String(s.reasoningEffort).toLowerCase()) + '</b> effort' : '') + '.';
+    return 'Copies the model of the agent on the line now. Class tuned for ' + tier +
+      (s && s.reasoningEffort ? '. Auto uses <b>' + esc(String(s.reasoningEffort).toLowerCase()) + '</b> effort' : '') + '.';
   }
   // the SETTINGS tier pin summon will apply to this class (App.tierModelFor — the same reader applyLoadout uses), or null
   function tierModelOf(s) {
@@ -854,32 +865,32 @@ const Marketplace = (() => {
   function sectH(label, extra) { return '<div class="mkt-sect-h' + (extra ? ' ' + extra : '') + '">' + label + '</div>'; }
   // Recipes lead; personalization and library management remain available under Library options.
   function recipesRosterHTML() {
-    if (!hasRecipes()) return '<div class="mkt-empty">the recipe library isn’t available.</div>';
+    if (!hasRecipes()) return '<div class="mkt-empty">the task library isn’t available.</div>';
     const filtering = !!query || catFilter !== 'all';   // searching/filtering: the results own the pane (agents-tab discipline)
     const consentFirst = !acked();
     const suggestedHasCards = !filtering && (suggestedMissions().length > 0 || scoutRecipeDrafts().length > 0);
     let html = '';
     const builtins = filtRecipes(Recipes.builtins());
     const customs = filtRecipes(Recipes.customs());
-    const yours = (label, empty) => '<div class="mkt-sect-h">▮ YOUR RECIPES</div>' +
+    const yours = (label, empty) => '<div class="mkt-sect-h">▮ YOUR TASKS</div>' +
       (customs.length ? '<div class="mkt-grid mkt-rows">' + customs.map(recipeCardHTML).join('') + '</div>'
         : '<div class="mkt-empty">' + empty + '</div>');
     // MINE view: a single "YOUR RECIPES" section (the builtins are all filtered out anyway).
     if (catFilter === 'mine') {
-      return html + '<button class="bb sm mkt-recipe-saveas">＋ SAVE A RECIPE</button>' + yours('mine', query ? 'none of your recipes match your search.'
-        : 'no saved recipes yet — hit “＋ save a recipe” above, TWEAK any recipe into your own, or ⇪ IMPORT one from a file.');
+      return html + '<button class="bb sm mkt-recipe-saveas">+ SAVE A TASK</button>' + yours('mine', query ? 'None of your tasks match this search.'
+        : 'Nothing saved yet. Open a task and choose Customize a copy.');
     }
     // YOUR RECIPES leads the library whenever you HAVE any — the Commander's own work is not an appendix to a
     // 50-card catalog. With none saved, the invitation stays below the library where it reads as a next step.
     if (customs.length) html += yours('top', '');
-    const libLabel = catFilter === 'all' ? 'RECIPE LIBRARY' : ((CAT_LABEL[catFilter] || catFilter) + ' RECIPES');
+    const libLabel = catFilter === 'all' ? 'TASK LIBRARY' : ((CAT_LABEL[catFilter] || catFilter) + ' TASKS');
     html += '<div class="mkt-sect-h">' + libLabel + '</div>';
     html += builtins.length ? '<div class="mkt-grid mkt-rows">' + builtins.map(recipeCardHTML).join('') + '</div>'
-      : '<div class="mkt-empty">no recipes match your ' + (query ? 'search' : 'filter') + '.</div>';
+      : '<div class="mkt-empty">No task matches this ' + (query ? 'search' : 'filter') + '.</div>';
 
 
     html += '<details class="mkt-library-more"><summary>Library options</summary>' +
-      '<button class="bb sm mkt-recipe-saveas">＋ SAVE A RECIPE</button>' +
+      '<button class="bb sm mkt-recipe-saveas">+ SAVE A TASK</button>' +
       ((!filtering && consentFirst) ? consentStripHTML() : '') +
       (!filtering ? (readyShelfHTML() || forYouShelfHTML()) + discoveryShelfHTML() + suggestedShelfHTML() + glassHTML() + scoutLogHTML() : '') + '</details>';
     return html;
@@ -889,22 +900,25 @@ const Marketplace = (() => {
   // second copy of the console. Hidden the moment it's acked; the panel below remains the place to pause or wipe.
   function consentStripHTML() {
     const ps = profileApi(); if (!ps || !ps.summary || !ps.summary()) return '';
-    return '<div class="mkt-consent-strip">◉ STARNET keeps a local preference profile. When Scout drafts a new option, a bounded summary is sent only to your configured model. ' +
-      'Pause or wipe it anytime in STATION FAMILIARITY below. <button class="bb sm mkt-fam-ack">GOT IT</button></div>';
+    return '<div class="mkt-consent-strip">StarNet learns from your work which tasks to suggest. What it learns stays on this computer. Only when it drafts a task for you, a short summary goes to your own AI model. ' +
+      'You can pause or delete it under WHAT STARNET HAS LEARNED. <button class="bb sm mkt-fam-ack">GOT IT</button></div>';
   }
 
-  // Keep the raw value visible so a 19-character paste can be explained, never silently clipped.
+  // Keep invalid text in the field, never duplicate a long paste in the pinned recruit button.
+  function summonButtonName(s) { return summonNameIssue() ? '' : summonCandidateName(s); }
+  function summonNameHelp(issue, dup) {
+    if (issue === 'too-long') return 'Name too long. Shorten it before recruiting.';
+    return dup ? 'Duplicate name. Confirm to reuse it.' : '';
+  }
   function summonNameBarHTML() {
     if (!(ctx && ctx.mode === 'pick' && ctx.summon)) return '';
     const used = ((typeof AgentId !== 'undefined' && AgentId.normalizeName) ? AgentId.normalizeName(pickedSummonName) : String(pickedSummonName || '')).length;
     const max = (ctx && ctx.displayNameLimit) || (typeof AgentId !== 'undefined' && AgentId.NAME_MAX) || 18;
     const issue = summonNameIssue(), dup = summonNameConflict();
-    const helper = issue === 'too-long' ? 'too long — shorten this name before recruiting'
-      : dup ? 'duplicate name — recruiting needs a second confirmation; the agent id will remain unique'
-      : 'blank uses the proposed default: ' + summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null);
+    const helper = summonNameHelp(issue, dup);
     return '<div class="mkt-skinbar mkt-namebar"><label class="mkt-skinlabel" for="mkt-summon-name">NAME</label>' +
-      '<input class="mkt-in" id="mkt-summon-name" type="text" autocomplete="off" spellcheck="false" aria-invalid="' + (issue ? 'true' : 'false') + '" placeholder="' + esc(summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null)) + '" value="' + esc(pickedSummonName) + '">' +
-      '<div class="mkt-name-meta"><span class="mkt-name-help' + (issue || dup ? ' warn' : '') + '">' + esc(helper) + '</span><span class="mkt-name-count' + (used > max ? ' over' : '') + '">' + used + ' / ' + max + '</span></div></div>';
+      '<input class="mkt-in" id="mkt-summon-name" data-draft type="text" autocomplete="off" spellcheck="false" aria-invalid="' + (issue ? 'true' : 'false') + '" placeholder="' + esc(summonCandidateName((focusAgent && Specialties.get(focusAgent)) || null)) + '" value="' + esc(pickedSummonName) + '">' +
+      '<div class="mkt-name-meta"><span role="status" class="mkt-name-help' + (issue || dup ? ' warn' : '') + '">' + esc(helper) + '</span><span class="mkt-name-count' + (used > max ? ' over' : '') + '">' + (used ? used + ' / ' + max : '') + '</span></div></div>';
   }
 
   // SUMMON-only: pick the new agent's APPEARANCE (its own choice — independent of class). A LIVE preview
@@ -920,17 +934,20 @@ const Marketplace = (() => {
         '" data-skin="' + esc(id) + '" aria-pressed="' + (id === pickedSummonSkin) + '" title="' + esc(sk.name || id) + '">' +
         '<img src="assets/sprites/' + esc(sk.set) + '/rot_south.png" alt="' + esc(sk.name || id) + '" draggable="false"></button>';
     }).join('');
-    return '<div class="mkt-skinbar"><div class="mkt-skinlabel">Choose any character for this class</div>' +
+    return '<div class="mkt-skinbar" role="group" aria-label="Choose a skin">' +
       '<div class="mkt-skin-section">' +
         '<div class="skin-picker" id="mkt-skin-picker">' + thumbs + '</div>' +
       '</div></div>';
   }
 
-  // Keep the chosen character visible next to the name while browsing the skin grid below.
+  // The manifest and walk frames can load later than the dossier. Start with the same
+  // south-facing still as the selected button, then let SkinStage take over in place.
   function summonSkinStageHTML() {
+    const skin = typeof DATA !== 'undefined' && DATA.SKINS && DATA.SKINS[pickedSummonSkin || DATA.DEFAULT_SKIN];
+    if (!skin || !skin.set) return '';
     return '<figure class="mkt-skin-stage">' +
-      '<div class="mkt-skin-stage-frame"><img id="mkt-skin-stage-img" alt="Recruit appearance preview" draggable="false"></div>' +
-      '<figcaption class="mkt-skin-stage-name"><span id="mkt-skin-stage-name"></span></figcaption>' +
+      '<div class="mkt-skin-stage-frame"><img id="mkt-skin-stage-img" src="assets/sprites/' + esc(skin.set) + '/rot_south.png" alt="" draggable="false"></div>' +
+      '<figcaption class="mkt-skin-stage-name"><span id="mkt-skin-stage-name">' + esc(skin.name || pickedSummonSkin || DATA.DEFAULT_SKIN) + '</span></figcaption>' +
     '</figure>';
   }
 
@@ -953,8 +970,8 @@ const Marketplace = (() => {
     // pick mode too, so the card the current agent already runs as stays honestly marked.
     const here = !!(ctx && ctx.currentSpecialtyId && ctx.currentSpecialtyId === s.id);
     const sel = (focusAgent === s.id);
-    // settings-console row shape: [typed mark socket] [name + tagline] ……… [lane · pips · tier / code]
-    // — the right cluster is its own column so it right-aligns like the provider rows' status column.
+    // Keep the same short description available before selection as on the recipe rows.
+    const tip = s.tagline ? ' data-tip="' + esc(s.tagline) + '" aria-description="' + esc(s.tagline) + '"' : '';
     /* NO `--accent` (2026-08-13). Every row used to inject its spec's raw accent hex here, so the class
        roster rendered its seals in cold blue / steel / green / pink INSIDE an amber phosphor tube —
        thirty-five rows, no two the same, and none of them the station's colour. A CRT emits ONE
@@ -964,13 +981,12 @@ const Marketplace = (() => {
        var is the whole fix: every rule in marketplace.css already reads `var(--accent, var(--ph))`.
        Class identity is carried where classicons.js always intended it — the emblem SHAPE and the
        3-letter code stamp, never the colour. */
-    return '<button class="mkt-card' + (sel ? ' sel' : '') + '" type="button" aria-pressed="' + sel + '" data-id="' + esc(s.id) + '" style="--ci:' + (i || 0) + '">' +
+    return '<button class="mkt-card' + (sel ? ' sel' : '') + '" type="button" aria-pressed="' + sel + '" data-id="' + esc(s.id) + '"' + tip + ' style="--ci:' + (i || 0) + '">' +
       sealHTML(s, false) +
       '<div class="mkt-card-id">' +
         '<div class="mkt-name">' + esc(s.name) +
           (here ? ' <span class="mkt-badge mkt-here">DEPLOYED</span>' : '') +
           (s.custom ? ' <span class="mkt-badge">CUSTOM</span>' : '') + '</div>' +
-        '<div class="mkt-tag">' + esc(s.tagline) + '</div>' +
       '</div>' +
       '<div class="mkt-card-side">' +
         '<div class="mkt-meta"><span class="mkt-chip lane">' + esc(laneLabelOf(s)) + '</span>' +
@@ -1053,7 +1069,7 @@ const Marketplace = (() => {
   // narrow-viewport escape hatch: at <=820px the dossier is a full-width sheet OVER the roster, so it needs a
   // visible way back (the stranded-state fix). Hidden at wide widths by CSS (both panes show side by side).
   function dossierBackHTML() {
-    return '<button type="button" class="mkt-dos-back" aria-label="back to the library">‹ LIBRARY</button>';
+    return '<button type="button" class="bb sm mkt-dos-back" aria-label="Back to the list">‹ BACK</button>';
   }
   function dossierHTML() {
     return dossierBackHTML() + ((tab === 'recipes' && hasRecipes()) ? recipeDossierHTML() : agentDossierHTML());
@@ -1094,7 +1110,7 @@ const Marketplace = (() => {
     if (cronJobs && !force) return Promise.resolve(cronJobs);
     if (cronPending) return cronPending;
     cronPending = readCollection('/api/cron', 'jobs')
-      .then(d => { cronJobs = d.jobs; cronArmed = !!(d.enabled && !d.halted); cronPending = null; return cronJobs; })
+      .then(d => { cronJobs = d.jobs; cronHeld = d.halted ? 'Scheduling is stopped (E-STOP)' : !d.enabled && d.armSet ? 'Scheduling is off' : ''; cronPending = null; return cronJobs; })
       .catch(() => { cronPending = null; return cronJobs || []; });
     return cronPending;
   }
@@ -1199,37 +1215,27 @@ const Marketplace = (() => {
          control's helper (modelHelpHTML); lane + voice are chips under the hero.
        • the commit summary — it restated NAME / SKIN / MODEL / CLASS because the controls were a pane away.
          With CONFIGURE sitting directly above the button, it was echoing the three fields you just filled in.
-     What was ADDED: the description. s.blurb — a written-for-humans paragraph that already shipped on every
-     class — was being used only for SEARCH, never displayed here, so the dossier's whole account of a class was
-     a 4-word tagline plus a system prompt that opened "You are the station's…". */
+     The full written description stays in Role when the tagline leads the recruitment view. */
   function agentDossierHTML() {
     const s = (focusAgent && Specialties.get(focusAgent)) || Specialties.builtins()[0];
     if (!s) return '<div class="mkt-dos-empty">no class selected.</div>';
     const deploy = !ctx || ctx.mode !== 'pick';
+    const recruiting = !deploy && ctx.summon;
     const here = !!(ctx && ctx.currentSpecialtyId && ctx.currentSpecialtyId === s.id);
     const badges = (here ? ' <span class="mkt-badge mkt-here">DEPLOYED</span>' : '') + (s.custom ? ' <span class="mkt-badge">CUSTOM</span>' : '');
     const ctaLabel = deploy ? ('⏼ RE-SPEC ' + esc(((ctx && ctx.agentName) || 'AGENT')).toUpperCase())
-      : ('⏼ RECRUIT <span class="mkt-candidate-name">' + esc(summonCandidateName(s)) + '</span>');
-    const ctaSub = deploy
-      ? 'replaces ' + esc((ctx && ctx.agentName) || 'your agent') + '’s purpose &amp; standing orders — no new agent'
-      : 'joins your crew with its own <span data-hint="workstream">session</span>, pre-filled from this class';
+      : ('⏼ RECRUIT <span class="mkt-candidate-name">' + esc(summonButtonName(s)) + '</span>');
+    const recruitDescription = 'Recruit a new agent onto your crew — it gets its own chat';
     const custActs = s.custom
       ? '<div class="mkt-cta-row"><button class="bb sm mkt-edit" data-id="' + esc(s.id) + '">✎ EDIT</button>' +
         '<button class="bb sm danger mkt-del" data-id="' + esc(s.id) + '">⌫ DELETE</button></div>' : '';
-    // the description: the human blurb leads (what it does FOR you), the purpose follows (how it works, the brief
-    // it actually carries into every thread). A custom class may have no blurb — then the purpose leads alone.
-    const lead = String(s.blurb || '').trim();
-    const brief = String(s.purpose || '').trim();
-    const aboutBlock = (lead || brief)
-      ? '<div class="mkt-block mkt-about"><div class="bh">WHAT IT DOES</div>' +
-          (lead ? '<p class="bp lead">' + esc(lead) + '</p>' : '') +
-          (!lead && brief ? '<p class="bp lead">' + esc(brief) + '</p>' : '') +
-        '</div>'
+    const lead = (recruiting && String(s.tagline || '').trim()) || String(s.blurb || '').trim() || String(s.purpose || '').trim();
+    const aboutBlock = lead
+      ? '<div class="mkt-block mkt-about"><p class="bp lead">' + esc(lead) + '</p></div>'
       : '';
     return '<div class="mkt-dos-scroll mkt-agent-simple">' +
       '<div class="mkt-dos-hero"><div class="mkt-dos-hi"><div class="mkt-dos-name">' + esc(s.name) + badges + '</div></div></div>' +
-      aboutBlock + summonConfigPanelHTML(s) +
-      (!(ctx && ctx.mode === 'pick' && ctx.summon) ? agentReferenceHTML(s) : '') +
+      aboutBlock + (recruiting ? summonConfigPanelHTML(s, lead) : agentReferenceHTML(s, lead)) +
       // the merged recruit door's SECOND verb: in summon mode, a deploy context (onDeploy + agentName) also offers
       // re-speccing the CURRENT agent as this class — the old ROSTER door's action, now living on the card instead
       // of a separate dock button. It rides in NORMAL FLOW, outside the sticky block: pinning it too made the
@@ -1241,8 +1247,10 @@ const Marketplace = (() => {
       '</div><div class="mkt-dos-cta">' + custActs +
         // adopt-voice sits BESIDE the DEPLOY CTA it modifies (audit item 8), not orphaned up in the toolbar.
         (deploy ? '<label class="mkt-adopt mkt-adopt-cta"><input type="checkbox" class="mkt-adopt-cb"> adopt its voice too</label>' : '') +
-        '<button class="mkt-cta-main mkt-deploy" data-id="' + esc(s.id) + '">' + ctaLabel + '</button>' +
-        '<div class="mkt-cta-sub">' + ctaSub + '</div>' +
+        '<button class="mkt-cta-main mkt-deploy"' + (recruiting ? ' aria-description="' + esc(recruitDescription) + '"' : '') +
+          ' data-id="' + esc(s.id) + '">' + ctaLabel + '</button>' +
+        (deploy ? '<div class="mkt-cta-sub">replaces ' + esc((ctx && ctx.agentName) || 'your agent') +
+          '’s purpose &amp; standing orders — no new agent</div>' : '') +
       '</div>';
   }
   // GEAR the recipe draws on — one advisory row per objectType: prop label + what it grants + a present/WANT
@@ -1287,14 +1295,15 @@ const Marketplace = (() => {
   function liveRoutineBadgeHTML(r) {
     const live = liveRoutinesFor(r.id);
     if (!live) return '';
-    const sched = live.display ? esc(live.display) : 'on a schedule';
+    const sched = live.display ? esc(live.display) : 'see WORK › AUTOMATIONS › SCHEDULES';
     const extra = live.count > 1 ? ' <span class="dim">×' + live.count + '</span>' : '';
-    return '<div class="mkt-r-live"><span class="mkt-r-live-dot" aria-hidden="true">●</span> live as a routine — ' + sched + extra + '</div>';
+    return '<div class="mkt-r-live"><span class="mkt-r-live-dot" aria-hidden="true">●</span> on a schedule — ' + sched + extra + '</div>';
   }
   function recipeDossierHTML() {
     const r = focusRecipe && Recipes.get(focusRecipe);
-    if (!r) return '<div class="mkt-dos-empty">No matching recipe. Try another category or search.</div>';
-    const who = (ctx && ctx.agentName) || 'your agent';
+    if (!r) return catFilter === 'mine' && !query ? '' : '<div class="mkt-dos-empty">No task matches. Try another category or search.</div>';
+    const who = starterName();
+    const typed = typedNow(r.id);
     const steps = (r.steps && r.steps.length) ? '<div class="mkt-block"><div class="bh">HOW IT WORKS</div><ol class="mkt-starters mkt-sop-steps">' +
       r.steps.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></div>' : '';
     const accept = (r.acceptance && r.acceptance.length) ? '<div class="mkt-block"><div class="bh">RESULT CHECKS</div><ul class="mkt-starters mkt-sop-accept">' +
@@ -1310,26 +1319,19 @@ const Marketplace = (() => {
       ? '<div class="mkt-r-cadhint">◷ naturally recurring — suggests <b>' + esc(cadenceLabel(r.cadence)) + '</b></div>' : '';
     // TWEAK + EXPORT are on EVERY dossier (fork/export any recipe); EDIT/DELETE only on your own customs.
     const tweakBtn = '<button class="bb sm mkt-recipe-tweak" data-id="' + esc(r.id) + '">CUSTOMIZE A COPY</button>';
-    const exportBtn = '<button class="bb sm mkt-recipe-export" data-id="' + esc(r.id) + '" title="download this recipe as a portable JSON file">DOWNLOAD RECIPE</button>';
+    const exportBtn = '<button class="bb sm mkt-recipe-export" data-id="' + esc(r.id) + '" title="download this task as a JSON file">DOWNLOAD TASK</button>';
     // your own recipe: ✐ EDIT + ⌫ DELETE sit in the dossier header. They used to live in the third tab of a
     // collapsed details block, behind COPY — users couldn't find delete at all, and a copy saved under the old
     // name looked exactly like an edit that "didn't stick" next to an unchanged twin (user feedback 10-03).
     const ownActs = r.custom
       ? '<div class="mkt-cta-row mkt-own-acts">' +
-        '<button class="bb sm mkt-recipe-edit" data-id="' + esc(r.id) + '" title="change this recipe in place">✐ EDIT</button>' +
+        '<button class="bb sm mkt-recipe-edit" data-id="' + esc(r.id) + '" title="change this task">✐ EDIT</button>' +
         '<button class="bb sm danger mkt-recipe-del" data-id="' + esc(r.id) + '">⌫ DELETE</button></div>'
       : '';
     const custActs = '<div class="mkt-cta-row">' + tweakBtn + exportBtn + '</div>';
-    const intakeRows = (r.intake || []).map(e =>
-      '<div class="mkt-intake" data-dim="' + esc(e.dimension) + '"><div class="mkt-lbl">' + esc(e.question) +
-        (e.reason ? ' <span class="mkt-lbl-hint">— ' + esc(e.reason) + '</span>' : '') + '</div>' +
-        '<div class="mkt-intake-opts">' +
-          e.options.map(o => '<button type="button" class="mkt-intake-opt' + (o === e.recommended ? ' sel rec' : '') + '" data-val="' + esc(o) + '">' + (o === e.recommended ? '★ ' : '') + esc(o) + '</button>').join('') +
-          '<button type="button" class="mkt-intake-opt mkt-intake-skip" data-val="">agent decides</button>' +
-        '</div></div>'
-    ).join('');
+    const intakeRows = intakeRowsHTML(r, typed.picks);
     const field = p => '<label class="mkt-lbl mkt-p-lbl"><span class="mkt-p-lbl-t">' + esc(p.label) +
-      (p.required ? '' : ' <span class="mkt-opt">(optional)</span>') + '</span>' + paramControlHTML(p, p.default || '') + '</label>';
+      (p.required ? '' : ' <span class="mkt-opt">(optional)</span>') + '</span>' + (typeof typed.vals[p.key] === 'string' ? paramControlHTML(p, typed.vals[p.key]).replace('mkt-p-in"', 'mkt-p-in" data-set="1"') : paramControlHTML(p, p.default || '')) + '</label>';
     const requiredFields = (r.params || []).filter(p => p.required).map(field).join('');
     const optionalFields = (r.params || []).filter(p => !p.required).map(field).join('');
     const tabs = ['Options', 'Workflow', 'Reuse'].map((label, i) =>
@@ -1338,22 +1340,20 @@ const Marketplace = (() => {
     const panel = (i, html) => '<div class="mkt-recipe-detail-panel" role="tabpanel" id="recipe-detail-panel-' + i +
       '" aria-labelledby="recipe-detail-tab-' + i + '"' + (i ? ' hidden' : '') + '>' + html + '</div>';
     const options = optionalFields || intakeRows
-      ? '<p class="mkt-detail-note">Adjust what matters. You can leave the rest as it is.</p>' + optionalFields + intakeRows
-      : '<p class="mkt-detail-note">No extra options for this recipe. It is ready with the details above.</p>';
+      ? optionalFields + intakeRows : '<p class="mkt-detail-note">No extra options.</p>';
     const workflow = steps + accept +
       '<details class="mkt-recipe-instructions"><summary>View full instructions</summary><pre id="mkt-l-preview"></pre></details>';
-    const reuse = '<p class="mkt-detail-note">Make a version of your own, or run this recipe on a schedule.</p>' +
-      '<div class="mkt-reuse-actions">' + custActs +
+    const reuse = '<div class="mkt-reuse-actions">' + custActs +
       '<button class="bb sm mkt-launch-options" data-id="' + esc(r.id) + '">SET UP A SCHEDULE</button></div>' +
       liveRoutineBadgeHTML(r) + forkLine + savedLine;
     return '<div class="mkt-dos-scroll mkt-recipe-simple"><div class="mkt-dos-hero">' +
       '<div class="mkt-dos-hi"><div class="mkt-dos-name">' + esc(r.name) + '</div>' +
       '<div class="mkt-dos-tag">' + esc(r.tagline) + '</div>' + ownActs + '</div></div>' +
       '<div class="mkt-inline-launch">' + requiredFields +
-      '<details class="mkt-brief mkt-recipe-details"><summary>Options &amp; recipe details</summary>' +
+      '<details class="mkt-brief mkt-recipe-details"><summary>Options &amp; details</summary>' +
       '<div class="mkt-recipe-detail-tabs" role="tablist" aria-label="Recipe details">' + tabs + '</div>' +
       panel(0, options) + panel(1, workflow) + panel(2, reuse) + '</details>' +
-      '<button class="mkt-cta-main mkt-do-launch">START SESSION</button>' +
+      '<p class="mkt-l-need" role="alert"></p><button class="mkt-cta-main mkt-do-launch">START SESSION</button>' +
       '<div class="mkt-cta-sub">Opens a new session with ' + esc(who) + '.</div></div></div>';
 
   }
@@ -1365,15 +1365,15 @@ const Marketplace = (() => {
     const summ = ps.summary(); if (!summ) return '';
     const on = ps.enabled ? ps.enabled() : true;
     const pct = Math.round((summ.familiarity || 0) * 100);
-    const meter = !on ? 'PAUSED' : (summ.calibrating ? 'CALIBRATING' : pct + '%');
+    const meter = !on ? 'PAUSED' : (summ.calibrating ? 'JUST STARTED' : pct + '%');
     const dom = summ.dominant ? (TAG_LABEL[summ.dominant] || summ.dominant) : '—';
-    const noteTxt = !on ? 'learning paused — nothing new is being folded in'
-      : summ.dominant ? ('leaning ' + dom.toLowerCase() + ' · ' + summ.samples + ' signal' + (summ.samples === 1 ? '' : 's') + ' so far')
-      : 'still getting to know you — set an agent to work and I’ll learn what you focus on';
+    const noteTxt = !on ? 'nothing new is learned while paused'
+      : summ.dominant ? ('mostly ' + dom.toLowerCase())
+      : 'give an agent work and this fills in';
     const head =
       '<button class="mkt-fam-head" aria-expanded="' + (glassOpen ? 'true' : 'false') + '">' +
         '<span class="mkt-fam-ico" aria-hidden="true">◉</span>' +
-        '<span class="mkt-fam-ttl">STATION FAMILIARITY</span>' +
+        '<span class="mkt-fam-ttl">WHAT STARNET HAS LEARNED</span>' +
         '<span class="mkt-fam-meter ' + (on && !summ.calibrating ? 'known' : 'cal') + '">' + meter + '</span>' +
         '<span class="mkt-fam-note">' + esc(noteTxt) + '</span>' +
         '<span class="mkt-fam-caret" aria-hidden="true">' + (glassOpen ? '▾' : '▸') + '</span>' +
@@ -1386,10 +1386,10 @@ const Marketplace = (() => {
         '<span class="mkt-fam-v">' + v + '%</span></div>';
     }).join('');
     const consent = !acked()
-      ? '<div class="mkt-fam-consent">STARNET learns what you work on to tailor these picks. The profile is stored locally; bounded summaries are sent to your configured model only when it drafts a recommendation. ' +
-        'Pause or wipe it anytime, right here. <button class="bb sm mkt-fam-ack">GOT IT</button></div>' : '';
+      ? '<div class="mkt-fam-consent">StarNet learns from your work what to suggest. What it learns stays on this computer. Only when it drafts a suggestion, a short summary goes to your own AI model. ' +
+        'You can pause or delete it here. <button class="bb sm mkt-fam-ack">GOT IT</button></div>' : '';
     const acts = '<div class="mkt-fam-acts">' +
-        '<span class="mkt-fam-priv">◇ local-first · pause stops browser and sidecar personalization</span>' +
+        '<span class="mkt-fam-priv">Stays on this computer.</span>' +
         '<button class="bb sm mkt-fam-pause">' + (on ? '❚❚ PAUSE LEARNING' : '▸ RESUME LEARNING') + '</button>' +
         '<button class="bb sm danger mkt-fam-forget">⌫ FORGET</button></div>';
     return '<div class="mkt-fam open' + (on ? '' : ' paused') + '">' + head +
@@ -1750,7 +1750,7 @@ const Marketplace = (() => {
           ? 'one pick from your real work, plus starting points'
           : scored + ' picks from your real work, plus starting points');
     // the declined-everything floor says so instead of any personalized claim (sweep/onboarding 2026-10-20)
-    const shownHead = exhausted ? coldHead('STARTING POINTS — you passed on every recipe, so here is the library again') : head;
+    const shownHead = exhausted ? coldHead('STARTING POINTS — you passed on every task, so here is the library again') : head;
     items.forEach((r, i) => trackRecommendation('recipe', r, reasonFor(r), i + 1));
     return '<div class="mkt-sect-h mkt-foryou-sect">' + shownHead + '</div><div class="mkt-rec-rail">' +
       items.map(r => forYouCardHTML(r, reasonFor(r))).join('') + '</div>';
@@ -1871,8 +1871,8 @@ const Marketplace = (() => {
     const basis = RecipeFit.basis(ctx);
     offers.forEach((o, i) => trackRecommendation('recipe', o.recipe, o.why, i + 1));
     // the basis strip is the audit trail: it names exactly what was looked at to produce the cards below it.
-    const head = '<div class="mkt-sect-h mkt-ready-sect">▲ READY ON THIS STATION' +
-      (basis ? '<span class="mkt-ready-basis">read: ' + esc(basis) + '</span>' : '') + '</div>';
+    const head = '<div class="mkt-sect-h mkt-ready-sect">▲ SUGGESTED FOR YOU' +
+      (basis ? '<span class="mkt-ready-basis">from ' + esc(basis) + '</span>' : '') + '</div>';
     const deep = offers.length > 3 ? ' mkt-rail-deep' : '';
     return head + '<div class="mkt-rec-rail' + deep + '">' + offers.map(readyCardHTML).join('') + '</div>';
   }
@@ -1886,7 +1886,7 @@ const Marketplace = (() => {
     const r = o.recipe;
     const cad = r.cadence ? ' <span class="mkt-badge mkt-ready-cad">↻ ' + esc(cadenceLabelOf(r.cadence)) + '</span>' : '';
     const fill = (o.bound || []).length
-      ? '<div class="mkt-ready-fill">↳ fills in ' + esc((o.bound || []).map(b => b.key + ': ' + b.label).join(' · ')) + '</div>' : '';
+      ? '<div class="mkt-ready-fill">↳ fills in ' + esc((o.bound || []).map(b => (((r.params || []).find(p => p.key === b.key) || {}).label || b.key) + ': ' + b.label).join(' · ')) + '</div>' : '';
     return '<button class="mkt-rec mkt-foryou mkt-ready-card" type="button" data-id="' + esc(r.id) + '">' +
       declineGlyphHTML('recipe', r.id, r.name) +
       '<div class="mkt-rec-top">' + sealHTML(r, false) +
@@ -1978,17 +1978,17 @@ const Marketplace = (() => {
     if (!gate) return '';   // no /api/scout read yet — assert nothing rather than guess
     let line = '';
     if (gate.fire) {
-      line = 'signal locked — the station attempts a new draft after your next run.';
+      line = 'A new suggestion is tried after your next task.';
     } else if (gate.binding === 'cold') {
       line = !warm && nInterests > 0
-        ? 'CALIBRATING — ' + nInterests + ' early signal' + (nInterests === 1 ? '' : 's') + ' held, none strong enough to draft from yet. Keep working; the station is watching what you work on.'
-        : 'CALIBRATING — watching what you work on. Run real tasks and the station learns what to suggest.';
+        ? 'Nothing to suggest yet. StarNet has seen ' + nInterests + ' thing' + (nInterests === 1 ? '' : 's') + ' you work on, none of them often enough.'
+        : 'Nothing to suggest yet. Suggestions come from the work you give your agents.';
     } else if (gate.binding === 'cooldown') {
       const n = Number(gate.runsSinceMint), N = Number(gate.mintEveryRuns);
-      line = 'no draft staged yet — the next attempt earns itself with more runs' +
+      line = 'Nothing to suggest yet. The next try comes after a few more tasks' +
         (Number.isFinite(n) && Number.isFinite(N) && N > 0 ? ' (' + Math.min(n, N) + '/' + N + ')' : '') + '.';
     } else if (gate.binding === 'gap') {
-      line = 'the station attempted a draft recently — cooling down before the next try.';
+      line = 'StarNet tried a suggestion a short while ago. It tries again later.';
     } else {
       return '';   // 'full' (or an unknown binding) can't co-occur with an empty shelf — stay silent, stay honest
     }
@@ -2033,8 +2033,8 @@ const Marketplace = (() => {
     const head =
       '<button type="button" class="mkt-scoutlog-head" aria-expanded="' + (scoutLogOpen ? 'true' : 'false') + '">' +
         '<span class="mkt-scoutlog-caret" aria-hidden="true">' + (scoutLogOpen ? '▾' : '▸') + '</span>' +
-        '<span class="mkt-scoutlog-ttl">SCOUT LOG</span>' +
-        '<span class="mkt-scoutlog-sum">' + n + ' attempt' + (n === 1 ? '' : 's') + ' the station recorded</span>' +
+        '<span class="mkt-scoutlog-ttl">DRAFT HISTORY</span>' +
+        '<span class="mkt-scoutlog-sum">' + n + ' suggestion' + (n === 1 ? '' : 's') + ' tried</span>' +
       '</button>';
     if (!scoutLogOpen) return '<div class="mkt-scoutlog">' + head + '</div>';
     return '<div class="mkt-scoutlog open">' + head +
@@ -2083,7 +2083,7 @@ const Marketplace = (() => {
         '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(f.title) + '</div>' +
           '<div class="mkt-rec-tag">' + esc(base) + '</div></div></div>' +
       '<div class="mkt-rec-why"><span class="mkt-rec-why-k">FOUND</span> ' + esc(f.quote) + '</div>' +
-      '<div class="mkt-prospect-prov">◇ read from your blessed project — nothing runs without your word</div>' +
+      '<div class="mkt-prospect-prov">Found in a project you approved. Nothing runs until you say so.</div>' +
       '<div class="mkt-prospect-acts"><button class="bb sm mkt-disc-take" data-disc="' + esc(f.id) + '">▸ HAND IT TO THE CREW</button>' +
         '<button class="bb sm mkt-disc-dismiss" data-disc="' + esc(f.id) + '" aria-label="dismiss this finding forever" title="dismiss forever — this exact finding won’t come back">✕</button></div>' +
     '</div>';
@@ -2095,12 +2095,12 @@ const Marketplace = (() => {
     const d = (p && p.draft) || {};
     return '<div class="mkt-rec mkt-prospect mkt-scout-recipe" data-scout="' + esc(p.id) + '">' +
       '<div class="mkt-rec-top"><span class="mkt-prospect-glyph" aria-hidden="true">' + esc(d.emoji || '✦') + '</span>' +
-        '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(d.name || 'New recipe') + '</div>' +
+        '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(d.name || 'New task') + '</div>' +
           '<div class="mkt-rec-tag">' + esc(d.tagline || '') + '</div></div></div>' +
       (p.why ? '<div class="mkt-rec-why"><span class="mkt-rec-why-k">WHY</span> ' + esc(p.why) + '</div>' : '') +
-      '<div class="mkt-prospect-prov">◇ drafted by the station from your work — review &amp; save to add it</div>' +
+      '<div class="mkt-prospect-prov">StarNet drafted this from your work. It is added only when you save it.</div>' +
       '<div class="mkt-prospect-acts"><button class="bb sm mkt-scout-recipe-open" data-scout="' + esc(p.id) + '">▸ REVIEW &amp; SAVE</button>' +
-        '<button class="bb sm mkt-scout-recipe-dismiss" data-scout="' + esc(p.id) + '" aria-label="dismiss this drafted recipe forever" title="dismiss forever — the station won\'t draft this recipe again">✕</button></div>' +
+        '<button class="bb sm mkt-scout-recipe-dismiss" data-scout="' + esc(p.id) + '" aria-label="dismiss this suggestion for good" title="dismiss for good: it is not suggested again">✕</button></div>' +
     '</div>';
   }
   function suggestCardHTML(c) {
@@ -2109,7 +2109,7 @@ const Marketplace = (() => {
         '<div class="mkt-rec-id"><div class="mkt-rec-name">' + esc(c.template) + '</div>' +
           '<div class="mkt-rec-tag">you’ve asked this ' + c.count + ' times</div></div></div>' +
       '<div class="mkt-suggest-acts"><button class="bb sm mkt-suggest-review" data-key="' + esc(c.key) + '">▸ REVIEW &amp; SAVE</button>' +
-        '<button class="bb sm mkt-suggest-dismiss" data-key="' + esc(c.key) + '" aria-label="dismiss this suggestion" title="not a recipe">✕</button></div>' +
+        '<button class="bb sm mkt-suggest-dismiss" data-key="' + esc(c.key) + '" aria-label="dismiss this suggestion" title="dismiss">✕</button></div>' +
     '</div>';
   }
 
@@ -2248,16 +2248,15 @@ const Marketplace = (() => {
     if (nameIn) nameIn.addEventListener('input', () => {
       pickedSummonName = nameIn.value;
       const s = (focusAgent && Specialties.get(focusAgent)) || null;
-      root.querySelectorAll('.mkt-candidate-name').forEach(e => { e.textContent = summonCandidateName(s); });
+      if (!pickedSummonName.trim()) nameIn.placeholder = summonCandidateName(s);
+      root.querySelectorAll('.mkt-candidate-name').forEach(e => { e.textContent = summonButtonName(s); });
       const used = ((typeof AgentId !== 'undefined' && AgentId.normalizeName) ? AgentId.normalizeName(pickedSummonName) : String(pickedSummonName || '')).length;
       const max = (ctx && ctx.displayNameLimit) || (typeof AgentId !== 'undefined' && AgentId.NAME_MAX) || 18;
-      const count = root.querySelector('.mkt-name-count'); if (count) { count.textContent = used + ' / ' + max; count.classList.toggle('over', used > max); }
+      const count = root.querySelector('.mkt-name-count'); if (count) { count.textContent = used ? used + ' / ' + max : ''; count.classList.toggle('over', used > max); }
       const issue = summonNameIssue(), dup = summonNameConflict();
       const help = root.querySelector('.mkt-name-help');
       if (help) {
-        help.textContent = issue === 'too-long' ? 'too long — shorten this name before recruiting'
-          : dup ? 'duplicate name — recruiting needs a second confirmation; the agent id will remain unique'
-          : 'blank uses the proposed default: ' + summonCandidateName(s);
+        help.textContent = summonNameHelp(issue, dup);
         help.classList.toggle('warn', !!(issue || dup));
       }
       nameIn.setAttribute('aria-invalid', issue ? 'true' : 'false');
@@ -2274,8 +2273,6 @@ const Marketplace = (() => {
           skinWrap.querySelectorAll('.skin-thumb').forEach(x => { x.classList.remove('sel'); x.setAttribute('aria-pressed', 'false'); });
           b.classList.add('sel'); sfx('click');
           b.setAttribute('aria-pressed', 'true');
-          const choice = sc.querySelector('.mkt-appearance-choice');
-          if (choice) choice.textContent = DATA.SKINS[pickedSummonSkin].name || pickedSummonSkin;
           if (skinStage) skinStage.show(pickedSummonSkin);
         });
         // hover scrubs the live stage so you can compare without committing; leaving snaps back to the pick
@@ -2285,15 +2282,27 @@ const Marketplace = (() => {
       // bind the live preview stage to the picked skin
       const stageImg = sc.querySelector('#mkt-skin-stage-img');
       const stageName = sc.querySelector('#mkt-skin-stage-name');
-      if (stageImg && typeof SkinStage !== 'undefined') skinStage = SkinStage.mount(stageImg, stageName, pickedSummonSkin);
+      if (stageImg && typeof SkinStage !== 'undefined') skinStage = SkinStage.mount(stageImg, stageName, pickedSummonSkin, {root:skinWrap});
     }
 
     // SUMMON model picker: fill the catalog async, then track the choice ('' model → inherit the orchestrator's).
     const modelWrap = sc.querySelector('#mkt-model-pick');
     if (modelWrap && typeof ModelPicker !== 'undefined') {
+      // A native select cannot wrap a long option. Keep the complete explanation below
+      // the control and give the closed picker a short label, including after catalog load.
+      const labelDefault = s => {
+        const option = modelWrap.querySelector('.mp-model option[value=""]');
+        if (!option) return;
+        const tier = tierModelOf(s) || leanModelOf(s);
+        option.label = tier ? shortModel(tier) : 'Copy active model';
+        option.title = inheritLabelOf(s);
+        modelWrap.querySelector('.mp-model').setAttribute('aria-describedby', 'mkt-model-help');
+      };
+      labelDefault(focusAgent && Specialties.get(focusAgent));
       ModelPicker.populate(modelWrap, { current: pickedSummonModel || {} }).then(() => {
         // W3.4: a lean tier pick reads the catalog this populate just loaded, so the card names it once it is there
         const s = (focusAgent && Specialties.get(focusAgent)) || null;
+        labelDefault(s);
         if (!leanModelOf(s)) return;
         const inherit = modelWrap.querySelector('.mp-model option[value=""]'); if (inherit) inherit.textContent = inheritLabelOf(s);
         const help = sc.querySelector('#mkt-model-help'); if (help) help.innerHTML = modelHelpHTML(s);
@@ -2321,6 +2330,19 @@ const Marketplace = (() => {
     const selectDetailTab = btn => {
       detailTabs.forEach(t => { const active = t === btn; t.setAttribute('aria-selected', String(active)); t.tabIndex = active ? 0 : -1; });
       sc.querySelectorAll('.mkt-recipe-detail-panel').forEach(p => { p.hidden = p.id !== btn.getAttribute('aria-controls'); });
+      // In a short bay the pinned recruit button can leave no room below the tabs.
+      // Reveal the controls without moving the outer window. The glass frame may be scaled,
+      // so convert the bounds in screen pixels back to the pane's scroll units.
+      const pane = btn.closest('.mkt-dos-scroll');
+      const panel = sc.querySelector('.mkt-recipe-detail-panel:not([hidden])');
+      if (pane && panel) {
+        const area = pane.getBoundingClientRect();
+        const below = panel.getBoundingClientRect().bottom - area.bottom;
+        const above = btn.getBoundingClientRect().top - area.top;
+        const scale = pane.offsetHeight ? area.height / pane.offsetHeight : 1;
+        if (panel.id === 'recruit-panel-0' && below + pane.scrollTop * scale <= 0) pane.scrollTop = 0;
+        else if (below > 0 && above > 8 && scale) pane.scrollTop += (above - 8) / scale;
+      }
     };
     detailTabs.forEach((btn, i) => {
       btn.addEventListener('click', () => selectDetailTab(btn));
@@ -2408,7 +2430,7 @@ const Marketplace = (() => {
       if (!Recipes.requiredMissing(r, defaults).length && !(r.intake || []).length) {
         launchRecipeNow(r, defaults); return;
       }
-      launchId = r.id; launchMode = 'run'; launchCadence = null; view = 'launch';
+      launchId = r.id; launchMode = 'run'; launchWhen = null; view = 'launch';
       loadCronJobs();   // warm the armed-state note for the MAKE ROUTINE panel
       renderStage();
     });
@@ -2416,7 +2438,7 @@ const Marketplace = (() => {
     if (optionsBtn) optionsBtn.addEventListener('click', () => {
       launchId = optionsBtn.dataset.id; launchMode = 'routine';
       const r = Recipes.get(launchId);
-      launchCadence = r && r.cadence && cadenceOpt(r.cadence) ? r.cadence : 'morning'; view = 'launch';
+      launchWhen = cadenceSchedule(r && r.cadence); view = 'launch';
       loadCronJobs(); renderStage();
     });
     const edit = sc.querySelector('.mkt-edit');
@@ -2445,7 +2467,7 @@ const Marketplace = (() => {
       if (!hasRecipes()) return;
       pendingMintKey = null; pendingMintTemplate = null; pendingScoutRecipeId = null; scoutSeedDraft = null; sfx('click');
       const forkDraft = Recipes.forkFrom(rTweak.dataset.id);
-      if (!forkDraft) { note('could not tweak that recipe', 'bad'); return; }
+      if (!forkDraft) { note('could not copy that task', 'bad'); return; }
       enterRecipeEditor(forkDraft, 'fork');
     });
     // EXPORT — download the focused recipe as a portable JSON file (R6). On EVERY dossier (builtins are seeds too).
@@ -2453,7 +2475,7 @@ const Marketplace = (() => {
     if (rExport) rExport.addEventListener('click', () => {
       if (!hasRecipes()) return;
       const obj = Recipes.exportRecipe(rExport.dataset.id);
-      if (!obj) { sfx('bad'); note('could not export that recipe', 'bad'); return; }
+      if (!obj) { sfx('bad'); note('could not download that task', 'bad'); return; }
       sfx('click'); downloadRecipeFile(obj);
     });
     const del = sc.querySelector('.mkt-del');
@@ -2468,7 +2490,7 @@ const Marketplace = (() => {
       const r = hasRecipes() ? Recipes.get(rDel.dataset.id) : null;
       if (hasRecipes()) Recipes.removeCustom(rDel.dataset.id);
       if (focusRecipe === rDel.dataset.id) focusRecipe = ((hasRecipes() && Recipes.builtins()[0]) || {}).id || null;
-      note('removed recipe: ' + ((r && r.name) || rDel.dataset.id), 'good'); renderStage();
+      note('removed task: ' + ((r && r.name) || rDel.dataset.id), 'good'); renderStage();
     }));
   }
   // arm/confirm a CTA (re-spec) in place: prefer the ONE shared ArmConfirm primitive (label swap + .armed +
@@ -2482,6 +2504,13 @@ const Marketplace = (() => {
       const rest = btn.textContent;
       btn.addEventListener('click', () => armDelete(btn, rest, onConfirm, armedLabel));
     }
+  }
+  // BACK out of a form with typed words asks once, as the window's own X and tabs do
+  function backOut(stage, back, leave) {
+    if (!back) return;
+    let typed = false;
+    stage.firstElementChild.addEventListener('input', () => { typed = true; });
+    back.addEventListener('click', () => { if (typed) armDelete(back, '‹ BACK', leave, 'DISCARD WHAT YOU WROTE?'); else leave(); });
   }
   // two-step arm/confirm on a destructive button (the bay's idiom — never a native confirm)
   // armLabel is the text shown once armed (defaults to 'SURE?'); lets a destructive action admit permanence.
@@ -2517,11 +2546,11 @@ const Marketplace = (() => {
         ps.setEnabled(!on);
         if (mintApi() && MintStore.setEnabled) MintStore.setEnabled(!on);
         sfx(on ? 'bad' : 'click');
-        note(on ? 'learning paused — browser and sidecar confirmed' : 'learning resumed — browser and sidecar confirmed', on ? '' : 'good');
+        note(on ? 'learning paused' : 'learning resumed', on ? '' : 'good');
         renderStage();
       } catch (_) {
         famPause.disabled = false;
-        note('could not verify the sidecar setting; personalization was not changed', 'bad');
+        note('the station did not confirm it; learning was not changed', 'bad');
       }
     });
     const famForget = sc.querySelector('.mkt-fam-forget');
@@ -2618,7 +2647,7 @@ const Marketplace = (() => {
       const json = JSON.stringify(obj, null, 2);
       const receipt = await U.saveFile({ name: safeFilename(obj && obj.name), ext: 'json', text: json });
       note(receipt.line, receipt.ok ? 'good' : 'bad');
-    } catch (_) { sfx('bad'); note('could not export the recipe file', 'bad'); }
+    } catch (_) { sfx('bad'); note('could not download the task file', 'bad'); }
   }
   // IMPORT: the file-picker button (in the bar) fires a hidden <input type=file>; this reads + parses + imports it.
   function wireImport(scope) {
@@ -2635,12 +2664,12 @@ const Marketplace = (() => {
         catch (_) { sfx('bad'); note('that file isn’t valid JSON — nothing imported', 'bad'); return; }
         if (!hasRecipes()) return;
         const res = Recipes.importRecipe(parsed);
-        if (!res.ok) { sfx('bad'); note('could not import: ' + (res.error || 'malformed recipe file'), 'bad'); return; }
+        if (!res.ok) { sfx('bad'); note('could not import: ' + (res.error || 'this is not a task file'), 'bad'); return; }
         // land the Commander on their freshly imported recipe (MINE view, dossier focused on it).
         focusRecipe = res.recipe.id; catFilter = 'mine'; view = 'grid';
         if (res.renamedFrom) {
           sfx('click'); note('imported as “' + res.recipe.name + '” — “' + res.renamedFrom + '” already exists. to replace it, delete the old one and rename this', 'warn');
-        } else { sfx('click'); note('imported recipe: ' + res.recipe.name + ' — it’s in YOUR RECIPES', 'good'); }
+        } else { sfx('click'); note('imported task: ' + res.recipe.name + '. It is under MINE.', 'good'); }
         renderBar(); renderStage();
       };
       reader.onerror = () => { sfx('bad'); note('could not read that file', 'bad'); };
@@ -2921,17 +2950,8 @@ const Marketplace = (() => {
     if (ok) { note('session opened: ' + r.name, 'good'); close(); }
     else { sfx('bad'); note('could not launch ' + r.name + ' — the agent is mid-run (or there was nothing to send). try again when it settles.', 'bad'); }
   }
-  // the schedule string a launchCadence id maps to, plus a 'custom' free-text entry the user types (every Nh or
-  // a 5-field cron). The sidecar re-validates via cron.parseSchedule, so a bad custom string is caught server-side.
-  function scheduleForLaunchCadence(customStr) {
-    if (launchCadence === 'custom') return String(customStr || '').trim();
-    const c = cadenceOpt(launchCadence); return c ? c.schedule : '';
-  }
-  function launchCadenceOptionsHTML() {
-    let html = CADENCE_OPTS.map(c => '<option value="' + esc(c.id) + '"' + (launchCadence === c.id ? ' selected' : '') + '>' + esc(c.label) + '</option>').join('');
-    html += '<option value="custom"' + (launchCadence === 'custom' ? ' selected' : '') + '>custom…</option>';
-    return html;
-  }
+  // the schedule string a task's own rhythm stands for (none = every morning): what the time picker opens on
+  function cadenceSchedule(id) { return (cadenceOpt(id) || cadenceOpt('morning')).schedule; }
   // RUN AS — which crew member a scheduled recipe fires as. Before this, MAKE ROUTINE always posted the active
   // workstream's agent (usually the Overseer) and the only way to move it was asking the lead in COMMS (user
   // feedback 10-03). The roster is the live crew (StationUI.h.present); the host's ctx.agentId stays the default
@@ -3005,7 +3025,7 @@ const Marketplace = (() => {
     if (typeof fetch === 'undefined') return paint([], 'no station — type the service name in the directive instead');
     fetch('/api/connectors', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(j => {
       const list = (j && j.connectors) || [];
-      if (!list.length) return paint([], 'no connected services yet — add one in ⇄ ABILITIES');
+      if (!list.length) return paint([], 'no connected services yet — add one in CONNECT › ABILITIES');
       paint(list.map(c => ({ id: c.id, label: c.label || c.id })), '');
     }).catch(() => paint([], 'could not reach the station'));
   }
@@ -3023,10 +3043,34 @@ const Marketplace = (() => {
       .catch(() => note('could not reach the station', 'bad'));
   }
 
+  /* What is typed and picked on the page right now, for this same task: going from the task's page to its schedule and back, or drawing
+     the form again, starts from it and never from an empty field. A list of services that is still loading is not an answer, and a field
+     of the task's page that nobody touched (it says nothing, or the task's own default) leaves room for the last inputs. */
+  function typedNow(id) {
+    const stage = root && root.querySelector('#mkt-stage'), vals = {}, picks = {};
+    const at = stage && (stage.querySelector('.mkt-launch-form') || stage.querySelector('.mkt-launch-options'));
+    if (!at || at.dataset.id !== id) return { vals, picks };
+    const page = at.matches('.mkt-launch-options'), own = {};
+    if (page) for (const p of (Recipes.get(id) || {}).params || []) own[p.key] = p.default || '';
+    stage.querySelectorAll('.mkt-p-in').forEach(el => { const key = el.dataset.key; if (key && (el.value || !el.matches('.mkt-p-conn')) && !(page && el.value === own[key] && !el.dataset.set)) vals[key] = el.value; });
+    stage.querySelectorAll('.mkt-intake').forEach(row => { const sel = row.querySelector('.mkt-intake-opt.sel'); if (row.dataset.dim && sel) picks[row.dataset.dim] = sel.dataset.val || ''; });
+    return { vals, picks };
+  }
+  function intakeRowsHTML(r, picks) {
+    return (r.intake || []).map(e => {
+      const pick = typeof picks[e.dimension] === 'string' ? picks[e.dimension] : e.recommended;
+      return '<div class="mkt-intake" data-dim="' + esc(e.dimension) + '"><div class="mkt-lbl">' + esc(e.question) +
+        (e.reason ? ' <span class="mkt-lbl-hint">— ' + esc(e.reason) + '</span>' : '') + '</div>' +
+        '<div class="mkt-intake-opts">' +
+          e.options.map(o => '<button type="button" class="mkt-intake-opt' + (o === pick ? ' sel' : '') + (o === e.recommended ? ' rec' : '') + '" data-val="' + esc(o) + '">' + (o === e.recommended ? '★ ' : '') + esc(o) + '</button>').join('') +
+          '<button type="button" class="mkt-intake-opt mkt-intake-skip' + (pick === '' ? ' sel' : '') + '" data-val="">agent decides</button>' +
+        '</div></div>';
+    }).join('');
+  }
   function launchFormHTML() {
     const r = launchId && hasRecipes() ? Recipes.get(launchId) : null;
     if (!r) { view = 'grid'; return '<div class="mkt-roster">' + rosterHTML() + '</div>'; }
-    const who = (ctx && ctx.agentName) || 'your agent';
+    const who = starterName();
     // lane C: prefill each field with the value this recipe launched with LAST time (LaunchMemory, own local key).
     // Confirm-by-sight safety: the values sit visibly in the form and nothing runs until the button — plus the
     // hint below names the mechanism. esc() covers the content (U.esc escapes & < > " ', so </textarea> can't break out).
@@ -3036,9 +3080,10 @@ const Marketplace = (() => {
     const seedVals = (readySeeds && readySeeds[r.id]) ? readySeeds[r.id] : {};
     const lastVals = Object.assign({}, (typeof LaunchMemory !== 'undefined' && LaunchMemory.get) ? (LaunchMemory.get(r.id) || {}) : {}, seedVals);
     let prefilled = false;
+    const typed = typedNow(r.id);
     const fields = (r.params || []).map(p => {
-      const val = (typeof lastVals[p.key] === 'string' && lastVals[p.key].trim()) ? lastVals[p.key] : (p.default || '');
-      if (val && lastVals[p.key]) prefilled = true;
+      const val = typeof typed.vals[p.key] === 'string' ? typed.vals[p.key] : (typeof lastVals[p.key] === 'string' && lastVals[p.key].trim()) ? lastVals[p.key] : (p.default || '');
+      if (val && val === lastVals[p.key]) prefilled = true;
       // label text and its required/optional marker share ONE row: .mkt-lbl is a flex column, so an unwrapped
       // marker becomes its own orphan line under the label ("Topic" / "*" stacked).
       return '<label class="mkt-lbl mkt-p-lbl" data-type="' + esc(p.type || 'text') + '">' +
@@ -3050,33 +3095,24 @@ const Marketplace = (() => {
     // TASK BRIEF v2 intake: the recipe's declared material decisions as one-tap chip rows. The recommended
     // option starts selected (★, gold); "agent decides" opts out — the run then resolves or asks per the
     // task-context doctrine. Answers ride the composed directive (Recipes.fillTask values.__intake).
-    const intakeRows = (r.intake || []).map(e =>
-      '<div class="mkt-intake" data-dim="' + esc(e.dimension) + '"><div class="mkt-lbl">' + esc(e.question) +
-        (e.reason ? ' <span class="mkt-lbl-hint">— ' + esc(e.reason) + '</span>' : '') + '</div>' +
-        '<div class="mkt-intake-opts">' +
-          e.options.map(o => '<button type="button" class="mkt-intake-opt' + (o === e.recommended ? ' sel rec' : '') + '" data-val="' + esc(o) + '">' + (o === e.recommended ? '★ ' : '') + esc(o) + '</button>').join('') +
-          '<button type="button" class="mkt-intake-opt mkt-intake-skip" data-val="">agent decides</button>' +
-        '</div></div>'
-    ).join('');
+    const intakeRows = intakeRowsHTML(r, typed.picks);
     // MAKE ROUTINE panel — revealed when launchMode==='routine'. Cadence defaults to the recipe's suggested one.
     const outbound = hasRecipes() && Recipes.impliesOutbound(r);
     const warnLine = outbound
       // HONEST about the gate (10-03): the backend refuses unattended connector/send calls by default, but an agent
       // on Full Access, the master bypass, or a routine granted connected tools DOES send — "it will not actually
       // send" was a promise the harness can't keep. Name the conditions instead.
-      ? '<div class="mkt-r-warn">⚠ this routine runs UNATTENDED and its directive looks like it may SEND or WRITE something. by default unattended sends are refused, so it can only draft — but if this agent has Full Access, or you grant the routine connected tools, it WILL send without asking. (a heads-up, not a block.)</div>'
+      ? '<div class="mkt-r-warn">⚠ This schedule runs with nobody watching, and its instructions look like they may send or write something. Without your yes it can only draft. If this agent has Full Access, or you allow the schedule your connected tools, it will send without asking.</div>'
       : '';
-    const armNote = (cronJobs != null && !cronArmed)
-      ? '<div class="mkt-r-warn dim">◷ scheduling is currently OFF — your routine is saved but dormant until you enable the scheduler in AUTOMATE › SCHEDULES.</div>' : '';
+    const armNote = cronHeld   // (never set yet = nothing to say: this save turns scheduling on)
+      ? '<div class="mkt-r-warn dim">◷ ' + cronHeld + ', so this will not run until you turn it on in WORK › AUTOMATIONS › SCHEDULES.</div>' : '';
     const routinePanel = (launchMode === 'routine')
       ? '<div class="mkt-r-routine">' +
           '<label class="mkt-lbl">RUN AS<select class="mkt-in" id="mkt-l-runas">' +
             runAsRoster().map(a => '<option value="' + esc(a.id) + '"' + (a.id === runAsId() ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') +
           '</select></label>' +
-          '<label class="mkt-lbl">CADENCE<select class="mkt-in" id="mkt-l-cad">' + launchCadenceOptionsHTML() + '</select></label>' +
-          '<label class="mkt-lbl mkt-l-custom" id="mkt-l-custom-wrap"' + (launchCadence === 'custom' ? '' : ' hidden') + '>CUSTOM SCHEDULE ' +
-            '<span class="mkt-lbl-hint">— “every 6h”, “in 2h”, or a 5-field cron “0 9 * * 1”</span>' +
-            '<input class="mkt-in" id="mkt-l-custom" placeholder="every 6h"></label>' +
+          '<div class="mkt-lbl">When should it run?</div>' +   // the one time picker of the station (schedpicker.js), as in SCHEDULES, Work and Build
+          '<div class="rt-when" id="mkt-l-when">' + (typeof SchedPicker !== 'undefined' ? SchedPicker.html({ inputId: 'mkt-l-custom', compact: true }) : '<input class="mkt-in" id="mkt-l-custom" placeholder="every 6h">') + '</div>' +
           '<div class="mkt-r-pv" id="mkt-l-pv"></div>' +
           warnLine + armNote +
         '</div>' : '';
@@ -3087,9 +3123,9 @@ const Marketplace = (() => {
           '<button class="bb sm mkt-do-routine">◷ SCHEDULE IT</button></div>'
       : '<div class="mkt-save-acts"><button class="bb sm mkt-cancel">‹ BACK</button>' +
           '<button class="bb sm mkt-do-launch">START SESSION</button>' +
-          '<button class="bb sm mkt-do-makeroutine" title="puts this recipe on a schedule — it becomes a ROUTINE you can manage in AUTOMATE › SCHEDULES">◷ MAKE ROUTINE</button></div>';
+          '<button class="bb sm mkt-do-makeroutine" title="Runs this task on a schedule. You find it in WORK › AUTOMATIONS › SCHEDULES.">◷ MAKE SCHEDULE</button></div>';
     const modeNote = (launchMode === 'routine')
-      ? '◷ fills the blanks ONCE, then runs the same directive on your chosen cadence as <b class="mkt-runas-name">' + esc(runAsName()) + '</b> — it becomes a ROUTINE (manage or stop it any time in AUTOMATE › SCHEDULES).'
+      ? '◷ <b class="mkt-runas-name">' + esc(runAsName()) + '</b> does this each time, with the answers above. Change or stop it any time in WORK › AUTOMATIONS › SCHEDULES.'
       : '▸ opens a new session and starts this workflow with <b>' + esc(who) + '</b>.';
     /* WHAT GETS SENT — the filled directive, live. The dossier shows the raw template with its {tokens}; the last
        thing the Commander saw before committing used to be a form full of blanks, so the actual instruction the
@@ -3100,20 +3136,20 @@ const Marketplace = (() => {
       '<button type="button" class="mkt-r-pv-head" aria-expanded="' + (launchPreviewOpen ? 'true' : 'false') + '">' +
         '<span class="mkt-r-pv-caret" aria-hidden="true">' + (launchPreviewOpen ? '▾' : '▸') + '</span>' +
         '<span class="mkt-r-pv-ttl">WHAT GETS SENT</span>' +
-        '<span class="mkt-r-pv-sub">the exact directive ' + esc(who) + ' receives</span>' +
+        '<span class="mkt-r-pv-sub">word for word what ' + (launchMode === 'routine' ? '<span class="mkt-runas-name">' + esc(runAsName()) + '</span>' : esc(who)) + ' receives</span>' +
       '</button>' +
       (launchPreviewOpen ? '<pre class="mkt-r-pv-body" id="mkt-l-preview"></pre>' : '') +
     '</div>';
-    return '<div class="mkt-save mkt-launch-form">' +
-      '<div class="mkt-save-h">' + esc((launchMode === 'routine' ? '◷ MAKE ROUTINE — ' : '▸ LAUNCH — ') + r.name) + '</div>' +
+    return '<div class="mkt-save mkt-launch-form" data-id="' + esc(r.id) + '">' +
+      '<div class="mkt-save-h">' + esc((launchMode === 'routine' ? '◷ MAKE SCHEDULE — ' : '▸ LAUNCH — ') + r.name) + '</div>' +
       '<p class="mkt-hint">' + esc(r.blurb || r.tagline) + '</p>' +
-      (fields || '<p class="mkt-hint">this recipe needs no setup — just launch it.</p>') +
+      (fields || '<p class="mkt-hint">This task needs no setup.</p>') +
       intakeRows +
       prefillHint +
       preview +
       routinePanel +
       '<p class="mkt-launch-note">' + modeNote + '</p>' +
-      acts + '</div>';
+      '<p class="mkt-l-need" role="alert"></p>' + acts + '</div>';
   }
   // gather + validate the param values from the launch form; returns { values } or null (with UI feedback) if a
   // required field is blank. Shared by RUN NOW and MAKE ROUTINE (both fill the same params, once).
@@ -3142,7 +3178,9 @@ const Marketplace = (() => {
       const focusable = stage.querySelector('textarea.mkt-p-in[data-key="' + missing[0] + '"], input[type="text"].mkt-p-in[data-key="' + missing[0] + '"], select.mkt-p-in[data-key="' + missing[0] + '"]') ||
         stage.querySelector('.mkt-p-chips[data-key="' + missing[0] + '"] .mkt-p-chip');
       if (focusable) focusable.focus();
-      note('fill in: ' + missing.join(', '), 'bad'); return null;
+      const need = stage.querySelector('.mkt-l-need'), words = 'Fill in: ' + missing.map(k => ((r.params || []).find(p => p.key === k) || {}).label || k).join(', ');
+      if (need) need.textContent = words; else note(words, 'bad');
+      return null;
     }
     return values;
   }
@@ -3155,6 +3193,7 @@ const Marketplace = (() => {
        literally what RUN NOW would send — an empty required field just leaves its {token} visible. */
     const previewEl = () => stage.querySelector('#mkt-l-preview');
     const paintPreview = () => {
+      const need = stage.querySelector('.mkt-l-need'); if (need) need.textContent = '';   // an edit answers it
       const el = previewEl(); if (!el) return;
       const r = inlineRecipe || (launchId && hasRecipes() ? Recipes.get(launchId) : null); if (!r) return;
       const values = {};
@@ -3179,7 +3218,7 @@ const Marketplace = (() => {
     const pvHead = stage.querySelector('.mkt-r-pv-head');
     if (pvHead) pvHead.addEventListener('click', () => { launchPreviewOpen = !launchPreviewOpen; sfx('click'); renderStage(); });
 
-    stage.querySelectorAll('.mkt-p-in').forEach(inp => inp.addEventListener('input', () => { inp.classList.remove('mkt-bad'); paintPreview(); }));
+    stage.querySelectorAll('.mkt-p-in').forEach(inp => inp.addEventListener('input', () => { inp.dataset.set = '1'; inp.classList.remove('mkt-bad'); paintPreview(); }));
     stage.querySelectorAll('select.mkt-p-in').forEach(sel => sel.addEventListener('change', paintPreview));
     // CHOICE chips: single-select per row, writing through the hidden input the collector reads.
     stage.querySelectorAll('.mkt-p-chips').forEach(rowEl => {
@@ -3189,6 +3228,7 @@ const Marketplace = (() => {
         rowEl.querySelectorAll('.mkt-p-chip').forEach(b => b.classList.remove('sel'));
         if (!already) { btn.classList.add('sel'); if (hidden) hidden.value = btn.dataset.val || ''; }
         else if (hidden) hidden.value = '';                   // tapping the selected chip clears it
+        if (hidden) hidden.dataset.set = '1';   // the default picked on purpose is an answer too
         rowEl.classList.remove('mkt-bad');
         sfx('click'); paintPreview();
       }));
@@ -3232,7 +3272,7 @@ const Marketplace = (() => {
       // validate the params up front so scheduling can't proceed with a blank required fill-in.
       if (!collectLaunchValues(stage, r)) return;
       launchMode = 'routine';
-      launchCadence = (r.cadence && cadenceOpt(r.cadence)) ? r.cadence : 'morning';
+      launchWhen = cadenceSchedule(r.cadence);
       loadCronJobs().then(() => { if (view === 'launch') renderStage(); });   // refresh armed-state note
       sfx('click'); renderStage();
     });
@@ -3245,46 +3285,44 @@ const Marketplace = (() => {
       launchId = null; launchMode = 'run'; launchRecipeNow(r, values);
     });
 
-    // cadence picker + custom-schedule reveal + a live preview of the next fires (via /api/cron/preview).
-    const cadSel = stage.querySelector('#mkt-l-cad');
-    const customWrap = stage.querySelector('#mkt-l-custom-wrap'), customIn = stage.querySelector('#mkt-l-custom'), pv = stage.querySelector('#mkt-l-pv');
+    // the time picker types into #mkt-l-custom; the station answers with the next run (via /api/cron/preview).
+    const whenEl = stage.querySelector('#mkt-l-when'), customIn = stage.querySelector('#mkt-l-custom'), pv = stage.querySelector('#mkt-l-pv');
+    const zone = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch (_) { return undefined; } })();
     let pvTimer = null;
     const paintSchedPreview = () => {
       if (!pv) return;
-      const sched = scheduleForLaunchCadence(customIn && customIn.value);
-      if (!sched) { pv.textContent = ''; return; }
+      const sched = launchWhen;
       clearTimeout(pvTimer);
+      if (!sched) { pv.textContent = ''; return; }
       pvTimer = setTimeout(() => {
-        fetch('/api/cron/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedule: sched }) })
+        fetch('/api/cron/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedule: sched, tz: zone }) })
           .then(r => r.ok ? r.json() : null).then(d => {
-            if (!pv) return;
-            if (d && d.ok) pv.textContent = '✓ ' + (d.display || sched);
+            if (!pv.isConnected || launchWhen !== sched) return;   // the time was changed meanwhile
+            if (d && d.ok) pv.textContent = 'Next run · ' + ((d.next && d.next[0]) ? new Date(d.next[0]).toLocaleString([], { weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'none');
             else pv.innerHTML = '<span class="mkt-r-warn-inline">' + esc((d && d.error) || 'unrecognized schedule') + '</span>';
           }).catch(() => {});
       }, 250);
     };
-    if (cadSel) cadSel.addEventListener('change', () => {
-      launchCadence = cadSel.value || 'morning';
-      if (customWrap) customWrap.hidden = (launchCadence !== 'custom');
-      sfx('click'); paintSchedPreview();
-    });
-    if (customIn) customIn.addEventListener('input', paintSchedPreview);
+    if (customIn) {
+      const when = launchWhen || cadenceSchedule('');
+      customIn.addEventListener('input', () => { launchWhen = customIn.value.trim(); paintSchedPreview(); });
+      const picker = typeof SchedPicker !== 'undefined' ? SchedPicker.mount(whenEl, { onChange: () => sfx('click') }) : null;
+      if (picker) picker.set(when); else { customIn.value = when; launchWhen = when; paintSchedPreview(); }
+    }
     const runAsSel = stage.querySelector('#mkt-l-runas');
     if (runAsSel) runAsSel.addEventListener('change', () => {
       launchRunAs = runAsSel.value || null; sfx('click');
-      const nm = stage.querySelector('.mkt-runas-name'); if (nm) nm.textContent = runAsName();
+      stage.querySelectorAll('.mkt-runas-name').forEach(nm => { nm.textContent = runAsName(); });
     });
-    if (launchMode === 'routine') paintSchedPreview();
 
-    // SCHEDULE IT — fill the params ONCE, convert cadence → schedule, POST /api/cron with meta.recipeId.
+    // SCHEDULE IT — fill the params ONCE, POST /api/cron with the picked time and meta.recipeId.
     const doRoutine = stage.querySelector('.mkt-do-routine');
     if (doRoutine) doRoutine.addEventListener('click', () => {
       const r = inlineRecipe || (launchId && hasRecipes() ? Recipes.get(launchId) : null); if (!r) return;
       const values = collectLaunchValues(stage, r); if (!values) return;
       try { if (typeof LaunchMemory !== 'undefined' && LaunchMemory.save) LaunchMemory.save(r.id, values); } catch (_) {}   // lane C: remember what scheduled
-      const schedule = scheduleForLaunchCadence(customIn && customIn.value);
-      if (!schedule) { sfx('bad'); note('pick a cadence (or type a custom schedule)', 'bad'); if (customIn) customIn.focus(); return; }
-      makeRoutine(r, values, schedule);
+      if (!launchWhen) { sfx('bad'); note('Choose a time first.', 'bad'); if (customIn) customIn.focus(); return; }
+      makeRoutine(r, values, launchWhen, zone);
     });
 
     // focus the first control the Commander can actually type in — a choice row's carrier input is hidden, so
@@ -3296,12 +3334,12 @@ const Marketplace = (() => {
   // POST /api/cron for MAKE ROUTINE. The filled directive is the routine's prompt (params filled ONCE, now); the
   // meta.recipeId stamps provenance so the ROUTINES console + the recipe dossier can both show the link. The agentId
   // targets the RUN AS pick (runAsId: the chosen crew member, else the host's ctx.agentId, else 'agent').
-  function makeRoutine(r, values, schedule) {
+  function makeRoutine(r, values, schedule, tz) {
     const prompt = Recipes.fillTask(r, values);
     if (!prompt) { sfx('bad'); note('nothing to schedule — the directive is empty', 'bad'); return; }
     const agentId = runAsId();
     const body = {
-      name: r.name, prompt, schedule, agentId,
+      name: r.name, prompt, schedule, tz, agentId,
       enabled: true, deliver: 'local', repeat: { times: null },
       meta: { recipeId: r.id },
       // ONE ARM RULE (org wire AUTO-P16-1): SCHEDULE IT is a save like the SCHEDULES form's — a scheduling switch nobody ever set is
@@ -3316,19 +3354,19 @@ const Marketplace = (() => {
     fetch('/api/cron', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(res => res.json().catch(() => ({})).then(d => ({ ok: res.ok, d })))
       .then(({ ok, d }) => {
-        if (!ok || (d && d.error)) { sfx('bad'); note((d && d.error) || 'could not schedule the routine', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
+        if (!ok || (d && d.error)) { sfx('bad'); note((d && d.error) || 'could not save the schedule', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
         // the mint gate's refusals are 200s with NO error key — treating them as success said "scheduled"
         // about a routine the server refused to create (declined name) or silently swapped for an old one
         // (near-duplicate). Same fix as the AUTOMATION window.
-        if (d && d.declined) { sfx('bad'); note(d.message || 'this routine name was deleted before — pick a different name', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
-        if (d && d.duplicate) { sfx('bad'); note('a similar routine already exists' + (d.job && d.job.name ? (': "' + d.job.name + '"') : '') + ' — nothing new was created', 'warn'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
+        if (d && d.declined) { sfx('bad'); note(d.message || 'a schedule with this name was deleted before — pick a different name', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
+        if (d && d.duplicate) { sfx('bad'); note('a similar schedule already exists' + (d.job && d.job.name ? (': "' + d.job.name + '"') : '') + ' — nothing new was created', 'warn'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } return; }
         cronJobs = null;   // invalidate the cache so the dossier's live-routine badge refreshes
         sfx('click');
         // said as it happened (the server's verdict, never assumed): a routine that cannot fire never reads as scheduled
-        const sch = (d && d.scheduler) || null, said = r.name + ' as ' + runAsName() + ' — ' + cadenceLabel(launchCadence === 'custom' ? null : launchCadence).replace('one-shot', 'on your schedule');
-        if (sch && sch.halted) note('routine saved: ' + said + ' — scheduling is stopped (E-STOP), so it will not run until you press ▶ TURN SCHEDULING ON in AUTOMATE › SCHEDULES › Scheduled jobs.', 'warn');
-        else if (sch && !sch.armed) note('routine saved: ' + said + ' — scheduling is off' + (sch.offByChoice ? ' (you turned it off)' : '') + ', so it will not run until you press ▶ TURN SCHEDULING ON in AUTOMATE › SCHEDULES › Scheduled jobs.', 'warn');
-        else note('routine scheduled: ' + said + (sch && sch.armedNow ? ' · scheduling is now on' : '') + '. find it in AUTOMATE › SCHEDULES.', 'good');
+        const sch = (d && d.scheduler) || null, said = r.name + ' as ' + runAsName() + ' — ' + ((d && d.job && typeof CronHuman !== 'undefined' && CronHuman.describeDisplay(d.job.scheduleDisplay)) || 'on your schedule');
+        if (sch && sch.halted) note('schedule saved: ' + said + ' — scheduling is stopped (E-STOP), so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
+        else if (sch && !sch.armed) note('schedule saved: ' + said + ' — scheduling is off' + (sch.offByChoice ? ' (you turned it off)' : '') + ', so it will not run until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.', 'warn');
+        else note('scheduled: ' + said + (sch && sch.armedNow ? ' · scheduling is now on' : '') + '. find it in WORK › AUTOMATIONS › SCHEDULES.', 'good');
         launchId = null; launchMode = 'run'; close();
       })
       .catch(() => { sfx('bad'); note('could not reach the scheduler', 'bad'); if (btn) { btn.disabled = false; btn.textContent = '◷ SCHEDULE IT'; } });
@@ -3380,7 +3418,7 @@ const Marketplace = (() => {
   function recipeTokenHint(task) {
     if (!hasRecipes()) return '';
     const ps = Recipes.paramsFromTemplate(task);
-    if (!ps.length) return '<span class="mkt-r-tok-none">◷ one-tap recipe — no fill-ins</span>';
+    if (!ps.length) return '<span class="mkt-r-tok-none">◷ one-tap task — no fill-ins</span>';
     return '<span class="mkt-r-tok-lbl">asks for</span> ' + ps.map(p => '<span class="mkt-r-tok">' + esc(p.label) + '</span>').join(' ');
   }
   function gearPickHTML() {
@@ -3485,11 +3523,11 @@ const Marketplace = (() => {
     const forking = !editing && !!editForkedFrom;
     const parent = forking && hasRecipes() ? Recipes.get(editForkedFrom) : null;
     const d = editing || (scouting ? scoutSeedDraft : null) || { emoji: '✦', name: '', tagline: '', task: '' };
-    const title = editing ? 'EDIT RECIPE' : forking ? 'TWEAK RECIPE' : minting ? 'SAVE THIS AS A RECIPE' : scouting ? 'REVIEW THE STATION’S DRAFT' : 'SAVE A RECIPE';
+    const title = editing ? 'EDIT TASK' : forking ? 'CUSTOMIZE A COPY' : minting ? 'SAVE THIS AS A TASK' : scouting ? 'REVIEW THE STATION’S DRAFT' : 'SAVE A TASK';
     const intro = forking
-      ? 'a copy of <b>' + esc((parent && parent.name) || 'the recipe') + '</b> — yours to change. adjust the wording, the fill-ins, the gear or cadence, then save it as your own. the original stays put.'
+      ? 'a copy of <b>' + esc((parent && parent.name) || 'the task') + '</b> — yours to change. adjust the wording, the fill-ins, the gear or cadence, then save it as your own. the original stays put.'
       : minting
-      ? 'you’ve done this a few times — saving it makes it a one-tap recipe you own. Tweak the wording, wrap any blanks in <b>{braces}</b>, then save.'
+      ? 'you’ve done this a few times — saving it makes it a one-tap task you own. Change the wording, wrap any blanks in <b>{braces}</b>, then save.'
       : scouting
       ? 'the station drafted this from your observed work — review it, change anything, and save to make it yours. Nothing is added without this save.'
       : 'write the directive your agent should run. Wrap each blank in <b>{braces}</b> — “Brief me on <b>{topic}</b>” — and it becomes a fill-in at launch.';
@@ -3526,11 +3564,11 @@ const Marketplace = (() => {
         '<label class="mkt-lbl mkt-grow">SUGGESTED CADENCE<select class="mkt-in" id="mkt-r-cad">' + cadSelectHTML() + '</select></label>' +
       '</div>' +
       '<div class="mkt-save-acts"><button class="bb sm mkt-cancel">‹ BACK</button>' +
-        '<button class="bb sm mkt-do-recipe-save">' + (editing ? '✓ SAVE CHANGES' : forking ? '✓ SAVE MY VERSION' : '✓ SAVE RECIPE') + '</button></div></div>';
+        '<button class="bb sm mkt-do-recipe-save">' + (editing ? '✓ SAVE CHANGES' : forking ? '✓ SAVE MY VERSION' : '✓ SAVE TASK') + '</button></div></div>';
   }
   function wireRecipeSaveForm(stage) {
     const back = stage.querySelector('.mkt-cancel');
-    if (back) back.addEventListener('click', () => { sfx('click'); view = 'grid'; editingRecipeId = null; editForkedFrom = null; editSourceRunId = null; pendingMintKey = null; pendingMintTemplate = null; pendingScoutRecipeId = null; scoutSeedDraft = null; renderStage(); });
+    backOut(stage, back, () => { sfx('click'); view = 'grid'; editingRecipeId = null; editForkedFrom = null; editSourceRunId = null; pendingMintKey = null; pendingMintTemplate = null; pendingScoutRecipeId = null; scoutSeedDraft = null; renderStage(); });
     const taskIn = stage.querySelector('#mkt-r-task'), tokens = stage.querySelector('#mkt-r-tokens'), preview = stage.querySelector('#mkt-r-preview');
     // read the fill-in grid back into editParams (keys/labels/placeholder/required) from the live inputs.
     const syncParamsFromDOM = () => {
@@ -3652,13 +3690,13 @@ const Marketplace = (() => {
       const editing = editingRecipeId && hasRecipes() ? Recipes.get(editingRecipeId) : null;
       const name = (stage.querySelector('#mkt-r-name').value || '').trim();
       const task = (stage.querySelector('#mkt-r-task').value || '').trim();
-      if (!name) { sfx('bad'); note('give your recipe a name', 'bad'); stage.querySelector('#mkt-r-name').focus(); return; }
+      if (!name) { sfx('bad'); note('give your task a name', 'bad'); stage.querySelector('#mkt-r-name').focus(); return; }
       if (!task) { sfx('bad'); note('write the directive your agent should run', 'bad'); stage.querySelector('#mkt-r-task').focus(); return; }
       // two recipes with one name can't be told apart in the list — warn once; a second SAVE keeps both on purpose.
       const clash = Recipes.findByName ? Recipes.findByName(name, editing ? editing.id : null) : null;
       if (clash && dupArmedFor !== name.toLowerCase()) {
         dupArmedFor = name.toLowerCase(); sfx('bad');
-        note('a recipe named “' + clash.name + '” already exists — rename this one, or SAVE again to keep both', 'warn');
+        note('a task named “' + clash.name + '” already exists — rename this one, or SAVE again to keep both', 'warn');
         stage.querySelector('#mkt-r-name').focus(); return;
       }
       syncParamsFromDOM(); syncStepsFromDOM(); syncAcceptFromDOM();
@@ -3688,7 +3726,7 @@ const Marketplace = (() => {
         if (pendingScoutRecipeId && typeof ProspectStore !== 'undefined' && ProspectStore.accept) ProspectStore.accept(pendingScoutRecipeId);
         pendingMintKey = null; pendingMintTemplate = null; pendingScoutRecipeId = null; scoutSeedDraft = null; editForkedFrom = null; editSourceRunId = null;
         focusRecipe = saved.id;
-        sfx('click'); note((editing ? 'updated' : 'saved') + ' recipe: ' + saved.name, 'good');
+        sfx('click'); note((editing ? 'updated' : 'saved') + ' task: ' + saved.name, 'good');
         editingRecipeId = null; view = 'grid'; renderStage();
       } catch (e) { sfx('bad'); note((e && e.message) || 'could not save', 'bad'); }
     });
@@ -3808,7 +3846,7 @@ const Marketplace = (() => {
     iconChoices.forEach(b => b.addEventListener('click', () => { emojiIn.value = b.dataset.classIcon; paintIcon(b.dataset.classIcon); sfx('click'); }));
     if (emojiIn) emojiIn.addEventListener('input', () => paintIcon(emojiIn.value.trim()));
     const back = stage.querySelector('.mkt-cancel');
-    if (back) back.addEventListener('click', () => { sfx('click'); editingId = null; buildDraft = null; acceptingProspectId = null; view = 'grid'; renderStage(); });
+    backOut(stage, back, () => { sfx('click'); editingId = null; buildDraft = null; acceptingProspectId = null; view = 'grid'; renderStage(); });
     stage.querySelectorAll('#mkt-b-acc .mkt-sw').forEach(b => b.addEventListener('click', () => {
       buildAccent = b.dataset.acc;
       stage.querySelectorAll('#mkt-b-acc .mkt-sw').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
@@ -3852,9 +3890,15 @@ const Marketplace = (() => {
     if (nameIn) { nameIn.addEventListener('input', () => nameIn.classList.remove('mkt-bad')); nameIn.focus(); }
   }
 
-  // Slice 4: let ProspectStore refresh the open bay when a fresh prospect mints (no-op when the bay is closed or
-  // not on the grid view — never yanks the user out of the editor).
-  function refreshIfOpen() { if (root && view === 'grid') { try { renderStage(); } catch (_) {} } }
+  // Scout responses can arrive during a click or a search. Keep the roster, scroll and dossier intact.
+  function refreshIfOpen() {
+    if (!root || view !== 'grid') return;
+    if (tab === 'recipes') return renderStage();
+    const shelf = root.querySelector('.mkt-suggestions');
+    if (!shelf) return;
+    shelf.innerHTML = suggestionsHTML();
+    wireRoster(shelf);
+  }
   // currentTab: which library the open bay shows ('recipes' | 'agents') — StationUI files the RECIPES library under MY WORK
   return { open, close, refreshIfOpen, currentTab: () => (root ? tab : null), currentIntent: () => (root && ctx ? ctx.intent : null), INTENTS: BAY_INTENTS, intentOf, titleFor };
 })();

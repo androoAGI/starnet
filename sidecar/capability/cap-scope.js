@@ -28,7 +28,7 @@ const NOT_GEAR = { computer: 1, connector: 1, plugin: 1 };
 // the floor's own name for each gear prop (PropSprites CATALOG labels, test-pinned): the note names the prop that really
 // stands in a room, never its power's canonical one (an UPLINK is not a DISH)
 // ...and each WORKSTATION's (a computer prop = the agent's seat + compute; PropSprites CATALOG labels)
-const WORKSTATION_LABEL = { desk: 'DESK', desk2: 'DESK ×2', console: 'CONSOLE', consoleL: 'CONSOLE L', pixelrig: 'PIXEL RIG', bench: 'BENCH' };
+const WORKSTATION_LABEL = { desk: 'DESK', desk2: 'DESK ×2', console: 'CONSOLE', consoleL: 'CONSOLE L', pixelrig: 'PIXEL RIG', bench: 'BENCH', duty_console_w: 'DUTY CONSOLE W', duty_console_e: 'DUTY CONSOLE E' };
 const GEAR_LABEL = { comms_dish: 'DISH', comms_uplink: 'UPLINK', comms_beacon: 'BEACON', war_intelcab: 'INTEL CAB', safe: 'SAFE', vault: 'VAULT', rack: 'RACK',
   shelf: 'SHELF', gigs_servercart: 'SERVER CART', bridge_relaystack: 'RELAY STACK', core: 'CORE', workbench: 'WORKBENCH', studio: 'STUDIO', jukebox: 'JUKEBOX' };
 

@@ -71,6 +71,10 @@ const SAMPLES = [
   ['The promise to remember above is unverified: this run wrote nothing to memory, so a later run will not know it.', 'memory_unverified', /will not remember this next time/],
   ["The reply hit the model's output limit while writing a large fs_write call: it was cut off 3 times in a row and never ran, so nothing from it was saved.", 'output_limit', /output limit while writing a large fs_write call/],
   ['run checkpoint failed: ENOSPC: no space left on device', 'checkpoint_failed', /free disk space/],
+  // a folder that takes no writes has room enough (r6bad-6, 12-24): "Check free disk space" sent the person the wrong way
+  ["run checkpoint failed: EPERM: operation not permitted, open 'C:\\x\\run.jsonl'", 'checkpoint_failed', /Its folder refused the write\. Check its permissions, then try again\.$/],
+  ["Run could not start safely because its recovery journal could not be persisted: EROFS: read-only file system, open '/x/run.jsonl'", 'checkpoint_failed', /Its folder refused the write\. Check its permissions, then try again\.$/],
+  ['Run could not start safely because its recovery journal could not be persisted: ENOSPC: no space left on device', 'checkpoint_failed', /Check free disk space, then try again\.$/],
   ['blocked by your hook `deploy-freeze`: deploys are frozen until Friday', 'hook_blocked', /Your hook `deploy-freeze` blocked this run: deploys are frozen until Friday/],
   ["context still too large after compacting: about 210,000 tokens remain against the model's 200,000-token window after 2 folds", 'context_overflow', /even after StarNet compacted it/],
   // the held end (ops-1115 T3, #187) shares failureCode incomplete_work with the continuation guard but has its OWN cause:
@@ -90,6 +94,7 @@ for (const [msg, kind, words] of SAMPLES) {
   A.eq(v.userMessage, s.text, kind + ': COMMS leads with what happened, never "Something went wrong"');
   A.ok(!/Something went wrong/.test(v.userMessage), kind + ': not the generic headline');
   A.eq(v.raw, msg, kind + ': the raw text still rides along for the sub-line / diagnostics');
+  if (kind === 'checkpoint_failed') A.eq(Friendly.friendlyError(msg, null, { engineAlive: true, code: kind }).userMessage, s.text, 'and with the station\'s code beside it, as a run\'s end brings it');
 }
 // the held end keeps its own cause on the CODED path too (Harness.chat hands COMMS failureCode incomplete_work), never the
 // continuation guard's "kept saying what it would do next"; and loop.js still emits the shape the row keys on
@@ -223,36 +228,86 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
   A.ok(/^⊙ goal set for this session only: ship the landing page \(budget 8 turns\)\./.test(lines[0]) && !/ {2}|lasting goal loops/.test(lines[0]), 'the /goal set line says session-only, one space before the budget, no dangling door label: ' + lines[0]);
   A.ok(/It works while StarNet is open and stays with this session through a reload\./.test(lines[0]), 'org P19: it says when it runs — while StarNet is open, and that a reload keeps it on this session');
   const doorRow = row.kids.find(k => k && k.className === 'sys-doors');
-  A.ok(doorRow && doorRow.kids[0] && doorRow.kids[0].className === 'sys-doors-lead' && doorRow.kids[0].textContent === 'Lasting goal loops:', 'P29 polish: the door rides a row of its own, labelled Lasting goal loops:');
+  A.ok(doorRow && doorRow.kids[0] && doorRow.kids[0].className === 'sys-doors-lead' && doorRow.kids[0].textContent === 'Lasting goals:', 'P29 polish: the door rides a row of its own, labelled Lasting goal loops:');
   const door = doorRow && doorRow.kids.find(k => k && k.className && /goal-loops-door/.test(k.className));
-  A.ok(door && door.type === 'button' && /\bsys-door\b/.test(door.className) && door.textContent === '▸ AUTOMATE › GOAL LOOPS', 'a real door key rides the line (not a menu path)');
+  A.ok(door && door.type === 'button' && /\bsys-door\b/.test(door.className) && door.textContent === '▸ UNTIL COMPLETE', 'a real door key rides the line (not a menu path)');
   door.onclick(); A.eq(opened, ['automation:loops'], 'the door opens AUTOMATE › GOAL LOOPS');
   A.eq(kicked, 1, 'the session goal still starts working');
   A.ok(!/goal loop (paused|resumed|set)|No goal loop to|Cleared the goal loop|No paused goal loop/.test(src), 'every /goal control line says session goal');
 }
 // (live walk 10-14) /goal said 'Working toward it…' then sat silent while an optional curiosity nudge was up: a gentle nudge no
 // longer holds the loop, and any real wait is SAID once
+(async () => {
 {
   const body = A.fnBody(chat, 'function goalWaitReason(') + '\n' + A.fnBody(chat, 'function goalBlocked(') + '\n'
-    + 'const goalRetry = new Set();\nconst goalWaitSaid = new WeakMap();\n' + A.fnBody(chat, 'function kickGoal(') + '\nreturn { kickGoal, goalBlocked };';
+    + 'const goalRetry = new Set(), goalJudging = new WeakSet(), goalRestoring = new WeakMap(), crewJoining = new Set();\nconst goalWaitSaid = new WeakMap(), pausedSince = async rec => { const was = rec.halted; rec.halted = !!S.halted; return was === false && rec.halted; };\n' + A.fnBody(chat, 'async function judgeGoalTurn(') + '\n' + A.fnBody(chat, 'async function kickGoal(') + '\nreturn { kickGoal, goalBlocked, goalRestoring, crewJoining };';
   const mk = (st) => {
     const lines = [], sent = [], timers = [];
-    const g = { status: 'active' };
-    const f = new Function('S', 'goalOf', 'GoalLoop', 'isActiveWs', 'isBusy', 'studyBusy', 'threadBusy', 'taskQuestionLive', 'localLine', 'send', 'setTimeout',
-      'let interview = S.interview, activeTurnin = S.turnin, activeNudge = S.nudge;\n' + body)(
-      st, () => g, { isActive: x => x.status === 'active', continuationPrompt: () => 'NEXT STEP' }, () => true, () => false, () => false, () => false,
-      () => !!st.question, t => lines.push(t), (p, o) => sent.push([p, o]), (fn) => timers.push(fn));
-    return { f, lines, sent, timers };
+    const loop = require('../frontend/app/goalloop.js'), g = loop.create('Prepare the brief'), snapshots = [];
+    const f = new Function('S', 'goalOf', 'GoalLoop', 'isActiveWs', 'isBusy', 'studyBusy', 'threadBusy', 'taskQuestionLive', 'localLine', 'send', 'setTimeout', 'persistGoal', 'CloudSave', 'Harness',
+      'let interview = S.interview, activeTurnin = S.turnin, activeNudge = S.nudge;\nconst TurnMerge = { newTurnId: () => "step" }, turnRng = null;\n' + body)(
+      st, () => g, { ...loop, continuationPrompt: () => 'NEXT STEP' }, () => true, () => false, () => false, () => false,
+      () => !!st.question, t => lines.push(t), (p, o) => sent.push([p, o]), (fn) => timers.push(fn),
+      () => snapshots.push(JSON.parse(JSON.stringify(g))), { confirmGoalStep: st.flush || (() => true), isMerging: () => !!st.merging }, { getProv: () => st.prov || 'openrouter' });
+    return { f, lines, sent, timers, g, snapshots };
   };
+  // (0.17 D6) a goal whose chat went to an agent StarNet cannot judge starts no step: it pauses, with the way on
+  const moved = mk({ prov: 'antigravity' });
+  await moved.f.kickGoal({ id: 'moved' });
+  A.eq([moved.sent.length, moved.g.status, moved.lines], [0, 'paused', ["⏸ session goal paused. Goals don't work with Antigravity because StarNet can't check its steps. Send the task as a normal message."]], 'no step goes to Antigravity');
   const gentle = mk({ nudge: { row: {}, choiceRow: {}, dim: 'tone', beat: null } });
-  gentle.f.kickGoal({ id: 'w' });
+  const receiving = mk({}), receivingWs = { id: 'incoming' };
+  receiving.f.goalRestoring.set(receivingWs, Promise.resolve());
+  receiving.f.kickGoal(receivingWs);
+  A.eq(receiving.sent, [], 'a reload waits for outstanding questions before a goal step');
+  receiving.f.goalRestoring.delete(receivingWs);
+  receiving.f.crewJoining.add(receivingWs.id);
+  receiving.f.kickGoal(receivingWs);
+  A.eq(receiving.sent, [], 'a joining agent holds the next goal step');
+  receiving.f.crewJoining.clear();
+  await receiving.timers.shift()();
+  A.eq(receiving.sent.length, 1, 'clear solo chat after handoff can advance once');
+  await gentle.f.kickGoal({ id: 'w' });
   A.eq(gentle.sent, [['NEXT STEP', { goalContinuation: true }]], 'an unanswered curiosity nudge does not hold the goal loop: the step is sent');
   A.eq(gentle.lines, [], '…and nothing claims a wait');
+  const loop = require('../frontend/app/goalloop.js');
+  let confirm;
+  const stream = { id: 'waiting' }, slow = mk({ flush: () => new Promise(resolve => { confirm = resolve; }) });
+  const sending = slow.f.kickGoal(stream);
+  A.eq(slow.sent, [], 'no dispatch until the station confirms the save');
+  A.eq(loop.normalize(slow.snapshots[0]).status, 'paused', 'the saved record already protects against automatic replay');
+  await slow.f.kickGoal(stream);
+  confirm(true); await sending;
+  await slow.f.kickGoal(stream);
+  A.eq(slow.sent.length, 1, 'duplicate kicks during save, work or judgment send once');
+  const switched = { prov: 'openrouter', flush: () => new Promise(resolve => { confirm = resolve; }) }, moving = mk(switched);
+  const dispatch = moving.f.kickGoal({ id: 'switch-during-save' });
+  switched.prov = 'antigravity';
+  confirm(true); await dispatch;
+  A.eq([moving.sent.length, moving.g.status, !!moving.g.pendingStep], [0, 'paused', false], 'a chat moved to Antigravity while the station confirms the step is not sent that step: the goal pauses');
+  const stopped = mk({ flush: () => new Promise(resolve => { confirm = resolve; }) });
+  const cancelled = stopped.f.kickGoal(stream);
+  loop.pause(stopped.g, 'stopped'); loop.resume(stopped.g);
+  confirm(true); await cancelled;
+  A.eq(stopped.sent, [], 'a late save cannot launch the old step after pause and resume');
+  for (const flush of [() => false, () => undefined, () => Promise.reject(Error('offline'))]) {
+    const failed = mk({ flush });
+    await failed.f.kickGoal(stream);
+    A.ok(failed.sent.length === 0 && failed.g.status === 'paused' && failed.lines[0].includes('/goal resume'), 'no proof of save means pause and explain');
+  }
   const held = mk({ nudge: { keepUntilDecision: true } });
+  const merged = mk({ flush: () => false, merging: true });
+  await merged.f.kickGoal(stream);
+  A.ok(!merged.sent.length && merged.lines[0].includes('reopen the station'), 'merge-only window explains how to recover');
   held.f.kickGoal({ id: 'w' }); held.timers.shift()(); held.f.kickGoal({ id: 'w' });
   A.eq(held.sent, [], 'a nudge that must be decided still holds the loop');
   A.eq(held.lines, ['⏸ session goal waiting for your choice on the card above — the next step starts once that is settled.'], 'the wait is said ONCE, naming what it waits for: ' + held.lines.join(' | '));
   A.eq(held.timers.length, 1, '…and one re-check stays armed');
+  { // automation is paused (an E-STOP) while the goal waits for that choice: it pauses too, and starts nothing once you have chosen (12-23)
+    const st = { nudge: { keepUntilDecision: true } }, h = mk(st); h.f.kickGoal({ id: 'w' }); await null;
+    st.halted = true; st.nudge = null; await h.timers.shift()();
+    A.eq([h.sent.length, h.g.status, h.g.pausedReason, h.lines.pop()], [0, 'paused', 'automation was paused', '⏸ session goal paused: automation was paused — /goal resume to continue.'], 'a goal that was waiting pauses with the rest');
+  }
   const q = mk({ question: true });
   q.f.kickGoal({ id: 'w' });
   A.ok(q.sent.length === 0 && /waiting for your answer to the question above/.test(q.lines[0] || ''), 'an unanswered task question holds the loop and says so');
@@ -266,11 +321,10 @@ A.ok(/function noteStopReason\(/.test(chat) && /last\.stopWord = word/.test(chat
   const GoalLoop = { isActive: x => x.status === 'active', pause: (x, why) => { x.status = 'paused'; paused = why; } };
   const judge = new Function('goalOf', 'GoalLoop', 'persistGoal', 'isActiveWs', 'localLine', 'goalJudging', src + '\nreturn judgeGoalTurn;')(
     () => s, GoalLoop, () => {}, () => true, (t) => lines.push(t), new Set());
-  (async () => {
     await judge({ id: 'w' }, null, true, 'the model sent back an empty reply, so nothing was done');
     A.eq(s.status, 'paused', 'a stopped continuation pauses the goal loop (no silent stall)');
     A.eq(paused, 'the model sent back an empty reply, so nothing was done', 'with the real reason');
     A.ok(/⏸ session goal paused: the model sent back an empty reply/.test(lines[0]) && /\/goal resume/.test(lines[0]), 'and says so with the existing resume control: ' + lines[0]);
     A.report('stop-reason.test');
-  })().catch(e => { console.error(e); process.exit(1); });
 }
+})().catch(e => { console.error(e); process.exit(1); });

@@ -33,6 +33,8 @@ function startFakeImap(opts) {
   const user = opts.user || 'me@example.com';
   const pass = opts.pass || 'abcdefghijklmnop';
   const state = { logins: [], commands: [], appended: [], connections: 0, messages: (opts.messages || DEFAULT_MESSAGES).map(m => Object.assign({}, m)) };
+  state.uidValidity = opts.uidValidity || 7;
+  state.uidNext = opts.uidNext || 1;
   const sockets = new Set();
   const server = net.createServer(sock => {
     state.connections++; sockets.add(sock);
@@ -122,6 +124,10 @@ function startFakeImap(opts) {
       if (/^(EXAMINE|SELECT) /i.test(rest)) {
         selected = /^(?:EXAMINE|SELECT) "((?:[^"\\]|\\.)*)"/i.exec(rest)[1];
         sock.write('* ' + sectionsOf(selected).length + ' EXISTS' + CRLF + '* 0 RECENT' + CRLF);
+        if (/^INBOX$/i.test(selected) && !opts.noUidCodes) {
+          for (const m of sectionsOf(selected)) state.uidNext = Math.max(state.uidNext, Number(m.uid) + 1);
+          sock.write('* OK [UIDVALIDITY ' + state.uidValidity + '] valid' + CRLF + '* OK [UIDNEXT ' + state.uidNext + '] next' + CRLF);
+        }
         return ok('[READ-ONLY] ' + selected + ' selected. (Success)');
       }
       if (/^APPEND /i.test(rest)) {
@@ -132,8 +138,10 @@ function startFakeImap(opts) {
       const box = sectionsOf(selected || '');
       if (/^UID SEARCH /i.test(rest)) {
         let hits = [];
+        const range = /^UID SEARCH UID (\d+):(\d+)$/i.exec(rest);
         const gm = /X-GM-MSGID (\d+)/i.exec(rest);
-        if (gm) hits = box.filter(x => x.msgid === gm[1]);
+        if (range) hits = box.filter(x => x.uid >= Number(range[1]) && x.uid <= Number(range[2]));
+        else if (gm) hits = box.filter(x => x.msgid === gm[1]);
         else {
           const quoted = /X-GM-RAW "((?:[^"\\]|\\.)*)"/i.exec(rest);
           const q = quoted ? quoted[1].replace(/\\(.)/g, '$1') : (parts[0] ? parts[0].toString('utf8') : '');

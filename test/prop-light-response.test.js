@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname, '../frontend/app/propsprites.js'), 'utf8');
+const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+const source = readPropSpritesSource();
 const hash = s => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 const color = value => {
   if (value.startsWith('#')) {

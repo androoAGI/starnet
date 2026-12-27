@@ -339,10 +339,10 @@ body[data-fam-switch] #terms .term.term-closing { display: none !important; }
 .fam-tabs .fam-tab:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 2px; }
 .work-path { display: flex; align-items: center; flex-wrap: wrap; flex-shrink: 0; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ui-edge); background: var(--panel); }
 .work-path[hidden] { display: none; }
-.work-path button { padding: 5px 7px; border: 1px solid var(--ui-edge); border-radius: 2px; color: var(--ph); background: var(--ui-face); font: 12px 'VT323',monospace; cursor: pointer; }
+.work-path button { min-height: 30px; padding: 5px 10px; border: 1px solid var(--ui-edge); border-radius: 6px; color: var(--ph); background: var(--ui-face); font: 17px 'VT323',monospace; cursor: pointer; }
 .work-path button:hover { color: var(--ph-bright); border-color: var(--ph-dim); }
 .work-path .work-back { color: var(--ph-bright); }
-.work-location { flex: 1; color: var(--ph-dim); font-size: 11px; letter-spacing: 1px; }
+.work-location { flex: 1; min-width: 0; color: var(--ph-bright); font: 21px 'VT323',monospace; letter-spacing: 1px; }
 .work-dismiss { margin-left: auto; }
 .work-entry { display: flex; align-items: center; gap: 7px; margin-bottom: 12px; }
 .work-entry .ui-overline { margin-right: auto; }
@@ -372,7 +372,7 @@ body[data-fam-switch] #terms .term.term-closing { display: none !important; }
     var(--panel2);
 }
 .station-tip.dock-tip {
-  position: fixed; z-index: 200; pointer-events: none;
+  position: fixed; z-index: 100000; pointer-events: none;
   width: max-content; max-width: min(280px, calc(100vw - 24px));
   padding: 7px 10px; text-align: left;
   font-size: 15px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere;
@@ -380,7 +380,7 @@ body[data-fam-switch] #terms .term.term-closing { display: none !important; }
   border: 1px solid var(--ph-dim); border-radius: 2px;
   box-shadow: 0 3px 0 rgba(0,0,0,.7), inset 2px 0 0 var(--ph);
   opacity: 0; transform: translateY(3px);
-  transition: opacity var(--t-fast) var(--ease-out), transform var(--t-fast) var(--ease-out);
+  transition: transform var(--t-fast) var(--ease-out);
 }
 .station-tip.dock-tip[hidden] { display: none; }
 .station-tip.dock-tip.show { opacity: 1; transform: translateY(0); }

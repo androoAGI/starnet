@@ -7,17 +7,19 @@
       first answers, passes other fetches straight through, rejects an aborted wait at once, and becomes the old
       pass-through after the first answer; and the page's init() awaits the same promise before Harness.init. */
 'use strict';
+const { readTauriSource, readTauriMain } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
 const root = path.resolve(__dirname, '..');
-const mainRs = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'main.rs'), 'utf8');
+const mainOnly = readTauriMain();
+const mainRs = readTauriSource();
 const appJs = fs.readFileSync(path.join(root, 'frontend', 'app', 'app.js'), 'utf8');
 
 // ---- 1. setup order ----
-const setup = mainRs.slice(mainRs.indexOf('\nfn main() {'));
+const setup = mainOnly.slice(mainOnly.indexOf('\nfn main() {'));
 const startAt = setup.indexOf('start_engine_beside_window(app.handle().clone(), launched_for_terminal);');
 const windowAt = setup.indexOf('build_main_window(app.handle(), None)');
 A.ok(startAt > 0, 'setup starts the engine through start_engine_beside_window');
@@ -31,6 +33,14 @@ A.ok(/if !spawn_sidecar_with_retry\(&app, &state\) \{[\s\S]*?shutting_down\.load
 const guardianAt = starter.indexOf('spawn_guardian(app.clone())');
 const trayAt = starter.indexOf('spawn_tray_updater(app.clone())');
 A.ok(guardianAt > starter.indexOf('if !spawn_sidecar_with_retry(') && trayAt > guardianAt, 'the guardian, then the tray poller, start only after the first start came up');
+// THE KEYCHAIN NEVER HOLDS THE WINDOW (b9a241fc, gh#203): a Mac can hold a keychain read behind an unlock question. Read in setup
+// it left no window and an empty startup.log; read here the window stands, and startup.log says what the start waits on.
+A.ok(!/migrate_\w+_from_plaintext\(|keyring|\bread_\w*(key|token)\w*\(/.test(setup.slice(0, windowAt).replace(/\/\/[^\n]*/g, '')), 'setup reads no saved key before the window is built');
+const watchAt = starter.indexOf('with_keychain_watch(&state, ||');
+A.ok(watchAt > 0 && watchAt < starter.indexOf('migrate_channel_tokens_from_plaintext(&state.workspaces)') &&
+  starter.indexOf('migrate_credits_token_from_plaintext(&state.workspaces)') < starter.indexOf('if !spawn_sidecar_with_retry('), 'the one-time token sweeps run on the engine thread, watched, before the engine is given its keys');
+A.ok(/with_keychain_watch\(state, \|\| sidecar_command\(state, &entry, &node\)\)/.test(A.fnBody(mainRs, 'pub(crate) fn spawn_sidecar(')), 'and so is every read of the keys an engine is started with');
+A.ok(/PageLoadEvent::Started \{\s*note_page_load\(/.test(A.fnBody(mainRs, 'fn build_main_window(')), 'startup.log counts every later load of the page (7f43bdba)');
 const retry = A.fnBody(mainRs, 'fn spawn_sidecar_with_retry(');
 A.ok(/if listening \{\s*return true;\s*\}[\s\S]{0,600}?shutting_down\.load\(Ordering::SeqCst\)[\s\S]{0,200}?return false;[\s\S]*?show_startup_failure_dialog/.test(retry),
   'a quit while the engine boots never shows the Retry/Cancel box');
@@ -43,12 +53,15 @@ const script = m[1].replace(/\{port\}/g, String(PORT)).replace(/\{api_token\}/g,
 
 function harness() {
   const calls = [];
-  let engineUp = false;
-  const timers = [];
+  let engineUp = false, silent = false;   // silent: the engine's port takes the question and never answers it
+  const timers = [], limits = [];
   let clock = 1000, healthLatency = 0;   // a fake clock: a busy engine's health answer takes `healthLatency` ms
   const sandbox = {
     location: { protocol: 'tauri:', hostname: 'localhost' },
-    setTimeout: (fn, ms) => { timers.push(fn); clock += ms || 0; return timers.length; },
+    // the probe's own limit (15 s) is kept apart: it fires only when the test says so, and never moves the clock
+    setTimeout: (fn, ms) => { if (ms >= 10000) return { limit: limits.push({ fn, ms, live: true }) - 1 }; timers.push(fn); clock += ms || 0; return timers.length; },
+    clearTimeout: id => { if (id && limits[id.limit]) limits[id.limit].live = false; },
+    AbortController,
     Date: { now: () => clock },
     String, Promise, Error,
   };
@@ -56,6 +69,7 @@ function harness() {
   sandbox.fetch = function (u, o) {
     calls.push({ u: typeof u === 'string' ? u : String(u && u.url || u), o });
     const s = typeof u === 'string' ? u : String(u && u.url || u);
+    if (s === API + '/api/health' && silent) return new Promise((_, no) => { if (o && o.signal) o.signal.addEventListener('abort', () => no(o.signal.reason)); });
     if (s.indexOf(API) === 0 && !engineUp) return Promise.reject(new TypeError('Failed to fetch'));
     if (s === API + '/api/health') clock += healthLatency;
     return Promise.resolve({ ok: true, url: s });
@@ -64,7 +78,7 @@ function harness() {
   vm.runInContext(script, sandbox);
   const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
   const tick = async () => { await flush(); const run = timers.splice(0); run.forEach(f => f()); await flush(); };
-  return { sandbox, calls, setUp: v => { engineUp = v; }, setLatency: ms => { healthLatency = ms; }, now: () => clock, tick, flush };
+  return { sandbox, calls, limits, setSilent: v => { silent = v; }, runOut: () => limits.filter(l => l.live).forEach(l => { l.live = false; l.fn(); }), setUp: v => { engineUp = v; }, setLatency: ms => { healthLatency = ms; }, now: () => clock, tick, flush };
 }
 
 (async () => {
@@ -137,6 +151,20 @@ function harness() {
   for (let i = 0; i < 30 && !slowReady; i++) await h4.tick();
   A.ok(slowReady, 'an engine that is never prompt is still taken as ready');
   A.ok(h4.now() - firstAt >= 8000 - 1500 && h4.now() - firstAt <= 8000 + 1500 + 200, 'and only after ~8 s of slow answers (took ' + (h4.now() - firstAt) + ' ms)');
+
+  // ONE QUESTION THAT IS NEVER ANSWERED ends nothing (b9a241fc, gh#203): a health request the port took and never answered held
+  // the engine-ready promise, and with it every call of the page, for good. Each question has a limit and the next one is asked.
+  let hungReady = false;
+  const held = harness();
+  held.setUp(false); held.setSilent(true); await held.tick();   // the first question was refused (not listening yet); the second is taken and never answered
+  held.sandbox.__STARNET_ENGINE_READY__.then(() => { hungReady = true; });
+  held.setUp(true); held.setSilent(false);
+  for (let i = 0; i < 5; i++) await held.tick();
+  A.eq(hungReady, false, 'the fixture: the open question holds the page although the engine is well');
+  A.eq(held.limits.filter(l => l.live).length, 1, 'the open question has a limit');
+  held.runOut(); await held.tick(); await held.tick();
+  A.ok(hungReady, 'the limit ends it, the next question is answered and the page goes on');
+  A.eq(held.limits.filter(l => l.live).length, 0, 'an answered question leaves no limit running');
 
   // the page: init() waits for the engine before it asks anything
   const init = A.fnBody(appJs, 'async function init()');

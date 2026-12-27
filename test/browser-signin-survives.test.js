@@ -149,6 +149,21 @@ function fakeDriver(extra) {
     const b = await O.sweep(broken.opts);
     A.eq([broken.killed, b.ok], [[300, 301], true], 'asking that fails never stops the kill');
 
+    for (const response of [0, new Error('late close')]) {
+      const late = rig(response);
+      let reads = 0;
+      late.opts.listProcesses = async () => ++reads === 1 ? [browser,helper] :
+        [{...browser, cmd:'unrelated.exe'}, {...helper,ppid:100}, {...browser,pid:302}];
+      const result = await O.sweep(late.opts);
+      A.eq(late.killed, [], 'no stale PID, new descendant or new browser is stopped after a slow close');
+      A.eq(result.survivors, [302], 'new arrivals are reported, not targeted');
+    }
+    const unreadable = rig(0);
+    let reads = 0;
+    unreadable.opts.listProcesses = async () => { if (++reads === 1) return [browser]; throw Error('offline'); };
+    const skipped = await O.sweep(unreadable.opts);
+    A.eq([unreadable.killed, skipped.ok], [[],false], 'unverifiable ownership cannot trigger a kill or report success');
+
     const bare = { pid: 400, cmd: 'chrome.exe --user-data-dir=C:/p' };
     const dead = new Set();
     const asked = [];

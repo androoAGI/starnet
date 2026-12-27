@@ -56,6 +56,8 @@ const Conveyor = (() => {
       const f = DIRV[from];
       if (map.get(key(b.x - f[0], b.y - f[1])) === from) incoming.push(from);
     }
+    // A projected workstation can feed directly into a bend on tile one.
+    if (LANE_ORDER.includes(b.entry) && !incoming.includes(b.entry)) incoming.push(b.entry);
     const sink = !map.has(key(b.x + v[0], b.y + v[1]));
     return { dir, incoming, source: !incoming.length, sink };
   }
@@ -68,8 +70,8 @@ const Conveyor = (() => {
   /* THE CRATE (2026-09-30 — "the crate is ugly"). The old module was blackened steel on a blackened belt: at the floor's own
      scale it read as a smudge under a coloured tag. A crate is now a PALE container that fills its 9×8 stance, and the one
      thing it says — what kind of work it carries — is its LID, a full slab of that colour: amber = work coming in, green =
-     a finished result, red = work that was wasted. Whole pixels only (one art pixel is one world pixel, so it sits at the
-     grain of the deck and the machines); the outline is a dark tint of the body's own warm grey, never black. */
+     a finished result, red = work that was wasted. The small vector fallback retains whole pixels. The outline is a dark tint of the body's own warm grey, never black. */
+  const reduced = typeof matchMedia==='function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   const CRATE = { ink: '#2b261f', face: '#b8b2a0', faceLo: '#948e7c', latch: '#4b4538' };
   // a lid's ramp: [the lit edge, the lid, the seam under it]
   const LID = {
@@ -84,6 +86,12 @@ const Conveyor = (() => {
   };
   function crate(cx, py, lid) {
     const x = cx - 4, y = py - 5, L = LID[lid] || LID.data;
+    const sheet = _ctx.drawImage && fittings();
+    if (sheet) {
+      px(x+1, y+1, 7, 3, L[1]);
+      _ctx.drawImage(sheet,138,72,32,28,x,y,9,8);
+      return { x, y };
+    }
     px(x + 1, y, 7, 8, CRATE.ink); px(x, y + 1, 9, 6, CRATE.ink);   // the outline: the 9×8 stance with its corners cut
     px(x + 1, y + 1, 7, 1, L[0]);                                    // the lid's lit edge
     px(x + 1, y + 2, 7, 2, L[1]);                                    // the lid — the crate's one feature
@@ -124,10 +132,18 @@ const Conveyor = (() => {
     const x = cx - 4, y = py - 5;                 // the crate's own 9×8 stance, so it rides the belt right
     const C = '#8fd8e8';                          // projection phosphor (pale scanner cyan)
     const a = _ctx.globalAlpha;
+    const sheet = _ctx.drawImage && fittings();
+    if(sheet) {
+      _ctx.drawImage(sheet,138,100,32,20,x,y,9,8);
+      const sweep = reduced?.matches ? 3 : (((_now/160)+(h32&3))%6);
+      _ctx.globalAlpha=a*.45;px(x+.6,y+1+sweep,7.8,.42,C);
+      _ctx.globalAlpha=a;
+      return;
+    }
     _ctx.globalAlpha = a * 0.16; px(x + 1, y + 1, 7, 6, C);                       // the body: the belt shows through
     _ctx.globalAlpha = a * 0.20; px(x + 1, y + 2, 7, 2, C);                       // the lid, a shade more present
     _ctx.globalAlpha = a * 0.55; px(x + 1, y + 4, 7, 1, C);                       // the seam under the lid
-    const sweep = ((((_now / 220) | 0) + (h32 & 3)) % 6);                         // one scan row sweeping down (injected clock, hash-phased)
+    const sweep = reduced?.matches ? 3 : ((((_now / 220) | 0) + (h32 & 3)) % 6);                         // one scan row sweeping down (injected clock, hash-phased)
     _ctx.globalAlpha = a * 0.34; px(x + 1, y + 1 + sweep, 7, 1, C);
     _ctx.globalAlpha = a * 0.9;                                                   // the outline: a hairline, corners cut like the crate's
     px(x + 1, y, 7, 1, C); px(x + 1, y + 7, 7, 1, C); px(x, y + 1, 1, 6, C); px(x + 8, y + 1, 1, 6, C);
@@ -145,33 +161,242 @@ const Conveyor = (() => {
   }
   const CARGO_FN = [cargoUtility, cargoProduction, cargoData, cargoCommand, cargoMoney];
 
-  /* ---- motion bundle: bob/lean/shadow + spawn-pop + sink-chute. translate-only (no ctx.scale). ---- */
-  function boxMotion(bx, now) {
-    const s = U.hash('' + bx.id);
-    const ph = (s % 1000) / 1000 * 6.2832;
-    const wob = ((s >> 10) & 255) / 255;
-    let bob = Math.sin(now / (520 * (0.85 + wob * 0.3)) + ph) * 0.9;          // ~±1px ride shimmer
-    const v = DIRV[bx.dir];
-    const lift0 = (bob + 0.9) / 1.8;                                          // 0..1 for the shadow
-    let alpha = 1, slide = 0, shadowMul = 1;
-    // spawn pop: quick alpha ramp + a small overshoot lift (easeOutBack stand-in)
-    const age = now - (bx.t0 || 0);
-    if (age < POP_MS) {
-      const k = age / POP_MS, kk = k - 1, c = 1.70158;
-      bob += -((1 + c) * kk * kk * kk + c * kk * kk) * 3;
-      alpha = Math.min(1, age / 60);
-    }
-    // corner jolt: a brief upward hop when the box just changed heading (reads as reacting to the turn)
-    const ta = now - (bx.turn0 || -1e9);
-    if (ta >= 0 && ta < 140) bob -= Math.sin((ta / 140) * Math.PI) * 1.4;
-    // sink chute: fall + fade + slide off in the travel dir + shrinking shadow
-    if (bx.sink > 0) {
-      const e = Math.min(1, bx.sink / SINK_MS); const ee = e * e;
-      alpha *= 1 - ee; slide = ee * 3.5; shadowMul = 1 - 0.9 * ee; bob += ee * 2.5;
-    }
-    return { bob, lx: -v[0] * 0.6 + v[0] * slide, ly: -v[1] * 0.6 + v[1] * slide, lift: lift0, alpha, shadowMul };
+  // Signed distance from the tile centre in tiles. A short quadratic
+  // splice gives the case the incoming tangent on entry, the outgoing
+  // tangent on exit, and a continuous velocity between them.
+  function cornerBlend(s) {
+    const k = Math.max(0, .32 - Math.abs(s));
+    return k*k / 1.28;
   }
 
+  // Only the runner touching a live transfer shoe sheds a few hot flecks.
+  // Analytic arcs use event age, with no particles, timers or residual glow.
+  function strike(ctx, x, y, dx, dy, t, turn=0) {
+    if (t < 0 || t >= 1 || reduced?.matches) return;
+    const alpha=ctx.globalAlpha, op=ctx.globalCompositeOperation;
+    // Contact is on the outside rail. A straight feed uses its upper or left shoe.
+    const side=turn ? -turn : (dx ? -dx : dy);
+    const nx=-dy*side, ny=dx*side;
+    const ox=x+nx*3.85-dx*2.9, oy=y+ny*3.85-dy*2.9;
+    ctx.globalCompositeOperation='lighter';
+    for (let i=0;i<3;i++) {
+      const k=t*(1+i*.2);
+      if(k>=1)break;
+      const tangent=i===0 ? -4.3 : i===1 ? 1.5 : -1.4;
+      const vx=nx*(4.5+i*.9)+dx*tangent, vy=ny*(4.5+i*.9)+dy*tangent-2.1;
+      const xx=ox+vx*k, yy=oy+vy*k+3.6*k*k;
+      ctx.globalAlpha=alpha*(1-k*k);
+      ctx.fillStyle='#f79431';ctx.fillRect(xx-vx*.11,yy-(vy+7.2*k)*.11,.72,.63);
+      ctx.fillStyle=k<.55?'#fff2c1':'#ffbc52';ctx.fillRect(xx,yy,.52,.53);
+    }
+    ctx.globalAlpha=alpha;ctx.globalCompositeOperation=op;
+  }
+
+  // Heavy cases settle onto their feet, not into a perpetual bob. The
+  // rail joint passes once per tile, so a stopped case stays planted.
+  function boxMotion(bx, now) {
+    const age = now - bx.t0, v = DIRV[bx.dir];
+    const still = reduced?.matches;
+    const seam = Math.max(0, 1 - Math.min(bx.prog,1-bx.prog)*7);
+    let bob = still ? 0 : -.15*seam*seam, alpha=1, slide=0, shadowMul=1;
+    if (age < POP_MS && !still) {
+      const k = 1 - age / POP_MS;
+      bob -= k*k*1.05;
+      alpha = Math.min(1,age/60);
+    }
+    if (bx.sink > 0) {
+      const e = Math.min(1,bx.sink / SINK_MS), ee=e*e;
+      alpha *= 1-ee; shadowMul=1-.9*ee;
+      if(!still){slide=ee*3.5;bob+=ee*2.5;}
+    }
+    return { bob, lx:v[0]*slide, ly:v[1]*slide, alpha, shadowMul };
+  }
+
+  // Direction stencils occupy the four gaps between the other parts.
+  const ARROWS = [[72,42],[168,42],[170,72],[170,94]];
+
+  // World, Build and the guided projection share one trim sheet.
+  // Six samples per world pixel at the closest normal zoom. The 4th tread
+  // repeats the first so a moving window never clips a link at a tile seam.
+  // No image requests or retained per-route bitmaps. 192 x 120 x 4 = 90 KiB.
+  let trim;
+  function millTrim() {
+    let sheet;
+    if (typeof OffscreenCanvas !== 'undefined') sheet = new OffscreenCanvas(192, 120);
+    else if (typeof document !== 'undefined' && typeof HTMLCanvasElement !== 'undefined') {
+      sheet = document.createElement('canvas');
+      sheet.width = 192; sheet.height = 120;
+    } else return null;
+    const g = sheet.getContext('2d');
+    if (!g) return null;
+    const box = (x,y,w,h,c) => { g.fillStyle=c; g.fillRect(x,y,w,h); };
+    // Along/across coordinates keep the specular edge above or left even
+    // when the chain runs in reverse. Steel is cool, exposed undercoat warm.
+    function strip(x,y,vertical) {
+      return (u,v,w,h,c) => vertical ? box(x+v,y+u,h,w,c) : box(x+u,y+v,w,h,c);
+    }
+    function pin(r,x,y) {
+      r(x-2,y-1,5,4,'#15191e'); r(x-1,y-2,3,5,'#1b1f23');
+      r(x-1,y-1,3,3,'#676762'); r(x-1,y-1,2,1,'#c6bfa8'); r(x,y,2,1,'#282829');
+    }
+    function chain(r) {
+      const ribs=['#12171e','#272e34','#535f64','#748188','#939b99','#68747a',
+        '#545e65','#4c555c','#49535b','#465159','#424e56','#424b54',
+        '#3c454e','#383f49','#373e47','#333a42','#292e36','#151921',
+        '#0a0d13','#303841','#899593','#505963','#323a43','#1b2128'];
+      for(let i=0;i<4;i++) {
+        const x=i*24;
+        for(let u=0;u<24;u++)r(x+u,0,1,42,ribs[u]);
+        // Narrow bands at the ends of each shoe engage the return chain.
+        for(const y of [0,34]) {
+          r(x,y,24,8,'#121920'); r(x+2,y+1,16,6,'#313943');
+          r(x+3,y+1,4,6,'#727a7c'); r(x+17,y+1,4,6,'#4a5358');
+          r(x+18,y+1,1,6,'#8e9691'); pin(r,x+11,y+3);
+        }
+        r(x+7,8,8,26,'#3e4745'); r(x+8,9,7,24,'#404b53');
+        r(x+8,10,1,22,'#303942'); r(x+9,10,1,22,'#586067');
+        r(x+2,8,16,1,'#929795'); r(x+2,32,16,2,'#212930');
+        r(x+3,0,20,3,'#080f17a0'); r(x+3,39,20,3,'#090e17b8');
+        r(x+4,11,1,8,'#ced5c5'); r(x+4,24,1,4,'#abb5ac');
+        r(x+12,12,1,4,'#747976'); r(x+4,20,2,1,'#3a4146');
+      }
+    }
+    chain(strip(0,0,false)); chain(strip(96,0,true));
+    function rail(r,far) {
+      const band=far?['#10141a','#161d23','#767778','#494b4d','#262d34','#9d9b8b',
+        '#737574','#616366','#515459','#494f55','#42464a','#282c31','#171e25','#10151a','#070c10']:
+        ['#070b10','#364049','#959b98','#565e61','#3e464d','#494f54','#4e5358','#383e44',
+        '#282f35','#131821','#8b887b','#57564f','#1a2229','#131921','#0b1016'];
+      band.forEach((c,i)=>r(0,i,72,1,c));
+      const y=far?5:2;
+      // Scarf joint at the module boundary, two recessed clamp fasteners
+      // and a service tab. No flashing hazard lights on a parked track.
+      r(0,y,1,8,'#11181d'); r(1,y,1,7,'#898a83'); r(70,y,2,7,'#20252a');
+      for(const x of [4,54]) {
+        r(x,y-1,14,9,'#1a2026'); r(x+1,y,12,7,'#575b5b');
+        r(x+1,y,12,1,'#aba99a'); r(x+2,y+6,11,1,'#373a3e');
+        pin(r,x+7,y+3);
+      }
+      r(19,y+2,33,2,'#2a3137'); r(19,y+4,33,1,'#767b79');
+      r(25,y,22,7,'#1e2428'); r(26,y+1,20,4,'#31383c');
+      r(26,y+5,20,1,'#878678');
+      for(const x of [20,48]) {
+        r(x,y,4,6,'#874a1d'); r(x,y,4,2,'#d39849'); r(x+1,y+2,3,3,'#ac6b29');
+      }
+      r(17,y+1,2,1,'#e1c398'); r(62,y+5,5,1,'#9b8f76');
+    }
+    for(let i=0;i<2;i++) {
+      rail(strip(0,42+i*15,false),i); rail(strip(138+i*15,0,true),i);
+    }
+    // Four impressions of the same eight-tooth drive fit the old 42px
+    // hub. One tooth passes per roller pitch, including across the wrap.
+    for(let k=0;k<4;k++){
+      g.save();g.translate(10.5+21*(k%2),82.5+21*(k>>1));
+      g.scale(.5,.5);
+      const disc=(r,c,y=0)=>{g.fillStyle=c;g.beginPath();g.arc(0,y,r,0,Math.PI*2);g.fill();};
+      disc(21,'#070e15');disc(20,'#8c877e',-.6);disc(18,'#2a333b');
+      disc(14,'#988970');disc(12.5,'#182027');
+      g.rotate(k*Math.PI/16);
+      for(let tooth=0;tooth<8;tooth++){
+        box(-4,-18,8,4,'#8c8d87');box(-3,-18,6,1.5,'#ddc7a1');
+        box(-2,-16,4,2,'#46484c');
+        g.rotate(Math.PI/4);
+      }
+      g.restore();
+    }
+    // End roller and recessed return slot. Both span exactly one bed.
+    function collar(r,sink) {
+      const colors=sink ? ['#11161e','#767776','#393f41','#080c12','#050a0b','#050a0b','#0e1218','#191f25','#b18041','#6b4d2d','#333638','#10151b'] :
+        ['#14181d','#7a7361','#514c3a','#b0793e','#d69c53','#a66a2f','#6e492a','#292524','#191d24','#828580','#464746','#10171e'];
+      colors.forEach((c,i)=>r(i,0,1,42,c));
+      for(const y of [0,34]) { r(0,y,12,8,'#383b40');r(0,y,12,1,'#94958b');pin(r,6,y+3); }
+    }
+    for(let i=0;i<2;i++) {
+      collar(strip(168+12*i,0,false),i);
+      collar(strip(96,96+12*i,true),i);
+    }
+    // The case and its projection use the same outline. A transparent
+    // aperture reveals the cargo role painted under each lid.
+    g.save(); g.translate(138,72);
+    const frame=(x,y,w,h,c)=>{ box(x+2,y,w-4,h,c);box(x+1,y+1,w-2,h-2,c);box(x,y+2,w,h-4,c); };
+    frame(0,2,32,26,'#211f1e');
+    frame(1,3,30,23,'#676258');
+    box(2,17,28,8,'#b8b2a0');box(2,17,28,2,'#736958');
+    box(3,19,26,1,'#e0d8bd');box(3,24,26,1,'#948e7c');
+    // Load-bearing skids and front ribs catch the station's overhead key.
+    for(const x of [2,23]) {
+      box(x,25,7,2,'#393b3c');box(x,25,7,1,'#838279');
+      box(x+1,18,3,7,'#544f46');box(x+2,18,2,6,'#817e70');
+      box(x+2,19,1,4,'#d2c6a4');
+    }
+    frame(0,0,32,18,'#2b261f');frame(1,1,30,16,'#766e61');
+    frame(2,1,28,14,'#dad2b9');frame(3,2,26,13,'#363733');
+    g.clearRect(4,4,24,10);
+    box(4,3,24,1,'#fffce784');box(4,4,1,9,'#fff4c345');
+    box(5,6,22,6,'#09192338');box(6,6,20,5,'#f0ffea30');
+    box(7,9,6,1,'#deebe870');box(7,10,3,1,'#102c3250');box(21,6,3,1,'#eeeecc66');
+    box(7,6,17,1,'#f9f6db50');box(4,13,24,1,'#14212c88');
+    box(5,15,22,1,'#d7c9a3');box(5,16,22,1,'#554f43');
+    for(const x of [1,26]) {
+      // Rolled crash corners, painted tie-down and two cap screws.
+      frame(x,1,5,16,'#292a29');box(x+1,2,3,14,'#817e71');
+      box(x+1,3,1,11,'#cec6ae');box(x+1,8,3,2,'#76502b');
+      box(x+1,8,2,1,'#efb456');box(x+1,4,2,2,'#383e40');
+      box(x+1,13,2,2,'#34393b');box(x+1,13,1,1,'#b6b39f');
+    }
+    for(const x of [7,21]) {
+      box(x,1,4,3,'#2f3436');box(x,1,4,1,'#c6c4b4');
+      box(x,20,4,3,'#777064');box(x,20,4,1,'#9e9583');
+      box(x+1,21,2,1,'#433e39');
+    }
+    // Recessed toggle latch, visible even at normal room scale.
+    frame(12,14,8,10,'#353433');box(13,15,6,7,'#525453');
+    box(13,16,6,1,'#ddceb2');box(14,17,4,3,'#1c2428');
+    box(14,19,4,2,'#a7864f');box(14,19,4,1,'#f2c77c');
+    g.restore();
+    // The guided projection is the same profile in translucent linework.
+    // Keep a single phosphor colour, no role fill and no grounding shadow.
+    g.save(); g.translate(138,100);
+    const cyan='#8fd8e8';
+    g.globalAlpha=.65;frame(0,0,32,20,cyan);g.clearRect(1,1,30,18);
+    g.globalAlpha=.16;box(1,1,30,18,cyan);box(2,2,28,9,cyan);
+    g.globalAlpha=.67;
+    for(const x of [3,26]){box(x,1,2,17,cyan);box(x-2,3,6,1,cyan);box(x-2,10,6,1,cyan);}
+    box(2,12,28,1,cyan);box(13,12,6,4,cyan);box(7,4,18,1,cyan);
+    g.restore();
+    // Shared engraved directional stencil. The selection trace sits directly
+    // over its centreline; the exposed brass still reads with the drive off.
+    for(let k=0;k<4;k++) {
+      g.save();g.translate(ARROWS[k][0]+11,ARROWS[k][1]+11);g.rotate(k*Math.PI/2);
+      g.beginPath();g.moveTo(-5.4,-9);g.lineTo(5.4,0);g.lineTo(-5.4,9);
+      for(const [w,c] of [[6,'#0c1118'],[3.6,'#a56925'],[1.8,'#f0b860']]){
+        g.lineWidth=w;g.strokeStyle=c;g.stroke();
+      }
+      g.restore();
+    }
+    // Light deterministic pitting in the metal, fixed in part coordinates.
+    let salt=112031;
+    for(let j=0;j<940;j++) {
+      salt=(Math.imul(1664525,salt)+1013904223)>>>0;
+      const x=(salt>>>16)%192,y=(salt>>>8)%120;
+      if((x>=138 && y>=72) || (x<42 && y>=72) || (x>=72 && x<96 && y>=42 && y<72) || (x>=168 && y>=42))continue;
+      const c=(salt&4)?'#080e162f':'#ffe0a421';
+      if(x<96 && y<42){for(let u=x%24;u<96;u+=24)box(u,y,1,1,c);}
+      else if(x>=96 && x<138 && y<96){for(let u=y%24;u<96;u+=24)box(x,u,1,1,c);}
+      else box(x,y,1,1,c);
+    }
+    const reset=()=>{ if(trim===sheet) trim=undefined; };
+    sheet.addEventListener?.('contextlost',reset);
+    sheet.addEventListener?.('contextrestored',reset);
+    return sheet;
+  }
+  function fittings() {
+    if(trim===undefined){
+      try { trim = millTrim(); }
+      catch (_) { trim=null; }   // low-memory devices retain the vector pass
+    }
+    return trim;
+  }
   function create(opts) {
     const onDeliver = (opts && opts.onDeliver) || null;   // called ONCE when a PAYLOAD box rides off the open end
     const onAdvance = (opts && opts.onAdvance) || null;    // junction telemetry seam: (bx, info) on each routing decision
@@ -181,7 +406,10 @@ const Conveyor = (() => {
     const rr = new Map();                                  // per-junction round-robin counter (deterministic splitter routing)
     const mergeFx = [];                                    // {x, y, t0} — a crate crossing a MERGE junction pulses the tile
 
-    function reset() { boxes = []; pending.length = 0; rr.clear(); mergeFx.length = 0; }
+    const carried = new Map();   // only the last painted offset, for crate picking
+    // Replaying a preview retires its boxes but splitters must still take turns.
+    function clearBoxes() { carried.clear(); boxes = []; pending.length = 0; mergeFx.length = 0; }
+    function reset() { clearBoxes(); rr.clear(); }
 
     /* FRAME SHIFT (origin-move truth, 2026-08-11): world.js hands us belts in its LOCAL tile frame
        (origin = station bounds − margin), so a floor edit that grows the bounds on the north/west
@@ -193,6 +421,7 @@ const Conveyor = (() => {
        items, splitter round-robin keys, and the merge pulses. Callers in a fixed frame never call this. */
     function shiftFrame(dtx, dty) {
       if (!dtx && !dty) return;
+      carried.clear();
       for (const bx of boxes) {
         bx.x += dtx; bx.y += dty;
         if (bx.spawnTile) { const s = bx.spawnTile.split(','); bx.spawnTile = key(+s[0] + dtx, +s[1] + dty); }
@@ -375,7 +604,10 @@ const Conveyor = (() => {
         if (here) for (const c of here) if (c.sink <= 0 && c.prog < MIN_GAP) { clear = false; break; }
         if (!clear) { i++; continue; }                      // its source tile is still occupied — WAIT in the queue
         pending.splice(i, 1);
-        const nb = { id: nid++, x: p.x, y: p.y, dir: d, prog: 0, sink: 0, t0: nowMs, turn0: -1e9, payload: p.payload, spawnTile: k };
+        // The receiving shoe clicks once as a newly admitted case settles.
+        // The first tile crossing clears this mark, even on a loop.
+        const nb = { id: nid++, x: p.x, y: p.y, dir: d, prog: 0, sink: 0, t0: nowMs,
+          entry: null, contactAt: nowMs + 105, payload: p.payload, spawnTile: k };
         boxes.push(nb);
         (tileMap.get(k) || tileMap.set(k, []).get(k)).push(nb);   // the newborn blocks the next spawn on THIS tile
       }
@@ -390,6 +622,9 @@ const Conveyor = (() => {
         const want = SPEED * dt, ld = leaderDist(bx, tileMap);
         const allowed = ld === Infinity ? want : Math.min(want, Math.max(0, ld - MIN_GAP));
         bx.prog += allowed;
+        // Time the first contact, so a queue stopping halfway round an
+        // elbow cannot hold a spark open until the next slot clears.
+        if (bx.entry && bx.contactAt===null && bx.prog>=.38) bx.contactAt=nowMs;
         let guard = 0;
         while (bx.prog >= 1 && guard++ < 8) {
           // DOCK DELIVERY: an inbound crate whose tile is a qualifying stop is consumed HERE — it never
@@ -415,7 +650,8 @@ const Conveyor = (() => {
           if (jt) { const ex = chooseExit(jt, bx, bx.x, bx.y, map, nowMs); if (ex) dir = ex; }
           const v = DIRV[dir], nx = bx.x + v[0], ny = bx.y + v[1], nd = map.get(key(nx, ny));
           if (nd) {
-            if (nd !== dir) bx.turn0 = nowMs;
+            bx.contactAt=null;
+            bx.entry = nd!==dir ? dir : null;  // geometry only, never changes the chosen exit
             // RE-BUCKET IMMEDIATELY. The occupancy index used to be a tick-start snapshot, so two lanes
             // converging on one tile (the whole point of a MERGER) could both step into it in the SAME tick,
             // each having measured a map in which the other had not yet arrived — landing perfectly stacked.
@@ -423,6 +659,7 @@ const Conveyor = (() => {
             // the tile as taken (via leaderDist's next-tile branch) and holds at its lane head instead.
             const ob = tileMap.get(key(bx.x, bx.y)); if (ob) { const oi = ob.indexOf(bx); if (oi >= 0) ob.splice(oi, 1); }
             bx.x = nx; bx.y = ny; bx.dir = nd; bx.prog -= 1;
+            bx.leftSource = true;   // returning on a loop must never repeat the original arm transfer
             const nk = key(nx, ny); (tileMap.get(nk) || tileMap.set(nk, []).get(nk)).push(bx);
           }
           else {                                                              // rode off the open end → deliver, then sink
@@ -459,6 +696,7 @@ const Conveyor = (() => {
     function drawBelts(ctx, nowMs, T, belts, liveSet) {
       if (!belts || !belts.length) return;
       _ctx = ctx; _now = nowMs;
+      if(reduced?.matches)nowMs=0;
       const map = buildMap(belts);
       const m = typeof ctx.getTransform === 'function' ? ctx.getTransform() : null, cv = ctx.canvas;
       if (!(m && cv && !m.b && !m.c && m.a > 0 && m.a === m.d)) {
@@ -564,7 +802,7 @@ const Conveyor = (() => {
        injected nowMs (deterministic — no ambient clock). */
     const MERGE_FX_MS = 450;
     function drawMergeFx(T) {
-      if (!mergeFx.length) return;
+      if (!mergeFx.length || reduced?.matches) return;
       for (const fx of mergeFx) {
         const k = 1 - (_now - fx.t0) / MERGE_FX_MS;
         if (k <= 0) continue;
@@ -628,11 +866,81 @@ const Conveyor = (() => {
         px(x - .4, y - .4, .8, .8, '#0d1412'); px(x - .2, y - .2, .35, .35, '#837653');
       }
     }
+    // Sample the same continuous chain in both directions. Headings change
+    // the phase, never the lighting. Opposite edges agree even at phase zero.
+    function chainSection(sheet,X,Y,dir,phase,start,length) {
+      const d=DIRV[dir], u=6*(start + (d[0]+d[1]>0 ? 4-phase : phase));
+      if(d[0]) _ctx.drawImage(sheet,u,0,length*6,42,X+start,Y+2.5,length,7);
+      else _ctx.drawImage(sheet,96,u,42,length*6,X+2.5,Y+start,7,length);
+    }
+    function machineTile(sheet,X,Y,info,paths,ports,phase,live) {
+      const straight=!paths;
+      const bend=!straight && ports.size===2;
+      const dx=DIRV[info.dir][0],dy=DIRV[info.dir][1];
+      _ctx.imageSmoothingEnabled=true;
+      if(straight) chainSection(sheet,X,Y,info.dir,phase,0,12);
+      else {
+        // The bevel follows the same paths as the base. Leave the floor
+        // visible outside it and the inside rail clear of the transfer plate.
+        beltPathStroke(paths,12,'#090e14');
+        beltPathStroke(paths,11,'#85857c');
+        beltPathStroke(paths,10.4,'#4c5359');
+        beltPathStroke(paths,8.15,'#191f26');
+        for(const port of ports) {
+          const first=port==='N'||port==='W';
+          chainSection(sheet,X,Y,port===info.dir ? port : OPP[port],phase,first?0:9.5,2.5);
+        }
+        const a=DIRV[paths[0].from];
+        const tooth=bend ? Math.round(phase*(a[0]*dy-a[1]*dx)) & 3 : 0;
+        _ctx.drawImage(sheet,21*(tooth%2),72+21*(tooth>>1),21,21,X+2.5,Y+2.5,7,7);
+      }
+      let lamp=true;
+      for(const edge of LANE_ORDER) {
+        const h=edge==='N'||edge==='S',far=edge==='S'||edge==='E';
+        if(straight ? h!==!!dx : ports.has(edge))continue;
+        const a=far?9.5:0, start=bend && !ports.has(h?'W':'N') ? 6 : 0, len=bend?6:12;
+        const end=far?1:0;
+        if(h)_ctx.drawImage(sheet,6*start,42+15*end,len*6,15,X+start,Y+a,len,2.5);
+        else _ctx.drawImage(sheet,138+15*end,6*start,15,len*6,X+a,Y+start,2.5,len);
+        if(lamp && live) {
+          const p=a+(far?1.32:.82), z=bend?(start?7.05:4.95):6;
+          if(h) {
+            px(X+z-1,Y+p,2,.36,'#8bd5c7');
+          } else {
+            px(X+p,Y+z-1,.36,2,'#8bd5c7');
+          }
+        }
+        lamp=false;
+      }
+      for(let i=0;i<2;i++) {
+        if(!(i?info.sink:info.source))continue;
+        const d=(i?1:-1)*(dx+dy)>0?10:0;
+        if(dx)_ctx.drawImage(sheet,168+12*i,0,12,42,X+d,Y+2.5,2,7);
+        else _ctx.drawImage(sheet,96,96+12*i,42,12,X+2.5,Y+d,7,2);
+      }
+      const k=LANE_ORDER.indexOf(info.dir);
+      _ctx.drawImage(sheet,ARROWS[k][0],ARROWS[k][1],22,22,X+25/6,Y+25/6,22/6,22/6);
+      if(!live){
+        _ctx.globalAlpha*=.23;
+        if(straight) px(X,Y,12,12,'#071221');
+        else beltPathStroke(paths,11,'#071221');
+      }
+    }
     function beltTile(X, Y, T, info, now, live) {
       if (live === undefined) live = true;
-      const paths = beltPaths(X, Y, T, info), half = T / 2;
-      const ports = new Set([info.dir, ...paths.map(p => OPP[p.from])]);
-      _ctx.save(); _ctx.beginPath(); _ctx.rect(X, Y, T, T); _ctx.clip();
+      const sheet = T===12 && _ctx.drawImage && fittings(), half=T/2;
+      // No path, set or clip for a straight section of the material strip.
+      const straight = sheet && (!info.incoming.length ||
+        (info.incoming.length===1 && info.incoming[0]===info.dir));
+      const paths = straight ? null : beltPaths(X,Y,T,info);
+      const ports = paths && new Set([info.dir,...paths.map(p=>OPP[p.from])]);
+      _ctx.save();
+      if (sheet) {
+        machineTile(sheet,X,Y,info,paths,ports,((now / ROLL_MS) % 1) * (T / 3),live);
+        _ctx.restore();
+        return;
+      }
+      _ctx.beginPath(); _ctx.rect(X, Y, T, T); _ctx.clip();
       beltPathStroke(paths, T, BELT.outline);
       beltPathStroke(paths, T - .5, BELT.rim);
       beltPathStroke(paths, T - 1.1, BELT.rail);
@@ -706,42 +1014,85 @@ const Conveyor = (() => {
     }
 
     /* ---------- box art ---------- */
-    function drawBoxes(ctx, nowMs, T) {
-      if (!boxes.length) return;
+    function drawBoxes(ctx, nowMs, T, lift, behind) {
+      carried.clear();
+      if (!boxes.length) return behind && behind();
       _ctx = ctx; _now = nowMs;
-      const order = boxes.slice().sort((a, b) => boxPix(a, T).py - boxPix(b, T).py);  // painter's y-sort
-      for (const bx of order) {
-        const base = boxPix(bx, T), m = boxMotion(bx, nowMs);
+      // Resolve grips first. Every pedestal, including a retracting arm
+      // and a reduced-motion still, belongs behind the same cargo layer.
+      if (lift) for (const bx of boxes) {
+        if (bx.leftSource || bx.sink || !bx.payload || bx.payload.ghost) continue;
+        const m = boxMotion(bx, nowMs);
         if (m.alpha <= 0) continue;
-        const cx = Math.round(base.cx + m.lx), py = Math.round(base.py + m.bob + m.ly), h32 = U.hash('' + bx.id);
+        const base = boxPix(bx, T);
+        const pose = lift(bx, base.cx + m.lx, base.py + m.bob + m.ly);
+        if (pose) carried.set(bx.id, pose);
+      }
+      if (behind) behind();
+      const textured=!!(ctx.drawImage && fittings());
+      // Different rows cannot cross. Only compare a projected y within
+      // the same row, and skip the copy entirely for a lone case.
+      const order = boxes.length < 2 ? boxes : boxes.slice().sort((a,b)=>
+        a.y-b.y || boxPix(a,T).py-boxPix(b,T).py);
+      for(const bx of order) {
+        const base=boxPix(bx,T);
+        const m = boxMotion(bx, nowMs);
+        if (m.alpha <= 0) continue;
+        const pose = carried.get(bx.id);
+        let cx = pose ? pose.x : base.cx + m.lx, py = pose ? pose.y : base.py + m.bob + m.ly;
+        if (!textured && !pose) { cx = Math.round(cx); py = Math.round(py); }
         // a GHOST projection casts no contact shadow and wears no work tag — nothing about it may
         // read as a real crate (ghostline.js rides these on its own dedicated engine)
         const isGhost = !!(bx.payload && bx.payload.ghost);
-        // bob-coupled contact shadow (drawn first, under the box)
-        const sa = (0.30 - 0.12 * m.lift) * m.shadowMul;
-        if (sa > 0 && !isGhost) { ctx.globalAlpha = sa * m.alpha; const sw = 9 + Math.round(m.lift * 2); px(cx - (sw >> 1), Math.round(base.py) + 3, sw, 2, '#05080a'); }
-        ctx.globalAlpha = m.alpha;
-        if (isGhost) { cargoGhost(cx, py, h32); ctx.globalAlpha = 1; continue; }
+        if(!isGhost){
+          ctx.globalAlpha = .56 * m.shadowMul * m.alpha;
+          px(cx-4,base.py+2,9,2,'#05080a');
+        }
+        ctx.globalAlpha=m.alpha;
+        if(isGhost) { cargoGhost(cx,py,U.hash(''+bx.id));ctx.globalAlpha=1;continue; }
         // ECONOMIC role (set by world.js from real cost/outcome events) picks the LID: amber = inbound work, green = a
         // banked result, red = wasted. A work-item with no role yet reads by its direction — outbound is a result, anything
         // else is work coming in (the rule the floating tag over the old crate used; the lid says it now, so no tag).
         const p = bx.payload, role = p ? (p.box || (p.outbound ? 'product' : 'ore')) : null;
+        // No synthetic traffic. A brief glint occurs only at a real transfer
+        // or turn, close enough to see it. Expiry uses the injected clock.
+        if (textured && p && !bx.sink && bx.contactAt !== null && !reduced?.matches) {
+          const t = (nowMs - bx.contactAt) / (bx.entry ? 205 : 230);
+          if (t >= 0 && t < 1 && (!ctx.getTransform || ctx.getTransform().a >= 2)) {
+            const d = DIRV[bx.entry || bx.dir], out = DIRV[bx.dir];
+            strike(ctx, (bx.x + .5) * T, (bx.y + .5) * T, d[0], d[1], t, d[0]*out[1] - d[1]*out[0]);
+          }
+        }
         if (role === 'ore') cargoOre(cx, py);
-        else if (role === 'product') cargoProduct(cx, py, h32, bx.dir, +p.weight || 0);
+        else if (role === 'product') cargoProduct(cx, py, 0, bx.dir, +p.weight || 0);
         else if (role === 'slag') cargoSlag(cx, py);
         else CARGO_FN[p ? 2 : cargoType(bx.id)](cx, py);   // a role this floor does not know rides as a data crate
         ctx.globalAlpha = 1;
       }
     }
     function boxPix(bx, T) {
-      const v = DIRV[bx.dir] || [0, 0];
-      return { cx: (bx.x + 0.5) * T + (bx.prog - 0.5) * T * v[0], py: (bx.y + 0.5) * T + (bx.prog - 0.5) * T * v[1] };
+      const v=DIRV[bx.dir], s=bx.prog-.5;
+      if(!bx.entry)return {cx:(bx.x+.5+s*v[0])*T,py:(bx.y+.5+s*v[1])*T};
+      const a=DIRV[bx.entry];
+      const d=s<0 ? a : v, bend=cornerBlend(s);
+      return { cx:(bx.x+.5+s*d[0]+bend*(v[0]-a[0]))*T,
+               py:(bx.y+.5+s*d[1]+bend*(v[1]-a[1]))*T };
     }
 
     return {
-      tick, drawBelts, drawBoxes, reset, enqueueAt, dropWorkitem, shiftFrame,
+      tick, drawBelts, drawBoxes, reset, clearBoxes, enqueueAt, dropWorkitem, shiftFrame,
+      carriedAt: id => carried.get(id),
       boxCount: () => boxes.length,
-      peekBoxes: () => boxes.map(b => ({ id: b.id, x: b.x, y: b.y, dir: b.dir, sink: b.sink, prog: b.prog, payload: b.payload || null }))
+      // The optional tile size is for picking and gaze only. The
+      // default transport snapshot remains entirely in tile coordinates.
+      peekBoxes: T => boxes.map(b => {
+        const item={ id:b.id, x:b.x, y:b.y, dir:b.dir, sink:b.sink, prog:b.prog, payload:b.payload || null };
+        if (T>0) {
+          const pose = carried.get(b.id), point = boxPix(b, T);
+          item.wx = pose ? pose.x : point.cx; item.wy = pose ? pose.y : point.py;
+        }
+        return item;
+      })
     };
   }
 

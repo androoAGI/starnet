@@ -12,6 +12,25 @@ assert.ok(R.intersects({ x: 0, y: 0, w: 10, h: 10 }, { x: 12, y: 0, w: 1, h: 1 }
 assert.ok(!R.intersects({ x: 0, y: 0, w: 10, h: 10 }, { x: 12, y: 0, w: 1, h: 1 }, 0));
 assert.equal(R.percentile([], .95), null, 'no fabricated performance before sampling');
 const packed = (r,g=r,b=r,a=255) => ((a<<24)|(b<<16)|(g<<8)|r)>>>0;
+// The CRT should cool unpainted metal while preserving the colours of the
+// planet, nebula and suit paint. Use channel bounds so a hue shift also fails.
+{ // the small colour table never answers with another colour's result: colours that share a slot, asked in turn and in reverse order
+  const slot = p => Math.imul(p, 2654435761) >>> 16, bySlot = new Map(), pairs = [];
+  for (let i = 0; i < 4000 && pairs.length < 40; i++) { const p = (0xff000000 | Math.imul(i ^ 0x5bd1, i * 7919 + 13) & 0xffffff) >>> 0, s = slot(p); if (bySlot.has(s) && bySlot.get(s) !== p) pairs.push([bySlot.get(s), p]); bySlot.set(s, p); }
+  assert.ok(pairs.length >= 5, 'colours that share a slot were found');
+  const file = require.resolve('../frontend/app/worldrenderer.js'), kept = require.cache[file];
+  delete require.cache[file]; const other = require(file); require.cache[file] = kept;
+  for (const [p, q] of pairs) { const first = [R.nightPixel(p), R.nightPixel(q), R.nightPixel(p)], q2 = other.nightPixel(q), p2 = other.nightPixel(p); assert.deepEqual(first, [p2, q2, p2], 'a colour looks the same whichever was asked first'); }
+}
+const steel = R.nightPixel(packed(80));
+const bias = (steel>>>16&255) - (steel&255);
+assert.ok(bias>10 && bias<40, 'neutral steel picks up a restrained cool tint');
+for (const rgb of [[40,90,175],[172,33,120],[220,155,70]]) {
+  const result=R.nightPixel(packed(...rgb,127));
+  assert.equal(result>>>24,127,'the tube preserves coverage');
+  rgb.forEach((value,i) => assert.ok(Math.abs((result>>>(i*8)&255)-value)<=16,
+    'Night Shift keeps the original hue of '+rgb));
+}
 const flat = new Uint32Array(9).fill(packed(67,91,113));
 assert.equal(R.sharpenSample(flat,4,3,3,.6),flat[4],'sharpening adds no brightness or tint to a flat surface');
 const edge = new Uint32Array([packed(0),packed(40),packed(160),packed(0),packed(130),packed(160),packed(0),packed(40),packed(160)]);
@@ -89,10 +108,58 @@ assert.notEqual(prepared.fixtures[1].rgb, prepared.fixtures[2].rgb, 'command and
 assert.equal(JSON.stringify(roomBake), savedBake, 'bake source geometry is unchanged');
 assert.equal(prepared.lights.length, 0, 'room lighting does not invent active prop lights');
 shaped.dispose();
+// The live world has its own lens and pool response. The editor still uses
+// the original shared light profile. A covered fixture loses its lens.
+const lamp = (x, tileX) => ({ x, tileX, tileY: 3, y: 50, r: 70, zone: 'deck', gain: 1.16,
+  emitX:x, emitY:15, normalX:0, normalY:1 });
+const rig = { W:240, H:160, wallFixtures:[lamp(54,4),lamp(186,15)] };
+const deck = { TILE:12, COLS:20, zones:{deck:{x1:0,x2:19}}, kindOf:()=>'workshop',
+  props:[{t:'screen',x:4,y:3,w:1}] };
+const profile = { cut:1, key:0, wallBounce:true, roomBounce:.74 };
+scope.IndustrialTextures = { enabled:()=>true, lighting:profile };
+scope.PropRemaster.detailFinish = true;
+let exposure;
+fakeLight.configure = settings => { exposure=settings; };
+const night = scope.module.exports.create({night:true});
+const passes = [];
+let plate;
+fakeLight.drawSurface = (_, frame) => { plate = frame; passes.push('light'); };
+scope.IndustrialTextures.drawBase = () => { passes.push('plate'); return true; };
+rig.baseCv = {};
+night.begin({geo:deck,cache:rig,hung:{screen:true}});
+night.drawBase({});
+night.prepareLight([]);
+night.drawEntities({}, [{ y: 1, draw: () => passes.push('crew') }]);
+assert.deepEqual(passes, ['plate', 'light', 'crew']);
+assert.equal(plate.fixtures, prepared.fixtures, 'wall and sprite lighting share the same mounts');
+assert.equal(plate.fixtureGain, prepared.fixtureGain);
+assert.equal(prepared.fixtures[0].beam.strength,0);
+assert.ok(prepared.fixtures[1].beam.strength>0);
+assert.ok(prepared.fixtures[0].c[2]>prepared.fixtures[0].c[0]);
+assert.ok(prepared.fixtures[1].c[0]>prepared.fixtures[1].c[2]);
+assert.equal(prepared.fixtures[0].rgb,'107,214,255','the cool lamp retains its color');
+const tungsten=prepared.fixtures[1].c;
+const luma=([r,g,b])=>.253*r+.656*g+.091*b;
+assert.ok(tungsten[0]-tungsten[2]<150 && tungsten[0]-tungsten[2]>130,'the warm light loses only a little orange');
+assert.ok(Math.abs(luma(tungsten)-luma([255,186,99]))<1,'the softer tint preserves lamp brightness');
+assert.equal(exposure.roomBounce,.39);
+assert.equal(profile.roomBounce,.74);
+profile.cut=2.4;
+night.begin({geo:deck,cache:rig});
+assert.equal(exposure.cut,2.4,'full light control reaches maximum');
+const editor=scope.module.exports.create();
+editor.begin({geo:deck,cache:rig});
+assert.equal(exposure,profile);
+editor.drawBase({});
+assert.deepEqual(passes, ['plate', 'light', 'crew', 'plate'], 'Build keeps the original lighting path');
+assert.equal(editor.night,false);
+delete fakeLight.drawSurface; delete scope.IndustrialTextures.drawBase;
+night.dispose(); editor.dispose();
 const classicScope = { module: { exports: {} }, URLSearchParams, location: { search: '?world=classic' },
   WorldLight: { create() { throw new Error('classic must not initialize replacement light'); } } };
 vm.runInNewContext(fs.readFileSync(require.resolve('../frontend/app/worldrenderer.js'), 'utf8'), classicScope);
-const classic = classicScope.module.exports.create();
+const classic = classicScope.module.exports.create({night:true});
+assert.equal(classic.night,false);
 classic.begin({ now: 10, geo, cache });
 assert.equal(classic.prepareLight([{ x: 12 }]), false);
 assert.equal(classic.sampleLight(12, 12), null, 'classic has no replacement shadow and must use the legacy body appearance');

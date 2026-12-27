@@ -8,8 +8,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./_assert.js');
 const vm = require('node:vm');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const src = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const src = readFrontendFile('frontend/app/chat.js');
 
 // ---- the record every replay depends on: Workstreams files {title, kind, runId, t} on the stream ----
 {
@@ -27,7 +28,7 @@ const src = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'ut
 // Execute the exact production render functions. Full replay and incremental insertion
 // intentionally have different deliverable/retry behavior; formatting is not their contract.
 const renderSource = ['function replayableDeliverables(ws)', 'function replayDeliverableRow(d, agentId)', 'function renderHistory(onlyTurns)']
-  .map(header => { const body = A.fnBody(src, header); A.ok(body.length > 100 && body.length < 7000, header + ' is bounded'); return body; }).join('\n');
+  .map(header => { const body = A.fnBody(src, header); A.ok(body.length > 100 && body.length < 8000, header + ' is bounded'); return body; }).join('\n');
 const fixture = {
   id: 'worker-chat', agentId: 'vex', history: [{ role: 'user', content: 'request', ts: 1 }, { role: 'assistant', content: 'first reply', ts: 20 }, { role: 'assistant', content: 'last reply', ts: 40 }],
   deliverables: [{ title: 'after.md', kind: 'file', t: 50 }, { title: 'clip.mp4', kind: 'file', t: 20 }, { title: 'before.md', kind: 'file', t: 10 }, { title: 'sound.wav', kind: 'audio', t: 30 }, { title: 'picture.png', kind: 'image', t: 35 }, { title: 'ignored', kind: 'skill', t: 2 }, { title: ' ', kind: 'file', t: 3 }]

@@ -8,13 +8,14 @@
      - the shell unpacks with the very tar/flate2 the plugin links (one Cargo.lock entry each);
      - every refusal reads in the Update Center as a refused download, and the no-team one as written. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
-const main = read('src-tauri/src/main.rs');
+const main = readTauriSource();
 const verify = read('src-tauri/src/update_verify.rs');
 const train = read('.github/workflows/release-train.yml');
 const toml = read('src-tauri/Cargo.toml');
@@ -34,7 +35,8 @@ const at = s => impl.indexOf(s);
 A.ok(implStart > 0 && at('.download(on_chunk, on_download_finish)') > 0, 'VerifiedUpdate downloads with the plugin (minisign checked there)');
 A.ok(at('.download(') < at('tauri::async_runtime::spawn_blocking(') && at('spawn_blocking(') < at('update_verify::verify_update_bytes(&bytes).map(|()| bytes)') && at('verify_update_bytes') < at('self.0.install(&bytes)'),
   'then the platform signer check, off the async runtime, then the install of those same bytes');
-A.ok(/\)\?\?;\n\s*self\.0\.install\(&bytes\)/.test(impl), 'a refusal or a failed check returns before install');
+A.ok(/\)\?\?;\n\s*if !may_install\(\) \{[^{}]*return Err\([^{}]*\}\n\s*self\.0\.install\(&bytes\)/.test(impl), 'a refusal or a failed check returns before install, and so do words only the page still holds (updates-install.test.js)');
+A.ok(/\|\| lose_unsaved == Some\(true\) \|\| !state\.close_ask\.unsaved\(\)/.test(cmd), 'which only a person\'s own yes lets through');
 
 // ---- 2. Windows: the release train's publisher, exactly ----
 const pins = [...train.matchAll(/Assert-Authenticode -Label '([^']+)'[^\n]*-PublisherPattern 'CN=([^'(]+)\(\?:,\|\$\)'/g)].filter(m => /StarNet|NSIS/.test(m[1])).map(m => m[2]);

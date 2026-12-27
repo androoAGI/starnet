@@ -30,14 +30,25 @@ ok(/function wireBackup\(/.test(ui), 'P1-7: wireBackup is wired');
 // #134: the export request + its truthful "where did it go" line live in Backup.exportStation (backup.js)
 ok(/Backup\.exportStation\(/.test(ui) && /'\/api\/config\/export'/.test(app('backup.js')), 'P1-7: export hits /api/config/export (via Backup.exportStation)');
 ok(/\/api\/config\/import/.test(ui), 'P1-7: import hits /api/config/import');
-ok(/secretsNeeded/.test(ui), 'P1-7: import surfaces re-enter-your-key states from secretsNeeded');
-ok(/n\.fields\.join\(', '\)/.test(ui), 'P1-7: import names the exact connector fields that still need re-entry');
+ok(/Backup\.importLine\(j, crew\)/.test(ui) && /j\.secretsNeeded/.test(app('backup.js')), 'P1-7: import surfaces re-enter-your-key states from secretsNeeded (Backup.importLine)');
+ok(/x\.fields\.join\(', '\)/.test(app('backup.js')), 'P1-7: import names the exact connector fields that still need re-entry');
 ok(/already applied:/.test(ui), 'P1-7: a failed multi-section import reports any sections already applied');
 ok(/const freshMsg = document\.querySelector\('#bk-msg'\)/.test(ui), 'P1-7: the import result remains visible after Settings repaints');
 ok(/your keys and tokens are never included|keys and tokens are excluded|secrets excluded/i.test(ui), 'P1-7: the card discloses secrets are excluded');
 ok(/secrets excluded, re-enter keys after importing/.test(app('backup.js')), 'P1-7: the export result line repeats that secrets are excluded (#134: Backup.exportStation)');
 ok(/AutonomyStore\.exportState/.test(ui) && /AutonomyStore\.importState/.test(ui), 'P1-7: browser-owned autonomy slice round-trips');
 ok(/function exportState\(/.test(auto) && /function importState\(/.test(auto), 'P1-7: AutonomyStore exposes export/import');
+
+// Read old profiles through the real settings loader. The screen treatment is
+// independent of the CRT strength and the theme that were saved before it.
+const settingsCode = ui.slice(ui.indexOf('  function defaults() {'), ui.indexOf('  let store = load();'));
+const loadProfile = new Function('localStorage', 'KEY', 'window', settingsCode + '\nreturn load().settings;');
+for (const [stored, expected] of [[undefined, 'enhanced'], ['classic', 'classic'], ['enhanced', 'enhanced'], ['unknown', 'enhanced']]) {
+  const settings = { theme: 'blue', crtGlass: 'dulled', screenStyle: stored };
+  const profile = loadProfile({ getItem: () => JSON.stringify({ v: 1, settings }) }, 'starnet.station.v1', {});
+  ok(profile.screenStyle === expected, 'screen style loads ' + expected + ' for ' + stored);
+  ok(profile.theme === 'blue' && profile.crtGlass === 'dulled', 'screen style keeps theme and glass strength');
+}
 
 // Execute the production browser-slice collector: a successful import must restore
 // visual preferences as well as theme and sound, including the new sky choices.
@@ -46,14 +57,14 @@ const collectEnd = ui.indexOf('    if (exportBtn)', collectStart);
 ok(collectStart >= 0 && collectEnd > collectStart, 'P1-7: browser export collector is located');
 for (const backdrop of ['void', 'galaxy', 'belt', 'moon']) {
   const settings = { theme: 'green', themeHue: 140, themeSat: 85, themeGlow: 75,
-    panelBright: 20, roomLighting: 'high', backdrop, textScale: 115, sessionRow: 'inbox',
+    panelBright: 20, roomLighting: 'high', backdrop, textScale: 115, sessionRow: 'inbox', screenStyle: 'classic',
     flicker: false, crtGlass: 'off', staticLevel: 45, sound: false, keepComputerAwake: false, notifyPrefs: { sound: false } };
   const collect = new Function('store', 'notifyDefaults', 'resolveRoomLighting',
     ui.slice(collectStart, collectEnd) + '\nreturn browserSections;')(
     { settings }, () => ({}), v => v);
   const sections = collect();
-  const restored = Object.assign({ backdrop: 'city', textScale: 0, sessionRow: 'compact' }, sections.settings);
-  for (const key of ['backdrop', 'textScale', 'sessionRow', 'roomLighting', 'staticLevel', 'theme', 'sound']) {
+  const restored = Object.assign({ backdrop: 'city', textScale: 0, sessionRow: 'compact', screenStyle: 'enhanced' }, sections.settings);
+  for (const key of ['backdrop', 'textScale', 'sessionRow', 'screenStyle', 'roomLighting', 'staticLevel', 'theme', 'sound']) {
     ok(restored[key] === settings[key], 'P1-7: backup/import preserves ' + key + ' with ' + backdrop);
   }
   ok(!Object.hasOwn(sections.settings, 'notifyPrefs'), 'P1-7: notification settings retain their separate section');
@@ -62,8 +73,10 @@ for (const backdrop of ['void', 'galaxy', 'belt', 'moon']) {
 // ---- P1-8 notification preferences ----
 ok(/function notifyDefaults\(/.test(ui), 'P1-8: notifyDefaults defines the per-category prefs');
 ok(/runComplete[\s\S]{0,80}needsApproval[\s\S]{0,80}cronDigest/.test(ui) || /needsApproval/.test(ui), 'P1-8: the named categories exist');
-ok(/id="ntp-runComplete"/.test(ui) && /id="ntp-needsApproval"/.test(ui) && /id="ntp-cronDigest"/.test(ui) && /id="ntp-sound"/.test(ui), 'P1-8: a toggle per category + sound is rendered');
-ok(/function wireNotifyPrefs\(/.test(ui), 'P1-8: the toggles are wired to persist');
+const tray = app('easy-play.js');
+ok(ui.includes('EasyPlay.mountAlertPrefs(body') && /id="ntp-runComplete"/.test(tray) && /id="ntp-needsApproval"/.test(tray) && /id="ntp-cronDigest"/.test(tray) && /id="ntp-sound"/.test(tray), 'P1-8: a toggle per category + sound is rendered');
+ok(/function wireNotifyPrefs\(/.test(tray) && /onPreference\(key, ev.target.checked\)/.test(tray) &&
+  /settings.notifyPrefs\[key\] = enabled;\s*save\(\)/.test(ui), 'P1-8: the toggles are wired to persist');
 // GATED AT EMIT TIME (not decorative): notify() consults the pref before pushing/toasting.
 ok(/function notify\(text, cls, category(, opts)?\)/.test(ui), 'P1-8: notify() takes a category (EL-11 added the additive opts arg)');
 ok(/if \(!pref\.show\) return/.test(ui), 'P1-8: a muted category is DROPPED at the emit point (honored, not decorative)');

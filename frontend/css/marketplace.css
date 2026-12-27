@@ -21,7 +21,7 @@
 .mkt-title { color: var(--ink); align-self: flex-start; background: linear-gradient(180deg, var(--ph-bright), var(--ph));
   padding: 3px 13px; letter-spacing: 3px; font-size: 16px; border-radius: 2px; text-shadow: none;
   box-shadow: 0 0 12px var(--ph-glow2), inset 0 -2px 0 rgba(0,0,0,.25); }
-.mkt-sub { color: var(--ph-dim); font-size: 12.5px; letter-spacing: .5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mkt-sub { color: var(--ph-dim); font-size: 14px; letter-spacing: .5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mkt-search { display: flex; align-items: center; gap: 7px; padding: 5px 11px; min-width: 170px;
   background: linear-gradient(180deg, #000, var(--panel2)); border-radius: 2px; border: 1px solid var(--ph-dim);
   box-shadow: inset 0 2px 6px rgba(0,0,0,.6); color: var(--ph-dim);
@@ -37,18 +37,18 @@
 .mkt-bar { position: relative; z-index: 10; flex: 0 0 auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
   padding: 9px 20px; border-bottom: 1px solid var(--ph-faint); }
 .mkt-tabs { display: flex; gap: 6px; margin-right: 6px; }
-.mkt-tab { font-family: inherit; font-size: 12.5px; letter-spacing: 1.5px; cursor: pointer;
+.mkt-tab { font-family: inherit; font-size: 14px; letter-spacing: 1.5px; cursor: pointer;
   color: var(--ph); background: var(--panel2); border: 1px solid var(--ph-dim); border-radius: 2px; padding: 5px 13px; box-shadow: var(--raise); }
 .mkt-tab:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mkt-tab.on { color: var(--ink); background: var(--ph); border-color: var(--ph); text-shadow: none; box-shadow: 0 0 12px var(--ph-glow2); }
 .mkt-tab:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
 .mkt-lanes { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.mkt-lanes-lbl { color: var(--ph-dim); font-size: 11.5px; letter-spacing: 2px; margin: 0 2px 0 4px; }
-.mkt-lane { font-family: inherit; font-size: 12px; letter-spacing: 1.2px; cursor: pointer; text-transform: uppercase;
+.mkt-lanes-lbl { color: var(--ph-dim); font-size: 14px; letter-spacing: 2px; margin: 0 2px 0 4px; }
+.mkt-lane { font-family: inherit; font-size: 14px; letter-spacing: 1px; cursor: pointer; text-transform: uppercase;
   color: var(--ph); background: var(--panel2); border: 1px solid var(--ph-dim); border-radius: 2px; padding: 4px 12px; box-shadow: var(--raise); }
 .mkt-lane:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mkt-lane.on { color: var(--ink); background: var(--ph); border-color: var(--ph); text-shadow: none; box-shadow: 0 0 10px var(--ph-glow2); }
-.mkt-lane .ct { opacity: .6; margin-left: 4px; font-size: 10.5px; }
+.mkt-lane .ct { opacity: .6; margin-left: 4px; font-size: 14px; }
 .mkt-lane:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
 
 /* ---- stage: two-pane roster + dossier (or a full-width form) ---- */
@@ -88,8 +88,8 @@
 .mkt-coin-emoji { position: relative; z-index: 2; font-size: calc(var(--coin, 64px) * .58); line-height: 1; color: var(--accent, var(--ph-bright)); }
 /* (the typed-ASCII mark layer was removed 2026-07-16 — the engraved SVG coin above is the one emblem) */
 .mkt-seal { display: flex; flex-direction: column; align-items: center; gap: 5px; flex: 0 0 auto; }
-.mkt-seal-code { font-size: 10px; letter-spacing: 2.5px; color: var(--ph-dim); }
-.mkt-pips { display: inline-flex; gap: 2px; align-items: center; color: var(--ph-dim); font-size: 10px; }
+.mkt-seal-code { font-size: 14px; letter-spacing: 2.5px; color: var(--ph-dim); }
+.mkt-pips { display: inline-flex; gap: 2px; align-items: center; color: var(--ph-dim); font-size: 14px; }
 .mkt-pips b { color: var(--gold); filter: drop-shadow(0 0 3px rgba(var(--gold-rgb), .55)); }
 
 /* ---- the coin CARD (a class in the roster grid) — a stamped PERSONNEL DATA-PLATE ----
@@ -154,7 +154,7 @@
 .mkt-card-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: 0 0 auto;
   position: relative; z-index: 1; }
 .mkt-card-side .mkt-meta { margin: 0; padding: 0; }
-.mkt-card-code { color: var(--ph-dim); font-size: 10px; letter-spacing: 3px; opacity: .8; }
+.mkt-card-code { color: var(--ph-dim); font-size: 14px; letter-spacing: 3px; opacity: .8; }
 .mkt-rows .mkt-coin { --coin: 66px; }
 /* the build tile reads as one quiet row in the list, not a tall grid cell */
 .mkt-rows .mkt-build { min-height: 52px; flex-direction: row; gap: 10px; }
@@ -162,14 +162,14 @@
 .mkt-card-id { min-width: 0; display: flex; flex-direction: column; gap: 4px; position: relative; z-index: 1; }
 .mkt-name { color: var(--ph-bright); font-size: 16.5px; letter-spacing: 1.4px; display: flex; align-items: center; gap: 7px;
   text-shadow: 0 0 9px var(--ph-glow2); }
-.mkt-tag { color: color-mix(in srgb, var(--accent, var(--ph)) 78%, var(--text)); font-size: 12px; letter-spacing: .3px; opacity: .95; }
+.mkt-tag { color: color-mix(in srgb, var(--accent, var(--ph)) 78%, var(--text)); font-size: 14px; letter-spacing: .3px; opacity: .95; }
 .mkt-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: auto; padding-top: 5px; }
-.mkt-meta .mkt-tier { color: var(--ph-dim); font-size: 10px; letter-spacing: 1px; }
-.mkt-badge { font-size: 11px; letter-spacing: 1px; color: var(--ink); background: var(--gold); padding: 1px 5px; text-shadow: none; }
+.mkt-meta .mkt-tier { color: var(--ph-dim); font-size: 14px; letter-spacing: 1px; }
+.mkt-badge { font-size: 14px; letter-spacing: 1px; color: var(--ink); background: var(--gold); padding: 1px 5px; text-shadow: none; }
 .mkt-badge.mkt-here { background: var(--accent, var(--ph)); color: var(--ink); }
 /* chips = TERMINAL TAGS: debossed bracketed stamps, never pastel web pills. The lane tag reads in the
    class's own colour on the bare plate — ink-on-fill is reserved for the ON filter / inverted plates. */
-.mkt-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; letter-spacing: 1.5px;
+.mkt-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 14px; letter-spacing: 1.5px;
   color: var(--text); background: rgba(0,0,0,.32); border: 1px solid var(--ph-dim); border-radius: 0; padding: 2px 8px;
   box-shadow: inset 0 1px 3px rgba(0,0,0,.55); }
 .mkt-chip.lane { color: color-mix(in srgb, var(--accent, var(--ph)) 82%, var(--ph-bright));
@@ -188,32 +188,32 @@
 /* ---- the DOSSIER (right pane: the focused class detail + the action) ---- */
 .mkt-dossier { position: relative; border-left: 1px solid var(--ph-dim); overflow-y: auto;
   background: linear-gradient(180deg, var(--ph-faint), transparent 30%), #070402; padding: 16px 16px 20px; }
-.mkt-dos-label { color: var(--ph-dim); font-size: 11px; letter-spacing: 3px; margin-bottom: 10px; }
+.mkt-dos-label { color: var(--ph-dim); font-size: 14px; letter-spacing: 3px; margin-bottom: 10px; }
 .mkt-dos-hero { position: relative; display: flex; gap: 14px; align-items: center; margin-bottom: 13px;
   padding: 10px 10px 12px; border-bottom: 1px solid var(--ph-faint);
   background: radial-gradient(ellipse 70% 90% at 18% 50%, color-mix(in srgb, var(--accent, var(--ph)) 8%, transparent), transparent 70%); }
 .mkt-dos-hero .mkt-seal { --coin: 96px; }
-.mkt-dos-hero .mkt-seal-code { font-size: 10px; letter-spacing: 3px; }
+.mkt-dos-hero .mkt-seal-code { font-size: 14px; letter-spacing: 3px; }
 .mkt-dos-hi { min-width: 0; }
 .mkt-dos-name { color: var(--ph-bright); font-size: 25px; letter-spacing: 1.4px; line-height: 1.05; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   text-shadow: 0 0 12px var(--ph-glow2); }
-.mkt-dos-tag { color: var(--accent, var(--ph)); font-size: 13.5px; margin-top: 6px; letter-spacing: .3px; }
-.mkt-dos-class { color: var(--ph-dim); font-size: 11px; letter-spacing: 2px; margin-top: 6px; }
+.mkt-dos-tag { color: var(--accent, var(--ph)); font-size: 14px; margin-top: 6px; letter-spacing: .3px; }
+.mkt-dos-class { color: var(--ph-dim); font-size: 14px; letter-spacing: 2px; margin-top: 6px; }
 /* the three facts worth stating about a class, as chips under the hero — the lane it leads with, the clearance
    tier it's tuned for, the voice it speaks in. This replaced a 4-row label/value spec grid whose values were
    mostly "station default" (2026-08-15): four rows of chrome for three words of content. */
 .mkt-dos-meta { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; }
 .mkt-block { margin-bottom: 18px; }
-.mkt-block .bh { color: var(--ph); font-size: 10.5px; letter-spacing: 2.5px; margin-bottom: 7px; }
-.mkt-block .bp { color: var(--text); font-size: 12.5px; line-height: 1.55; opacity: .9; margin: 0; }
+.mkt-block .bh { color: var(--ph); font-size: 14px; letter-spacing: 2.5px; margin-bottom: 7px; }
+.mkt-block .bp { color: var(--text); font-size: 14px; line-height: 1.55; opacity: .9; margin: 0; }
 /* WHAT IT DOES — the dossier's actual answer, so it gets prose measure and room to breathe. The blurb LEADS at
    reading size; the standing brief follows a notch smaller and dimmer (it is the agent's instructions, not a
    pitch). Both are text you are meant to READ, never a spec row you scan. */
 .mkt-about .bp { max-width: 62ch; }
 .mkt-about .bp.lead { color: var(--ph-bright); font-size: 14px; line-height: 1.6; opacity: 1;
   text-shadow: 0 0 10px var(--ph-glow2); }
-.mkt-about .bp.lead + .bp { margin-top: 10px; font-size: 12.5px; opacity: .78; }
-.mkt-block pre { color: var(--text); font-size: 12px; line-height: 1.5; white-space: pre-wrap; font-family: inherit; opacity: .82; margin: 0; }
+.mkt-about .bp.lead + .bp { margin-top: 10px; font-size: 14px; opacity: .78; }
+.mkt-block pre { color: var(--text); font-size: 14px; line-height: 1.5; white-space: pre-wrap; font-family: inherit; opacity: .82; margin: 0; }
 /* STANDING ORDERS as a disclosure — collapsed by default so the dossier isn't dominated by prompt text (audit item 8) */
 .mkt-orders > summary { cursor: pointer; list-style: none; }
 .mkt-orders > summary::-webkit-details-marker { display: none; }
@@ -222,7 +222,7 @@
 .mkt-orders > summary:hover { color: var(--ph-bright); }
 .mkt-orders[open] > pre { margin-top: 5px; }
 .mkt-block ul.mkt-starters { list-style: none; display: flex; flex-direction: column; gap: 5px; margin: 0; padding: 0; }
-.mkt-starters li { color: var(--ph-bright); font-size: 12.5px; padding: 6px 10px; border-radius: 0;
+.mkt-starters li { color: var(--ph-bright); font-size: 14px; padding: 6px 10px; border-radius: 0;
   background: rgba(0,0,0,.26); border: 1px solid var(--ph-faint); border-left: 2px solid var(--ph-dim);
   box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
 .mkt-starters li::before { content: "▸ "; color: var(--accent, var(--ph)); }
@@ -232,16 +232,16 @@
 .mkt-kit-row, .mkt-skill-row { display: flex; align-items: baseline; gap: 9px; padding: 6px 10px; border-radius: 0;
   background: rgba(0,0,0,.26); border: 1px solid var(--ph-faint); border-left: 2px solid var(--ph-dim);
   box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
-.mkt-kit-obj, .mkt-skill-name { flex: 0 0 auto; color: var(--ph-bright); font-size: 11px; letter-spacing: 1px;
+.mkt-kit-obj, .mkt-skill-name { flex: 0 0 auto; color: var(--ph-bright); font-size: 14px; letter-spacing: 1px;
   min-width: 92px; text-transform: uppercase; }
-.mkt-kit-grant, .mkt-skill-desc { flex: 1 1 auto; color: var(--text); font-size: 12px; line-height: 1.4; opacity: .85; }
+.mkt-kit-grant, .mkt-skill-desc { flex: 1 1 auto; color: var(--text); font-size: 14px; line-height: 1.4; opacity: .85; }
 /* present/missing state (shared-gear model): a ●/○ dot carries it (green ● = on station, dim ○ = not yet).
    The single .mkt-kit-note footnote states the "add in REFIT" guidance ONCE, not per row (audit item 8). */
 .mkt-kit-row { flex-wrap: wrap; }
-.mkt-kit-dot { flex: 0 0 auto; align-self: center; color: var(--ok); font-size: 10px; line-height: 1; }
+.mkt-kit-dot { flex: 0 0 auto; align-self: center; color: var(--ok); font-size: 14px; line-height: 1; }
 .mkt-kit-row.mkt-kit-missing { opacity: .55; border-color: var(--ph-faint); }
 .mkt-kit-row.mkt-kit-missing .mkt-kit-dot { color: var(--ph-dim); }
-.mkt-kit-note { color: var(--ph-dim); font-size: 10.5px; letter-spacing: .4px; margin-top: 5px; opacity: .8; }
+.mkt-kit-note { color: var(--ph-dim); font-size: 14px; letter-spacing: .4px; margin-top: 5px; opacity: .8; }
 /* the SECOND verb, in normal flow above the pinned block (see agentDossierHTML) */
 .mkt-cta-second { display: flex; flex-direction: column; gap: 6px; margin: 18px 0 4px; }
 .mkt-dos-cta { display: flex; flex-direction: column; gap: 7px; position: sticky; bottom: -20px;
@@ -264,28 +264,24 @@
   box-shadow: 0 0 0 1px rgba(0,0,0,.85), 0 0 24px var(--ph-glow),
     inset 0 1px 0 rgba(255,255,255,.34), inset 0 -3px 0 rgba(0,0,0,.28), 0 2px 8px rgba(0,0,0,.55); }
 /* the merged recruit door's SECOND verb (deploy to current) — quieter, outlined, never competes with SUMMON */
-.mkt-cta-alt { flex: 1 1 auto; cursor: pointer; font-family: inherit; font-size: 13.5px; letter-spacing: 1.2px; padding: 8px 12px; margin-top: 6px; border-radius: 2px;
+.mkt-cta-alt { flex: 1 1 auto; cursor: pointer; font-family: inherit; font-size: 14px; letter-spacing: 1.2px; padding: 8px 12px; margin-top: 6px; border-radius: 2px;
   color: var(--ph); background: transparent; border: 1px solid var(--ph-dim); text-shadow: inherit; }
 .mkt-cta-alt:hover { color: var(--ph-bright); border-color: var(--ph); background: var(--ph-faint); }
-.mkt-cta-sub { color: var(--ph-dim); font-size: 11.5px; text-align: center; letter-spacing: .4px; }
+.mkt-cta-sub { color: var(--ph-dim); font-size: 14px; text-align: center; letter-spacing: .4px; }
 .mkt-cta-sub b { color: var(--ph-bright); }
 /* a re-spec CTA armed for its confirming click — CAUTION amber (not the destructive red of ⌫ DELETE), since
    re-speccing rewrites but doesn't destroy. Overrides the accent fill so "RE-SPEC <NAME>?" reads unmistakably. */
 .mkt-cta-main.armed, .mkt-cta-alt.armed { color: var(--ink) !important; background: var(--gold) !important;
   border-color: var(--gold) !important; text-shadow: none !important; box-shadow: 0 0 12px rgba(var(--gold-rgb), .5); }
-/* the narrow-viewport "‹ ROSTER" back control — hidden while both panes show, revealed with the dossier sheet */
-.mkt-dos-back { display: none; font-family: inherit; font-size: 12px; letter-spacing: 1.5px; cursor: pointer;
-  color: var(--ph); background: transparent; border: 1px solid var(--ph-dim); border-radius: 2px; padding: 5px 12px;
-  margin-bottom: 12px; align-self: flex-start; }
-.mkt-dos-back:hover { color: var(--ph-bright); border-color: var(--ph); background: var(--ph-faint); }
-.mkt-dos-back:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
+/* the narrow-viewport "‹ BACK" key — hidden while both panes show, revealed with the dossier sheet */
+.mkt-dos-back { display: none !important; margin-bottom: 12px; align-self: flex-start; }
 .mkt-dos-empty { font-style: italic; padding: 30px 12px; text-align: center; }   /* dim grade + size via the grouped empty rule (motion.css) */
 
 /* ---- the adopt-voice + save-as toolbar (deploy mode) lives atop the roster ---- */
 .mkt-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
-.mkt-hint { color: var(--text, var(--ph)); opacity: .9; font-size: 12.5px; letter-spacing: .3px; }
+.mkt-hint { color: var(--text, var(--ph)); opacity: .9; font-size: 14px; letter-spacing: .3px; }
 .mkt-hint b { color: var(--gold); opacity: 1; }
-.mkt-adopt { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text, var(--ph)); opacity: .9; font-size: 12px; letter-spacing: .3px; }
+.mkt-adopt { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text, var(--ph)); opacity: .9; font-size: 14px; letter-spacing: .3px; }
 .mkt-adopt input { accent-color: var(--ph); cursor: pointer; }
 
 /* ---- section headers + empty state ----
@@ -299,10 +295,10 @@
 .mkt-sect-h::after { content: ""; order: 1; flex: 1 1 auto; height: 1px; position: static;
   width: auto; max-width: none; margin: 0; transform: none; pointer-events: none;
   background: linear-gradient(90deg, var(--ph-dim), var(--ph-faint) 88%); }
-.mkt-sect-h::before { content: "◆"; order: 2; flex: 0 0 auto; color: var(--ph-dim); font-size: 9px; }
+.mkt-sect-h::before { content: "◆"; order: 2; flex: 0 0 auto; color: var(--ph-dim); font-size: 14px; }
 .mkt-sect-h:first-child { margin-top: 2px; }
 /* the SPECIALIST ARCHIVE header doubles as its expand/collapse toggle — same divider, button reset */
-button.mkt-archive-head { font-family: inherit; font-size: 11.5px; letter-spacing: 3px; border: 0;
+button.mkt-archive-head { font-family: inherit; font-size: 14px; letter-spacing: 3px; border: 0;
   cursor: pointer; text-align: left; width: 100%; }
 button.mkt-archive-head:hover { color: var(--ph-bright); }
 button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -311,15 +307,9 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-archive-head + .mkt-hint + .mkt-grid .mkt-card { opacity: .6; border-color: var(--ph-faint); }
 .mkt-archive-head + .mkt-hint + .mkt-grid .mkt-card:hover,
 .mkt-archive-head + .mkt-hint + .mkt-grid .mkt-card.sel { opacity: 1; border-color: var(--ph); }
-.mkt-empty { color: var(--text, var(--ph)); opacity: .7; font-size: 12.5px; line-height: 1.5; font-style: italic;
+.mkt-empty { color: var(--text, var(--ph)); opacity: .7; font-size: 14px; line-height: 1.5; font-style: italic;
   padding: 14px; border: 1px solid var(--ph-faint); border-radius: var(--r-sm, 3px); background: rgba(0,0,0,.25); text-align: center; }
 
-/* ---- footer status strip ---- */
-.mkt-foot { position: relative; z-index: 10; flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 8px 20px; border-top: 1px solid var(--ph-dim); color: var(--ph-dim); font-size: 11.5px; letter-spacing: 1px; }
-.mkt-foot b { color: var(--gold); font-weight: normal; }
-.mkt-foot .reg { display: flex; align-items: center; gap: 8px; }
-.mkt-foot .reg .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 7px var(--ok); }
 
 /* the bay reuses the global .bb button; .sm is a compact variant local to the bay.
    METRICS ONLY. It used to re-declare `background: var(--panel2)` + `border-radius: 2px`, which
@@ -327,11 +317,11 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
    global .bb.sm gained the console's molded-keycap material — one control family wearing two
    different surfaces in the same product. Dropping those two lines is the whole fix; the padding
    grew to hold the box height now that the shared rule sets line-height:1. */
-.mkt .bb.sm { font-family: inherit; font-size: 11.5px; padding: 7px 11px; letter-spacing: .5px; cursor: pointer;
+.mkt .bb.sm { font-family: inherit; font-size: 14px; padding: 7px 11px; letter-spacing: .5px; cursor: pointer;
   color: var(--ph); border: 1px solid var(--ph-dim); }
 .mkt .bb.sm:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mkt .bb.sm.danger:hover { color: var(--bad); border-color: var(--bad); }
-.mkt-do-save, .mkt-do-recipe-save, .mkt-do-launch { color: var(--ink) !important; background: var(--ph) !important; border-color: var(--ph) !important; text-shadow: none !important; }
+.mkt-do-save, .mkt-do-recipe-save, .mkt-do-launch, .mkt-do-routine { color: var(--ink) !important; background: var(--ph) !important; border-color: var(--ph) !important; text-shadow: none !important; }
 /* .mkt-del/.mkt-recipe-del/.mkt-fam-forget armed skin = the canonical danger-armed rule in app.css */
 
 /* ---- forms (save specialty / save mission / launch) reuse the .mkt-save shell ---- */
@@ -349,7 +339,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-in:focus { outline: none; border-color: var(--ph); box-shadow: inset 0 2px 5px rgba(0,0,0,.55), 0 0 9px var(--ph-glow2); }
 .mkt-emoji-in { width: 56px; text-align: center; font-size: 20px; }
 .mkt-save-acts { display: flex; gap: 8px; margin-top: 4px; }
-.mkt-save-acts .mkt-do-save, .mkt-save-acts .mkt-do-recipe-save, .mkt-save-acts .mkt-do-launch { margin-left: auto; }
+.mkt-save-acts .mkt-do-save, .mkt-save-acts .mkt-do-recipe-save, .mkt-save-acts .mkt-do-launch, .mkt-save-acts .mkt-do-routine { margin-left: auto; }
 .mkt-save-acts .mkt-do-save.caution { background: transparent !important; color: var(--gold) !important; border-color: var(--gold) !important; }
 .mkt-launch-form textarea.mkt-in { resize: vertical; min-height: 2.6em; line-height: 1.45; font-size: 14px; }
 .mkt-recipe-form textarea.mkt-r-task { resize: vertical; min-height: 4.2em; line-height: 1.5; font-size: 14px; }
@@ -373,7 +363,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
    different products. The chip row carries the invalid state for a choice param (its real input is hidden). */
 .mkt-p-lbl-t { display: block; }   /* label + its required/optional marker on one line, not stacked */
 .mkt-p-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; padding: 2px; border-radius: 5px; }
-.mkt-p-chip { font: inherit; font-size: 13px; letter-spacing: .4px; cursor: pointer; color: var(--ph);
+.mkt-p-chip { font: inherit; font-size: 14px; letter-spacing: .4px; cursor: pointer; color: var(--ph);
   background: transparent; border: 1px solid var(--ph-dim); border-radius: 4px; padding: 4px 10px;
   transition: color .1s, border-color .1s, background-color .1s, box-shadow .1s; }
 .mkt-p-chip:hover { color: var(--ph-bright); border-color: var(--ph); }
@@ -382,22 +372,22 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-p-path { display: flex; gap: 6px; align-items: stretch; margin-top: 3px; }
 .mkt-p-path .mkt-p-in { flex: 1 1 auto; min-width: 0; }
 .mkt-p-path .mkt-p-browse { flex: 0 0 auto; white-space: nowrap; }
-.mkt-p-note { display: block; font-size: 10.5px; color: var(--ph-dim); letter-spacing: .3px; margin-top: 2px; }
-.mkt-p-kind { font-size: 10px; letter-spacing: .5px; color: var(--gold); text-transform: uppercase; }
+.mkt-p-note { display: block; font-size: 14px; color: var(--ph-dim); letter-spacing: .3px; margin-top: 2px; }
+.mkt-p-kind { font-size: 14px; letter-spacing: .5px; color: var(--gold); text-transform: uppercase; }
 .mkt-launch-form select.mkt-in { font-family: inherit; }
 /* ---- WHAT GETS SENT: the live filled-directive preview above the launch buttons ---- */
 .mkt-r-pv-wrap { border: 1px solid var(--ph-line, rgba(120,200,170,.22)); border-radius: 6px; background: rgba(0,0,0,.14); margin: 6px 0; }
 .mkt-r-pv-head { display: flex; align-items: center; gap: 8px; width: 100%; font: inherit; text-align: left;
   cursor: pointer; color: var(--ph); background: transparent; border: 0; padding: 7px 10px; }
 .mkt-r-pv-head:hover { color: var(--ph-bright); }
-.mkt-r-pv-ttl { font-size: 11px; letter-spacing: 1px; color: var(--ph-bright); }
-.mkt-r-pv-sub { font-size: 10.5px; letter-spacing: .3px; color: var(--ph-dim); }
+.mkt-r-pv-ttl { font-size: 14px; letter-spacing: 1px; color: var(--ph-bright); }
+.mkt-r-pv-sub { font-size: 14px; letter-spacing: .3px; color: var(--ph-dim); }
 .mkt-r-pv-body { white-space: pre-wrap; word-break: break-word; margin: 0; padding: 0 11px 10px;
-  font-size: 12.5px; line-height: 1.5; color: var(--ph-bright); max-height: 190px; overflow: auto; }
+  font-size: 14px; line-height: 1.5; color: var(--ph-bright); max-height: 190px; overflow: auto; }
 .mkt-r-pv-body.has-blanks { color: var(--ph); }
-.mkt-launch-note { color: var(--ph-dim); font-size: 11.5px; }
+.mkt-launch-note { color: var(--ph-dim); font-size: 14px; }
 .mkt-launch-note b { color: var(--ph-bright); }
-.mkt-r-tokens { font-size: 11.5px; color: var(--ph-dim); letter-spacing: .3px; min-height: 18px; margin-top: -4px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mkt-r-tokens { font-size: 14px; color: var(--ph-dim); letter-spacing: .3px; min-height: 18px; margin-top: -4px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .mkt-r-tok-lbl { color: var(--ph-dim); }
 .mkt-r-tok { color: var(--ink); background: var(--ph); border-radius: 2px; padding: 1px 7px; text-shadow: none; }
 .mkt-r-tok-none { color: var(--ph-dim); font-style: italic; }
@@ -408,25 +398,25 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-r-prow .mkt-r-pkey { flex: 0 0 26%; min-width: 90px; }
 .mkt-r-prow .mkt-r-plabel { flex: 1 1 22%; min-width: 90px; }
 .mkt-r-prow .mkt-r-pph, .mkt-r-prow .mkt-r-popts { flex: 1 1 30%; min-width: 100px; }
-.mkt-r-prow .mkt-r-ptype { flex: 0 0 auto; min-width: 92px; font-size: 12px; }
+.mkt-r-prow .mkt-r-ptype { flex: 0 0 auto; min-width: 92px; font-size: 14px; }
 .mkt-r-prow[data-type="choice"] .mkt-r-popts { border-color: var(--gold); }
-.mkt-r-preq { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; letter-spacing: .5px;
+.mkt-r-preq { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; letter-spacing: .5px;
   color: var(--ph-dim); text-transform: uppercase; white-space: nowrap; }
-.mkt-r-phint { font-size: 10.5px; }
+.mkt-r-phint { font-size: 14px; }
 .mkt-recipe-form select.mkt-in { font-family: inherit; }
 .mkt-r-preview { white-space: pre-wrap; word-break: break-word; background: rgba(0,0,0,.28); border: 1px solid var(--ph-line, rgba(120,200,170,.25));
-  border-radius: 5px; padding: 9px 11px; font-size: 12.5px; line-height: 1.5; color: var(--ph-bright); max-height: 160px; overflow: auto; margin-bottom: 6px; }
+  border-radius: 5px; padding: 9px 11px; font-size: 14px; line-height: 1.5; color: var(--ph-bright); max-height: 160px; overflow: auto; margin-bottom: 6px; }
 
 /* ---- recipe dossier R2/R3: fork provenance, cadence hint, live-routine badge, gear WANT ---- */
-.mkt-r-fork { font-size: 11.5px; color: var(--ph-dim); letter-spacing: .3px; margin: 2px 0 6px; }
+.mkt-r-fork { font-size: 14px; color: var(--ph-dim); letter-spacing: .3px; margin: 2px 0 6px; }
 .mkt-r-fork b { color: var(--ph-bright); }
-.mkt-r-cadhint { font-size: 11.5px; color: var(--ph-dim); letter-spacing: .3px; margin: 2px 0 6px; }
+.mkt-r-cadhint { font-size: 14px; color: var(--ph-dim); letter-spacing: .3px; margin: 2px 0 6px; }
 .mkt-r-cadhint b { color: var(--gold); }
-.mkt-r-live { display: flex; align-items: center; gap: 7px; font-size: 12px; letter-spacing: .3px; color: var(--gold);
+.mkt-r-live { display: flex; align-items: center; gap: 7px; font-size: 14px; letter-spacing: .3px; color: var(--gold);
   background: rgba(217,168,90,.09); border: 1px solid rgba(217,168,90,.35); border-radius: 5px; padding: 6px 10px; margin: 4px 0 8px; }
 .mkt-r-live-dot { animation: mktPulse 2s steps(9, jump-none) infinite; }
 /* the dossier's history line: what this recipe's LAST run actually did (read from the durable run log). */
-.mkt-r-lastrun { font-size: 11.5px; letter-spacing: .3px; color: var(--ph); background: rgba(0,0,0,.18);
+.mkt-r-lastrun { font-size: 14px; letter-spacing: .3px; color: var(--ph); background: rgba(0,0,0,.18);
   border-left: 3px solid var(--ph-dim); border-radius: 3px; padding: 6px 10px; margin: 4px 0 6px; }
 .mkt-r-lastrun b { color: var(--ph-bright); }
 .mkt-r-lastrun .dim { color: var(--ph-dim); }
@@ -440,7 +430,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-r-lastrun.bad { color: var(--bad); border-left-color: var(--bad); }
 /* GOLDEN-RUN DRIFT (2026-08-22): the last 5 outcomes as marks + the named signal when the latest run drifted
    from this recipe's own good history. Same slab as the last-run line; red only when drifted (a failure class). */
-.mkt-r-drift { font-size: 11.5px; letter-spacing: .3px; color: var(--ph); background: rgba(0,0,0,.18);
+.mkt-r-drift { font-size: 14px; letter-spacing: .3px; color: var(--ph); background: rgba(0,0,0,.18);
   border-left: 3px solid var(--ph-dim); border-radius: 3px; padding: 6px 10px; margin: 4px 0 6px; }
 .mkt-r-drift b { color: var(--ph-bright); }
 .mkt-r-drift .dim { color: var(--ph-dim); }
@@ -453,7 +443,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 /* FOR YOU: the named reason a card is in the row (a matched goal keyword / affinity / your own launches). */
 /* the reason line is the ARGUMENT for the card, not a footnote — it was 10.5px and unreadable at a glance.
    Sized above the tagline (11.5px) so the eye lands on the evidence, which is the point of these shelves. */
-.mkt-foryou-why { color: var(--ph-dim); font-size: 12.5px; letter-spacing: .3px; line-height: 1.45; }
+.mkt-foryou-why { color: var(--ph-dim); font-size: 14px; letter-spacing: .3px; line-height: 1.45; }
 /* the slim learning disclosure above the personalized shelf (until acknowledged); the full console stays below. */
 .mkt-consent-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; line-height: 1.5;
   color: var(--ph); background: rgba(0,0,0,.18); border-left: 3px solid var(--ph-dim); border-radius: 3px;
@@ -464,9 +454,11 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 
 /* ---- launch pane R3: MAKE ROUTINE cadence panel + unattended-run warning ---- */
 .mkt-r-routine { border: 1px solid var(--ph-line, rgba(120,200,170,.22)); border-radius: 6px; padding: 10px 12px; margin: 6px 0; background: rgba(0,0,0,.14); }
-.mkt-r-routine .mkt-l-custom[hidden] { display: none; }
-.mkt-r-pv { font-size: 11.5px; color: var(--ph-dim); min-height: 16px; margin-top: 4px; }
-.mkt-r-warn { font-size: 11.5px; line-height: 1.5; color: var(--gold); background: rgba(217,168,90,.08);
+.mkt-r-routine .mkt-lbl + .mkt-lbl { margin-top: 12px; }
+.mkt-launch-form .mkt-intake-opt:not(.sel):not(.mkt-intake-skip) { color: var(--ph-bright); }
+.mkt-r-routine .rt-when { padding: 12px; margin: 4px 0; border: 1px solid var(--ph-faint); border-radius: 8px; }
+.mkt-r-pv { font-size: 14px; color: var(--ph-dim); min-height: 16px; margin-top: 4px; }
+.mkt-r-warn { font-size: 14px; line-height: 1.5; color: var(--gold); background: rgba(217,168,90,.08);
   border-left: 3px solid var(--gold); border-radius: 3px; padding: 7px 10px; margin: 6px 0 0; }
 .mkt-r-warn.dim { color: var(--ph-dim); border-left-color: var(--ph-dim); background: rgba(0,0,0,.14); }
 .mkt-r-warn b { color: var(--ph-bright); }
@@ -480,22 +472,22 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   transition: border-color .12s, box-shadow .12s; }
 .mkt-imp-row:hover, .mkt-imp-row:focus-visible { outline: none; border-color: var(--ph); box-shadow: 0 0 9px var(--ph-glow2); }
 .mkt-imp-row-h { color: var(--ph-bright); font-size: 14px; letter-spacing: 1px; }
-.mkt-imp-row-path { color: var(--ph-dim); font-size: 11px; letter-spacing: .3px; word-break: break-all; }
+.mkt-imp-row-path { color: var(--ph-dim); font-size: 14px; letter-spacing: .3px; word-break: break-all; }
 .mkt-imp-pick .mkt-imp-row-h { color: var(--gold); }
-.mkt-imp-dim { color: var(--ph-dim); font-size: 11px; letter-spacing: .3px; }
-.mkt-imp-origin { color: var(--ph-dim); font-size: 11.5px; letter-spacing: .3px; word-break: break-all; }
-.mkt-imp-sect { color: var(--ph); font-size: 11px; letter-spacing: 1.5px; margin-top: 4px; opacity: .85; }
-.mkt-imp-persona { color: var(--text, var(--ph)); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap;
+.mkt-imp-dim { color: var(--ph-dim); font-size: 14px; letter-spacing: .3px; }
+.mkt-imp-origin { color: var(--ph-dim); font-size: 14px; letter-spacing: .3px; word-break: break-all; }
+.mkt-imp-sect { color: var(--ph); font-size: 14px; letter-spacing: 1.5px; margin-top: 4px; opacity: .85; }
+.mkt-imp-persona { color: var(--text, var(--ph)); font-size: 14px; line-height: 1.5; white-space: pre-wrap;
   max-height: 132px; overflow-y: auto; background: rgba(0,0,0,.22); border: 1px solid var(--ph-faint);
   border-radius: 2px; padding: 8px 10px; }
 .mkt-imp-transfers { display: flex; flex-direction: column; gap: 4px; }
-.mkt-imp-t { display: flex; gap: 10px; align-items: baseline; font-size: 12.5px; }
-.mkt-imp-t-k { color: var(--ph-dim); font-size: 10.5px; letter-spacing: 1px; min-width: 110px; }
+.mkt-imp-t { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
+.mkt-imp-t-k { color: var(--ph-dim); font-size: 14px; letter-spacing: 1px; min-width: 110px; }
 .mkt-imp-t-v { color: var(--ph-bright); }
 .mkt-save-acts .mkt-imp-recruit { margin-left: auto; }
 
 /* ---- ROUTINES console: "from recipe" provenance chip ---- */
-.mc-from-recipe { font-size: 10px; letter-spacing: .5px; color: var(--ph-bright); opacity: .85; white-space: nowrap; }
+.mc-from-recipe { font-size: 14px; letter-spacing: .5px; color: var(--ph-bright); opacity: .85; white-space: nowrap; }
 
 /* ---- visible keyboard focus (scoped to the bay) ---- */
 .mkt .bb:focus-visible, .mkt-x:focus-visible, .mkt-card:focus-visible, .mkt-adopt input:focus-visible {
@@ -563,20 +555,20 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-rec-top .mkt-seal { --coin: 46px; gap: 0; }
 .mkt-rec-id { min-width: 0; }
 .mkt-rec-name { color: var(--ph-bright); font-size: 14px; letter-spacing: .6px; }
-.mkt-rec-tag { color: var(--accent, var(--ph)); font-size: 11.5px; letter-spacing: .3px; margin-top: 1px; }
-.mkt-rec-why { font-size: 11.5px; line-height: 1.4; color: var(--text, var(--ph)); opacity: .85; }
+.mkt-rec-tag { color: var(--accent, var(--ph)); font-size: 14px; letter-spacing: .3px; margin-top: 1px; }
+.mkt-rec-why { font-size: 14px; line-height: 1.4; color: var(--text, var(--ph)); opacity: .85; }
 /* the shelf-card ✕ — "not interested, stop recommending this". A span (the card itself is a <button>), quiet
    until the card is hovered/focused, matte phosphor throughout (never a white control). */
 .mkt-rec-decline { position: absolute; top: 3px; right: 5px; z-index: 2; padding: 1px 5px; border-radius: 2px;
-  font-size: 11px; line-height: 1.4; color: var(--ph-dim); opacity: 0; cursor: pointer;
+  font-size: 14px; line-height: 1.4; color: var(--ph-dim); opacity: 0; cursor: pointer;
   transition: opacity .12s, color .12s, background .12s; }
 .mkt-rec:hover .mkt-rec-decline, .mkt-rec:focus-within .mkt-rec-decline, .mkt-rec-decline:focus { opacity: .85; }
 .mkt-rec-decline:hover, .mkt-rec-decline:focus { color: var(--ph-bright); background: rgba(0,0,0,.45); opacity: 1; outline: none; }
-.mkt-rec-why-k { color: var(--gold); font-size: 11px; letter-spacing: 1.5px; padding: 0 4px; margin-right: 4px; border: 1px solid rgba(var(--gold-rgb),.4); border-radius: 3px; }
+.mkt-rec-why-k { color: var(--gold); font-size: 14px; letter-spacing: 1.5px; padding: 0 4px; margin-right: 4px; border: 1px solid rgba(var(--gold-rgb),.4); border-radius: 3px; }
 .mkt-suggest { border-color: var(--gold); }
 .mkt-suggest::before { background: var(--gold); }
 .mkt-suggest-spark { color: var(--gold); font-size: 18px; flex: 0 0 auto; filter: drop-shadow(0 0 7px rgba(var(--gold-rgb),.6)); }
-.mkt-suggest .mkt-rec-name { white-space: normal; font-size: 13px; line-height: 1.35; }
+.mkt-suggest .mkt-rec-name { white-space: normal; font-size: 14px; line-height: 1.35; }
 .mkt-suggest-acts { display: flex; align-items: center; gap: 7px; margin-top: auto; }
 .mkt-suggest-review { color: var(--ink) !important; background: var(--gold) !important; border-color: var(--gold) !important; text-shadow: none !important; flex: 1 1 auto; }
 .mkt-suggest-dismiss { flex: 0 0 auto; }
@@ -590,7 +582,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-prospect::before { background: linear-gradient(180deg, var(--gold) 0 62%, transparent); opacity: .7; }
 .mkt-prospect:hover { border-color: var(--gold); box-shadow: 0 0 13px rgba(var(--gold-rgb), .4); }
 .mkt-prospect-glyph { color: var(--gold); font-size: 18px; flex: 0 0 auto; filter: drop-shadow(0 0 7px rgba(var(--gold-rgb), .55)); }
-.mkt-prospect-prov { font-size: 10px; letter-spacing: .3px; color: var(--ph-dim); opacity: .9; }
+.mkt-prospect-prov { font-size: 14px; letter-spacing: .3px; color: var(--ph-dim); opacity: .9; }
 .mkt-prospect-acts { display: flex; align-items: center; gap: 7px; margin-top: auto; }
 .mkt-prospect-open { color: var(--ink) !important; background: var(--gold) !important; border-color: var(--gold) !important; text-shadow: none !important; flex: 1 1 auto; }
 .mkt-prospect-dismiss { flex: 0 0 auto; }
@@ -642,7 +634,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-skinbar { margin: 0 0 12px; padding: 11px 13px; border: 1px solid var(--ph-dim); border-radius: 2px;
   background: linear-gradient(180deg, var(--ph-faint), transparent 44%), var(--panel2);
   box-shadow: var(--raise); }
-.mkt-skinlabel { display: block; color: var(--ph); letter-spacing: 1px; font-size: 13px; margin-bottom: 8px;
+.mkt-skinlabel { display: block; color: var(--ph); letter-spacing: 1px; font-size: 14px; margin-bottom: 8px;
   text-shadow: 0 1px 0 #000, 0 0 8px var(--ph-glow2); }
 /* two columns: a scrolling well of large thumbs on the left, the live stage pinned right */
 .mkt-skin-section { display: flex; gap: 13px; align-items: stretch; }
@@ -677,7 +669,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   display: flex; align-items: flex-end; justify-content: center; }
 .mkt-skin-stage-frame img { width: 88%; height: 88%; object-fit: contain; object-position: center bottom;
   image-rendering: auto; }
-.mkt-skin-stage-name { color: var(--ph-bright); letter-spacing: 1px; font-size: 13px; text-align: center;
+.mkt-skin-stage-name { color: var(--ph-bright); letter-spacing: 1px; font-size: 14px; text-align: center;
   text-shadow: 0 0 6px var(--ph-glow2); }
 /* narrow modal: drop the stage below the wells so neither crushes */
 @media (max-width: 560px) {
@@ -689,7 +681,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-modelbar .mp-wrap { width: 100%; }
 .mkt-modelbar .mp-model { flex: 1 1 auto; }
 /* the live stage caption names itself: a dim "LIVE PREVIEW —" label + the skin name SkinStage fills in */
-.mkt-stage-lbl { color: var(--ph-dim); letter-spacing: 1.5px; font-size: 10.5px; }
+.mkt-stage-lbl { color: var(--ph-dim); letter-spacing: 1.5px; font-size: 14px; }
 
 /* ---- CONFIGURE: the summon's three settable fields, in the dossier, above the button they feed ----
    One framed panel, always open, with the fields separated by rules rather than by three nested boxes. The old
@@ -701,16 +693,16 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   box-shadow: var(--raise); }
 .mkt-config-h { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
   padding: 11px 15px; border-bottom: 1px solid var(--ph-faint); }
-.mkt-config-ttl { color: var(--ph-bright); font-size: 12px; letter-spacing: 3px; flex: 0 0 auto;
+.mkt-config-ttl { color: var(--ph-bright); font-size: 14px; letter-spacing: 3px; flex: 0 0 auto;
   text-shadow: 0 0 8px var(--ph-glow2); }
-.mkt-config-note { color: var(--ph-dim); font-size: 11px; letter-spacing: .3px; flex: 1 1 auto; }
+.mkt-config-note { color: var(--ph-dim); font-size: 14px; letter-spacing: .3px; flex: 1 1 auto; }
 /* inside the panel each field loses its own frame — the panel IS the frame; a hairline rule keeps them apart */
 .mkt-config .mkt-skinbar { margin: 0; padding: 15px; border: 0; border-radius: 0; background: none; box-shadow: none;
   border-bottom: 1px solid var(--ph-faint); }
 .mkt-config .mkt-skinbar:last-child { border-bottom: 0; }
 .mkt-config .mkt-skinlabel { margin-bottom: 10px; }
 /* the helper line under a field: what the current setting actually resolves to (see modelHelpHTML) */
-.mkt-field-help { color: var(--ph-dim); font-size: 11.5px; line-height: 1.5; letter-spacing: .3px; margin-top: 8px; max-width: 62ch; }
+.mkt-field-help { color: var(--ph-dim); font-size: 14px; line-height: 1.5; letter-spacing: .3px; margin-top: 8px; max-width: 62ch; }
 .mkt-field-help b { color: var(--ph-bright); font-weight: normal; }
 .mkt-field-help .mkt-pips { margin-right: 2px; }
 /* APPEARANCE in a 440px column: the picker beside a 132px stage would leave room for two thumbs, so the stage
@@ -722,8 +714,8 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-config .mkt-namebar .mkt-in, .mkt-config .mkt-name-meta { max-width: none; }
 /* SUMMON NAME field: uppercase echo matches the ≤18 UPPER normalization the summon actually applies */
 .mkt-namebar .mkt-in { max-width: 320px; margin-top: 6px; text-transform: uppercase; letter-spacing: 1px; }
-.mkt-namebar .mkt-in::placeholder { text-transform: none; letter-spacing: .3px; color: var(--ph-dim); }
-.mkt-name-meta { max-width: 320px; display:flex; justify-content:space-between; gap:12px; margin-top:5px; font-size:12px; color:var(--ph-dim); }
+.mkt-namebar .mkt-in::placeholder { text-transform: none; letter-spacing: .3px; color: var(--ph-dim); opacity: 1; }   /* a suggestion, never a name already typed */
+.mkt-name-meta { max-width: 320px; display:flex; justify-content:space-between; gap:12px; margin-top:5px; font-size:14px; color:var(--ph-dim); }
 .mkt-name-help.warn, .mkt-name-count.over { color:var(--warn, #ffb34e); }
 .mkt-name-count { flex:0 0 auto; font-variant-numeric:tabular-nums; }
 .mkt-namebar .mkt-in[aria-invalid="true"] { border-color:var(--warn, #ffb34e); }
@@ -738,7 +730,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-build:hover { border-color: var(--ph); color: var(--ph-bright); background: var(--ph-faint); }
 .mkt-build:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
 .mkt-build-plus { font-size: 32px; line-height: 1; }
-.mkt-build-lbl { font-size: 12px; letter-spacing: 2px; }
+.mkt-build-lbl { font-size: 14px; letter-spacing: 2px; }
 .mkt-yours-hint { margin: -4px 0 8px; }
 .mkt-swatches { display: flex; gap: 8px; flex-wrap: wrap; }
 .mkt-sw { width: 26px; height: 26px; border-radius: 50%; cursor: pointer; padding: 0;
@@ -747,7 +739,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-sw.sel { box-shadow: 0 0 0 2px var(--ph-bright), 0 0 9px rgba(var(--ph-bright-rgb),.4); }
 .mkt-sw:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
 .mkt-segs { display: flex; gap: 6px; flex-wrap: wrap; }
-.mkt-seg { font-family: inherit; font-size: 12px; letter-spacing: 1px; cursor: pointer; padding: 5px 12px; border-radius: 2px;
+.mkt-seg { font-family: inherit; font-size: 14px; letter-spacing: 1px; cursor: pointer; padding: 5px 12px; border-radius: 2px;
   color: var(--ph); background: var(--panel2); border: 1px solid var(--ph-dim); }
 .mkt-seg:hover { color: var(--ph-bright); border-color: var(--ph); }
 .mkt-seg.sel { color: var(--ink); background: var(--ph); border-color: var(--ph); }
@@ -761,9 +753,8 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   .mkt.show-dossier .mkt-roster { display: none; }
   .mkt.show-dossier .mkt-dossier { display: block; }
   /* the sheet needs its own way out — reveal the back control only while it's the visible pane */
-  .mkt.show-dossier .mkt-dos-back { display: inline-flex; align-items: center; }
+  .mkt.show-dossier .mkt-dos-back { display: inline-flex !important; align-items: center; }
   .mkt-grid { grid-template-columns: 1fr; }
-  .mkt-foot .reg { display: none; }
 }
 
 /* ---------- READY ON THIS STATION — the context-bound recipe shelf ----------
@@ -773,7 +764,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
    rather than a promotion. Matte, never glossy. */
 .mkt-sect-h.mkt-ready-sect { color: var(--gold); display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 /* the audit trail: exactly what the station looked at to produce the cards below */
-.mkt-ready-basis { color: var(--ph-dim); font-size: 11.5px; letter-spacing: .4px; text-transform: none; opacity: .85; }
+.mkt-ready-basis { color: var(--ph-dim); font-size: 14px; letter-spacing: .4px; text-transform: none; opacity: .85; }
 .mkt-ready-card { border-color: rgba(var(--gold-rgb), .38); }
 .mkt-ready-card:hover { border-color: rgba(var(--gold-rgb), .7); }
 .mkt-ready-card .mkt-rec-why-k { color: var(--gold); border-color: rgba(var(--gold-rgb), .45); }
@@ -785,7 +776,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-ready-cad { background: transparent; color: var(--gold); border: 1px solid rgba(var(--gold-rgb), .45);
   border-radius: 3px; }
 /* what the station pre-filled, stated plainly — a silently filled form is one that gets launched unread */
-.mkt-ready-fill { margin-top: 6px; font-size: 11.5px; letter-spacing: .3px; color: var(--ph-dim);
+.mkt-ready-fill { margin-top: 6px; font-size: 14px; letter-spacing: .3px; color: var(--ph-dim);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- A DEEP SHELF SCROLLS SIDEWAYS, IT DOES NOT WRAP ----------
@@ -820,18 +811,17 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt .mkt-head { padding: 6px 16px; gap: 8px; border-color: var(--ph-faint); }
 .mkt .mkt-title { padding: 0; color: var(--ph-bright); background: none;
   box-shadow: none; font-size: 21px; letter-spacing: 3px; }
-.mkt .mkt-sub { margin-top: 0; font-size: 13px; letter-spacing: .3px; }
+.mkt .mkt-sub { margin-top: 0; font-size: 14px; letter-spacing: .3px; }
 .mkt .mkt-search { width: 200px; min-width: 0; flex-shrink: 0; padding: 4px 8px;
   border-color: var(--ui-edge); background: var(--panel); box-shadow: var(--ui-well); }
 .mkt .mkt-search:focus-within { border-color: var(--ph-dim); }
-.mkt .mkt-search input { min-width: 0; min-height: 0; padding: 0; font-size: 13px; line-height: 20px; }
+.mkt .mkt-search input { min-width: 0; min-height: 0; padding: 0; font-size: 14px; line-height: 20px; }
 .mkt .mkt-x { border-width: 1px; font-size: 14px; box-shadow: none; }
 .mkt .mkt-bar { padding: 5px 16px; gap: 5px; }
 .mkt .mkt-lane { padding: 6px 13px; border-color: transparent; box-shadow: none; background: none; }
 .mkt .mkt-lane.on { background: var(--ui-face); color: var(--ph-bright); border-color: var(--ui-edge);
   box-shadow: inset 0 1px 0 var(--ui-highlight); }
 .mkt .mkt-lanes-lbl { display: none; }
-.mkt .mkt-foot { border-color: var(--ui-edge); background: var(--ui-face); font-size: 11px; }
 .mkt-recruit { grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr); gap: 8px; padding: 8px; }
 .mkt-recruit .mkt-roster, .mkt-recruit .mkt-dossier { border: 1px solid var(--ph-faint); border-radius: 7px;
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .06); background: rgba(0,0,0,.15); overscroll-behavior: contain; }
@@ -855,35 +845,32 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recruit .mkt-card.sel .mkt-coin { border-color: var(--ph-dim); }
 .mkt-recruit .mkt-card.sel .mkt-coin-ico { color: var(--ph); }
 .mkt-recruit .mkt-rows .mkt-card .mkt-name { font-size: 17px; text-transform: uppercase; letter-spacing: 1px; line-height: 1.15; }
-.mkt-recruit .mkt-rows .mkt-card .mkt-tag { color: var(--ph-dim); font-size: 13px; line-height: 1.2; margin-top: 4px; }
+.mkt-recruit .mkt-rows .mkt-card .mkt-tag { color: var(--ph-dim); font-size: 14px; line-height: 1.2; margin-top: 4px; }
 .mkt-recruit .mkt-card-side { grid-column: auto; flex-direction: column; align-items: flex-end; gap: 6px; }
 .mkt-recruit .mkt-card-side .mkt-meta { display: none; }
-.mkt-recruit .mkt-card-code { font-size: 10px; letter-spacing: 1px; color: var(--ph-dim); }
+.mkt-recruit .mkt-card-code { font-size: 14px; letter-spacing: 1px; color: var(--ph-dim); }
 .mkt-recruit .mkt-rows .mkt-build { min-height: 62px; border-color: var(--ph-faint); box-shadow: none; }
-.mkt-recruit .mkt-rec-sect { font-size: 11px; letter-spacing: 1px; line-height: 1.4; }
+.mkt-recruit .mkt-rec-sect { font-size: 14px; letter-spacing: 1px; line-height: 1.4; }
 .mkt-recruit .mkt-rec-rail:not(.mkt-rail-deep) { gap: 4px; grid-template-columns: repeat(3,minmax(0,1fr)); }
 .mkt-recruit .mkt-rec { min-width: 0; border-color: var(--ph-faint); border-radius: 3px; box-shadow: none;
   padding: 10px 5px 8px; background: rgba(0,0,0,.16); }
 .mkt-recruit .mkt-rec-top { flex-direction: column; gap: 6px; text-align: center; }
 .mkt-recruit .mkt-rec .mkt-coin { --coin: 35px; border: 0; background: none; box-shadow: none; }
-.mkt-recruit .mkt-rec-name { font-size: 13px; letter-spacing: .3px; }
+.mkt-recruit .mkt-rec-name { font-size: 14px; letter-spacing: .3px; }
 .mkt-recruit .mkt-rec-tag { display: none; }
-.mkt-recruit .mkt-rec-why { font-size: 11px; line-height: 1.25; text-align: center; margin-top: 5px; }
+.mkt-recruit .mkt-rec-why { font-size: 14px; line-height: 1.25; text-align: center; margin-top: 5px; }
 .mkt-recruit .mkt-rec-why-k { display: none; }
 .mkt-recruit .mkt-lineup .mkt-rec-top { flex-direction: row; text-align: left; }
 .mkt-recruit .mkt-lineup .mkt-rec { padding: 8px 6px; }
 .mkt-recruit .mkt-lineup .mkt-coin { --coin: 28px; }
 .mkt-recruit .mkt-dossier { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .mkt-dos-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 16px; flex: 1 1 auto; }
-.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker) { scrollbar-width: thin;
-  scrollbar-color: var(--ph-dim) transparent; overscroll-behavior: contain; }
-.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker)::-webkit-scrollbar { width: 6px; }
-.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker)::-webkit-scrollbar-thumb { background: var(--ph-dim); border-radius: 3px; }
-.mkt-recruit .mkt-dos-back { flex-shrink: 0; margin: 8px 12px; border-color: var(--ui-edge); background: var(--ui-face); }
+.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker) { overscroll-behavior: contain; }   /* their bar is the one every window has (pipglass.css) */
+.mkt-recruit .mkt-dos-back { flex-shrink: 0; margin: 8px 12px; }
 .mkt-recruit .mkt-dos-label, .mkt-recruit .mkt-config-h { display: flex; padding: 9px 14px; color: var(--ph-bright);
   background: linear-gradient(180deg, rgba(var(--ph-rgb), .22), rgba(var(--ph-rgb), .10) 52%, rgba(var(--ph-rgb), .04));
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .18), inset 0 -1px 0 rgba(0,0,0,.25);
-  font-size: 12px; letter-spacing: 2px; }
+  font-size: 14px; letter-spacing: 2px; }
 .mkt-recruit .mkt-dos-label { margin: 0 -20px 14px; }
 .mkt-recruit .mkt-dos-hero { padding: 0 0 12px; gap: 17px; background: none; margin-bottom: 10px;
   border-bottom: 1px solid var(--ph-faint); }
@@ -892,48 +879,44 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recruit .mkt-dos-hero .mkt-seal-code { display: none; }
 .mkt-recruit .mkt-dos-name { font-size: 27px; line-height: 1.1; letter-spacing: 1px; }
 .mkt-recruit .mkt-dos-tag { color: var(--ph-dim); font-size: 14px; line-height: 1.3; }
-.mkt-recruit .mkt-dos-class { font-size: 10px; margin-top: 8px; letter-spacing: 2px; }
+.mkt-recruit .mkt-dos-class { font-size: 14px; margin-top: 8px; letter-spacing: 2px; }
 .mkt-recruit .mkt-dos-meta { gap: 7px; margin-bottom: 12px; }
-.mkt-recruit .mkt-dos-meta .mkt-chip { font-size: 10px; letter-spacing: .5px; padding: 3px 5px; border-color: var(--ph-faint); }
+.mkt-recruit .mkt-dos-meta .mkt-chip { font-size: 14px; letter-spacing: .5px; padding: 3px 5px; border-color: var(--ph-faint); }
 .mkt-recruit .mkt-about { margin: 10px 0 18px; }
 .mkt-recruit .mkt-about .bh { display: none; }
 .mkt-recruit .mkt-about .bp.lead { color: var(--text); font-size: 15px; line-height: 1.45; text-shadow: none; }
 .mkt-recruit .mkt-config { margin: 16px 0; background: rgba(0,0,0,.18); border: 1px solid var(--ph-faint);
   border-radius: 5px; box-shadow: inset 0 2px 6px rgba(0,0,0,.35); overflow: hidden; }
 .mkt-recruit .mkt-config-h { gap: 8px; flex-direction: row; justify-content: space-between; }
-.mkt-recruit .mkt-config-ttl { font-size: 12px; letter-spacing: 1.5px; }
-.mkt-recruit .mkt-config-note { font-size: 12px; letter-spacing: .3px; flex: 0 0 auto; }
+.mkt-recruit .mkt-config-ttl { font-size: 14px; letter-spacing: 1.5px; }
+.mkt-recruit .mkt-config-note { font-size: 14px; letter-spacing: .3px; flex: 0 0 auto; }
 .mkt-recruit-identity { display: grid; grid-template-columns: 86px minmax(0,1fr); gap: 14px; padding: 12px 14px; align-items: start; }
 .mkt-recruit-fields { min-width: 0; }
 .mkt-recruit .mkt-config .mkt-skinbar { padding: 0; }
-.mkt-recruit .mkt-config .mkt-skinlabel { font-size: 11px; letter-spacing: 1px; margin-bottom: 6px; }
+.mkt-recruit .mkt-config .mkt-skinlabel { font-size: 14px; letter-spacing: 1px; margin-bottom: 6px; }
 .mkt-recruit .mkt-namebar .mkt-in { margin: 0; font-size: 17px; padding: 8px 10px; width: 100%; box-sizing: border-box; }
-.mkt-recruit .mkt-name-meta { font-size: 11px; margin-top: 4px; gap: 8px; }
+.mkt-recruit .mkt-name-meta { font-size: 14px; margin-top: 4px; gap: 8px; }
 .mkt-recruit .mkt-name-help:not(.warn) { display: none; }
 .mkt-recruit .mkt-name-count { margin-left: auto; }
 .mkt-recruit .mkt-config .mkt-modelbar { padding: 12px 14px; border-top: 1px solid var(--ph-faint); }
 .mkt-model-settings { border-top: 1px solid var(--ph-faint); }
 .mkt-model-settings > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px;
-  color: var(--ph); padding: 12px 14px; font-size: 11px; letter-spacing: .5px; }
+  color: var(--ph); padding: 12px 14px; font-size: 14px; letter-spacing: .5px; }
 .mkt-model-settings > summary::before { content: '▸'; color: var(--ph-dim); }
 .mkt-model-settings[open] > summary::before { content: '▾'; }
 .mkt-model-settings > summary:focus-visible { outline: 2px solid var(--ph); outline-offset: -2px; }
-.mkt-model-choice { margin-left: auto; color: var(--text); font-size: 12px; overflow-wrap: anywhere; text-align: right; }
+.mkt-model-choice { margin-left: auto; color: var(--text); font-size: 14px; overflow-wrap: anywhere; text-align: right; }
 .mkt-recruit .mkt-modelbar > .mkt-skinlabel { display: none; }
 .mkt-recruit .mkt-modelpick .mp-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 6px; }
 .mkt-recruit .mkt-modelpick .mp-model, .mkt-recruit .mkt-modelpick .mp-effort {
-  width: 100%; min-width: 0; max-width: none; font-size: 13px; padding: 7px 22px 7px 8px; }
-.mkt-recruit .mkt-field-help { font-size: 12px; line-height: 1.25; margin-top: 6px; }
+  width: 100%; min-width: 0; max-width: none; font-size: 14px; padding: 7px 22px 7px 8px; }
+.mkt-recruit .mkt-field-help { font-size: 14px; line-height: 1.25; margin-top: 6px; }
 .mkt-brief summary { cursor: pointer; list-style: none; color: var(--ph);
   display: flex; align-items: center; gap: 8px; }
-.mkt-appearance { padding-top: 12px; }
-.mkt-appearance-heading { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
-  color: var(--ph-bright); font-size: 12px; letter-spacing: .5px; }
 .mkt-brief summary::before { content: '▸'; color: var(--ph-dim); }
 .mkt-brief[open] > summary::before { content: '▾'; }
 .mkt-recruit :is(.mkt-model-settings, .mkt-brief) > summary:hover { color: var(--ph-bright); }
 .mkt-recruit :is(.mkt-model-settings, .mkt-brief) > summary::-webkit-details-marker { display: none; }
-.mkt-appearance-choice { margin-left: auto; color: var(--text); font-size: 13px; letter-spacing: 0; }
 .mkt-brief summary:focus-visible { outline: 2px solid var(--ph); outline-offset: 2px; }
 .mkt-recruit .mkt-config .mkt-skin-stage { margin: 0; width: 86px; gap: 0; align-self: start; }
 .mkt-recruit .mkt-skin-stage-frame { width: 86px; height: 96px; min-height: 0;
@@ -942,15 +925,14 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recruit .mkt-skin-stage-frame::before, .mkt-recruit .mkt-skin-stage-frame::after { display: none; }
 .mkt-recruit .mkt-skin-stage-frame img { width: 76px; height: 90px; object-fit: contain;
   transform: scale(1.6); transform-origin: 50% 70%; }
-.mkt-recruit .mkt-skin-stage-name { font-size: 11px; letter-spacing: .5px; margin-top: 7px; }
-.mkt-recruit .mkt-config .mkt-appearance .mkt-skinbar { padding-top: 10px; }
+.mkt-recruit .mkt-skin-stage-name { font-size: 14px; letter-spacing: .5px; margin-top: 7px; }
 .mkt-recruit .mkt-config .mkt-skin-section .skin-picker { grid-template-columns: repeat(auto-fill, minmax(48px,1fr)); max-height: 132px; gap: 4px; }
 .mkt-recruit .skin-thumb { min-width: 0; min-height: 0; height: 62px; aspect-ratio: auto; padding: 2px;
   overflow: hidden; align-items: center; border-color: var(--ph-faint); border-radius: 3px; }
 .mkt-recruit .skin-thumb img { width: 78px; height: 78px; max-width: none; flex: 0 0 auto; }
-.mkt-recruit .mkt-starters { font-size: 13px; line-height: 1.4; margin-top: 10px; }
+.mkt-recruit .mkt-starters { font-size: 14px; line-height: 1.4; margin-top: 10px; }
 .mkt-recruit .mkt-brief { margin: 0; padding: 10px 0; border-bottom: 1px solid var(--ph-faint); }
-.mkt-recruit .mkt-brief summary { font-size: 11px; letter-spacing: 1px; margin: 0; }
+.mkt-recruit .mkt-brief summary { font-size: 14px; letter-spacing: 1px; margin: 0; }
 .mkt-recruit .mkt-brief .bp { font-size: 14px; line-height: 1.4; padding-top: 8px; }
 .mkt-recruit .mkt-dos-cta { position: relative; bottom: auto; flex: 0 0 auto; margin: 0; padding: 12px 20px;
   background: var(--panel); border-top: 1px solid var(--ph-faint); box-shadow: none; }
@@ -958,7 +940,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   border: 1px solid var(--ph); border-radius: 3px; background: linear-gradient(180deg, var(--ph-faint), rgba(0,0,0,.3));
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .16); }
 .mkt-recruit .mkt-cta-main:hover { background: var(--ph); color: var(--ink); }
-.mkt-recruit .mkt-cta-sub { font-size: 11px; line-height: 1.25; }
+.mkt-recruit .mkt-cta-sub { font-size: 14px; line-height: 1.25; }
 @media (max-height: 850px) {
   .mkt .mkt-head { padding-block: 6px; }
   .mkt .mkt-bar { padding-block: 5px; }
@@ -1003,19 +985,19 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   .mkt-recruit .mkt-dossier { display: none; }
   .mkt.show-dossier .mkt-recruit .mkt-roster { display: none; }
   .mkt.show-dossier .mkt-recruit .mkt-dossier { display: flex; }
-  .mkt.show-dossier .mkt-recruit .mkt-dos-back { display: inline-flex; }
+  .mkt.show-dossier .mkt-recruit .mkt-dos-back { display: inline-flex !important; }
 }
 
 /* Recipe briefs use the same roster sockets and recessed dossier as Recruitment. */
 .mkt-recipes .mkt-card-side .mkt-meta { display: none; }
-.mkt-recipes .mkt-card-code { white-space: nowrap; font-size: 12px; letter-spacing: .3px; }
+.mkt-recipes .mkt-card-code { white-space: nowrap; font-size: 14px; letter-spacing: .3px; }
 .mkt-recipes .mkt-dos-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 20px 18px; }
 .mkt-recipes .mkt-dos-hero { align-items: center; }
 .mkt-recipes .mkt-dos-hi { min-width: 0; }
 .mkt-recipes .mkt-dos-hero .mkt-meta { margin-top: 10px; flex-wrap: wrap; gap: 5px; }
-.mkt-recipes .mkt-dos-hero .mkt-chip { font-size: 10px; padding: 2px 5px; border-color: var(--ui-edge); }
-.mkt-recipes .mkt-block pre { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
-.mkt-recipes .mkt-block .bh { font-size: 11px; letter-spacing: 1.2px; }
+.mkt-recipes .mkt-dos-hero .mkt-chip { font-size: 14px; padding: 2px 5px; border-color: var(--ui-edge); }
+.mkt-recipes .mkt-block pre { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.mkt-recipes .mkt-block .bh { font-size: 14px; letter-spacing: 1.2px; }
 .mkt-recipes .mkt-starters { color: var(--text); }
 .mkt-recipes .mkt-brief { padding: 12px 0; }
 /* The suggestion cards follow the room their OWN rail has, not a fixed three across: the rail sits in the list column,
@@ -1026,12 +1008,12 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recipes .mkt-rec .mkt-coin { --coin: 34px; }
 .mkt-recipes .mkt-rec-name { font-size: 14px; }
 .mkt-recipes .mkt-toolbar { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; padding: 12px 5px 0; }
-.mkt-recipes .mkt-toolbar .mkt-hint { font-size: 12px; line-height: 1.4; }
+.mkt-recipes .mkt-toolbar .mkt-hint { font-size: 14px; line-height: 1.4; }
 .mkt .mkt-sub { white-space: normal; line-height: 1.35; }
 .mkt .mkt-tabs { flex-basis: 100%; padding-bottom: 4px; }
 .mkt .mkt-tab { background: none; border-color: transparent; box-shadow: none; padding: 6px 12px; }
 .mkt .mkt-tab.on { background: var(--ui-face); color: var(--ph-bright); border-color: var(--ui-edge); box-shadow: inset 0 1px 0 var(--ui-highlight); }
-.mkt .mkt-bar .bb { font-size: 11px; }
+.mkt .mkt-bar .bb { font-size: 14px; }
 .mkt-stage.form { background: var(--ui-face); }
 .mkt-stage.form :is(.mkt-save, .mkt-launchform, .mkt-recipe-form) { max-width: 760px; margin-inline: auto; }
 @container (max-width: 660px) {
@@ -1046,7 +1028,7 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recipes .mkt-foryou { min-height: 48px; padding: 10px 7px; }
 .mkt-recipes .mkt-foryou .mkt-rec-why { margin-top: 0; }
 .mkt-recipes .mkt-foryou .mkt-rec-top { flex-direction: row; text-align: left; align-items: center; gap: 8px; }
-.mkt-recipes .mkt-foryou .mkt-rec-name { font-size: 13px; line-height: 1.2; }
+.mkt-recipes .mkt-foryou .mkt-rec-name { font-size: 14px; line-height: 1.2; }
 .mkt-recipes .mkt-foryou .mkt-coin { --coin: 28px; }
 .mkt-bar:has(.mkt-tabs) { display: grid; grid-template-columns: minmax(0,1fr) auto auto; }
 .mkt-bar .mkt-tabs { grid-column: 1; grid-row: 1; }
@@ -1093,7 +1075,19 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-inline-launch .mkt-p-lbl-t { margin-bottom: 6px; }
 .mkt-inline-launch > .mkt-brief { margin: 20px 0; border: 0; background: none; }
 .mkt-inline-launch > .mkt-cta-main { width: 100%; margin-top: 8px; }
-.mkt-library-more { margin: 22px 6px 0; color: var(--ph-dim); }
+.mkt-library-more { margin: 22px 6px 0; color: var(--text); }
+/* its suggestions stand one under the other, whole: the list column has no room for a rail that runs out of it */
+.mkt-recipes .mkt-library-more .mkt-rec-rail { grid-template-columns: minmax(0,1fr); grid-auto-flow: row; gap: 8px; overflow: visible; padding-bottom: 0; }
+.mkt-recipes .mkt-library-more :is(.mkt-rec, .mkt-rec-why) { text-align: left; }
+.mkt-recipes .mkt-library-more .mkt-rec-top { flex-direction: row; align-items: center; gap: 8px; text-align: left; }
+.mkt-recipes .mkt-library-more :is(.mkt-ready-fill, .mkt-ready-basis, .mkt-prospect-prov, .mkt-consent-strip, .mkt-fam-note, .mkt-fam-k, .mkt-fam-v, .mkt-fam-priv, .mkt-scoutlog-sum) { color: var(--text); opacity: 1; white-space: normal; }
+.mkt-recipes .mkt-library-more .mkt-consent-strip { font-size: 16px; }
+.mkt-recipes .mkt-library-more :is(.mkt-fam-head, .mkt-scoutlog-head) { flex-wrap: wrap; }
+.mkt-recipes .mkt-library-more :is(.mkt-fam-note, .mkt-scoutlog-sum) { flex: 1 1 180px; }
+.mkt-recipes :is(.mkt-empty, .mkt-dos-empty) { font-style: normal; font-size: 16px; color: var(--text); opacity: 1; }
+.mkt-l-need { margin: 14px 0 6px; font-size: 16px; line-height: 1.4; color: var(--gold); }
+.mkt-l-need:empty { display: none; }
+#terms .mkt-window .mkt-recipes .mkt-in.mkt-bad { outline: 1px solid var(--bad); outline-offset: 0; }   /* as .mkt-p-chips.mkt-bad: the look gives a field no edge to redden */
 .mkt-library-more > summary { cursor: pointer; padding: 10px 0; }
 
 /* The expanded recipe area is a small editor, with one purpose visible at a time. */
@@ -1121,9 +1115,61 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-recipe-detail-panel .mkt-sop-steps li { background: none; border: 0; box-shadow: none; }
 .mkt-recipe-detail-panel .mkt-sop-steps li::before { content: none; }
 
+/* Both catalogs share a scrollable roster, short labels and full-width details. */
+.mkt {
+  --mkt-label: color-mix(in srgb, var(--ph-bright) 30%, #fff6e9);
+  --mkt-note: color-mix(in srgb, var(--ph) 22%, #e1d9ce);
+}
+.mkt .mkt-sub { overflow-wrap: anywhere; color: var(--mkt-note); }
+.mkt :is(#mkt-q, .mkt-inline-launch .mkt-in)::placeholder { color: var(--mkt-note) !important; opacity: 1; }
+.mkt .mkt-lane .ct { opacity: .86; }
+.mkt-recruit { grid-template-rows: minmax(0, 1fr); }
+.mkt-recruit > :is(.mkt-roster, .mkt-dossier) { min-width: 0; min-height: 0; }
+.mkt-recruit .mkt-roster { -webkit-mask-image: none; mask-image: none; padding-bottom: 12px; }
+.mkt-recruit :is(.mkt-roster, .mkt-dos-scroll, .skin-picker) {
+  scrollbar-gutter: stable; scroll-padding-block: 8px;
+}
+.mkt-recruit .mkt-sect-h { margin: 12px 5px 8px; color: var(--mkt-note); }
+.mkt-recruit button.mkt-archive-head { margin-inline: 0; box-sizing: border-box; }
+.mkt-recruit .mkt-rows .mkt-card .mkt-name {
+  flex-wrap: wrap; white-space: normal; overflow-wrap: anywhere; color: var(--mkt-label);
+}
+.mkt-recruit .mkt-dos-name { color: var(--mkt-label); }
+
+/* At most five filters per row. Leave room for the longer labels, and wrap sooner at large type. */
+.mkt-bar:not(:has(.mkt-tabs)) .mkt-cats .mkt-lane { flex: 1 0 17%; min-width: max-content; }
+@container (min-width: 700px) {
+  .mkt .mkt-bar:has(.mkt-cats):not(:has(.mkt-tabs)) {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 14px;
+  }
+  .mkt-bar:not(:has(.mkt-tabs)) .mkt-cats { grid-row: 1 / 3; align-self: stretch; align-items: stretch; }
+  .mkt-bar:has(.mkt-cats):not(:has(.mkt-tabs)) :is(.mkt-from-notes, .mkt-import) { margin: 0; grid-column: 2; }
+}
+@container (max-width: 699px) {
+  .mkt .mkt-cats { flex-basis: 100%; }
+  .mkt .mkt-bar:has(.mkt-import-agent) .mkt-lanes { display: contents; }
+  .mkt .mkt-bar:has(.mkt-import-agent) :is(.mkt-lane, .mkt-import-agent) { flex: 1 0 auto; margin: 0; }
+}
+@container (max-width: 660px) {
+  .mkt .mkt-search { flex: 1 1 100%; }
+  .mkt.show-dossier .mkt-head { display: none; }
+  .mkt.show-dossier .mkt-agents .mkt-agent-simple { padding-top: 4px; }
+}
+.mkt-recipes .mkt-recipe-simple { padding-top: 14px; overflow-wrap: anywhere; }
+.mkt-recipes .mkt-recipe-simple .mkt-dos-tag { margin-top: 6px; color: var(--mkt-note); }
+.mkt-recipes .mkt-inline-launch :is(.mkt-p-lbl-t, .mkt-brief summary) { color: var(--mkt-label); }
+/* On narrow layouts the header is hidden, so keep the agent's name by the action. */
+@media (min-width: 821px) {
+  @container (min-width: 661px) {
+    .mkt-recipes .mkt-inline-launch > .mkt-cta-sub { display: none; }
+  }
+}
+
 /* Recruitment uses the same glass selection language as Recipes. */
+.mkt-agents .mkt-rows .mkt-build { min-height: 42px; color: var(--mkt-label); }
 .mkt-agents .mkt-rows .mkt-card {
-  grid-template-columns: 42px minmax(0, 1fr); gap: 12px; padding: 14px 12px;
+  grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 7px 12px;
+  min-width: 0; min-height: 52px; box-sizing: border-box;
   border: 1px solid transparent; border-radius: 8px;
   background: linear-gradient(135deg, rgba(var(--ph-rgb), .06), rgba(var(--ph-rgb), .015));
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .04);
@@ -1135,22 +1181,50 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb), .2), inset 0 -1px 0 rgba(var(--ph-rgb), .08), 0 5px 18px rgba(0,0,0,.12);
   backdrop-filter: blur(12px);
 }
-.mkt-agents .mkt-rows .mkt-card .mkt-coin { --coin: 42px; }
+.mkt-agents .mkt-rows .mkt-card .mkt-coin { --coin: 36px; }
 .mkt-agents .mkt-card-side { display: none; }
-.mkt-agents .mkt-rows .mkt-card .mkt-tag { line-height: 1.4; }
 
-.mkt-agents .mkt-agent-simple { padding-top: 24px; }
+.mkt-agents .mkt-agent-simple { padding-block: 14px 36px; overflow-wrap: anywhere; }
 .mkt-agents .mkt-dos-hero { border: 0; margin: 0; padding: 0; }
-.mkt-agents .mkt-about { margin: 12px 0 20px; }
+.mkt-agents .mkt-about { margin: 4px 0 14px; }
+.mkt-agents .mkt-about .bp.lead { margin: 0; color: var(--mkt-note); }
 .mkt-agents .mkt-config { border: 0; background: none; box-shadow: none; margin: 0; overflow: visible; }
-.mkt-agents .mkt-recruit-identity { padding: 0 0 16px; align-items: center; }
+.mkt-agents .mkt-recruit-identity { padding: 0; align-items: center; row-gap: 0; }
+.mkt-agents .mkt-config .mkt-skin-stage { display: contents; }
+.mkt-agents .mkt-recruit-fields { grid-column: 2; grid-row: 1; }
+.mkt-agents .mkt-recruit-fields:only-child { grid-column: 1 / -1; }
+.mkt-agents .mkt-config .mkt-skinlabel,
+.mkt-agents .mkt-name-count:not(.over), .mkt-agents .mkt-field-help { color: var(--mkt-note); }
+.mkt-agents .mkt-name-meta { flex-wrap: wrap; }
+.mkt-agents .mkt-skin-stage-name {
+  grid-column: 1 / -1; grid-row: 2; justify-self: start; min-width: 86px;
+  max-width: 100%; margin-top: 4px; color: var(--mkt-label);
+}
+.mkt-agents .mkt-modelpick :is(.mp-model, .mp-effort) { color: var(--mkt-label); }
+.mkt-agents .mkt-modelpick .mp-wrap { grid-template-columns: minmax(0, 1fr) max-content; }
+.mkt-agents .mkt-modelpick .mp-effort { width: auto; }
+.mkt-agents .mkt-modelpick :is(.mp-credits, .mp-none) { grid-column: 1 / -1; }
+.mkt-agents .mkt-recipe-detail-tabs { margin-top: 12px; }
+.mkt-agents .mkt-recipe-detail-tabs button { min-width: 0; white-space: normal; }
+.mkt-agents .mkt-recipe-detail-panel { padding: 10px 0 0; }
+.mkt-agents .mkt-cta-row { flex-wrap: wrap; }
+.mkt-agents :is(.mkt-cta-main, .mkt-cta-alt, .mkt-candidate-name) {
+  min-width: 0; white-space: normal; overflow-wrap: anywhere;
+}
 .mkt-agents .mkt-config .mkt-modelbar { border: 0; padding: 0; }
 .mkt-agents .mkt-config .mkt-skinbar { padding: 0; }
+@container (max-width: 420px) or ((min-width: 661px) and (max-width: 850px)) {
+  .mkt-agents .mkt-modelpick .mp-wrap { grid-template-columns: minmax(0, 1fr); }
+  .mkt-agents .mkt-modelpick .mp-effort { width: 100%; }
+}
+@container (max-width: 420px) {
+  .mkt-agents .mkt-recipe-detail-tabs button:first-child { flex-grow: 1.6; }
+}
 .mkt-agent-reference { font-size: 14px; line-height: 1.6; color: var(--text); }
-.mkt-agent-purpose { margin: 0 0 18px; }
-.mkt-agent-reference .bh { color: var(--ph-dim); font-size: 11px; letter-spacing: 1px; }
-.mkt-agent-examples { list-style: none; margin: 8px 0 20px; padding: 0; }
-.mkt-agent-examples li { padding: 10px 0; border-bottom: 1px solid var(--ph-faint); }
+.mkt-agent-purpose { margin: 0 0 10px; }
+.mkt-agent-reference .bh { color: var(--mkt-note); font-size: 14px; letter-spacing: 1px; }
+.mkt-agent-examples { list-style: none; margin: 8px 0 10px; padding: 0; }
+.mkt-agent-examples li { padding: 6px 0; border-bottom: 1px solid var(--ph-faint); }
 .mkt-agents .mkt-cta-second { margin-top: 20px; border-top: 1px solid var(--ph-faint); padding-top: 14px; }
 .mkt-stage.form .mkt-class-editor { max-width: 720px; }
 /* one column: seal + name header, the job, then compact icon + colour rows (no tabs, no side panel). */
@@ -1165,7 +1239,11 @@ button.mkt-archive-head:focus-visible { outline: 2px solid var(--gold); outline-
 .mkt-class-editor .mkt-class-icons .mkt-class-own { width: 64px; height: 40px; text-align: center; font-size: 18px; padding: 0 4px; }
 .mkt-class-editor .mkt-lbl { margin: 16px 0 8px; gap: 7px; font-size: 14px; letter-spacing: .3px; }
 .mkt-class-editor .mkt-in { width: 100%; box-sizing: border-box; }
-.mkt-class-editor .mkt-save-acts { position: sticky; bottom: 0; padding: 16px 0; background: var(--panel); border-top: 1px solid var(--ph-faint); }
+/* the foot of the card, pinned to the foot of the pane (-16px is the pane's own padding). Opaque and as wide as the card, so no field
+   or its focus ring shows through or beside it; the pane keeps that height free under the field that has the keyboard */
+.mkt-class-editor .mkt-save-acts { position: sticky; bottom: -16px; z-index: 1; margin: 6px -18px -18px; padding: 14px 18px; border-radius: 0 0 6px 6px;
+  background: linear-gradient(var(--panel), var(--panel)), var(--bg); border-top: 1px solid var(--ph-faint); }
+.mkt-stage.form:has(> .mkt-class-editor) { scroll-padding-bottom: 84px; }
 /* the one line that replaced the tool/skill/model pickers: tools + skills come built in (it is the truth). */
 .mkt-class-builtin { display: flex; gap: 12px; align-items: flex-start; margin: 22px 0 4px; padding: 12px 14px;
   border: 1px solid var(--ph-faint); border-radius: 8px; background: rgba(var(--ph-rgb),.05);

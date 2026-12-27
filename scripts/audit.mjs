@@ -26,7 +26,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { sleep, launchChrome, connectCDP, evalJS, capture, collectDiagnostics } from './lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, isUp, waitUp, waitDevReady, DEFAULT_MODEL } from './lib/seed.mjs';
-import { closeOnly, openSel, dismissRefitGuide } from './lib/states.mjs';
+import { closeOnly, openRecruit, dismissRefitGuide } from './lib/states.mjs';
 import { messageContentText } from './lib/message-content.mjs';
 import { installGazeProof } from './lib/gaze-proof.mjs';
 
@@ -289,8 +289,8 @@ async function scenarioTask(cdp, A) {
 async function scenarioSummon(cdp, A) {
   await evalJS(cdp, closeOnly).catch(() => {});
   const before = (await getBodies(cdp)).length;
-  const opened = await evalJS(cdp, openSel('#bb-recruit', 'RECRUIT')).catch((e) => 'ERR:' + e.message);
-  const bayUp = await waitSel(cdp, '.mkt-cta-main.mkt-deploy', 40);        // bay opens after an /api/limits fetch
+  const opened = await evalJS(cdp, openRecruit).catch((e) => 'ERR:' + e.message);
+  const bayUp = opened === 'opened:RECRUIT' && await waitSel(cdp, '.mkt-cta-main.mkt-deploy', 40);        // bay opens after an /api/limits fetch
   A.ok('summon/bay-open', bayUp, bayUp ? `recruitment bay shown (${opened})` : `.mkt-cta-main.mkt-deploy never appeared (${opened})`);
   if (bayUp) {
     const rec = await evalJS(cdp, "(() => { const b = document.querySelector('.mkt-cta-main.mkt-deploy'); if (!b) return 'NONE'; const id = b.dataset.id || ''; b.click(); return 'recruited:' + id; })()").catch((e) => 'ERR:' + e.message);

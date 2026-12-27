@@ -46,33 +46,27 @@ const ModelPicker = (() => {
   }
   function optValue(item) { return norm(item.provider) + SEP + String(item.id || ''); }
 
-  // Fill the effort <select> with the efforts a given model supports, preselecting `selected` (clamped).
-  function fillEfforts(sel, item, selected) {
+  // Fill the effort <select> with the efforts a given model supports, preselecting `selected`. fit: a level this model lacks becomes
+  // the nearest it has (the dock's rule), as it will when the model is saved.
+  function fillEfforts(sel, item, selected, fit) {
     const M = md(); if (!sel) return;
     sel.innerHTML = '<option value="">effort: auto</option>';
     if (!M) return;
     const opts = M.efforts.optionsFor(item || {}) || [];
     for (const e of opts) { const o = document.createElement('option'); o.value = e; o.textContent = 'effort: ' + M.efforts.label(e); sel.appendChild(o); }
-    const want = M.normalizeEffort(selected == null ? '' : selected);
+    let want = M.normalizeEffort(selected == null ? '' : selected);
+    if (fit && selected && opts.some(e => e !== 'none')) want = M.efforts.clamp(want, item);
     sel.value = (selected && opts.indexOf(want) >= 0) ? want : '';
   }
 
-  // Async: fill the model options from the live catalog and preselect `current` (if any).
-  // opts: { current:{model,provider,effort}, inheritLabel, force }
-  async function populate(root, opts) {
-    opts = opts || {};
-    const M = md(); const sel = modelSel(root); if (!sel) return [];
-    const current = opts.current || {};
-    let list = [];
-    try { list = M ? await M.catalog({ force: !!opts.force, ensure: current.model ? { id: current.model, provider: current.provider } : null }) : []; }
-    catch (_) { list = []; }
-    root._mpList = list;   // stash the full items so onChange can recompute effort options accurately
-
-    const inheritLabel = opts.inheritLabel || (sel.querySelector('option[value=""]') ? sel.querySelector('option[value=""]').textContent : 'Follow station default');
+  // Rebuild a model <select> from catalog items: the inherit option first, then one optgroup per provider. Shared with
+  // SETTINGS › New agent defaults (12-08), whose selects keep their own look, so it takes the <select> itself.
+  function fillOptions(sel, list, inheritLabel) {
+    const M = md();
     sel.innerHTML = '';
-    sel.appendChild(new Option(inheritLabel, ''));
+    sel.appendChild(new Option(inheritLabel || 'Follow station default', ''));
     let group = '', og = null;
-    for (const item of list) {
+    for (const item of (list || [])) {
       const gl = groupLabelFor(item);
       if (gl !== group) { group = gl; og = document.createElement('optgroup'); og.label = gl; sel.appendChild(og); }
       const opt = document.createElement('option');
@@ -84,6 +78,31 @@ const ModelPicker = (() => {
       opt.title = item.id + '  ·  ' + norm(item.provider) + (item.fallback ? '  ·  fallback (catalog offline, unverified)' : '');
       (og || sel).appendChild(opt);
     }
+  }
+  // an option value back to { model, provider } ('' model = the inherit option or a placeholder row)
+  function parseValue(val) {
+    if (!val || val === '__loading' || val === '__none' || val === '__link') return { model: '', provider: '' };
+    const i = String(val).indexOf(SEP);
+    return i >= 0 ? { model: val.slice(i + 1), provider: val.slice(0, i) } : { model: String(val), provider: '' };
+  }
+
+  // Async: fill the model options from the live catalog and preselect `current` (if any).
+  // opts: { current:{model,provider,effort,choice}, inheritLabel, force }. effort: the level that runs; choice: the one the agent chose,
+  // which the next model picked here gets back (an agent that never chose gets the usual one, as in the dock)
+  async function populate(root, opts) {
+    opts = opts || {};
+    const M = md(); const sel = modelSel(root); if (!sel) return [];
+    const current = opts.current || {}, es = effortSel(root);
+    // its level is known before the list is: a save made while the list still loads keeps it too
+    const own = item => (current.effort && M ? M.efforts.chosen(M.normalizeEffort(current.effort), current.choice, item) || 'medium' : current.choice) || '';
+    root._mpWant = null; root._mpKeeps = 'choice' in current; root._mpEffort = own({ id: current.model, provider: current.provider });
+    let list = [];
+    try { list = M ? await M.catalog({ force: !!opts.force, ensure: current.model ? { id: current.model, provider: current.provider } : null }) : []; }
+    catch (_) { list = []; }
+    root._mpList = list;   // stash the full items so onChange can recompute effort options accurately
+
+    const inheritLabel = opts.inheritLabel || (sel.querySelector('option[value=""]') ? sel.querySelector('option[value=""]').textContent : 'Follow station default');
+    fillOptions(sel, list, inheritLabel);
     if (!list.length) { const o2 = document.createElement('option'); o2.value = '__none'; o2.disabled = true; o2.textContent = 'no models found — add a provider key in Settings'; sel.appendChild(o2); }
     // STRANDED-STATE DOOR: an empty catalog means no key is connected — a <select> option can't be clicked, so we
     // render a sibling BUTTON inside the shell that opens the key-entry surface (Settings ▸ PROVIDERS). Purely
@@ -96,8 +115,8 @@ const ModelPicker = (() => {
     const curKey = current.model ? (norm(current.provider) + SEP + current.model) : '';
     if (curKey) { sel.value = curKey; if (sel.value !== curKey) sel.value = ''; }
 
-    const es = effortSel(root);
-    if (es) { const item = list.find(m => optValue(m) === sel.value) || (current.model ? { id: current.model, provider: current.provider } : {}); fillEfforts(es, item, current.effort); }
+    if (root._mpWant) choose(root, root._mpWant);   // typed or picked while the list was loading: the newer choice
+    else if (es) { const item = list.find(m => optValue(m) === sel.value) || (current.model ? { id: current.model, provider: current.provider } : {}); root._mpEffort = own(item); fillEfforts(es, item, current.effort); }
     // the credits door is decided after the list is filled: a newer populate of the same picker wins the race
     const gen = root._mpGen = (root._mpGen || 0) + 1;
     try { await syncCreditsDoor(root, sel, gen); } catch (_) {}
@@ -198,21 +217,41 @@ const ModelPicker = (() => {
     let model = '', provider = '';
     if (val && val !== '__loading' && val !== '__none' && val !== '__link') { const i = val.indexOf(SEP); if (i >= 0) { provider = val.slice(0, i); model = val.slice(i + 1); } else { model = val; } }
     const es = effortSel(root);
-    return { model: model, provider: provider, effort: (es ? es.value : '') };
+    const out = { model: model, provider: provider, effort: (es ? es.value : '') };
+    if (root && root._mpKeeps) out.keepsChoice = true;   // an agent's form in which no level was picked by hand: its own choice comes along with the model
+    return out;
   }
 
-  // Wire change events. When the model changes, the effort options re-fit the new model; cb gets the fresh read().
+  // Pick `item` ({ id, provider }; no id = the inherit row) as if it had been picked in the list, with a row of its own when the list
+  // has none: a model typed by hand. The list, the level and read() then name one model, also when the list arrives after the typing.
+  function choose(root, item) {
+    const sel = modelSel(root), es = effortSel(root); if (!sel) return;
+    root._mpWant = item;
+    if (root._mpRow) { root._mpRow.remove(); root._mpRow = null; }
+    const val = item.id ? optValue(item) : '';
+    sel.value = val;
+    if (sel.value !== val) {
+      const row = root._mpRow = document.createElement('option');
+      row.value = val; row.textContent = item.id + '  ·  ' + (norm(item.provider) || item.provider) + '  ·  (typed)';
+      sel.appendChild(row); sel.value = val;
+    }
+    if (es) refit(root, sel, es);
+  }
+  function refit(root, sel, es) { const item = (root._mpList || []).find(m => optValue(m) === sel.value) || itemFromValue(sel.value); fillEfforts(es, item, root._mpEffort || es.value, true); }   // a model without levels empties the select, never the level wanted for the next one
+
+  // Wire change events. When the model changes, the effort options re-fit the new model; cb gets the fresh read() (and 'level' when only that changed).
   function onChange(root, cb) {
     const sel = modelSel(root); const es = effortSel(root);
     if (sel) sel.addEventListener('change', () => {
-      if (es) { const item = (root._mpList || []).find(m => optValue(m) === sel.value) || itemFromValue(sel.value); fillEfforts(es, item, es.value); }
+      root._mpWant = itemFromValue(sel.value);
+      if (es) refit(root, sel, es);
       if (cb) cb(read(root));
     });
-    if (es) es.addEventListener('change', () => { if (cb) cb(read(root)); });
+    if (es) es.addEventListener('change', () => { root._mpEffort = es.value; root._mpKeeps = false; if (cb) cb(read(root), 'level'); });
   }
   function itemFromValue(val) { if (!val || val === '__loading' || val === '__none' || val === '__link') return {}; const i = val.indexOf(SEP); return (i >= 0) ? { id: val.slice(i + 1), provider: val.slice(0, i) } : { id: val }; }
 
-  return { shellHTML, populate, read, onChange, fillEfforts };
+  return { shellHTML, populate, read, choose, onChange, fillEfforts, fillOptions, optionValue: optValue, parseValue };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ModelPicker;

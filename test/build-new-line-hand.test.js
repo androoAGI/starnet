@@ -29,7 +29,7 @@ const between = (start, end) => {
   return src.slice(i, j);
 };
 const line1 = re => { const m = src.match(re); if (!m) throw new Error('build.js line moved: ' + re); return m[0] + '\n'; };
-const CODE = line1(/const CONNECT_TYPES = [^\n]+/) + line1(/const JUNCTION_TAG_TYPES = [^\n]+/) + line1(/const HAND_CFG_KEYS = [^\n]+/)
+const CODE = line1(/const isDisplay = [^\n]+/) + line1(/const CONNECT_TYPES = [^\n]+/) + line1(/const JUNCTION_TAG_TYPES = [^\n]+/) + line1(/const HAND_CFG_KEYS = [^\n]+/)
   + line1(/const WORKSTATION_TYPES = [^\n]+/) + line1(/const CAMERA_KEYS = [^\n]+/)
   + between('  function setHand(h, o) {', '  // THE HOTBAR: the conveyor pieces')        // setHand · toggleHand · startNewLine
   + between('  function paintHandKeys() {', '  function propTile(')
@@ -51,6 +51,7 @@ function rig() {
   };
   const ctx = {
     console, Math, Object, Array, String, Number, JSON, Map, Set, performance: { now: () => ctx.__now },
+    DisplayProp: require('../frontend/app/displayprop.js'),
     __now: 1000, station: s, root, tool: 'select', buildGroup: 'workflow', hand: null, touchArm: null, dropPick: null, dupe: null, paintTarget: 'deck',
     selectedPropId: null, groupIds: [], selBelts: null, propHoverMemo: null, propType: 'chair', propRot: 0, propMir: 0, deskOwner: null, flipPref: false, altLatched: false,
     hintEl: { classList: { toggle() {} }, set innerHTML(v) { hint.html = v; }, get innerHTML() { return hint.html; } },
@@ -109,6 +110,7 @@ const verbOf = h => { const m = /<span class="refit-hint-verb">([^<]*)<\/span>/.
   A.eq(r.ctx.hand, null, 'the hand empties once it lands (one INBOX per NEW LINE) — the next drag FROM it lays its belt');
   A.ok(!r.own.classList.contains('active'), '…the key goes dark');
   A.ok(r.said.some(m => m === 'OK INBOX PLACED · DRAG FROM IT TO LAY YOUR LINE'), 'the floor says what comes next where it landed: ' + JSON.stringify(r.said));
+  A.eq(r.ctx.tool, 'belt', '…and BELT is on, so that drag IS the belt (a drag in SELECT moves the INBOX — Andrew 2026-12-21)');
   const id = r.s.props().find(p => p.t === 'intake' && p.x === 36 && p.y === 20).id;
   A.ok(r.landed.includes(id), 'it lands with the placement drop (landProps on its id)');
   A.ok(r.s.canUndo() && r.s.undo().ok && !r.machines().includes('intake@36,20'), 'ONE undo takes it back');
@@ -147,6 +149,7 @@ const verbOf = h => { const m = /<span class="refit-hint-verb">([^<]*)<\/span>/.
   A.ok(!r.own.classList.contains('active'), '…which never lights BUILD YOUR OWN LINE');
   r.press(36, 20);
   A.ok(r.ctx.hand && r.ctx.hand.t === 'intake', '…and it stays in hand after a placement (PLACEMENT FLOW: furnish without re-picking)');
+  A.eq(r.ctx.tool, 'select', '…BELT is not armed by a plain placement');
   A.eq(r.machines().filter(m => !before.includes(m)), ['intake@36,20'], '…having placed one INBOX');
 }
 

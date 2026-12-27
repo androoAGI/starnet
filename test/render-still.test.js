@@ -60,8 +60,8 @@ var RENDER_FAULT_LIMIT = 30, reviewPerformance = { enabled: false, samples: [] }
 var scale = 2, panX = 0, panY = 0, cv = { width: 800, height: 600 }, T = 12;
 var agent = null, crew = [], camAnim = null, camLerp = null, camLock = null, geo = null, beltLiveSet = null;
 var convey = null, ghost = null, handoffBoxes = [], sendCrates = [], deskFlash = new Map(), dockFlashes = new Map();
-var pinFlourishAt = -1e9, firstShipPulse = null, awakeFrozen = false, arrivalScene = null, kindleArmed = false, kindleP = 0, floodAt = 0;
-var wakeDark = 0, wakeDarkTarget = 0, dawnAt = 0, sparkAt = 0, bornAt = 0, truthPulseAt = 0, wakeAt = 0, levelUpAt = 0;
+var pinFlourishAt = -1e9, firstShipPulse = null, awakeFrozen = false, arrivalScene = null, contactLight = null;
+var wakeDark = 0, wakeDarkTarget = 0, truthPulseAt = 0, wakeAt = 0, levelUpAt = 0;
 var cineHoldUntil = 0, cineWalkAt = -1e9, cineIdleMs = 120000, socialBeat = null, gathering = null;
 var FLASH_MS = 950, HANDOFF_GRACE_MS = 8000;
 var activity = 'idle', lastCursor = { wx: 0, wy: 0, t: -1e9 }, gatherGateUntil = -1e9, stationBusyAt = -1e9, gatherRollAt = -1e9;
@@ -802,10 +802,10 @@ A.ok(/const WAKE_API/.test(WAKE_SRC) && /function wakeOnCall\(api\)/.test(WAKE_S
 {
   // (a) frameReviewRoom: stationcommands.js frames what the builder built from a setTimeout (700 ms after the build) — the real
   // function, wrapped by the real wakeOnCall, cuts the camera on the next vsync; unwrapped (before the fix) it waited out a still tick
-  const extra = WAKE_SRC + '\n' + A.fnBody(code, 'function frameReviewRoom(id)') + '\n' + A.fnBody(code, 'function fitCamera()') + `
+  const extra = WAKE_SRC + '\n' + A.fnBody(code, 'function frameReviewRoom(id, memberIds)') + '\n' + A.fnBody(code, 'function fitCamera()') + `
 var MINZ = 0.5, MAXZ = 8, fitW = 0, fitH = 0, StationBake = { WALL: { up: 24, skirt: 6 } };
 function clampz(v, a, b) { return Math.max(a, Math.min(b, v)); }
-var station = { serialize: () => ({ rooms: { r1: { rects: [{ x1: 2, y1: 2, x2: 9, y2: 7 }] } } }) };
+var station = { serialize: () => ({ rooms: { r1: { rects: [{ x1: 2, y1: 2, x2: 9, y2: 7 }] }, r2: { rects: [{ x1: 10, y1: 2, x2: 39, y2: 7 }] } } }) };
 this.API = wakeOnCall({ frameReviewRoom }); this.rawFrameReviewRoom = frameReviewRoom;`;
   const run = (fn) => {
     const w = makeWorld(60, { extra }), b = body();
@@ -820,6 +820,12 @@ this.API = wakeOnCall({ frameReviewRoom }); this.rawFrameReviewRoom = frameRevie
     return { w, L, cut, moved: (c1.wake || 0) + (c1.camera || 0) - (c0.wake || 0) - (c0.camera || 0) };
   };
   const ok = run(w => w.sb.API.frameReviewRoom('r1'));
+  const display = ids => run(w => {
+    w.sb.RoomDisplays = { placing: () => true };
+    w.sb.API.frameReviewRoom('r1', ids);
+  });
+  const single = display(['r1']), joined = display(['r1', 'r2']);
+  A.ok(joined.cut && single.cut && joined.cut[1] < single.cut[1], 'placement camera includes the attached section on the first redraw');
   A.ok(ok.cut && Math.abs(ok.cut[0] - (ok.L + 1000 / 60)) < 0.01, "World.frameReviewRoom from a timer between still frames: the camera cut is drawn on the next vsync (+" + (ok.cut ? (ok.cut[0] - ok.L).toFixed(1) : '?') + ' ms)');
   A.ok(ok.moved >= 1 && ok.w.W.renderPace().mode === 'still', '...that frame is judged moving (' + ok.moved + '), and the new framing then goes still again');
   const raw = run(w => w.sb.rawFrameReviewRoom('r1'));
@@ -1068,13 +1074,9 @@ this.dock = dockArrival; this.deliver = onWorkitemDeliver; this.spawn = spawnAge
   flip('fx', "a SHIPPED pallet's newest crate popping in (drawPallet's 900 ms lift and glint)", () => { sb.palletPopAt = now - 850; });
   flip('fx', 'the awakening', () => { sb.awakeFrozen = true; }, () => { sb.awakeFrozen = false; });
   flip('fx', 'the arrival', () => { sb.arrivalScene = {}; }, () => { sb.arrivalScene = null; });
-  flip('fx', 'the kindling', () => { sb.kindleArmed = true; }, () => { sb.kindleArmed = false; });
-  flip('fx', 'the flood', () => { sb.floodAt = now; }, () => { sb.floodAt = 0; });
+  flip('fx', 'the interview field after landing', () => { sb.contactLight = { focus: 0 }; }, () => { sb.contactLight = null; });
   flip('fx', 'the dawn veil easing', () => { sb.wakeDark = 0.4; }, () => { sb.wakeDark = 0; });
-  flip('fx', 'the dawn bloom', () => { sb.dawnAt = now; });
-  flip('fx', 'the ignition spark', () => { sb.sparkAt = now; });
-  flip('fx', 'color-into-being', () => { sb.bornAt = now; });
-  flip('fx', 'a truth flare', () => { sb.truthPulseAt = now; });
+  flip('fx', 'the tail of the answer pulse', () => { sb.truthPulseAt = now - 1000; });
   flip('fx', "the hero's wake ripple", () => { sb.wakeAt = now; });
   flip('fx', "the hero's level surge", () => { sb.levelUpAt = now; });
   // ambient — none of these is motion
@@ -1111,6 +1113,8 @@ this.dock = dockArrival; this.deliver = onWorkitemDeliver; this.spawn = spawnAge
   };
   due("an idle body's next decision (idleUntil)", () => { mate.idleUntil = now + 700; }, now + 700, () => { mate.idleUntil = Infinity; });
   due('a glance cooldown ending (glanceCd)', () => { hero.glanceCd = now + 450; }, now + 450, () => { hero.glanceCd = Infinity; });
+  due('the next idle gesture starts', () => { mate._acting = { start: now + 150, end: now + 900 }; }, now + 150, () => { mate._acting = null; });
+  due('an idle gesture hands off to its next pose', () => { mate._acting = { start: now - 150, end: now + 300, next: { start: now + 450 } }; }, now + 300, () => { mate._acting = null; });
   due("a glance turning back", () => { hero.glance = { until: now + 380, dir: 'west' }; }, now + 380, () => { hero.glance = null; });
   due("a body's next fidget (nextFidget)", () => { mate.nextFidget = now + 640; }, now + 640, () => { mate.nextFidget = 0; });
   due("the hero at a prop: its fidget, not its lapsed glance cooldown", () => { hero.goal = 'use'; hero.glanceCd = 0; hero.nextFidget = now + 820; }, now + 820, () => { hero.goal = null; hero.glanceCd = Infinity; hero.nextFidget = 0; });
@@ -1363,6 +1367,7 @@ A.ok(/return wakeOnCall\(\{ init, rebake,/.test(code), 'the World API is returne
   const clocks = new Set(makeWorld(60).W.consts.BODY_CLOCKS);
   // tracked: the verdict must name it (RegExp over the verdict's source)
   const TRACKED = {
+    '_acting.end': /noteDue\(b\._acting\.end, now\)/,
     'glance.until': /b\.glance\.until/, 'say.until': /b\.say\.until/, 's.until': /b\.say\.until/, 'chatter.until': /b\.chatter\.until/,
     'ch.until': /noteDue\(ch\.until, now\)|b\.chatter\.until/, 'pl.until': /noteDue\(ch\.until, now\)[\s\S]*noteDue\(b\.mimic\.until, now\)/,
     'pl.endAt': /noteDue\(ch\.endAt, now\)/, 'pl.hardUntil': /noteDue\(ch\.hardUntil, now\)/, 'pl.repathAt': /ch\.repathAt > now[\s\S]*noteDue\(ch\.repathAt, now\)/,

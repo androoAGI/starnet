@@ -25,7 +25,7 @@
        .bak, else the save is refused with the named write failure;
      · that copy follows deletes (a forgotten session is cut out of it, ~restored copies and undo rows too) and goes 30 days
        after the new format has read back, so a deleted chat never outlives its delete there;
-     · sidecar/remote/host.js, UNCHANGED, still reads a packed history through the transcript. */
+     · sidecar/remote/host.js still reads a packed history through the transcript, and its list counts the packed rows. */
 'use strict';
 const A = require('./_assert.js');
 const assert = require('node:assert');
@@ -619,7 +619,7 @@ const historyOf = doc => doc.workstreams.find(w => w.id === SID).history;
   }
 
   // ================================================================================================================
-  // 7. sidecar/remote/host.js, UNCHANGED, still reads a packed history through the transcript
+  // 7. sidecar/remote/host.js still reads a packed history through the transcript, and counts it
   // ================================================================================================================
   {
     const crypto = require('node:crypto');
@@ -642,10 +642,10 @@ const historyOf = doc => doc.workstreams.find(w => w.id === SID).history;
       A.eq(turns.map(t => t.rowId), [1, 2, 3, 4, 5, 6], 'host.js (' + label + '): the phone reads every turn through the transcript, in order, none twice');
       A.ok(!JSON.stringify(turns).includes('$ref') && turns.every(t => typeof t.content === 'string' && t.content), 'host.js (' + label + '): a packed element is not drawn as a message');
       const list = await host.threads({ limit: 10 });
+      // hold 0.17.0 item 8: a packed element used to count as one message (or none), so a long chat read "1" in the phone's list
+      A.eq(list[0] && list[0].turns, 6, 'host.js (' + label + '): the list counts every packed row');
       A.ok(list.length === 1 && list[0].streamId === SID, 'host.js (' + label + '): the session is still listed (' + JSON.stringify(list.map(x => [x.streamId, x.turns])) + ')');
     }
-    const src = fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'remote', 'host.js'), 'utf8');
-    A.ok(!/historyref|HistoryRef|\$ref/.test(src), 'sidecar/remote/host.js is untouched by the packed history (it holds no knowledge of it: what it does with one is the isProse filter)');
   }
 
   // ================================================================================================================

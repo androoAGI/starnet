@@ -1,9 +1,11 @@
 /* sidecar/routes/hooks-plugins.js — Shell hooks and in-process/isolated plugins lifecycle routes. */
 'use strict';
+const { json: _defaultRespondJson } = require('../respond.js');
 
 const deskProofMod = require('../deskproof.js');
 
 function makeHooksPluginsRoutes(deps) {
+  const respondJson = (deps && deps.respondJson) || _defaultRespondJson;
   const {
     readBody, failNote, deskGate,
     hookSpine, shellHooks, getHooksInstalled, HOOKS_FILE,
@@ -12,7 +14,7 @@ function makeHooksPluginsRoutes(deps) {
   } = deps;
 
   async function handleHooksCreate(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
@@ -28,7 +30,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handleHooksDelete(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
@@ -42,7 +44,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handlePluginsCreate(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
@@ -54,7 +56,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handlePluginsDelete(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
@@ -67,7 +69,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handleHooksRevoke(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
@@ -82,7 +84,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handlePluginsRevoke(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
@@ -96,7 +98,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handlePluginsList(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let found = { plugins: [], errors: [] };
     try { found = await pluginLoader.discover(); } catch (e) { failNote('plugins.list.discover', e); }
     let pending = [];
@@ -118,7 +120,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handlePluginsStore(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 512 << 10, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
@@ -133,7 +135,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handlePluginsCall(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 512 << 10, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
@@ -148,7 +150,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handlePluginsAllow(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }
@@ -169,7 +171,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handleHooksList(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let cfg = { hooks: [], errors: [] };
     try { cfg = await shellHooks.load(); } catch (e) { failNote('hooks.list.load', e); }
     let pending = [];
@@ -186,7 +188,7 @@ function makeHooksPluginsRoutes(deps) {
   }
 
   async function handleHooksAllow(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, 1 << 16, res)); }
     catch (e) { if (res.headersSent) return; res.writeHead(400); return res.end('bad json'); }

@@ -139,6 +139,18 @@
       'unless its receipt names a location inside it.';
   }
 
+  /* The MISSING anchor: the folder is still trusted, and it was deleted or moved. projectScopeLine alone told the agent to work
+     there: a file it wrote made the folder again, and a command could not start in it. One sentence for a chat and a group. */
+  function projectMissingLine(root, who) {
+    return '\n\nPROJECT FOLDER MISSING: ' + (who || 'this session is anchored to ') + String(root).replace(/[\r\n]+/g, ' ').slice(0, 1024) + ', but that folder no longer exists on this ' +
+      'computer, so a RELATIVE file path writes to your private workspace. Do not make the folder again yourself. Never report a file as saved in ' +
+      'it. If the work needs the project, say so and ask the Commander to put the folder back, or to add its new place under PROJECTS.';
+  }
+  // proven gone (or not a folder any more). A drive that does not answer before `wait` ends is not called gone.
+  function folderMissing(root, stat, wait) {
+    return Promise.race([stat(root).then(s => !s.isDirectory(), e => !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR')), wait(1500).then(() => false)]);
+  }
+
   /* The FOLDERLESS workflow (#60/#81 follow-up). A conveyor line's folder comes ONLY from its INBOX's WORKING FOLDER
      chip; trusting a folder under PROJECTS does not attach it to a line. So a stage told "save to project/reports/x.md"
      wrote it into its private workspace and reported the relative path as if it were the project. This line says
@@ -280,5 +292,5 @@
     return { load };
   }
 
-  return { makeProjectBless, projectScopeLine, projectLapsedLine, workflowNoFolderLine, workflowPrivateFilesNote, withoutHostNotes, lineStageTeam, makeProjectInstructions, _internals: { INSTRUCTION_FILES } };
+  return { makeProjectBless, projectScopeLine, projectLapsedLine, projectMissingLine, folderMissing, workflowNoFolderLine, workflowPrivateFilesNote, withoutHostNotes, lineStageTeam, makeProjectInstructions, _internals: { INSTRUCTION_FILES } };
 });

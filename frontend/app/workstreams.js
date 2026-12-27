@@ -212,10 +212,25 @@
   // The history one record is saved with. A session whose rows are not all here: its packed form, verbatim, followed by the rows pushed
   // since. A session whose rows are all here: HistoryRef.pack over the seals (the very record when nothing packs, so a page that has read
   // nothing saves exactly the live records). A group chat's rows are the backend's own copy and carry no transcript row ids: never packed.
+  /* A LONG GROUP IS SAVED WITH ITS NEWEST MESSAGES. The station has the whole group and gives it back when the chat is opened (group-chat.js
+     adopt); the browser has room for about 5 MB of everything. The row in front says that there are more, as in a long chat. */
+  const GROUP_KEPT = 250000, groupSaves = new WeakMap();
+  function groupRecord(w) {
+    const h = w.history;
+    if (!Array.isArray(h) || !h.length) return w;
+    let kept = groupSaves.get(h);
+    if (!kept || kept.of !== h.length) {
+      let from = h.length;
+      for (let room = GROUP_KEPT; from > 0; from--) if ((room -= String((h[from - 1] || {}).content || '').length + 200) < 0) break;
+      groupSaves.set(h, kept = { of: h.length, rows: from ? [{ role: 'system', truncated: true, content: '… earlier messages are stored on the station' }].concat(h.slice(from)) : h });
+    }
+    return kept.rows === h ? w : Object.assign({}, w, { history: kept.rows });
+  }
   function persistedRecord(w) {
     if (w.historyRef) return Object.assign({}, w, { history: composedHistory(w) });
+    if (w.conversationMode === 'group') return groupRecord(w);
     const h = w.history;
-    if (!seals.size || !HistoryRef || !HistoryRef.pack || w.conversationMode === 'group' || !Array.isArray(h) || !h.length) return w;   // (and a stream the rows route cannot name has no seal: sealTurns)
+    if (!seals.size || !HistoryRef || !HistoryRef.pack || !Array.isArray(h) || !h.length) return w;   // (and a stream the rows route cannot name has no seal: sealTurns)
     const packed = HistoryRef.pack(h, { streamId: w.id, seal: sealOf });
     return packed.length === h.length && packed.every((el, i) => el === h[i]) ? w : Object.assign({}, w, { history: packed });
   }
@@ -316,6 +331,13 @@
     // THE QUEST THIS SESSION WAS OPENED FOR (the quest log's hand-off, stationui.js questOpenSession): a stored id, never a
     // title match. Present only on a quest's own session, so every other record is saved exactly as before.
     if (opts.questId) w.questId = clamp(opts.questId, 80);
+    if (opts.draft && typeof opts.draft === 'object') w.draft = opts.draft;   // what you had not sent (composer.js owns the shape, see watchUnsent); only while there is something
+    // Only the label is compact. First Start must use the full text, including newlines.
+    // Preserve old cards as-is. A legacy 80-character title may have lost its ending.
+    if (w.kind === 'task') {
+      if (typeof opts.taskText === 'string') w.taskText = opts.taskText;
+      else if (opts.title && String(opts.title).length !== 80) setTaskText(w, String(opts.title));
+    }
     if (packed) setPacked(w, opts.history.slice());   // the saved history, verbatim: w.history above holds only its inline rows
     return w;
   }
@@ -375,7 +397,7 @@
 
   // the persisted slice — App.persist() serializes this alongside { agent, usage }. The live records, except a session whose rows are not all here
   // (see the header): that one is handed out as a copy carrying its packed form, so a session nobody opened is written back as it was read.
-  function serialize() { return { workstreams: persistedList(), activeId, generalId, sessionUndo: undoCheckpoint, deletedIds: tombs, forgetIds: forgets }; }
+  function serialize() { fileDrafts(); return { workstreams: persistedList(), activeId, generalId, sessionUndo: undoCheckpoint, deletedIds: tombs, forgetIds: forgets }; }
   function all() { return ws; }
 
   // ---------- selection ----------
@@ -383,7 +405,7 @@
   function get(id) { return find(id); }
   function getActiveId() { return activeId; }
   function getGeneralId() { return generalId; }
-  function switchTo(id) { const w = find(id); if (w) { activeId = id; w.lastReadAt = now(); } return w; }
+  function switchTo(id) { const w = find(id); if (w) { if (activeId !== id) leaving(); activeId = id; w.lastReadAt = now(); } return w; }
   // opening a stream reads it; new activity on the OPEN stream is read as it lands (touch/appendRun sync below).
   function markRead(id) { const w = find(id); if (!w) return false; w.lastReadAt = now(); return true; }
   function isUnread(w) {
@@ -402,7 +424,7 @@
   function homeOf(id) { const w = find(id); return w && isHidden(w) ? w.parentStreamId : id; }
   /* THE NAME A SESSION IS SHOWN BY (rc walk 2026-10-13: the rail read "General" twice). Only the General home is "General";
      any other session without a title yet — a +NEW session nothing was sent in, a session made for an agent — is a
-     "New session" until its first message names it (autoTitle). One word everywhere a session is named.
+     "New chat" until its first message names it (autoTitle). One word everywhere a session is named.
      A delivery session ('workshop-<runId>') was stored as "⚒ <title>" until 10-27: that fallback-font hammer pushed its
      name off the rail's title column (Andrew: "misaligned"), so the name is the title alone, everywhere. */
   const BUILD_MARK = /^\s*⚒\s*/;
@@ -410,7 +432,11 @@
     w = (w && w.id) ? w : find(w);
     if (!w) return '';
     const t = w.title && String(w.id).indexOf('workshop-') === 0 ? w.title.replace(BUILD_MARK, '') : w.title;
-    return t || (w.id === generalId ? 'General' : 'New session');
+    // a schedule's run that 0.16 and older saved without the schedule's name was titled "Routine"; a name somebody gave stays
+    if (t === 'Routine' && w.titleAuto !== false && String(w.id).indexOf('cron-') === 0) return 'Schedule';
+    // a group nobody named ('Group chat' is the station's placeholder, group-sessions.js create) goes by its members: ATLAS, RHEA +1
+    if (w.conversationMode === 'group' && (!t || t === 'Group chat') && typeof GroupChat !== 'undefined' && GroupChat.namesOf) return GroupChat.namesOf(w) || t || 'Group chat';
+    return t || (w.id === generalId ? 'General' : 'New chat');
   }
 
   // display order: pinned first, then most-recently-active; archived hidden unless asked; delegated workers'
@@ -423,15 +449,30 @@
   }
 
   // ---------- create / mutate ----------
-  // start a new (untitled) workstream and make it active; it auto-titles on its first message.
+  // Match the chat transport limit. A short chat label is never used to rebuild a new task.
+  const TASK_MAX = 100000;
+  function setTaskText(w, text) {
+    w.taskText = text;
+    const label = text.replace(/\s+/g, ' ').trim();
+    w.title = label.length > 80 ? label.slice(0, 79).replace(/[\ud800-\udbff]$/, '') + '…' : label;
+  }
+  function editTask(id, value) {
+    const w = find(id), text = String(value || '').trim();
+    if (!w || w.kind !== 'task' || !text || text.length > TASK_MAX || hasUserTurn(w)) return false;
+    setTaskText(w, text);
+    w.titleAuto = false;
+    return true;
+  }
   function create(title, opts) {
     opts = opts || {};
+    if (opts.kind === 'task' && String(title || '').length > TASK_MAX) return null;
     // create() always mints a 'todo' record, so make()'s lane-inference would read it as a task — pass an
     // EXPLICIT kind so a freshly-created stream is 'chat' UNLESS the caller is a board directive (kind:'task').
-    const w = make({ title: title || null, lane: 'todo', agentId: opts.agentId, kind: opts.kind === 'task' ? 'task' : 'chat', projectRoot: opts.projectRoot, questId: opts.questId });   // summon binds a stream to its NEW agent
+    const w = make({ title: title || null, lane: 'todo', agentId: opts.agentId, roomId: opts.roomId, kind: opts.kind === 'task' ? 'task' : 'chat', projectRoot: opts.projectRoot, questId: opts.questId });   // summon binds a stream to its NEW agent
+    if (w.kind === 'task' && title) setTaskText(w, String(title));   // only create() can vouch for a new 80-character instruction
     if (w.projectRoot) w.projectRootAt = w.createdAt;   // born in the project: every turn of it ran with the root
     ws.push(w);
-    if (opts.activate !== false) activeId = w.id;   // board "add" passes {activate:false} so it won't hijack the active chat
+    if (opts.activate !== false) { leaving(); activeId = w.id; }   // board "add" passes {activate:false} so it won't hijack the active chat
     return w;
   }
   // The +NEW session seam. An untouched active chat is already the blank line the Commander
@@ -441,20 +482,21 @@
   // stored project root; entering another project must never silently re-anchor a session.
   function startSession(opts) {
     opts = opts || {};
-    const cur = active();
+    const cur = active(), blank = w => isUntouched(w, opts.roomId || null) && !hasUnsent(w);
     const scoped = Object.prototype.hasOwnProperty.call(opts, 'projectRoot');
     const wantedRoot = scoped && opts.projectRoot != null ? String(opts.projectRoot) : null;
+    const room = opts.roomId || null;
     const sameScope = !scoped || ((cur && cur.projectRoot) || null) === wantedRoot;
-    if (opts.reuseActive !== false && isUntouched(cur) && sameScope) return cur;
+    if (opts.reuseActive !== false && blank(cur) && sameScope && (!room || (cur.id !== generalId && cur.agentId === opts.agentId))) return cur;
     /* …and an untouched blank already in the rail, just not the open one, is the same blank line (org live walk 10-14:
-       +NEW from another session minted a SECOND empty 'New session' row beside it). Same untouched test, same scope rule
+       +NEW from another session minted a SECOND empty 'New chat' row beside it). Same untouched test, same scope rule
        — scoped: the exact stored root; unscoped (+NEW on the sessions rail): an unanchored blank only. Never the General
-       home (its own row, not a 'New session'), a worker's hidden thread or an automation's session. The newest wins and
+       home (its own row, not a 'New chat'), a worker's hidden thread or an automation's session. The newest wins and
        is focused here, exactly as create() focuses a fresh one (activate:false leaves the focus to the caller). */
     if (opts.reuseActive !== false) {
-      const blank = ws.filter(w => w !== cur && w.id !== generalId && !w.worker && !w.parentStreamId && !w.automation
-        && isUntouched(w) && ((w.projectRoot || null) === wantedRoot) && (!opts.agentId || (w.agentId || 'agent') === opts.agentId)).pop();
-      if (blank) { if (opts.activate !== false) switchTo(blank.id); return blank; }
+      const free = ws.filter(w => w !== cur && w.id !== generalId && !w.worker && !w.parentStreamId && !w.automation
+        && blank(w) && ((w.projectRoot || null) === wantedRoot) && (!opts.agentId || (w.agentId || 'agent') === opts.agentId)).pop();
+      if (free) { if (opts.activate !== false) switchTo(free.id); return free; }
     }
     return create(null, opts);
   }
@@ -462,15 +504,22 @@
   // title / pin / room / goal loop / task-card kind someone gave it. The ONE blank test every "reuse the open session
   // instead of minting a row" seam shares (+NEW above, COMMS starter ideas in chat.js), so a titled task card or a
   // pinned empty session is never taken over by a different conversation.
-  function isUntouched(w) {
+  function isUntouched(w, room) {
     const c = (w && w.cost) || {};
     return !!w && w.conversationMode !== 'group' && !w.archived && w.kind === 'chat' && w.title == null
-      && w.titleAuto !== false && !w.pinned && w.roomId == null && !w.goalLoop
+      && w.titleAuto !== false && !w.pinned && (w.roomId || null) === (room || null) && !w.goalLoop
       && (!w.history || w.history.length === 0) && !w.historyRef   // rows named by a packed history are messages the page has not read yet, not a blank
       && (!w.runIds || w.runIds.length === 0)
       && (!w.deliverables || w.deliverables.length === 0)
       && !(+c.tokens || +c.usd || +c.calls);
   }
+  // …and a chat that holds something of yours not sent yet (words, files) is not a free one either, however untouched its record is: it keeps
+  // its agent, and nothing clears it away. What the message box holds is composer.js's to know; it tells this store, and puts it on the
+  // records (`draft`) each time they are saved. Until COMMS is open, what was saved is all there is.
+  // …and it is told (leaving) right before another chat becomes the open one, while everything on the page still belongs to this one.
+  let unsent = id => !!(find(id) || {}).draft, fileDrafts = () => {}, leaving = () => {};
+  function watchUnsent(fn, file, leave) { unsent = fn; fileDrafts = file; leaving = leave || (() => {}); }
+  function hasUnsent(w) { return !!w && unsent(w.id); }
   // ADOPT a workstream with a CALLER-CHOSEN id (idempotent): if one already exists with opts.id it is
   // keeps its content and adopts only missing thread metadata; otherwise a new record is minted WITHOUT stealing the active
   // stream (never sets activeId — the caller decides whether to focus it). This is the seam the autosessions
@@ -508,7 +557,14 @@
   function isDeleted(id) { return !!id && tombs.indexOf(String(id)) >= 0; }
 
   // a MANUAL rename: locks the title (titleAuto=false) so the auto-summary upgrade never overwrites it.
-  function rename(id, title) { const w = find(id); if (!w) return false; w.title = title ? clamp(title, 80) : null; w.titleAuto = false; return true; }
+  function rename(id, title) {
+    const w = find(id);
+    if (!w) return false;
+    if (w.kind === 'task' && !w.taskText && w.title && !hasUserTurn(w)) return false;
+    w.title = title ? clamp(title, 80) : null;
+    w.titleAuto = false;
+    return true;
+  }
   // bind this stream to an agent (the multi-agent summon seam). The id must match the backend's agentId
   // grammar (^[A-Za-z0-9_-]{1,40}$) — an invalid id is rejected so a stream can never route to a bad path.
   function setAgent(id, agentId) {
@@ -548,6 +604,7 @@
   function archive(id, val) {
     if (id === generalId) return false;
     const w = find(id); if (!w) return false;
+    if (val !== false && activeId === id) leaving();
     w.archived = val !== false;
     if (w.archived && activeId === id) activeId = generalId;
     return true;
@@ -630,7 +687,7 @@
     return !!kind && kind !== 'stopped' && kind !== 'succeeded';
   }
   function isRoutineReceipt(w) {
-    if (!w || typeof w.id !== 'string' || w.id.indexOf(CRON_PREFIX) !== 0 || w.id === generalId || w.id === activeId) return false;
+    if (!w || typeof w.id !== 'string' || w.id.indexOf(CRON_PREFIX) !== 0 || w.id === generalId || w.id === activeId || hasUnsent(w)) return false;
     const auto = automationOf(w);
     if (!auto || auto.kind !== 'routine') return false;
     if (w.pinned || w.titleAuto === false || w.lane === 'shipped' || w.projectRoot || w.worker === true || w.parentStreamId) return false;
@@ -952,25 +1009,69 @@
     return { streamId: w.id, runIds: [...runIds], rowIds: [...rowIds].sort((a, b) => a - b), complete: !w.historyRef };
   }
 
-  const SECRET_RES = [
-    /\bsk-[A-Za-z0-9_-]{16,}\b/g,
-    /\b(?:xox[baprs]-|ghp_|gho_|github_pat_)[A-Za-z0-9_-]{10,}\b/g,
-    /\bBearer\s+[A-Za-z0-9._-]{16,}\b/gi,
-    /\b[A-Fa-f0-9]{32,}\b/g
+  /* KEY_RES: the shapes that name a key, every one the station hides in what it writes down (sidecar/context.js SECRET_PATTERNS;
+     test/composer-draft-keys.test.js holds the two together). A bracketed start is not part of the key. They run at every pause in
+     typing: what can repeat has a limit. A key with no such start (a plain row of letters and digits) cannot be told from a commit id
+     or an order number, and stays: nothing on screen or in the notes may promise that EVERY key is left out. SECRET_RES: what an export and a search preview hide, any long hex too; in a draft that is a
+     commit id or a checksum, ordinary text. */
+  const KEY_RES = [
+    /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z]+ )?PRIVATE KEY-----/g,
+    /\bsk-(?:(?:or-v1|ant)-[A-Za-z0-9_-]{8,}|[A-Za-z0-9_-]{16,})/g,
+    /\b(?:xox[abeprs]-|gh[pousr]_|github_pat_|xapp-\d-|syt_)[A-Za-z0-9_-]{10,}/g,
+    /\b(?:[rs]k_(?:live|test)_[A-Za-z0-9]{16,}|(?:gsk_|xai-|pplx-|ntn_|lin_api_|hf_)[A-Za-z0-9]{20,}|(?:glpat-|whk_|ya29\.)[A-Za-z0-9_-]{20,})/g,
+    /\b(?:AIza[A-Za-z0-9_-]{35}|1\/\/0[A-Za-z0-9_-]{30,}|(?:AKIA|ASIA|AGPA|AIDA|AROA|AIPA|ANPA|ANVA)[0-9A-Z]{16}\b|AC[a-f0-9]{32}\b)/g,   // Google, AWS, Twilio
+    /\b(?:sk_[a-f0-9]{40,}|shp(?:at|ca|pa|ss)_[A-Fa-f0-9]{32}|fc-[a-f0-9]{32}|pat[A-Za-z0-9]{14}\.[a-f0-9]{64}|jina_[A-Za-z0-9_-]{40,})\b/g,   // ElevenLabs, Shopify, Firecrawl, Airtable, Jina: services on the API KEYS page
+    /\bSG\.[A-Za-z0-9_-]{16,200}\.[A-Za-z0-9_-]{16,}/g,
+    /\b(?:\d{8,10}:[A-Za-z0-9_-]{30,}|[MNO][A-Za-z0-9_-]{23,27}\.[A-Za-z0-9_-]{6}\.[A-Za-z0-9_-]{27,40})/g,   // Telegram and Discord bots
+    /\beyJ[A-Za-z0-9_-]{8,2000}\.eyJ[A-Za-z0-9_-]{8,8000}\.[A-Za-z0-9_-]{8,}/g,   // a JWT
+    /\b(Bearer\s+)(?:[A-Za-z0-9._-]{16,}|(?=[A-Za-z._-]{0,15}\d)[A-Za-z0-9._-]{12,})/gi,
+    /\b([a-z][a-z0-9+.-]{0,20}:\/\/[^\s:\/?#@]{0,200}:)[^\s\/?#"\\]{1,400}(?=@)/gi,   // the password in a link
+    /\b((?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|private[_-]?key|secret[_-]?key|bot[_-]?token|webhook[_-]?secret|password|passwd|authorization)["']?\s{0,20}[=:]\s{0,20}["']?(?:(?:bearer|basic|token|bot)\s{1,20})?)(?=[^\s&,;"']{0,400}\d)[^\s&,;"']{4,}/gi
   ];
+  const SECRET_RES = KEY_RES.concat(/\b[A-Fa-f0-9]{32,}\b/g);
+  // put(all, key) -> what stands in the key's place
+  const cutOut = (text, res, put) => res.reduce((t, re) => t.replace(re, (all, start) => (typeof start === 'string' ? start + put(all, all.slice(start.length)) : put(all, all))), String(text == null ? '' : text));
+  /* a draft for the save: only the key is left out, and it says so. A key has digits in it (a link's password needs none), or is one row
+     of letters no word is as long as; words with dashes between them (sk-learn-how-to-use-it) are neither, and stay */
+  const KEY_GONE = '[key not saved, paste it again]';
+  function cutKeys(text) {
+    return cutOut(text, KEY_RES, (all, key) => /\d|:\/\/|[a-z]{24}/i.test(all) ? KEY_GONE : key);
+  }
   function scrubSecrets(s) {
-    let out = String(s == null ? '' : s);
-    for (const re of SECRET_RES) out = out.replace(re, '[redacted]');
-    return out;
+    return cutOut(s, SECRET_RES, () => '[redacted]');
   }
   // the exported file's heading / name and the search title are the name the rail shows (titleOf): an untitled
-  // session exports as "New session", never as a second "General"
-  function safeTitle(w) { return scrubSecrets(titleOf(w) || 'New session'); }
+  // session exports as "New chat", never as a second "General"
+  function safeTitle(w) { return scrubSecrets(titleOf(w) || 'New chat'); }
 
+  /* THE WHOLE CHAT, FOR ITS EXPORT (0.17 sweep B9). GET /api/transcript answers at most 500 rows, whatever limit is asked: the
+     newest are read first, then the ones before them page by page (?after=<rowId>, oldest first) until the two meet.
+     -> { rows, partial }, partial = there are rows before these that could not be read (the file says so); null = the station
+     holds nothing of this chat. `get` is the page's own reader (Harness.api.get); a first read that fails throws. */
+  const EXPORT_PAGE = 500;
+  async function readForExport(w, get) {
+    const url = '/api/transcript?agent=' + encodeURIComponent(w.agentId || 'agent') + '&stream=' + encodeURIComponent(w.id) + '&limit=' + EXPORT_PAGE;
+    const newest = (await get(url) || {}).turns;
+    if (!Array.isArray(newest) || !newest.length) return null;
+    const first = Math.min(...newest.map(m => Number(m && m.rowId) || Infinity)), older = [];
+    let met = false, answered = false;
+    try {
+      for (let after = 0; first !== Infinity;) {
+        const page = await get(url + '&after=' + after), at = page && page.cursor;
+        if (!at || !Array.isArray(page.turns)) break;   // a station from before the cursor read
+        answered = true;
+        for (const m of page.turns) if (Number(m.rowId) < first) older.push(m);
+        if (at.last >= first) { met = true; break; }
+        if (!at.more || !(at.last > after)) break;
+        after = at.last;
+      }
+    } catch (_) { /* what was read is not all of it: said in the file, below */ }
+    return met ? { rows: older.concat(newest), partial: false } : { rows: newest, partial: answered || newest.length >= EXPORT_PAGE };
+  }
   function exportConversation(id, format, opts) {
     const w = find(id); if (!w) return null;
-    if (w.historyRef) return null;   // never a file made of the rows the page happens to hold: the caller reads the rest back first (chat.js hydrateHistory)
     opts = opts || {};
+    if (w.historyRef && !Array.isArray(opts.rows)) return null;   // never a file made of the rows the page happens to hold: the caller reads the rest back first (chat.js hydrateHistory)
     const title = safeTitle(w);
     // a goal step keeps its record (role + the prompt the model received) and is NAMED as one: the readable export writes it
     // as the station's line, never under "## Commander" (org P29-sys wiring)
@@ -984,17 +1085,19 @@
       const out = { role: m.role, content: scrubSecrets(m.content) };
       const step = goalStepOf(m);
       if (step != null) out.goalStep = scrubSecrets(step);
+      if (m.speaker) out.speaker = scrubSecrets(m.speaker);   // a group's rows name who said each one (GroupChat.exportBundle)
       return out;
     });
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'general';
     if (format === 'json') {
-      const doc = { schema: 'starnet.conversation', version: 1, exportedAt: opts.exportedAt != null ? opts.exportedAt : now(), title, messages, secretsIncluded: false };
+      const doc = { schema: 'starnet.conversation', version: 1, exportedAt: opts.exportedAt != null ? opts.exportedAt : now(), title, messages, secretsIncluded: false, ...(opts.partial ? { complete: false } : {}) };
       return { format: 'json', mime: 'application/json', filename: 'starnet-' + slug + '.json', text: JSON.stringify(doc, null, 2), doc };
     }
     const lines = ['# ' + title, '', '_Exported from StarNet. Hidden/system data and obvious credentials are excluded._', ''];
+    if (opts.partial) lines.push('_' + (opts.note || 'This file holds the last ' + messages.length + ' messages of this chat. The ones before them could not be read.') + '_', '');   // note: a group that was made of the newest messages of a chat says so itself
     for (const m of messages) {
       if (m.goalStep != null) { lines.push('## Station', '', 'Goal step: ' + m.goalStep, ''); continue; }
-      lines.push('## ' + (m.role === 'user' ? 'Commander' : 'Agent'), '', m.content, '');
+      lines.push('## ' + (m.role === 'user' ? 'Commander' : m.speaker || 'Agent'), '', m.content, '');
     }
     return { format: 'markdown', mime: 'text/markdown', filename: 'starnet-' + slug + '.md', text: lines.join('\n') };
   }
@@ -1098,6 +1201,22 @@
   }
 
   // ---------- search (title + visible message bodies; client-side, localStorage scale) ----------
+  // Packed messages may still yield more hits. A worker's hit belongs to its parent conversation.
+  function searchIncomplete(inScope) {
+    return ws.some(w => w.historyRef && inScope(isHidden(w) ? find(w.parentStreamId) : w));
+  }
+  // …and a long chat is searched as far as this page holds it: a word said before its first row here is not found (0.17.0 review, F10)
+  function searchCut(inScope) {
+    return ws.some(w => Array.isArray(w.history) && w.history.some(m => m && m.truncated) && inScope(isHidden(w) ? find(w.parentStreamId) : w));
+  }
+  // What a chat draws of a message (chat.js renderHistory): the station's own text under your role is never found (0.17 list: a search hit
+  // the instructions StarNet hands from step to step), a goal step stands for its goal, a typed message for what was typed.
+  function shownText(m) {
+    if (m.role !== 'user') return m.content;
+    const T = typeof TurnMerge !== 'undefined' ? TurnMerge : typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./turnmerge.js') : null;
+    if (T && T.stationSent && T.stationSent(m)) return '';
+    return !m.from && goalStepOf(m) != null ? userWordsOf(m) : m.typed != null ? String(m.typed) : m.content;
+  }
   function search(q) {
     q = String(q || '').trim().toLowerCase();
     if (!q) return [];
@@ -1106,23 +1225,31 @@
       // a delegated worker's words are found, but the hit is its CONVERSATION (workerId says whose work it is)
       const hidden = isHidden(w);
       const title = safeTitle(w), ti = title.toLowerCase().indexOf(q);
-      if (!hidden && ti >= 0) { if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title: w.title, snippet: 'title match', match: 'title' }); } continue; }
+      if (!hidden && ti >= 0) { if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title, snippet: 'in the title', match: 'title' }); } continue; }
+      // a worker's thread is named after what it was asked, the words on its card: they find the conversation that asked
+      if (hidden && ti >= 0) { const home = find(w.parentStreamId); if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: safeTitle(home), snippet: title, match: 'delegated', workerId: w.id }); } continue; }
       for (const m of visibleMessages(w)) {
         // Most queries do not occur in most turns. Check the raw text first so a miss does not pay
         // for every credential-redaction regex across the whole session archive. A raw candidate is
         // still scrubbed and checked again before it can become a hit: text inside a secret remains
         // unsearchable and snippets remain safe.
         const raw = m.content, rawIndex = raw.toLowerCase().indexOf(q); if (rawIndex < 0) continue;
-        const body = scrubSecrets(raw), i = body.toLowerCase().indexOf(q); if (i < 0) continue;
-        const start = Math.max(0, i - 20), snippet = body.slice(start, start + 60).replace(/\s+/g, ' ').trim();
+        const body = scrubSecrets(shownText(m)), i = body.toLowerCase().indexOf(q); if (i < 0) continue;
+        // Clip only the scrubbed text. Prefer whole words on either side of the hit.
+        let start = Math.max(0, i - 28), end = Math.min(body.length, i + Math.min(q.length, 64) + 48);
+        while (start > 0 && start < i && !/\s/.test(body[start - 1])) start++;
+        while (end < body.length && end > i + q.length && !/\s/.test(body[end])) end--;
+        const snippet = (start ? '…' : '') + body.slice(start, end).replace(/\*\*|`+/g, '').replace(/\s+/g, ' ').trim() + (end < body.length ? '…' : '');   // a glance line, not a page: no bold or code marks
         if (hidden) {
           const home = find(w.parentStreamId);
-          if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: home.title, snippet, match: 'delegated', workerId: w.id }); }
-        } else if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title: w.title, snippet, match: 'transcript' }); }
+          if (!seen.has(home.id)) { seen.add(home.id); out.push({ id: home.id, title: safeTitle(home), snippet, match: 'delegated', workerId: w.id }); }
+        } else if (!seen.has(w.id)) { seen.add(w.id); out.push({ id: w.id, title, snippet, match: 'transcript' }); }
         break;
       }
     }
-    return out;
+    // the chat with that NAME comes first (the exact name before one that only holds it), then the chats that say it; each group keeps the list's order
+    const rank = h => h.match !== 'title' ? 2 : h.title.toLowerCase() === q ? 0 : 1;
+    return out.sort((a, b) => rank(a) - rank(b));
   }
 
   // ---------- migrations / imports (pure; save.js + stationui.js delegate here) ----------
@@ -1174,7 +1301,7 @@
     const opts = options || {}, expanded = new Set(opts.expanded || []), urgent = new Set(opts.urgent || []);
     const groups = new Map(), result = [];
     for (const w of rows) {
-      const auto = automationOf(w), keep = w.id === opts.activeId || w.pinned || w.lastRunOk === false || urgent.has(w.id);
+      const auto = automationOf(w), held = w.id === opts.activeId || w.pinned || urgent.has(w.id), keep = held || w.lastRunOk === false;
       // AUTOMATED means automation only. Pending responses remain reachable through session attention.
       if (opts.view === 'automated' && !auto) continue;
       if (!auto || !auto.id) {
@@ -1188,10 +1315,13 @@
         groups.set(key, group); result.push(group);
       }
       group.rows.push(w);
-      if (keep) group.visible.push(w);
+      if (held) group.visible.push(w);
     }
     groups.forEach(group => {
-      const latest = group.rows.reduce((a, b) => (+b.lastActiveAt || 0) > (+a.lastActiveAt || 0) ? b : a);
+      const newest = (a, b) => (+b.lastActiveAt || 0) > (+a.lastActiveAt || 0) ? b : a, latest = group.rows.reduce(newest);
+      // Failed runs of one schedule read as one row, the newest of them: four stood under each other and its "4 runs" key folded nothing (12-24)
+      const failures = group.rows.filter(w => w.lastRunOk === false);
+      if (failures.length) group.visible.push(failures.reduce(newest));
       const included = opts.view !== 'conversations' || group.visible.length > 0;
       group.visible = included ? group.rows.filter(w => expanded.has(group.key) || (opts.view !== 'conversations' && w === latest) || group.visible.includes(w)) : [];
     });
@@ -1229,10 +1359,10 @@
   }
 
   return {
-    init, reset, serialize, all, list, search, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
-    exportConversation, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
+    init, reset, serialize, all, list, search, searchIncomplete, searchCut, setConnectorHandoff, connectorHandoff, automationOf, railGroups,
+    exportConversation, readForExport, clearConversation, attachmentRefs, attachmentInUse, runIdsOf,
     previewArchive, archivePreview, canUndo, undoLast,
-    create, startSession, isUntouched, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
+    create, editTask, TASK_MAX, startSession, isUntouched, watchUnsent, hasUnsent, cutKeys, KEY_GONE, adopt, get, active, activeId: getActiveId, generalId: getGeneralId, isHidden, homeOf, titleOf,
     switch: switchTo, rename, setAgent, setLane, setProjectRoot, pin, archive, del, drop, removeByAgent, isDeleted, touch, markUnread, markRead, unread: isUnread,
     pruneRoutineSessions, isRoutineReceipt, awaitsCommander, ROUTINE_KEEP,
     autoTitle, retitle, deriveTitle, needsModelTitle, isLowSignal, titleBasis,

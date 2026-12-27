@@ -149,7 +149,7 @@ async function boot({ preserve = false } = {}) {
   // Proof runs are synthetic-only too. A QA script must never quietly widen the exact
   // physical-input authority production denies.
   const env = { STARNET_COMPUTER_DRIVER: '0', STARNET_BROWSER_HEADLESS: '1' };
-  const sidecar = bootSeededSidecar({ port: PORT, scratchDir: SCRATCH, key, model: MODEL, fullAccess: true, env });
+  const sidecar = bootSeededSidecar({ port: PORT, scratchDir: SCRATCH, key, net: true, model: MODEL, fullAccess: true, env });
   if (!(await waitUp(APP_URL))) throw new Error('sidecar failed to boot on :' + PORT);
   return sidecar;
 }

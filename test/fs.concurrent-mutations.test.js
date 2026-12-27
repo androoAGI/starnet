@@ -55,12 +55,17 @@ async function rejection(p) {
     let bothKept = 0, bothVerified = 0, driftNamed = 0;
     for (let i = 0; i < 10; i++) {
       const proj = await project({ 'a.js': 'const A = 1;\nconst B = 2;\n' });
-      const lead = run(proj, 5), worker = run(proj, 60);
+      /* The order is made, not hoped for: the lead's baseline ends once the worker has passed its read-version check, the worker's once the
+         lead's edit has landed. With 5 ms against 60 ms a busy computer let the lead land first, and the worker was then refused (nothing
+         written, "read it again"): the right answer to another case, one run in 300 (2026-12-23). */
+      let workerIn, leadDone;
+      const inside = new Promise(res => { workerIn = res; }), landed = new Promise(res => { leadDone = res; });
+      const lead = run(proj, () => Promise.race([inside, sleep(5000)])), worker = run(proj, () => { workerIn(); return Promise.race([landed, sleep(5000)]); });
       const c1 = { agentId: 'lead', projectRoot: proj }, c2 = { agentId: 'worker', projectRoot: proj };
       await lead.readTool.run({ path: 'a.js' }, c1);
       await worker.readTool.run({ path: 'a.js' }, c2);
       const [x, y] = await Promise.allSettled([
-        lead.editTool.run({ path: 'a.js', find: 'const A = 1;', replace: 'const A = 100;' }, c1),
+        lead.editTool.run({ path: 'a.js', find: 'const A = 1;', replace: 'const A = 100;' }, c1).finally(leadDone),
         worker.editTool.run({ path: 'a.js', find: 'const B = 2;', replace: 'const B = 200;' }, c2)]);
       const final = await fsp.readFile(path.join(proj, 'a.js'), 'utf8');
       if (final === 'const A = 100;\nconst B = 200;\n') bothKept++;
@@ -359,11 +364,11 @@ async function rejection(p) {
     A.ok(we && we.name === 'AbortError', 'the queued waiter rejects with AbortError');
     A.eq(overlapped, 1, 'a newcomer after an aborted waiter waits for the live holder (it once ran beside it: 2 inside at once)');
 
-    // end to end: run A's slow writeFile holds the lock, run W's append is cancelled while queued, run N appends
+    // end to end: run A's slow write holds the lock, run W's append is cancelled while queued, run N appends
     const proj = await project({ 'log.txt': 'start\n' });
     let slowNext = false;
     const slowFsp = new Proxy(fsp, { get(tg, p) {
-      if (p === 'writeFile') return async (...a) => { if (slowNext) { slowNext = false; await sleep(150); } return tg.writeFile(...a); };
+      if (p === 'appendFile') return async (...a) => { if (slowNext) { slowNext = false; await sleep(150); } return tg.appendFile(...a); };
       return tg[p];
     } });
     const pathTrust = async (abs) => ({ base: proj, abs });
@@ -371,7 +376,7 @@ async function rejection(p) {
     const ctx = { agentId: 'ag', projectRoot: proj };
     slowNext = true;
     const pa = A_.appendTool.run({ path: 'log.txt', content: 'A\n' }, ctx);
-    await sleep(30);                                      // A is inside its locked, slow writeFile
+    await sleep(30);                                      // A is inside its locked, slow write
     const ac2 = new AbortController();
     const pw = rejection(W_.appendTool.run({ path: 'log.txt', content: 'W\n' }, Object.assign({ signal: ac2.signal }, ctx)));
     await sleep(10); ac2.abort();
@@ -386,7 +391,9 @@ async function rejection(p) {
   // ---- 7. a multi-file patch racing one-file edits on both of its files: no deadlock, nothing lost ----
   {
     const proj = await project({ 'm1.txt': 'm1\nkeep1\n', 'm2.txt': 'm2\nkeep2\n' });
-    const a = run(proj, 1), b = run(proj, 40), c = run(proj, 40);   // the patch locks both files while the edits wait on their baselines
+    // the patch locks both files while the edits wait on their baselines, which end only once its own has
+    let patchReady; const ready = new Promise(res => { patchReady = res; }), after = () => Promise.race([ready.then(() => sleep(40)), sleep(4000)]);
+    const a = run(proj, async () => { await sleep(1); patchReady(); }), b = run(proj, after), c = run(proj, after);
     const ca = { agentId: 'lead', projectRoot: proj }, cb = { agentId: 'w1', projectRoot: proj }, cc = { agentId: 'w2', projectRoot: proj };
     await b.readTool.run({ path: 'm1.txt' }, cb);
     await c.readTool.run({ path: 'm2.txt' }, cc);

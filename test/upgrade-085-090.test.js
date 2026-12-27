@@ -175,7 +175,8 @@ A.eq(UpdateCore.hydrateSettings(updater085), {
 
 // 5. Cross-platform/native invariants available to this host: canonical app-data root, retry markers, stable
 // keychain references, failed-install restoration, and restart after a successful non-Windows install.
-const mainRs = fs.readFileSync(path.join(__dirname, '../src-tauri/src/main.rs'), 'utf8');
+const { readTauriSource } = require('./helpers/tauri-source.js');
+const mainRs = readTauriSource();
 const credentialsRs = fs.readFileSync(path.join(__dirname, '../src-tauri/src/credentials.rs'), 'utf8');
 A.ok(/app\.path\(\)\s*\.app_data_dir\(\)/.test(mainRs) && /join\("workspaces"\)/.test(mainRs),
   'Windows and macOS use the stable bundle app-data directory for the live workspace');

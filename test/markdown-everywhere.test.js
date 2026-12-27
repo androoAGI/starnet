@@ -13,6 +13,7 @@
    reply's note sits below the answer; a code-only reply is quoted as its code; numbered heading steps stay milestones. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 let pending = 1;   // async checks still out (each calls finish())
 function finish() { if (--pending === 0) A.report(); }
 const fs = require('fs');
@@ -136,6 +137,13 @@ A.eq(cascadeWhiteSpace(['cmsg', 'body']).value, 'pre-wrap', 'cascade sanity: COM
   novaRefs.wire({}, 'out/report.md');
   A.eq(wired, [['out/report.md', 'nova', 'C:/proj']], 'a .md file link in a NOVA run opens NOVA’s file at that run’s root (COMMS showed CYPHER)');
   A.ok(/\|nova\|C:\/proj\|out\/c\.png$/.test(novaRefs.image('out/c.png')), 'an image thumbnail reads from the same agent + root');
+  const disabled = [];
+  const preview = el();
+  preview.querySelectorAll = sel => sel === '.md-file, .md-img' ? [{
+    textContent:'Report',getAttribute:()=> 'result.md',replaceWith:t=>disabled.push(t)
+  }] : [];
+  renderProse(preview, '[Report](result.md)', { files:false });
+  A.eq(disabled, ['Report (result.md)'], 'text previews name a file without opening the active chat workspace');
   const rp = el();
   renderProse(rp, 'see [report](out/report.md)', { files: novaRefs });
   A.ok(rp.__fileRefs === novaRefs && /class="md-file"/.test(rp.innerHTML), 'renderProse keeps the refs on the body it hydrates (bodyEl.__fileRefs)');
@@ -181,7 +189,7 @@ A.eq(cascadeWhiteSpace(['cmsg', 'body']).value, 'pre-wrap', 'cascade sanity: COM
   answerCut(host, '```\n' + 'x'.repeat(4100));
   A.eq(appended.map(n => [n.tag, n.className, n.textContent]), [['div', 'ob-cut', '… output truncated — ↗ OPEN SESSION opens the conversation.']], 'only a cut reply gets the note, as its own element after the answer');
   A.ok(!/output truncated/.test(answerInto), 'the note never rides inside the rendered text');
-  A.ok(/\.ob-cut \{[^}]*color: var\(--ph-dim\)/.test(rd('frontend/css/app.css')) && !/\.ob-cut \{[^}]*font-size/.test(rd('frontend/css/app.css')), 'the note reads dim at the answer’s own size (never shrunk)');
+  A.ok(/\.ob-cut \{[^}]*color: var\(--ph-dim\)/.test(readAppCss()) && !/\.ob-cut \{[^}]*font-size/.test(readAppCss()), 'the note reads dim at the answer’s own size (never shrunk)');
   /* a PLAIN reply with single line breaks takes renderProse's textContent fast path (no marker, no link) — its lines survive only
      while the container stays pre-wrap, as COMMS' .cmsg .body is (review 10-14: TO REVIEW + the library ran it into one line) */
   const LETTER = 'Dear team,\nThe build passed.\nShip it tonight.';

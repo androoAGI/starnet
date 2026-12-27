@@ -13,6 +13,7 @@
  */
 
 const fs = require('node:fs');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const path = require('node:path');
 const A = require('./_assert.js');
 
@@ -31,7 +32,7 @@ for (const f of sheets) {
 }
 A.eq(dashed.join(' | '), '', 'no stylesheet draws a dashed or dotted edge: an inactive or empty state is a faint solid line');
 // the states the dash alone used to tell apart still have a cue of their own
-const appCss = read('frontend/css/app.css'), wfCss = read('frontend/css/workflow-panel.css');
+const appCss = readAppCss(), wfCss = read('frontend/css/workflow-panel.css');
 A.ok(/\.q-node-ahead \.q-node-dot \{ border-style: solid; opacity: \.55; \}/.test(appCss), 'a quest node still ahead is dimmed');
 A.ok(/\.refit-linetile\.nofit \{ border-style: solid; border-color: rgba\(var\(--ph-rgb\), \.14\); \}/.test(appCss), 'a line the floor cannot fit keeps a fainter edge');
 A.ok(/\.wf-node\.none \{ border-style: solid; border-color: rgba\(var\(--ph-rgb\), \.16\); \}/.test(wfCss), 'a missing machine is a faint place');

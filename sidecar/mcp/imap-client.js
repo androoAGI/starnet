@@ -126,10 +126,13 @@ function openSession(opts) {
     let segments = [], literals = [];          // the response being assembled
     let greeted = false, current = null, fatal = null;
 
+    const abort = () => fail(new ImapError('the mail session was cancelled', 'closed'));
+    function detach() { if (opts.signal) opts.signal.removeEventListener('abort', abort); }
     function fail(err) {
       if (fatal) return;
       fatal = err;
       closed = true;
+      detach();
       try { socket.destroy(); } catch (e) { failNote('mcp.imap.destroy', e); }
       if (!greeted) { greeted = true; rejectOpen(err); }
       if (current) { const c = current; current = null; c.reject(err); }
@@ -137,6 +140,10 @@ function openSession(opts) {
     socket.setTimeout(idleMs, () => fail(new ImapError('the mail server did not respond in time', 'timeout')));
     socket.on('error', () => fail(new ImapError('the connection to the mail server failed', 'network')));
     socket.on('close', () => fail(new ImapError('the mail server closed the connection', 'closed')));
+    if (opts.signal) {
+      if (opts.signal.aborted) { abort(); return; }
+      opts.signal.addEventListener('abort', abort, { once: true });
+    }
     socket.on('data', (chunk) => {
       if (fatal) return;
       received += chunk.length;
@@ -258,9 +265,15 @@ function openSession(opts) {
 
     async function examine(mailbox) {
       const r = await command(['EXAMINE', astring(mailbox)]);
-      let exists = 0;
-      for (const u of r.untagged) if (/^EXISTS$/i.test(String(u.tokens[1]))) exists = Number(u.tokens[0]) || 0;
-      return { exists };
+      let exists = 0, uidValidity = null, uidNext = null;
+      for (const u of r.untagged) {
+        if (/^EXISTS$/i.test(String(u.tokens[1]))) exists = Number(u.tokens[0]) || 0;
+        const code = /^\* OK \[(UIDVALIDITY|UIDNEXT) (\d+)\]/i.exec(u.text);
+        if (!code) continue;
+        if (code[1].toUpperCase() === 'UIDVALIDITY') uidValidity = Number(code[2]);
+        else uidNext = Number(code[2]);
+      }
+      return { exists, uidValidity, uidNext };
     }
 
     // UID SEARCH ... -> number[]
@@ -292,6 +305,7 @@ function openSession(opts) {
     }
     function close() {
       closed = true;
+      detach();
       if (!fatal) fatal = new ImapError('the mail session is closed', 'closed');
       try { socket.destroy(); } catch (e) { failNote('mcp.imap.close', e); }
       if (current) { const c = current; current = null; c.reject(fatal); }

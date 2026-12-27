@@ -16,7 +16,7 @@ const path = require('path');
 const os = require('os');
 const vm = require('node:vm');
 const crypto = require('crypto');
-const { makeApps, slugify } = require('../sidecar/apps.js');
+const { makeApps, slugify, refreshBlock } = require('../sidecar/apps.js');
 const { makeAppTools, toolNames } = require('../sidecar/tools/builtin/apps.js');
 const { makePluginLoader, _internals } = require('../sidecar/plugins.js');
 const { makePluginStore } = require('../sidecar/plugin-surface.js');
@@ -68,6 +68,25 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     A.eq(b.id, 'ai-news-brief-2', 'a second app with the same name gets its own id');
     A.ok(/Top &lt;b&gt;AI&lt;\/b&gt;/.test(await apps.readFile(a.id, 'index.html')), 'the building page shows the description escaped');
     A.ok(/give the app a name/.test(await throwsMsg(() => apps.create({ name: '  ' }))), 'an app needs a name');
+
+    // ---- a deleted app's id is never given out again (its old chat still names it to the agent: 12-25) ----
+    {
+      const own = path.join(DIR, 'apps-again'), make = () => makeApps({ fsp, path, dir: own, store, treeDigest: (d) => loader._internals.treeDigest(d), relPathOk: _internals.relPathOk, now: () => clock, template: () => ({ 'index.html': '<p></p>' }), cron });
+      const one = make(), lime = await one.create({ name: 'Lime List' });
+      await one.remove(lime.id);
+      const next = await make().create({ name: 'Lime-List' });   // another instance: also after a restart
+      A.eq([lime.id, next.id], ['lime-list', 'lime-list-2'], 'a new app of the same name gets an id the old chat does not know');
+      A.ok(/there is no app "lime-list"/.test(await throwsMsg(() => one.writeFile(lime.id, 'index.html', 'x'))), 'a change meant for the deleted app reaches no app');
+      await one.remove(next.id);
+      A.eq((await one.create({ name: 'Lime List' })).id, 'lime-list-3', 'and so on, for every deleted one');
+      A.eq((await one.list()).map(x => x.id), ['lime-list-3'], 'the list shows only what exists');
+      const pair = await Promise.all(['Red', 'Blue', 'Green'].map(name => one.create({ name })));
+      await Promise.all(pair.map(x => one.remove(x.id)));
+      const remembered = (await fsp.readFile(path.join(own, '.deleted-ids'), 'utf8')).split('\n');
+      A.eq(['red', 'blue', 'green'].filter(id => !remembered.includes(id)), [], 'apps deleted at the same moment are all remembered');
+      await fsp.appendFile(path.join(own, '.deleted-ids'), Array.from({ length: 400 }, (_, i) => 'lime-list-' + (i + 4)).join('\n') + '\n');
+      A.eq((await one.create({ name: 'Lime List' })).id, 'lime-list-404', 'a name deleted hundreds of times can still be used');
+    }
     A.ok(/there is no app/.test(await throwsMsg(() => apps.need('ghost'))), 'an unknown app is refused by name');
     A.ok(/app id/.test(await throwsMsg(() => apps.need('../x'))), 'an id that is not an app id is refused');
 
@@ -89,6 +108,22 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     await apps.writeFile(a.id, 'index.html', '<div class="sn-panel">hi again</div>');
     const dChanged = await apps.describe(a.id);
     A.ok(dChanged.builtAt === built0 && dChanged.changedAt === clock, 'every later write moves changedAt (an automated redesign shows as "Updated"), builtAt stays the first');
+    {
+      // THE DISK IS FULL (or the station is killed) IN THE MIDDLE OF A SAVE: the page and the record stay as they were. Both were emptied first,
+      // then written: the page was gone, and an app without a readable record is gone from APPS.
+      const page = path.join(DIR, 'apps', a.id, 'index.html'), record = path.join(DIR, 'apps', a.id, 'app.json'), was = [await fsp.readFile(page, 'utf8'), await fsp.readFile(record, 'utf8')];
+      const full = Object.create(fsp), no = () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
+      full.writeFile = async (file) => { await fsp.writeFile(file, ''); no(); };
+      full.open = async (...x) => { const fh = await fsp.open(...x); return { write: async () => no(), close: () => fh.close() }; };
+      const broke = makeApps({ fsp: full, path, dir: path.join(DIR, 'apps'), store, treeDigest: (d) => loader._internals.treeDigest(d), relPathOk: _internals.relPathOk, now: () => clock, template: () => ({ 'index.html': '' }) });
+      A.ok(/ENOSPC/.test(await throwsMsg(() => broke.writeFile(a.id, 'index.html', '<p>new</p>'))), 'a full disk: the save fails and says so');
+      A.ok(/ENOSPC/.test(await throwsMsg(() => broke.rename(a.id, 'Other'))), 'so does a rename');
+      A.eq([await fsp.readFile(page, 'utf8'), await fsp.readFile(record, 'utf8')], was, 'and the page and the record are what they were');
+      A.eq((await fsp.readdir(path.join(DIR, 'apps', a.id))).filter(n => /tmp/.test(n)), [], 'with nothing left beside them');
+      await fsp.writeFile(page + '.4242.abcdef012345.tmp', 'half a page');   // what a killed station leaves
+      A.ok(!(await apps.listFiles(a.id)).some(x => /tmp/.test(x.path)), 'a half-written file is no file of the app');
+      await fsp.rm(page + '.4242.abcdef012345.tmp');
+    }
     await apps.writeFile(a.id, 'big.js', '//' + 'x'.repeat(70 * 1024) + '\nvar tail = 1;');
     A.ok(/truncated/.test(await apps.readFile(a.id, 'big.js')) && /var tail = 1;$/.test(await apps.readWhole(a.id, 'big.js')), 'readFile shows 64 KB; readWhole (the check) reads it all');
     A.ok(/only text files/.test(await throwsMsg(() => apps.writeFile(a.id, 'run.exe', 'x'))), 'only text files');
@@ -127,6 +162,40 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     cron.scheduler = () => ({ enabled: true, degraded: true });
     A.eq((await apps.describe(a.id)).schedule.nextFireAt, null, 'degraded storage holds an armed app routine');
     A.eq((await apps.describe(a.id)).schedule.held, 'degraded', 'app names the storage hold');
+    // AN OUTSIDE AGENT (Antigravity) HAS NONE OF THE APP TOOLS: a refresh that would run on it is not started, and the app says why
+    delete cron.scheduler;   // armed, nothing held
+    const REG = require('../sidecar/providers/registry.js');
+    const why = refreshBlock(job, REG.getProviderProfile('antigravity'), 'ULTRON');
+    A.ok(/^ULTRON runs on Antigravity, which cannot refresh StarNet apps\. Give ULTRON another model/.test(why), 'a refresh on an outside agent is refused in words: ' + why);
+    A.eq([refreshBlock(job, REG.getProviderProfile('openrouter'), 'ULTRON'), refreshBlock({ id: 'other', meta: null }, REG.getProviderProfile('antigravity'), 'ULTRON')], ['', ''], 'any other model refreshes, and a routine that is no app\'s refresh is not touched');
+    cron.blocked = (j) => (j.id === 'job1' ? why : '');
+    const blockedApp = await apps.describe(a.id);
+    A.eq(blockedApp.schedule.blocked, why, 'the listing carries the reason for as long as it holds');
+    {
+      const page = require('./helpers/apps-page.js').appsPage({ routinesOn: true, apps: [blockedApp] });
+      await page.ui.load();
+      A.ok(/refreshes every 24h — skipped for now: ULTRON runs on Antigravity/.test(page.ui._test.statusOf(blockedApp)), 'the app\'s own status line says it: ' + page.ui._test.statusOf(blockedApp));
+    }
+    delete cron.blocked;
+    A.eq((await apps.describe(a.id)).schedule.blocked, '', 'and it is gone with the reason');
+    {
+      // the APPS window, with an Overseer on Antigravity: said before anything is made or sent, and the typed words stay
+      const crew = [{ id: 'agent', name: 'ULTRON', provider: 'antigravity', model: 'gemini-4-neon-high' }, { id: 'nova', name: 'NOVA', provider: 'openrouter', model: 'x/y' }, { id: 'iris', name: 'IRIS', model: '' }];
+      const page = require('./helpers/apps-page.js').appsPage({ routinesOn: true, apps: [blockedApp] }, { crew });
+      await page.ui.load();
+      const said = await throwsMsg(() => page.ui.create('Habit Tracker', 'track my habits'));
+      A.ok(/^ULTRON runs on Antigravity, which cannot build or change StarNet apps\. Give ULTRON another model/.test(said), 'NEW APP says it: ' + said);
+      A.eq([page.posts, page.sent], [[], []], 'nothing was created and nothing was sent');
+      const ch = page.ui.change(a.id, 'make it blue');
+      A.ok(ch.ok === false && ch.state === 'blocked' && /ULTRON runs on Antigravity/.test(ch.error) && !page.sent.length, 'the bar under an app says the same: ' + JSON.stringify(ch));
+      page.link(a.id, 'nova');
+      A.eq([page.ui.change(a.id, 'make it blue').ok, page.sent.length], [true, 1], 'an app whose chat another agent holds is that agent\'s: sent');
+      page.link(a.id, 'iris');
+      A.eq(page.ui.change(a.id, 'make it blue').state, 'blocked', 'an agent with no model of its own follows the Overseer');
+      crew[0].provider = 'openrouter'; crew[0].model = 'x/y';
+      await page.ui.create('Habit Tracker', 'track my habits').catch(() => null);
+      A.eq(page.posts, ['/api/apps'], 'another model for the Overseer: the build goes out as before');
+    }
     delete cron.scheduler; armed = false;
     await apps.schedule(a.id, { every: 'every 6h', task: 'again' });
     A.ok(!jobs.has('job1') && jobs.has('job2'), 'rescheduling replaces the routine (never two)');
@@ -136,7 +205,7 @@ const throwsMsg = async (fn) => { try { await fn(); return ''; } catch (e) { ret
     jobs.set('foreign', { id: 'foreign', name: 'App: Tech News', meta: { appId: 'tech-news' } });
     const realCreate = cron.create;
     cron.create = async () => ({ ok: true, job: jobs.get('foreign') });
-    A.ok(/another routine/.test(await throwsMsg(() => apps.schedule(a.id, { every: 'every 2h', task: 't' }))), 'a routine that is not this app\'s own new one is refused');
+    A.ok(/another schedule/.test(await throwsMsg(() => apps.schedule(a.id, { every: 'every 2h', task: 't' }))), 'a routine that is not this app\'s own new one is refused');
     A.ok(jobs.has('job2') && jobs.has('foreign') && (await apps.describe(a.id)).schedule.jobId === 'job2', 'and both the app\'s routine and the other one are untouched');
     cron.create = realCreate;
     // app.json pointed at someone else's routine (however it got there): deleting/rescheduling never removes it

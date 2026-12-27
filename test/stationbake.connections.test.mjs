@@ -7,10 +7,17 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, isAbsolute } from 'node:path';
-import { findChrome, connectCDP, evalJS, sleep } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS, sleep } from '../scripts/lib/cdp.mjs';
 
-const sharedSource = ['frontend/js/util.js', 'frontend/app/worldmodel.js', 'frontend/app/worldsurface.js']
-  .map(path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')).join('\n');
+const sharedSource = [
+  'frontend/js/util.js',
+  'frontend/app/roomfinish.js',
+  'frontend/app/worldmodel.js',
+  'frontend/app/worldsurface.js',
+  'frontend/app/stationbake-deck.js',
+  'frontend/app/stationbake-wallcraft.js',
+  'frontend/app/stationbake-hull.js'
+].map(path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')).join('\n');
 const source = readFileSync(new URL('../frontend/app/stationbake.js', import.meta.url), 'utf8');
 const lip = /\/\/ NORTH-LIP-CROWN-BEGIN[\s\S]*?\/\/ NORTH-LIP-CROWN-END/g;
 assert.equal([...source.matchAll(lip)].length, 1, 'one bounded lip repair provides the controlled reference');
@@ -150,7 +157,7 @@ function probe(current, legacy) {
 let chrome, cdp, profile, failed = false;
 try {
   const port = await freePort(); profile = mkdtempSync(join(tmpdir(), 'starnet-connection-render-'));
-  chrome = spawn(findChrome(), ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--mute-audio',
+  chrome = spawn(findChrome(), ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--mute-audio',
     '--remote-debugging-port='+port, '--user-data-dir='+profile, 'about:blank'], { stdio: 'ignore', windowsHide: true });
   cdp = await connectCDP(port);
   const result = await evalJS(cdp, '(()=>{'+sharedSource+'\nconst current=(()=>{'+source+';return StationBake;})();\n'+

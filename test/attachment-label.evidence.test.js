@@ -172,7 +172,7 @@ function hostAssembly(w) {
 
   // ---- the glue in index.js, pinned: the places that decide the stamp, the record and the projection ----
   const idx = readSidecarSource();
-  A.ok(/wordless: TurnDirective\.labelOnly\(directive\)/.test(idx), 'the run record says its directive carried no words (run record: wordless)');
+  A.ok(/wordless: TurnDirective\.labelOnly\(directive\) \|\| TurnKinds\.optedOut\(TurnDirective\.typedText\(directive\)\),/.test(idx), 'the run record says its directive carried no words (run record: wordless)');
   A.ok(/taint: execution\.rowTaint\(\) \|\| \(TurnDirective\.labelOnly\(directive\) \? taintPolicy\.ATTACHMENT_TAINT : null\), content: title/.test(idx), 'the run-end fallback directive (written only when the run never wrote its own) keeps the same stamp');
   A.ok(/!r\.taintedBy && !r\.wordless && !TrustedLearning\.quotedMaterial\(r\.title\)/.test(sidecarFunctionSource('nightshiftRecentRuns')), 'the "worked recently" projection leaves out a run whose directive carried no words');
   A.report('attachment-label.evidence');

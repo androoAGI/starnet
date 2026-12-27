@@ -17,6 +17,8 @@
                                         With a job (open below) every hop it runs is kept on the job (its run id and verdict, for the
                                         settle) and the seed carries the job's id (SEND TO links the sending job by it). It never
                                         settles: only the entry knows how its job ended (a newer message, a STOP, the reply).
+       walking()                     -> how many lines are being walked right now, from the first step's finished work to the last step's,
+                                        the moments between two steps included (no run is live then, and the job is not over)
        stopNote(line)                -> the stop note under a line's answer (chain.js's one wording)
      deps: runOnce (the host's run), chain (the floor-bound chain.js runner), liveRuns { add(runId, rec) -> release } (the host's
      exact run-table admission; legacy injected registries may supply remove(runId)), now() and newId(). It keeps no clock and mints no ids of its own (the determinism law).
@@ -422,6 +424,8 @@ function makeLineRunner(deps) {
           hs.tools++;
           if (x.callId) hs.calls[x.callId] = String(x.name || 'a tool');
           if (typeof p.onToolStep === 'function') p.onToolStep();
+        } else if (name === 'agent.run.start' && x.outside === true) {
+          if (typeof p.onOutside === 'function') p.onOutside(String(x.runId || runId));   // an outside agent is about to be handed this stage
         } else if (name === 'agent.tool_result' && x.summary === 'denied') {
           const t = hs.calls[x.callId] || 'a tool';
           if (hs.denied.indexOf(t) < 0 && hs.denied.length < 6) hs.denied.push(t);
@@ -459,10 +463,11 @@ function makeLineRunner(deps) {
           if (typeof history.append === 'function') await history.append(h, 'user', h.text);
         }
         const own = typeof p.options === 'function' ? (p.options(h, cfg) || {}) : {};
+        const entryBrief = h.entry && p.entryBrief ? p.entryBrief(h) : undefined;
         ret = await runOnce(Object.assign({}, own, {
           key: cfg.key, model: cfg.model, provider: cfg.provider, wireSource: cfg.wireSource || undefined,
           baseUrl: cfg.baseUrl || cfg.base_url || '', reasoningEffort: cfg.reasoningEffort || cfg.reasoning_effort,
-          system: typeof p.system === 'function' ? p.system(h, cfg) : undefined,
+          entryBrief, system: typeof p.system === 'function' ? p.system(h, cfg, entryBrief) : undefined,
           messages: TurnView.concat(hist, [{ role: 'user', content: h.text }]),
           agentId: h.agentId, isTask: true, emit: sink, signal: h.signal, runId, trigger: p.trigger || 'event',
           streamId: (typeof p.streamId === 'function' ? p.streamId(h) : undefined) || undefined, parallelBranch: !!h.parallel,
@@ -543,7 +548,22 @@ function makeLineRunner(deps) {
     if (line.stop && typeof line.stop === 'object') line.stop = Object.assign({}, line.stop, { why: (String(line.stop.why || '') + '; ' + said).slice(0, 400) });
   }
 
+  let walks = 0;
+  /* THE LATER STAGES COULD NOT EVEN BE LOOKED UP (router.js dockOf throws a held floor's refusal): the workflow was taken away while stage
+     one ran, or the floor cannot be read right now. The line ends where it is and says why; it never reads as one that had no later stage.
+     o: { routineId, job (the saved job's handle), text (stage one's) } -> a line result, or null for any other error. */
+  function cutLine(e, o) {
+    if (!e || e.held !== true || !e.why) return null;
+    const left = typeof d.restHeld === 'function' && d.restHeld(o.routineId, [], true), why = left || e.why;
+    const line = { text: o.text, usd: 0, hops: [], files: [], stopped: why, stop: { code: 'stage_incomplete', why }, ...(left ? { unfinished: true } : {}) };
+    if (o.job) o.job.lastLine = line;
+    return line;
+  }
   async function runLineJob(job) {
+    walks++;
+    try { return await walkLine(job); } finally { walks--; }
+  }
+  async function walkLine(job) {
     const j = job || {};
     if (!chain) throw new Error('makeLineRunner: a chain is required to run a line');
     const runHop = hopRunner(j.profile);
@@ -565,9 +585,16 @@ function makeLineRunner(deps) {
       product = await workProduct(seed, { agentId: seed.agentId, runId: seed.runId, draft: seed.originalText == null ? seed.text : seed.originalText });
       product.files = mergeFiles(seed.handoffReads, product.files);
     }
+    // a schedule's later steps are the ones it was approved for, or the line ends there (the host's restHeld: workflow-edit.js)
+    const routine = !j.resumed && typeof d.restHeld === 'function' && seed.origin ? seed.origin.routineId : null, ran = [String(seed.dockId || '')];
+    let unfinished = false;
+    const held = next => { const why = routine ? d.restHeld(routine, ran, next) : ''; if (why) unfinished = true; return why ? { code: 'stage_incomplete', why } : null; };
     const line = await chain.advance(Object.assign({}, seed, product ? { product } : null, j.job ? {
       jobId: j.job.id, deferTerminal: release => { j.job.terminalRelease = release; }
     } : null, { runAgent: async h => {
+      const stop = held(true);
+      if (stop) return { text: '', usd: 0, error: stop.why, stopCode: stop.code, stop };
+      ran.push(String(h.dockId || ''));
       if (j.job) {
         h.jobId = j.job.id;
         if (!j.resumed) h.beforeRun = runId => book.began(j.job, { runId, agentId: h.agentId, dockId: h.dockId });
@@ -576,6 +603,10 @@ function makeLineRunner(deps) {
       book.track(j.job, r.runId, Object.assign({ agentId: h.agentId, dockId: h.dockId }, r));
       return r;
     } }));
+    // (a workflow taken off the floor ends the walk as a floor that names no next bay: the reason is that it was taken away)
+    const cut = line.stopped && !(line.stop && ['no_outbox', 'wrong_line', 'refused'].includes(line.stop.code)) ? null : held(false);
+    if (cut) { line.stop = cut; line.stopped = cut.why; }
+    if (unfinished) line.unfinished = true;   // approved steps did not run: its schedule's record never says that it finished (line-fire.js)
     if (j.job) { j.job.lastLine = line; if (!j.resumed) parkLine(j.job, seed, line, startedOn); }
     return line;
   }
@@ -625,7 +656,7 @@ function makeLineRunner(deps) {
   }
   function stopNote(line) { return chain ? chain.stopNote(line) : ''; }
 
-  return Object.assign({ hopRunner, runLineJob, runResumed, workProduct, stopNote, chain, profiles: PROFILES }, book);
+  return Object.assign({ hopRunner, runLineJob, cutLine, runResumed, walking: () => walks, workProduct, stopNote, chain, profiles: PROFILES }, book);
 }
 
 /* ---- THE PROFILES: what each entry's hop carries beyond the shared body ---- */
@@ -636,7 +667,7 @@ const station2 = (fn, h) => typeof fn !== 'function' ? null : (h.dockId ? fn(h.a
    configured system prompt, and keeps the entry sender's verdicts: owner trust, sender, untrusted entry. Only narrowing. A real
    chat's hub hands it the chat's lineage (history: { load(h), append(h, role, text) }, the hub's hopLineage); a one-job hub none.
    o: { channel, chatId, streamId, config(agentId), persona(agentId), station(agentId, dockId?), ownerTrusted, channelSender,
-        channelSenderOwner, untrustedEntry, ownerUnbound(agentId)?, history?, redact?, onToolStep?, onRun? } */
+        channelSenderOwner, untrustedEntry, ownerUnbound(agentId)?, history?, redact?, onToolStep?, onOutside?(runId), onRun? } */
 function channel(o) {
   o = o || {};
   const ch = String(o.channel || '');
@@ -655,7 +686,7 @@ function channel(o) {
       taskKey: 'chain:' + ch + ':' + o.chatId + ':' + h.agentId + (h.dockId ? '@' + h.dockId : ''), taskSource: ch
     }),
     history: o.history || null,
-    redact: o.redact, onToolStep: o.onToolStep, onRun: o.onRun
+    redact: o.redact, onToolStep: o.onToolStep, onOutside: o.onOutside, onRun: o.onRun
   };
 }
 
@@ -704,13 +735,15 @@ function steptest(o) {
       if (cfg && cfg.ok !== false && (!cfg.model || (!cfg.configured && !cfg.key))) return { ok: false, error: 'no provider/model is configured for ' + h.agentId + ' — connect a provider and set a model first' };
       return cfg;
     },
-    system: (h, cfg) => {
-      const persona = (cfg && cfg.system) || o.persona;
-      if (!h.entry) return persona;
-      let brief = null;
-      // a hold is not "no brief": it goes up to the hop, which then fails in the hold's words, as the hub refuses a message whose dock brief it cannot read
+    entryBrief: h => {
+      // A hold still refuses the hop. Both provider paths consume the same dock snapshot.
+      let brief;
       try { brief = o.brief(h.agentId, h.dockId); } catch (e) { if (holdOf(e)) throw e; failNote('steptest.brief', e); brief = null; }
-      return o.dockSystem(persona, brief, true);
+      return brief;
+    },
+    system: (h, cfg, brief) => {
+      const persona = (cfg && cfg.system) || o.persona;
+      return h.entry ? o.dockSystem(persona, brief, true) : persona;
     },
     /* NO swallow on the room, like every other profile: a null room is the WHOLE default office (the 2026-08-10 audit #1 class), so a read that
        fails (a hold above all) fails the hop, and runOnce is never called. */

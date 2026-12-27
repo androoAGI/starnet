@@ -39,8 +39,9 @@ const Diag = require('../frontend/app/diagnostics.js');
     const alive = await Diag.localReport({ engineAlive: true });
     A.ok(/REACHABLE \(GET \/api\/health answered\)/.test(verdictLine(alive)), 'a proven-alive engine says so explicitly');
     A.ok(!/NOT REACHABLE/.test(verdictLine(alive)), 'a proven-alive engine is never reported as unreachable');
-    // The whole point of the report: it must tell support that a restart is the WRONG fix in this case.
-    A.ok(/will NOT help/.test(alive), 'the alive report warns support that restart/reinstall cannot help');
+    // A 503 also proves reachability. Limit the reinstall advice to upstream failures.
+    A.ok(/may still have reported a fault/.test(alive), 'reachability alone cannot certify a healthy station');
+    A.ok(/If the model provider failed upstream, .*will NOT help/.test(alive), 'do not recommend a reinstall for provider errors');
 
     const unproven = await Diag.localReport({});
     A.ok(/UNPROVEN/.test(verdictLine(unproven)), 'an unanswered probe is reported UNPROVEN...');
@@ -79,14 +80,14 @@ const Diag = require('../frontend/app/diagnostics.js');
 
     /* ---- (5) SWALLOWED ERRORS line (2026-08-21): three honest states, never collapsed into one ----
        The Settings DIAGNOSTICS block paints Diag.formatSwallowed(report.swallowed) on open. An unreadable report
-       must say unknown (not zero); a measured zero must say none recorded; pressure lists the loudest tags. */
-    A.eq(Diag.formatSwallowed(null), 'swallowed errors: unknown', 'no report -> unknown, never a reassuring zero');
-    A.eq(Diag.formatSwallowed({}), 'swallowed errors: unknown', 'a report predating the field -> unknown');
-    A.eq(Diag.formatSwallowed({ swallowed: { present: false, total: 0, tags: [] } }), 'swallowed errors: unknown', 'present:false (tally unreadable) -> unknown');
-    A.eq(Diag.formatSwallowed({ swallowed: { present: true, total: 0, tagCount: 0, tags: [] } }), 'swallowed errors: none recorded since boot', 'a measured zero says none recorded');
+       must say not known (not zero); a measured zero must say none recorded; pressure says how many (the tags stand in the copied report). */
+    A.eq(Diag.formatSwallowed(null), 'Errors since start: not known', 'no report -> unknown, never a reassuring zero');
+    A.eq(Diag.formatSwallowed({}), 'Errors since start: not known', 'a report predating the field -> unknown');
+    A.eq(Diag.formatSwallowed({ swallowed: { present: false, total: 0, tags: [] } }), 'Errors since start: not known', 'present:false (tally unreadable) -> unknown');
+    A.eq(Diag.formatSwallowed({ swallowed: { present: true, total: 0, tagCount: 0, tags: [] } }), 'Errors since start: none recorded', 'a measured zero says none recorded');
     const busy = Diag.formatSwallowed({ swallowed: { present: true, total: 9, tagCount: 6, tags: [
       { tag: 'aux.reflection.envelope', count: 4 }, { tag: 'b', count: 1 }, { tag: 'c', count: 1 }, { tag: 'd', count: 1 }, { tag: 'e', count: 1 }, { tag: 'f', count: 1 }] } });
-    A.ok(/^swallowed errors: 9 since boot — aux\.reflection\.envelope ×4 · b ×1 · c ×1 · d ×1 · \+2 more$/.test(busy), 'pressure lists total + loudest tags, bounded with an honest "+N more": ' + busy);
+    A.eq(busy, 'Errors since start: 9. COPY DIAGNOSTICS holds the details.', 'pressure says how many, and where the details are');
   } finally {
     if (hadWindow) global.window = savedWindow; else { try { delete global.window; } catch (_) { global.window = undefined; } }
   }

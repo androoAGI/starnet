@@ -34,6 +34,13 @@ const rows = P.toRows(apiProjects, NOW);
 A.eq(rows.length, 3, 'every API row is rendered (a revoked row is NOT hidden)');
 
 A.eq(rows[0].name, 'repo', 'row name is the basename');
+A.eq(rows[0].location, '/home/me', 'location omits the project already named on the row');
+A.eq(rows[2].location, 'C:\\proj', 'drive and parent survive on short paths');
+const location = displayPath => P.toRows([{ displayPath }])[0].location;
+A.eq(location('C:\\folder\\'), 'C:\\', 'a root-level project keeps the drive separator');
+A.eq(location('/repo/'), '/', 'a root-level POSIX project keeps the slash');
+A.eq(location('C:\\Users\\operator\\Studio\\Design\\Atlas'), '...\\Studio\\Design', 'long paths keep the nearest two whole folders');
+A.eq(location('/home/user/work/Design/Atlas'), '.../work/Design', 'POSIX tail keeps the original separator');
 A.eq(rows[0].blessed, true, 'blessed row stays blessed');
 A.eq(rows[0].state, 'blessed', 'blessed state');
 A.eq(rows[0].isGitRepo, true, 'git flag carried');
@@ -135,18 +142,40 @@ A.ok(/const submit = \(\) =>[\s\S]{0,500}\/api\/projects\/bless/.test(addProject
 A.ok(/filter\(x => x && x\.root && !x\.blessed\)/.test(addProject),
   'discovery suggestions omit already-granted roots');
 
+/* ---------- a folder that was not added says why (0.17.0: every refusal read "could not add that folder") ---------- */
+async function refusedFolder() {
+  const p = require('./helpers/page-dom.js').page('<ul id="projects"></ul>'), document = p.document || p, sounds = [];
+  let answer = null;
+  const box = require('vm').createContext({ document, railView: 'projects', el: id => document.querySelector('#' + id), fetch: async () => ({ ok: answer.ok, status: answer.status, deskDeclined: answer.declined, json: async () => answer.j }),
+    Harness: { api: { post: async () => answer, why: r => r.j.error } }, SFX: { open() {}, bad: () => sounds.push('bad'), click() {} }, renderProjects() {}, setTimeout, clearTimeout });
+  require('vm').runInContext(addProject.slice(0, addProject.lastIndexOf('\n  }') + 4) + '\nbeginAddProject();', box);
+  const ask = async a => {
+    answer = a; document.querySelector('.proj-add input').value = 'C:/work/site'; document.querySelector('.proj-add-go').click();
+    for (let i = 0; i < 8; i++) await new Promise(r => setTimeout(r, 0));
+    const hint = document.querySelector('.proj-add-hint'); return [hint.textContent, hint.classList.contains('err'), sounds.splice(0).length];
+  };
+  A.eq(await ask({ ok: false, status: 403, declined: true, j: { error: 'Confirm this change first: trust a folder' } }), ['The folder was not confirmed. Press ADD to try again.', false, 0], 'their own No: what happened and what to do, not an error');
+  A.eq(await ask({ ok: false, status: 403, j: { error: 'That confirmation ran out' } }), ['could not add that folder: That confirmation ran out', true, 1], 'the station\'s own refusal is said');
+  A.eq(await ask({ ok: false, status: 400, j: { ok: false, reason: 'that folder does not exist' } }), ['that folder does not exist', true, 1], 'and the reason about the folder as before');
+}
+
 /* ---------- project rail accessibility: every clickable row is keyboard + AT reachable ---------- */
-A.ok(/class="ws-row proj-row[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(appSrc),
+const overview = P.overviewRow(rows[0], { selected: true, activeId: 'chat', icon: '', esc: String,
+  sess: ['chat', 'two', 'three', 'four'].map(id => ({ id, title: id, rel: '1m' })) });
+A.ok(/class="ws-row proj-row[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(overview),
   'project overview rows are named keyboard buttons');
-A.ok(/class="proj-sess[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(appSrc),
+A.ok(/class="proj-sess[\s\S]{0,300}tabindex="0" role="button" aria-label=/.test(overview),
   'project preview sessions and overflow rows are named keyboard buttons');
+A.ok(overview.includes('project-selected') && overview.includes('proj-sess on') && overview.includes('proj-more'),
+  'the selected project, active conversation and overflow remain distinguishable');
 A.ok(/proj-sess-full[\s\S]{0,260}tabindex="0" role="button" aria-label=/.test(appSrc),
   'entered-project session rows are named keyboard buttons');
 A.ok(/li\.onkeydown[\s\S]{0,240}e\.key === 'Enter'[\s\S]{0,160}li\.click\(\)/.test(appSrc),
   'project preview/session rows activate with Enter or Space');
 A.ok(/openProjectMenu\(row, b\.left, b\.bottom \+ 2, li\)/.test(appSrc)
   && /menu\.querySelector\('\.ws-menu-item'\)[\s\S]{0,100}first\.focus\(\)/.test(appSrc)
-  && /closeProjectMenu\(true\)/.test(appSrc),
+  && /function onProjMenuKey\(e\) \{ rowMenuKey\(e, projMenuEl, closeProjectMenu\); \}/.test(appSrc)
+  && /e\.key === 'Escape'[\s\S]{0,120}close\(true\)/.test(appSrc),
   'Shift+F10 enters the project action menu and Escape restores its row focus');
 
 /* ---------- failed refresh: unknown stays unknown; never mint an empty trust ledger ---------- */
@@ -194,6 +223,16 @@ async function renderingRegression() {
   A.ok(list.innerHTML.includes('repo project') && list.innerHTML.includes('plain project, access revoked'), 'nonempty trusted and revoked overview renders actual accessible rows');
   A.ok(!list.innerHTML.includes('loading projects'), 'successful nonempty response ends loading');
   A.eq(ctx.lastConfirmedProjects.length, 3, 'success retains rendered rows for stale fallback');
+  A.ok(list.innerHTML.includes('aria-description="/home/me/repo"'), 'the full folder path remains available to assistive technology');
+  let late;
+  ctx.fetch = () => new Promise(resolve => { late = resolve; });
+  await refresh();
+  A.ok(list.innerHTML.includes('repo project'), 'refresh does not blink the existing list away');
+  ctx.fetch = async () => ({ ok: true, json: async () => ({ projects: apiProjects }) });
+  await refresh();
+  late({ ok: true, json: async () => ({ projects: [] }) });
+  await new Promise(resolve => setImmediate(resolve));
+  A.eq(ctx.lastConfirmedProjects.length, 3, 'a late read cannot undo a newer project list');
   ctx.fetch = async () => { throw Error('offline'); };
   await refresh();
   A.ok(list.innerHTML.includes('showing the last confirmed list') && list.innerHTML.includes('repo project'), 'offline refresh preserves real project rows with stale warning');
@@ -213,5 +252,5 @@ async function renderingRegression() {
   // the empty state reads in plain words since the old-UI review (10-26 #11): "No projects yet", not "NO TRUSTED PROJECTS"
   A.ok(list.innerHTML.includes('No projects yet'), 'genuinely empty server ledger still renders its empty state');
 }
-renderingRegression().then(() => A.report('projects-view.test')).catch(e => { console.error(e); process.exitCode = 1; });
+refusedFolder().then(renderingRegression).then(() => A.report('projects-view.test')).catch(e => { console.error(e); process.exitCode = 1; });
 

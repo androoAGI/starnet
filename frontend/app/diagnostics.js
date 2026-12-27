@@ -76,20 +76,16 @@
 
   /* SWALLOWED ERRORS line (2026-08-21, reliability item 1). Pure formatter over report.swallowed from the sidecar
      (failopen.summary() -> sidecar/diagnostics.js). Three honest states, never collapsed into one:
-       · 'unknown'        — the report was unreadable or predates the field (we cannot claim zero);
+       · 'not known'      — the report was unreadable or predates the field (we cannot claim zero);
        · 'none recorded'  — the tally exists and is zero since boot (a real measurement);
-       · 'N — tag ×c · …' — pressure, loudest seam first, bounded to MAX_LINE_TAGS so the line stays one line.
+       · 'N'              — pressure; which seams swallowed them stands in the copied report.
      Counts only: no error text ever reaches this line (the sidecar never sends it). */
-  const MAX_LINE_TAGS = 4;
   function formatSwallowed(report) {
     const sw = report && report.swallowed && typeof report.swallowed === 'object' ? report.swallowed : null;
-    if (!sw || sw.present !== true) return 'swallowed errors: unknown';
+    if (!sw || sw.present !== true) return 'Errors since start: not known';
     const total = Number(sw.total) || 0;
-    if (total <= 0) return 'swallowed errors: none recorded since boot';
-    const tags = Array.isArray(sw.tags) ? sw.tags : [];
-    const shown = tags.slice(0, MAX_LINE_TAGS).map(t => String(t && t.tag || 'untagged') + ' ×' + (Number(t && t.count) || 0));
-    const more = (Number(sw.tagCount) || tags.length) - shown.length;
-    return 'swallowed errors: ' + total + ' since boot — ' + shown.join(' · ') + (more > 0 ? ' · +' + more + ' more' : '');
+    if (total <= 0) return 'Errors since start: none recorded';
+    return 'Errors since start: ' + total + '. COPY DIAGNOSTICS holds the details.';
   }
 
   // Opt-in LIVE doctor. This is intentionally separate from fetchText(): it performs real provider/execution/
@@ -236,9 +232,10 @@
       if (context.error) lines.push('failure text:  ' + localRedact(context.error));
       try { if (typeof navigator !== 'undefined' && navigator.userAgent) lines.push('webview:       ' + String(navigator.userAgent).slice(0, 300)); } catch (_) {}
       lines.push('');
-      lines.push('NOTE FOR SUPPORT: "local engine: REACHABLE" means the sidecar is fine and the fault is upstream');
-      lines.push('(the model provider stream, or a request the sidecar accepted and never answered) — a restart or');
-      lines.push('reinstall will NOT help. "NOT REACHABLE" is the case where restarting the app is the right step.');
+      lines.push('REACHABLE means the local service answered. It may still have reported a fault.');
+      lines.push('Check the failure text and the LINK DOWN indicator for details.');
+      lines.push('If the model provider failed upstream, reinstalling StarNet will NOT help.');
+      lines.push('NOT REACHABLE means this window could not connect to the local service.');
       return lines.join('\n');
     }).catch(() => '');
   }
@@ -358,5 +355,5 @@
     return fetchText().then(paint).catch(() => paint(''));
   }
 
-  return { SUPPORT_EMAIL, supportEmail, hasSupport, fetchText, fetchReport, formatSwallowed, runLive, copy, showBlock, buildLine, localReport, withPageErrors, withInstall, copyText: copyToClipboard, copyDeferred, _internals: { copyToClipboard, copyDeferred, normSupport, SUPPORT_PLACEHOLDER, formatBuild, formatInstall, tauriCore, localRedact, apiOrigin, MAX_LINE_TAGS } };
+  return { SUPPORT_EMAIL, supportEmail, hasSupport, fetchText, fetchReport, formatSwallowed, runLive, copy, showBlock, buildLine, localReport, withPageErrors, withInstall, copyText: copyToClipboard, copyDeferred, _internals: { copyToClipboard, copyDeferred, normSupport, SUPPORT_PLACEHOLDER, formatBuild, formatInstall, tauriCore, localRedact, apiOrigin } };
 });

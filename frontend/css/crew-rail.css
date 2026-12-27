@@ -1,0 +1,283 @@
+/* Keep search and creation outside the folding list. Existing station rows, menus and the folder
+   browser stay live. Scope every layout rule to the new rail. */
+#left.cf-on {
+  --cf-lit: var(--vx-core,var(--ph-bright)); --cf-card: var(--vx-well,var(--panel));
+  --cf-cap: var(--vx-cap,var(--refit-glass)); --cf-rim: rgba(var(--ph-rgb),.26);
+}
+#screen-game #left.cf-on #cf-stack {
+  display:flex; flex:1 1 0; flex-direction:column; min-height:0; overflow:auto; overflow-x:hidden; overflow-anchor:none;
+  margin:0 3px 6px; padding:3px; scrollbar-width:thin; border-radius:10px;
+}
+#screen-game #left.cf-on #cf-menu {flex:none; padding:6px 12px 3px; display:grid; gap:5px;grid-template-columns:minmax(0,1fr);}
+#cf-menu .cf-access {display:flex; align-items:center; gap:4px; min-width:0;}
+#cf-menu .cf-access #ws-rail-search {flex:1;min-width:0;}
+#screen-game #left.cf-on .cf-access #ws-rail-search {padding:0;}
+#screen-game #left.cf-on .cf-access #ws-search {min-width:0;width:100%;}
+/* This rail already supplies a short placeholder. Suppress the glass skin's
+   synthesized label on narrow displays so it never overprints the input. */
+#screen-game #left.cf-on #cf-menu .cf-access #ws-rail-search label::after {content:none;}
+#screen-game #left.cf-on #cf-menu .cf-access #ws-search::placeholder {color:var(--text)!important;opacity:.85;}
+#screen-game #left.cf-on #cf-stack #ws-search-results:not(:empty) {max-height:none;min-height:0;flex:auto;}
+#screen-game #left.cf-on #cf-stack .ws-search-hit {white-space:normal;overflow-wrap:anywhere;}
+/* A chat's name in Crew search wraps between words. One word too long for its line ends in "…", never on the next line. */
+#screen-game #left.cf-on #cf-stack .ws-search-hit b,
+#screen-game #left.cf-browse #cf-stack #workstreams > .ws-row > .ws-title {
+  white-space:normal;overflow-wrap:normal;overflow:hidden;text-overflow:ellipsis;padding-bottom:2px;margin-bottom:-2px;
+}
+/* Beside a live state the name keeps room for seven letters: "3 working" gives way first. The lamp and the tip still say it. */
+#screen-game #left.cf-browse #cf-stack #workstreams > .ws-row {
+  > .ws-dot:not(.seen,.unseen,.failed) {
+    ~ .ws-title {min-width:calc(2.8em * var(--sn-tk,1));}
+    ~ .ws-meta {flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  }
+  &:has(> .ws-agent-group):not(.attn) {grid-template-columns:12px 1fr auto auto;}
+}
+/* A routine's runs key goes under its name here too. Beside it, it left the name no room on a laptop. */
+body:not(.rows-inbox) #screen-game #left.cf-browse #cf-stack #workstreams > .ws-row[data-runs=head] {
+  display:grid;grid-template-columns:auto 1fr auto auto;grid-template-areas:"dot title pin meta" ". runs runs runs";row-gap:2px;
+  > .ws-dot {grid-area:dot;}
+  > :is(.ws-title,.ws-rename) {grid-area:title;}
+  > .ws-pin {grid-area:pin;}
+  > :is(.ws-meta,.ws-kebab) {grid-area:meta;}
+  > .ws-runs {grid-area:runs;justify-self:start;}
+}
+#screen-game #left.cf-on #cf-stack .ws-head .ws-view {display:none;}
+#screen-game #left.cf-on .cf-access .rail-ico {display:block;margin:auto;width:16px;height:16px;}
+#screen-game #left.cf-on #cf-menu .cf-access #ws-new {flex:none;width:28px;line-height:1;font-size:22px;padding:0;}
+#screen-game #left.cf-on :is(#cf-menu,.cf-access) button {
+  appearance:none; font:17px/1 'VT323',monospace; text-transform:none; color:var(--cf-lit);
+  background:var(--cf-cap); border:1px solid transparent; border-radius:7px; box-shadow:var(--vx-cap-shadow);
+  min-height:28px; padding:3px 6px; cursor:pointer; min-width:0; white-space:nowrap;
+  overflow:hidden; text-overflow:ellipsis; letter-spacing:normal;
+}
+#screen-game #left.cf-on :is(#cf-menu,.cf-access) button:is(:hover,:focus-visible) {border-color:var(--cf-lit);}
+#screen-game #left.cf-on #cf-menu .cf-access [data-cf=rooms] span {display:none;}
+#screen-game #left.cf-on #cf-menu .cf-access [data-cf=rooms].cf-scoped {color:var(--ph);}
+#screen-game #left.cf-on #cf-menu .cf-access {flex:none;padding:4px;gap:6px;}
+#screen-game #left.cf-on #cf-menu .cf-access button {flex:none;padding:3px 5px;font-size:16px;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams {margin:0!important;width:100%!important;}
+#screen-game #left.cf-on #ws-needs {margin:0 11px;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack > #ws-wrap,
+#screen-game #left.cf-browse .cf-drawer {display:none!important;}
+#cf-rooms {max-height:min(24vh,180px);overflow:auto;padding:2px;}
+#screen-game #left.cf-on #cf-rooms button {
+  display:block; width:100%; text-align:left; white-space:normal; overflow-wrap:anywhere; background:transparent;
+  box-shadow:none; border-radius:4px; padding:5px 7px;
+}
+#screen-game #left.cf-on #cf-menu [aria-pressed=true] {
+  background:var(--vx-cap-on,var(--ph)); color:var(--vx-ink,var(--ink)); box-shadow:var(--vx-cap-on-shadow);
+}
+#screen-game #left.cf-on #cf-menu [hidden],
+#screen-game #left.cf-on :is(#crew-vresizer,#crew-sum:not(h3 *)),
+#screen-game #left.cf-on:not(.cf-browse) #ws-agent-filter,
+#screen-game #left.cf-browse [data-cf=projects],
+#screen-game #left.cf-browse:not(.cf-searching) #crew,
+#screen-game #left.cf-on #cf-stack #crew > .crew-row[hidden],
+#screen-game #left.cf-projects .cf-access,
+#screen-game #left.cf-on:not(.cf-projects) .ws-head,
+#screen-game #left.cf-on:not(.cf-browse) #ws-kind-filter,
+#screen-game #left.cf-on:not(.cf-wait) #ws-needs,
+#screen-game #left.cf-browse .cf-detail {display:none!important;}
+#screen-game #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack #crew {display:contents!important;}
+#screen-game #left.cf-on:is(:not(.cf-browse),.cf-searching) #cf-stack #crew > .crew-row {
+  flex:none!important; position:relative; width:100%; box-sizing:border-box; margin:1px 0!important;
+  animation:none!important;transform:none!important;translate:none!important;padding-right:29px!important; min-height:46px; border-radius:8px;
+}
+#screen-game #left.cf-on #cf-stack #crew > .crew-row[aria-expanded=true] {
+  border-bottom-left-radius:0; border-bottom-right-radius:0;
+  background:rgba(var(--ph-rgb),.08);box-shadow:inset 0 0 0 1px var(--cf-rim);
+}
+/* Rows already drag from anywhere. The old six-dot grip must not sit on
+   top of the menu or intercept the disclosure at the right edge. */
+#screen-game #left.cf-on #crew .crew-grip {display:none;}
+#screen-game #left.cf-on #crew .crew-row:has(.crew-grip) .crew-portrait {cursor:grab;}
+#screen-game #left.cf-on #crew.crew-sorting .crew-portrait {cursor:grabbing;}
+#screen-game #left.cf-on #crew .cf-count {
+  position:absolute;right:5px;top:50%;transform:translateY(-50%);font:16px/1 'VT323',monospace;
+  display:inline-flex;align-items:center;gap:6px;color:var(--text);pointer-events:none;
+}
+#screen-game #left.cf-on #crew .cf-count:not(.cf-pinned)::after {
+  content:'';width:5px;height:5px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(-45deg);
+}
+#screen-game #left.cf-on #crew [aria-expanded=true] > .cf-count::after {transform:translateY(-1px) rotate(45deg);}
+#screen-game #left.cf-on #crew .cf-alert {color:var(--ph);font-size:17px;line-height:1.05;}
+#screen-game #left.cf-on #crew .crew-row:has(.cf-alert) {padding-right:37px!important;}
+#screen-game #left.cf-on #crew .crew-row:has(.cf-alert) .crew-clock {display:none!important;}
+#screen-game #left.cf-on #crew .crew-main {min-width:0;}
+/* Keep the role with the name, even when the live clock needs its own line. The name comes first: a crown that does not
+   fit beside it whole waits on a second line, which this box never shows. */
+#screen-game #left.cf-on #crew .cf-who {
+  --cf-crown:.84em;
+  display:flex;flex:0 1 auto;flex-wrap:wrap;align-items:baseline;column-gap:6px;
+  min-width:0;max-width:100%;max-height:1.15em;overflow:hidden;
+}
+#screen-game #left.cf-on #crew .cf-crown {
+  display:inline-grid;place-items:center;flex:none;align-self:center;
+  width:var(--cf-crown);height:var(--cf-crown);color:var(--gold);
+  filter:drop-shadow(0 1px 0 #000b) drop-shadow(0 0 3px rgba(var(--gold-rgb),.24));
+}
+#screen-game #left.cf-on #crew .cf-crown svg {width:100%;height:100%;display:block;}
+/* A live step needs a word's width. At the default rail size WORKING can leave a single glyph. */
+#screen-game #left.cf-on #crew .crew-step:not(:empty) {
+  flex:1 1 10ch;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#screen-game #left.cf-on #crew .crew-row.asking .crew-step {white-space:normal;max-height:none;}
+@container vx-rail (max-width: 328px) {
+  #screen-game #left.cf-on #crew .crew-step:not(:empty) {
+    flex-basis:100%;font-size:var(--sn-type-meta,14px);letter-spacing:.4px;text-transform:none;
+  }
+  #screen-game #left.cf-on #crew .crew-step:not(:empty)::before {content:none;}
+}
+
+
+#screen-game #left.cf-on #crew [data-cf=options] {
+  position:absolute;right:5px;top:3px;height:24px;width:28px;padding:0;display:grid;place-items:center;
+  cursor:pointer;border:0;box-shadow:none;background:transparent;color:var(--cf-lit);
+  opacity:0;pointer-events:none;border-radius:7px;
+}
+#screen-game #left.cf-on #crew [data-cf=options]::after {
+  content:'';width:3px;height:3px;border-radius:50%;background:currentColor;box-shadow:5px 0,-5px 0;
+}
+#screen-game #left.cf-on #crew .crew-row:is(:hover,:focus-visible,:has([data-cf=options]:focus-visible)) [data-cf=options],
+#screen-game #left.cf-on #crew [data-cf=options][aria-expanded=true] {
+  opacity:1;pointer-events:auto;
+}
+#screen-game #left.cf-on #crew .crew-row:is(:hover,:focus-visible,:has([data-cf=options]:is(:focus-visible,[aria-expanded=true]))) .crew-room {visibility:hidden;}
+#screen-game #left.cf-on #crew.crew-sorting [data-cf=options] {visibility:hidden;}
+#screen-game #left.cf-on #crew [data-cf=options]:is(:hover,:focus-visible) {background:var(--cf-cap);}
+@media (hover:none) {
+  #screen-game #left.cf-on #crew [data-cf=options] {opacity:1;pointer-events:auto;}
+  #screen-game #left.cf-on #crew .crew-room {visibility:hidden;}
+}
+#screen-game #left.cf-on #cf-stack #ws-wrap {width:100%;margin:0;min-height:0;box-sizing:border-box;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack #ws-wrap,
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack #workstreams {
+  height:auto!important; max-height:none!important; flex:none!important; overflow:visible!important;
+  box-shadow:none!important; background:none!important; border:0; padding:0;
+}
+/* Only the content below the clicked header unfolds. The outer scroll
+   position, search, create key and every earlier header remain untouched. */
+#cf-stack::after {content:''; order:2147483647; flex:0 0 var(--cf-tail,0px);}
+#cf-stack .cf-drawer {
+  display:grid; grid-template-rows:0fr;grid-template-columns:minmax(0,1fr);flex:none;
+  transition:grid-template-rows 190ms cubic-bezier(.22,.72,.26,1);
+}
+#cf-stack .cf-drawer.cf-open {grid-template-rows:1fr;}
+#cf-stack .cf-clip {overflow:clip;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto;}
+#cf-stack .cf-page {min-width:0;grid-column:1/-1;}
+#screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=bench] {
+  grid-area:2/2;display:grid;place-items:center;place-self:center end;
+  box-sizing:border-box;width:32px;height:27px;margin:0 8px 5px 0;padding:0;
+  border:1px solid rgba(var(--ph-rgb),.22);border-radius:7px;
+  background:rgba(var(--ph-rgb),.06);box-shadow:none;color:var(--cf-lit);cursor:pointer;
+}
+#cf-stack .cf-clip > button[data-cf=bench] svg {display:block;width:17px;height:17px;}
+#screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=bench]:is(:hover,:focus-visible) {
+  color:var(--vx-core,var(--cf-lit));background:rgba(var(--ph-rgb),.17);border-color:currentColor;
+}
+#screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=older],
+#cf-stack .cf-page button[data-cf=start] {
+  display:block; background:none;box-shadow:none;border:0;
+  color:var(--cf-lit); font:16px/1 'VT323',monospace; letter-spacing:.2px;
+  margin:0; padding:6px 4px 9px var(--cf-name-x,22px); text-align:left;text-transform:none;
+}
+#screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=older] {
+  color:var(--deck-muted,var(--text));
+}
+#screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=older]:not([hidden]) {
+  display:flex;align-items:center;justify-content:space-between;gap:7px;
+  /* The chevron alone says open or shut: the words name what is folded, and stay put. */
+  &::after {
+    content:'';flex:none;width:5px;height:5px;border-right:1.5px solid;border-bottom:1.5px solid;transform:translateY(-2px) rotate(45deg);
+  }
+  &[aria-expanded=true]::after {transform:translateY(1px) rotate(225deg);}
+}
+#screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=older]:is(:hover,:focus-visible) {
+  color:var(--cf-lit);text-decoration:underline;
+}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack .cf-clip :is(#workstreams,.cf-page) > .ws-row.cf-older,
+#screen-game #left.cf-on #cf-stack .cf-clip > button[data-cf=older][hidden] {display:none!important;}
+@media (prefers-reduced-motion:reduce) { #cf-stack .cf-drawer {transition:none;} }
+#screen-game #left.cf-browse #cf-stack #ws-wrap {flex:1;order:0!important;}
+#screen-game #left.cf-searching #cf-stack #ws-wrap {flex:none;overflow:visible;}
+#screen-game #left.cf-searching #cf-stack .ws-search-hit b {font-size:18px;}
+/* Whose chat it is, then the words found: one line for a chat found by its title, at most three for one found by its text. */
+#screen-game #left.cf-searching #cf-stack .ws-search-hit small {font-size:16px;}
+#screen-game #left.cf-searching #cf-stack .ws-search-hit:not([data-match=title]) small {
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;overflow-wrap:anywhere;
+}
+#screen-game #left.cf-searching #cf-stack .ws-search-hit .ws-agent-more {margin-left:.4em;}
+#screen-game #left.cf-searching #cf-stack #ws-search-results:has(> .ws-search-hit)::before {
+  content:'CHATS';display:block;padding:6px 8px 3px;font-size:15px;letter-spacing:2px;color:var(--cf-lit);
+}
+/* A search stays in the chosen room, so the heading names it. */
+#screen-game #left.cf-searching #cf-stack #ws-search-results[data-room]:not([data-room=""]):has(> .ws-search-hit)::before {content:'CHATS IN ' attr(data-room);}
+/* Whose chats a search covers, in line with the list below. The number counts that agent's chats, not the ones found. */
+#screen-game #left.cf-on #ws-agent-filter {margin:3px 4px 5px;font-size:17px;}
+#screen-game #left.cf-on #ws-agent-filter .waf-name::before {content:'Only ';}
+#screen-game #left.cf-on #ws-agent-filter .waf-clear {color:var(--cf-lit);}
+#screen-game #left.cf-searching #ws-agent-filter .waf-count {visibility:hidden;}
+#screen-game #left.cf-searching #cf-stack .ws-search-empty {padding:10px;color:var(--cf-lit);}
+#screen-game #left.cf-searching #crew .crew-portrait {cursor:pointer;}
+#screen-game #left.cf-on #ws-needs:not([hidden]) {max-height:32vh;overflow:auto;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row {
+  display:grid!important;grid-template-columns:auto minmax(0,1fr) auto auto;grid-template-areas:"dot title pin meta" ". info info info" ". group group group";
+  grid-template-rows:auto auto auto!important; align-items:center; column-gap:5px; row-gap:0;
+  width:100%;min-width:0;box-sizing:border-box;cursor:pointer;text-align:left;text-transform:none;letter-spacing:0;
+  padding:7px 6px!important; margin:2px 0!important; min-height:0!important; height:auto;
+  background:var(--cf-card);border:1px solid transparent; border-radius:7px;
+}
+body:not(.vx) #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row.sel {
+  background:rgba(var(--ph-rgb),.08)!important;box-shadow:inset 3px 0 var(--ph)!important;text-shadow:none;
+}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row:is(:hover,:focus-visible) {border-color:var(--cf-lit);}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > :is(.ws-title,.ws-rename) {
+  grid-area:title;display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;color:var(--cf-lit);
+}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > :is(.ws-receipt,.ws-agent:not(.ws-agent-group),.ws-meta,.ws-agent-start) {display:none!important;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > .ws-agent-group {grid-area:group;}
+/* CHAT ROWS IN SEARCH says how a found chat looks. Under its agent a group keeps the one small line of the compact rows. */
+body.rows-inbox #screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row {
+  > .ws-agent-group {
+    display:flex; align-items:center; gap:8px; font-size:var(--sn-rail-caps,15px); line-height:1.2; letter-spacing:var(--sn-rail-px,1px);
+    white-space:nowrap; text-transform:none; opacity:1;
+    > .ws-faces {margin-right:0;}
+    > .ws-agent-names {display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+    > :is(.ws-agent-names,.ws-agent-more) {color:color-mix(in srgb,var(--text) 82%,var(--panel2));}
+  }
+  &:has(> .ws-agent-group) > :is(.ws-meta,.ws-kebab) {align-self:auto; margin-top:0;}
+}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > .ws-dot {grid-area:dot;align-self:center;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > .ws-pin {grid-area:pin;}
+#screen-game #left.cf-on #cf-stack :is(#workstreams,.cf-page) .ws-pin {
+  width:15px;height:15px;background:none;clip-path:none;opacity:1;overflow:visible;
+}
+#screen-game #left.cf-on #cf-stack :is(#workstreams,.cf-page) .ws-pin :is(.ws-menu-glyph,svg) {
+  display:block; width:15px;height:15px;color:var(--gold);fill:none;stroke:currentColor;
+  stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;
+}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > .ws-kebab {grid-area:meta;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > .ws-runs {grid-row:4;grid-column:2/-1;justify-self:start;position:static;}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack :is(#workstreams,.cf-page) > .ws-row > .cf-detail:not([hidden]) {
+  grid-area:info; display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical; overflow:hidden;overflow-wrap:anywhere;
+  font:15px/1.05 'VT323', monospace; white-space:normal; text-transform:none; color:var(--text); margin-top:3px;
+}
+#screen-game #left.cf-on:not(.cf-browse) #cf-stack .ws-agent-empty {padding:6px 4px;}
+#screen-game #left.cf-projects > h3 #crew-sum {display:none!important;}
+#screen-game:has(#left.cf-on) #room-picker {display:none!important;}
+
+/* Current work uses the chat well, with no history controls until explicitly opened. */
+#screen-game #left.cf-on #cf-stack .cf-clip > :is(.cf-page,[data-cf=bench])[hidden] {display:none!important;}
+#cf-stack .cf-clip:has(> .cf-activity:not([hidden])) > .cf-page:not(.cf-activity):not([hidden]) {grid-row:2;margin-top:1px;}
+#screen-game #left.cf-on #cf-stack .cf-clip:has(> .cf-activity:not([hidden]) + .cf-page:not([hidden])) > :is([data-cf=older],[data-cf=bench]) {grid-row:3;}
+#screen-game #left.cf-on #cf-stack .cf-peek .cf-clip > [data-cf=older] {grid-column:1/-1;}
+#screen-game #left.cf-on #cf-stack .cf-page .cf-state {
+  grid-area:meta;justify-self:end;color:var(--deck-screen,var(--text));font:15px/1 VT323,monospace;letter-spacing:0;padding-left:6px;
+  &:empty {display:none;}
+  &:not(:empty) ~ .ws-meta {display:none!important;}
+}
+#screen-game #left.cf-on #cf-stack [data-cf=activity] {
+  .ws-dot.working ~ .cf-state {color:var(--good,#91dfb6);}
+  .ws-dot.failed ~ .cf-state {color:var(--bad,#ff9a88);}
+  &:focus-visible {outline:1px solid var(--deck-screen,var(--text));outline-offset:-1px;}
+}

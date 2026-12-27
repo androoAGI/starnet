@@ -52,6 +52,7 @@ const I = RemoteSessions._internals;
   A.ok(!busy.has('remote_forge_a1'), 'busy clears when the station says the run ended');
   A.eq(loads, ['remote_forge_a1'], 'the open session is reloaded so the reply appears');
   A.eq(ws.lastActiveAt, 9000, 'its last-active time is the run end');
+  A.eq(ws.lastReadAt, 9000, 'and it is read: the chat on screen is not unread when it is left');
   await I.sync(false);
   A.eq(loads.length, 1, 'an already-applied run end is not applied again');
 
@@ -110,6 +111,50 @@ const I = RemoteSessions._internals;
     A.ok(/const viaRemote = \(d\) => \{ orig\(d\); const decision = typeof d === 'string' \? [^;]+: \(d && d\.__clarify \? 'once' : null\);/.test(idx), 'a phone reply to a question emits permission.response on the desk run');
     const clar = chat.slice(chat.indexOf('function clarifyRow('), chat.indexOf('function permissionRow('));
     A.ok(/U\.bus\.on\('permission\.response', onElsewhere\)/.test(clar) && /'✓ answered' \+ settledWhere\(resp\)/.test(clar) && /resp\.via \? '' : ' from your phone'/.test(chat) &&/Channels\.clearPending\(ws\.id, Date\.now\(\), p\.promptId\)/.test(clar), 'the question card settles to "answered from your phone" and clears only its own prompt');
+  }
+
+  // A QUESTION IN A FINISHED REPLY, ANSWERED FROM THE PHONE, LEAVES NEEDS YOU (0.17 review F9): the desk filed needs:<chat>
+  // when its own run asked, and only opening the chat or another desk run ever settled it.
+  {
+    let waiting = new Set(); const settledKeys = [], pendings = new Map(); let histReads = 0;
+    globalThis.StationUI = { waitingNotifKeys: () => [...waiting], settleNotifs: k => { settledKeys.push(k); waiting.delete(k); } };
+    globalThis.RunOutcome = require('../frontend/app/runoutcome.js');
+    Channels.pendingAllOf = id => pendings.get(id) || [];
+    const baseFetch = globalThis.fetch;
+    globalThis.fetch = async url => { if (/^\/api\/runs\?/.test(url)) histReads += 1; return baseFetch(url); };
+    let seq = 0;
+    // the desk's run asked at 20000 in a chat that is not on screen; then a phone run ends in it
+    const phoneRun = async (over, row, opts) => {
+      const o = opts || {}, id = 'ws_ask' + (++seq), runId = 'ask' + seq;
+      sessions.set(id, { id, title: 'Trip', agentId: 'forge', lastActiveAt: 20000 });
+      waiting = new Set(o.noWait ? [] : ['needs:' + id]); settledKeys.length = 0; histReads = 0; pendings.clear();
+      if (o.pending) pendings.set(id, [{ promptId: 'p1', tool: 'brief.ask' }]);
+      RemoteSessions.reset();
+      activeId = 'something_else';
+      routes = { '/api/remote/recent': { ok: true, runs: [Object.assign({ runId, agentId: 'forge', streamId: id, startedAt: 21000, endedAt: 22000, live: false, ok: true }, over)] },
+        '/api/runs': row === null ? undefined : { runs: [Object.assign({ runId, agentId: 'forge', streamId: id, startedAt: 21000, endedAt: 22000, reason: 'done', outcome: 'succeeded' }, row)] } };
+      if (o.live) { const r = routes['/api/remote/recent'].runs[0]; Object.assign(r, { live: true, endedAt: null }); await I.sync(false); A.eq(settledKeys, [], 'the wait stands while the phone\'s run is still going'); Object.assign(r, { live: false, endedAt: 22000 }); }
+      await I.sync(!!o.boot);
+      return settledKeys.map(k => k === 'needs:' + id ? 'settled' : k);
+    };
+    A.eq(await phoneRun({}, {}, { live: true }), ['settled'], 'the phone answered and the agent finished: the desk stops waiting');
+    A.eq(await phoneRun({ ok: false }, { reason: 'error', outcome: 'failed' }), ['settled'], 'a phone run that failed was still your answer, as a desk run is');
+    A.eq(await phoneRun({ ok: false }, { reason: 'done', outcome: 'asked', clarifying: true }), [], 'the phone\'s run ended by asking again: it still waits on you');
+    A.eq(await phoneRun({ ok: true }, { reason: 'done', outcome: '', clarifying: true }), [], 'also when only the run history knows it asked (a choice in its reply)');
+    A.eq(await phoneRun({}, null), [], 'a run whose ending cannot be read settles nothing');
+    A.eq(await phoneRun({ startedAt: 10000, endedAt: 11000 }, {}), [], 'an older phone run, listed again after a reload, never clears a newer question');
+    A.eq(await phoneRun({ startedAt: 19000, endedAt: 22000 }, {}), [], 'nor one sent before the question was asked');
+    A.eq(await phoneRun({}, {}, { pending: true }), [], 'a live prompt in that chat keeps its entry');
+    A.eq([await phoneRun({}, {}, { noWait: true }), histReads], [[], 0], 'nothing waiting: nothing is settled and nothing extra is read');
+
+    // the same after a restart, when the run history is all there is
+    sessions.set('remote_forge_q', { id: 'remote_forge_q', title: 'Trip', agentId: 'forge', lastActiveAt: 20000 });
+    const boot = async row => { waiting = new Set(['needs:remote_forge_q']); settledKeys.length = 0; RemoteSessions.reset(); sessions.get('remote_forge_q').lastActiveAt = 20000;
+      routes = { '/api/remote/recent': { ok: true, runs: [] }, '/api/runs': { runs: [Object.assign({ runId: 'b1', agentId: 'forge', streamId: 'remote_forge_q', startedAt: 21000, endedAt: 22000, reason: 'done', outcome: 'succeeded' }, row)] } };
+      await I.sync(true); return settledKeys.slice(); };
+    A.eq(await boot({}), ['needs:remote_forge_q'], 'answered while the desk was closed: settled when it opens');
+    A.eq(await boot({ outcome: 'asked', clarifying: true }), [], 'and not when that run asked again');
+    globalThis.fetch = baseFetch; delete globalThis.StationUI;
   }
   A.report('remote-sessions');
 })().catch((e) => { console.log('FAIL: threw ' + (e && e.stack || e)); process.exit(1); });

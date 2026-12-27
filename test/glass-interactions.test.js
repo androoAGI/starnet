@@ -36,13 +36,13 @@ assert.equal(s.motion.frames[0].opacity,'.65');
 staleEntrance();
 assert.deepEqual(completed,[]);
 assert.equal(w.inert,true);
-// Restore before minimize completes, then minimize again. No earlier completion may hide the current window.
+// Reverse the motion twice. No earlier completion may hide the current window.
 const firstExit=s.motion, staleExit=firstExit.onfinish;
 context.moveSheet(w,s,true,()=>completed.push('restore'));
 assert.equal(w.inert,false);
 assert.equal(s.exiting,false);
 const restore=s.motion, staleRestore=restore.onfinish;
-context.moveSheet(w,s,false,()=>{events.push('hide');completed.push('minimize');});
+context.moveSheet(w,s,false,()=>{events.push('hide');completed.push('close');});
 staleExit(); staleRestore();
 assert.deepEqual(completed,[]);
 assert.equal(firstExit.cancelled,true);
@@ -51,22 +51,22 @@ const latest=s.motion;
 events=[];
 latest.onfinish();
 assert.deepEqual(events,['hide','cancel']);
-assert.deepEqual(completed,['minimize']);
+assert.deepEqual(completed,['close']);
 assert.equal(s.motion,null);
 assert.equal(w.style.willChange,'');
 latest.onfinish();
-assert.deepEqual(completed,['minimize']);
+assert.deepEqual(completed,['close']);
 // Reduced motion settles immediately without leaving an animation or blocking restore interaction.
 reduced=true;
 const count=animations.length;
 context.moveSheet(w,s,true,()=>completed.push('reduced restore'));
 context.moveSheet(w,s,false,()=>completed.push('reduced close'));
 assert.equal(animations.length,count);
-assert.deepEqual(completed,['minimize','reduced restore','reduced close']);
+assert.deepEqual(completed,['close','reduced restore','reduced close']);
 assert.equal(s.motion,null);
 assert.equal(w.style.willChange,'');
 assert.equal(seats,3);
-// Closing, minimizing, and detached sheets cannot be moved by resize/layout observers.
+// Closing, exiting, and detached sheets cannot be moved by resize/layout observers.
 const seatStart=src.indexOf('  function seat('), seatEnd=src.indexOf('  function attach(',seatStart);
 let reads=0;
 const layoutContext={band:()=>{reads++;throw Error('exiting sheet was remeasured');}};
@@ -76,33 +76,11 @@ layoutContext.seat({isConnected:true,_closing:true},{docked:true});
 layoutContext.seat({isConnected:true},{docked:true,exiting:true});
 layoutContext.seat({isConnected:false},{docked:true});
 assert.equal(reads,0);
-console.log('glass-motion: interrupted close, rapid restore/minimize, completion order, reduced motion, and exit layout guards passed');
+console.log('glass-motion: interrupted close, rapid reversal, completion order, reduced motion, and exit layout guards passed');
 
-// Re-minimizing during the dock chip's exit must leave an enabled replacement.
 const stationSrc=fs.readFileSync('frontend/app/stationui.js','utf8');
-const chipStart=stationSrc.indexOf('  function addChip('),chipEnd=stationSrc.indexOf('  function isMinimized(',chipStart);
-const chips=[],timers=[];
-function chipStub(){
-  const classes=new Set(['term-chip']);
-  return {dataset:{},disabled:false,isConnected:true,offsetWidth:50,
-    classList:{add:(...a)=>a.forEach(v=>classes.add(v)),remove:(...a)=>a.forEach(v=>classes.delete(v)),contains:v=>classes.has(v)},
-    setAttribute(){},addEventListener(){},
-    remove(){this.isConnected=false;const i=chips.indexOf(this);if(i>=0)chips.splice(i,1);}
-  };
-}
-const strip={querySelector:()=>chips[0],appendChild:c=>chips.push(c)};
-const chipContext={ensureStrip:()=>strip,termStrip:()=>strip,chipTitle:()=> 'SETTINGS',
-  CSS:{escape:v=>v},mkEl:chipStub,esc:v=>v,syncStripVisibility(){},setTimeout:f=>timers.push(f)};
-vm.createContext(chipContext);vm.runInContext(stationSrc.slice(chipStart,chipEnd),chipContext);
-chipContext.addChip('settings');
-chipContext.removeChip('settings');
-chipContext.addChip('settings');
-assert.equal(chips.length,1);
-assert.equal(chips[0].disabled,false,'rapid re-minimize must not reuse a disabled departing chip');
-timers.forEach(f=>f());
-assert.equal(chips.length,1,'the old removal callback must not remove the new chip');
-console.log('glass-motion: rapid dock-chip replacement passed');
-
+assert(src.includes("button('EXPAND'") && src.includes("paintWindowButton(close,'close'"));
+assert(!/minimize|head\.addEventListener\('dblclick'/i.test(src),'glass has no minimize control or header shortcut');
 
 // Escape leaves a field without losing the dialog's keyboard boundary or its draft.
 const keyStart=stationSrc.indexOf("    w.addEventListener('keydown', ev => {");
@@ -148,7 +126,7 @@ console.log('glass-interactions: guarded Escape, default activation, fallback, a
 
 // Recreate a window and the settings store to exercise persisted normal/maximized state.
 const preferenceStart = stationSrc.indexOf('    w._readDockState =');
-const preferenceEnd = stationSrc.indexOf('    w._minimize =', preferenceStart);
+const preferenceEnd = stationSrc.indexOf('    w._scope =', preferenceStart);
 assert(preferenceStart >= 0 && preferenceEnd > preferenceStart);
 let savedPreferences = {};
 function reopenDock(key) {
@@ -169,3 +147,30 @@ assert.equal(reopenDock('tasks')._readDockState().height, undefined);
 settingsWindow._saveDockState({ height: Infinity, expanded: false });
 assert.equal(reopenDock('settings')._readDockState().height, null);
 console.log('glass preferences: normal height, maximized state, panel isolation and invalid-size recovery passed');
+
+// The Work grip uses device-independent heights and the same preference
+// store as the glass shell, including reset after maximizing.
+{
+  const start=src.indexOf("    const pull = document.createElement('button')");
+  const end=src.indexOf("    head.addEventListener('mousedown'",start);
+  assert(start>=0 && end>start);
+  const events={}, state={docked:true}, store=reopenDock('workflows');
+  const pull={setAttribute(){},setPointerCapture(){},addEventListener(k,h){events[k]=h;}};
+  const w={getBoundingClientRect(){return {height:2*(state.height||374)};}};
+  vm.runInNewContext(src.slice(start,end),{
+    document:{createElement:()=>pull}, head:{append(){}}, w,s:state,
+    seat(){},cancelMotion(){},zoom:()=>2,remember:()=>store._saveDockState(state)
+  });
+  const pointer=(type,y)=>events[type]({button:0,clientY:y,stopPropagation(){},preventDefault(){}});
+  pointer('pointerdown',460); pointer('pointermove',260); pointer('pointerup',260);
+  const read=()=>reopenDock('workflows')._readDockState();
+  assert.equal(read().height,474);
+  pointer('pointerdown',260); pointer('pointermove',1350); pointer('pointerup',1350);
+  assert.equal(read().height,220);
+  for (const key of ['ArrowUp','End']) events.keydown({key,stopPropagation(){},preventDefault(){}});
+  assert.equal(read().height,260);
+  assert.equal(read().expanded,true);
+  pointer('dblclick',260);
+  assert.equal(read().height,null);
+  assert.equal(read().expanded,false);
+}

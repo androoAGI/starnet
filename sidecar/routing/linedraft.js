@@ -73,9 +73,9 @@
 
   function parseDraft(text, input) {
     const o = firstObject(text);
-    if (!o) return { ok: false, error: 'the station\'s model did not answer with a line — try again, or pick one below' };
+    if (!o) return { ok: false, error: 'the station\'s model did not answer with a workflow — try again, or pick one below' };
     const s = input.starters.find(x => x.id === String(o.starter || '').trim());
-    if (!s) return { ok: false, error: 'the station\'s model picked a line that was not offered — try again, or pick one below' };
+    if (!s) return { ok: false, error: 'the station\'s model picked a workflow that was not offered — try again, or pick one below' };
     const steps = (o.steps && typeof o.steps === 'object') ? o.steps : {};
     const byRole = {};
     for (const k of Object.keys(steps)) byRole[flat(k, 24).toUpperCase()] = steps[k];

@@ -12,10 +12,11 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const src = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
-const appSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
-const stationSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+const src = readFrontendFile('frontend/app/chat.js');
+const appSrc = readFrontendFile('frontend/app/app.js');
+const stationSrc = readFrontendFile('frontend/app/stationui.js');
 
 // the ledger exists.
 A.ok(/const\s+RUN_META\s*=\s*new\s+Map\(\)/.test(src), 'chat.js declares the RUN_META ledger (Map)');

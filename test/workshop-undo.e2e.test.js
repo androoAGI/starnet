@@ -143,6 +143,11 @@ async function readNdjson(res) {
     A.ok(!pendingAfterKeep.pending.some(m => m.runId === runId), 'after keep the build is NOT pending');
     const libAfterKeep = await (await fetch(B + '/api/deliverables', { headers })).json();
     A.ok(libAfterKeep.items.some(r => r.runId === runId && r.status === 'kept'), 'the library records the kept lifecycle');
+    // a card left open somewhere may still say DISCARD: a kept build is not written off (0.17.0: "no longer available" over files that were there)
+    const late = await fetch(B + '/api/workshop/decide', { method: 'POST', headers, body: JSON.stringify({ agentId: 'builder', runId: runId, decision: 'discard' }) }), lateJ = await late.json();
+    A.ok(late.status === 409 && lateJ.ok === false && /it was kept, so its files stay/.test(lateJ.error), 'discarding a kept build is refused with the reason: ' + JSON.stringify(lateJ));
+    const libAfterLate = (await (await fetch(B + '/api/deliverables', { headers })).json()).items.find(r => r.runId === runId);
+    A.ok(libAfterLate.status === 'kept' && libAfterLate.actions.open === true && fs.existsSync(path.join(runDir, 'cleaner.py')), 'it stays KEPT and its files stay');
 
     // Clear the kept card before undo: the pending decision must reappear despite sharing the same durable id.
     const clear = await fetch(B + '/api/deliverables/clear', { method: 'POST', headers, body: JSON.stringify({ ids: ['workshop:builder:' + runId] }) });

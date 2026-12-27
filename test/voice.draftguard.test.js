@@ -148,14 +148,35 @@ const lastSR = () => srInstances[srInstances.length - 1];
     A.ok(t.sent().length === 1, 'mixing: the transcript still sends');
   }
 
-  // --- webSpeech: a dead listen clears only ITS OWN preview; a fresh listen never inherits ------
+  // Browser abort may deliver a late interim before onend, without any onFinal.
+  for (const typed of ['', 'my edits']) {
+    const t = boot();
+    t.Voice.startListening(); await tick();
+    lastSR().fireInterim('old preview');
+    if (typed) t.input.value = typed;
+    t.Voice.endSession('disconnect');
+    lastSR().fireInterim('too late');
+    await tick();
+    A.eq(t.input.value, typed, 'abort clears only its own preview and rejects late words');
+    t.Voice.startListening(); await tick();
+    lastSR().fireInterim('next preview');
+    A.eq(t.input.value, typed || 'next preview', 'the next take starts with the correct draft');
+    t.Voice.endSession('disconnect'); await tick();
+    A.eq(t.input.value, typed, 'the next cancelled preview also clears without a late event');
+    A.eq(t.sent().length, 0, 'no cancelled draft sent');
+  }
+
+  // --- webSpeech: a dead listen leaves the words it showed; a fresh listen never inherits them as its own ------
   {
     const t = boot();
     t.Voice.startListening(); await tick();
     lastSR().fireInterim('ghost words');
     A.ok(t.input.value === 'ghost words', 'stale listen: preview rendered before the failure');
     lastSR().fireError('network'); await tick();             // listen dies; its onend still delivers onFinal('')
-    A.ok(t.input.value === '', 'stale listen: an errored listen clears its OWN preview only (no user text existed)');
+    // (12-23) no words came of it: the shown ones are all there is of what was said, so they stay, as a draft
+    A.ok(t.input.value === 'ghost words' && !t.sent().length, 'stale listen: a listen that ends with no words leaves the shown ones in the box, unsent');
+    t.Voice.endSession('disconnect'); await tick();
+    A.eq(t.input.value, 'ghost words', 'stale listen: and they are yours from then on, voice switched off or not');
     // the Commander now TYPES the exact string dictation once wrote — a fresh listen must still treat
     // it as a draft (proves dictShown resets per listen; stale equality can never grant clearing rights)
     t.input.value = 'ghost words';

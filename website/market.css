@@ -73,3 +73,45 @@
 /* ---------- share your skill (uploads land on account.starnetos.com) ---------- */
 .mk-hero-cta{ justify-content:center; margin-top:18px; }
 .mk-share-lede{ margin:0 0 18px; font-size:18px; line-height:1.55; color:var(--ink); max-width:62ch; }
+
+/* ============ dashboard look (2026-12-10) ============
+   The market wears the open deck arrangement (styles.css, body class "deck"): the shelf switch is a track of keys,
+   search is a well, each skill is an amber-tinted card. Restyle only. */
+.deck .mk-tools{ margin-bottom:16px; }
+.deck .mk-shelves{ gap:2px; padding:4px; border-radius:14px; background:var(--track); box-shadow:var(--track-sh); }
+.deck .mk-shelf{ min-height:34px; padding:0 16px; border:0; border-radius:4px; font-size:17px; letter-spacing:1.5px;
+  color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); transition:none; }
+.deck .mk-shelf:first-child{ border-radius:10px 4px 4px 10px; }
+.deck .mk-shelf:last-child{ border-radius:4px 10px 10px 4px; }
+.deck .mk-shelf:hover{ color:#fff; filter:brightness(1.16); }
+.deck .mk-shelf.on{ color:var(--on-ph); text-shadow:none; filter:none; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+.deck .mk-search input{ min-height:42px; border:0; border-radius:9px; padding:8px 14px; color:var(--hi); background:var(--well); box-shadow:var(--well-sh); }
+.deck .mk-search input::placeholder{ color:var(--ph-d); }
+.deck .mk-search input:focus-visible{ outline:0; box-shadow:var(--well-sh), 0 0 0 1px var(--ph); }
+.deck .mk-status{ font-size:17px; color:var(--copy-2); }
+.deck .mk-status.mk-err{ color:var(--hi); }
+.deck .mk-group{ margin-bottom:38px; }
+.deck .mk-group-head h3{ color:var(--title); text-shadow:var(--lit); }
+.deck .mk-group-head span{ color:var(--ph-d); }
+.deck .mk-group-note{ color:var(--copy-2); }
+.deck .mk-grid{ gap:14px; }
+.deck .mk-card, .deck .mk-card:hover{ border:0; border-radius:10px; padding:18px 18px 16px; background:var(--card); box-shadow:var(--card-sh); transition:none; }
+.deck .mk-card:hover{ box-shadow:var(--card-on-sh); }
+.deck .mk-card h4{ color:var(--title); text-shadow:var(--lit); }
+.deck .mk-cat{ border:0; padding:2px 0 0; font-size:14px; letter-spacing:1.5px; text-transform:uppercase; color:var(--ph-d); }
+.deck .mk-desc{ color:var(--text); }
+.deck .mk-meta, .deck .mk-gear, .deck .mk-dl-row{ color:var(--copy-2); }
+.deck .mk-meta b, .deck .mk-gear b{ color:var(--hi); }
+.deck .mk-dl, .deck .mk-meta a{ color:var(--ph-b); }
+.deck .mk-dl:hover, .deck .mk-meta a:hover{ color:#fff; }
+.deck .mk-read{ border-top-color:rgba(var(--ph-rgb),.2); }
+.deck .mk-read summary{ color:var(--hi); }
+.deck .mk-read summary::before{ color:var(--ph); }
+.deck .mk-md{ border:0; border-radius:8px; color:var(--text); background:var(--well); box-shadow:var(--well-sh); }
+.deck .mk-empty{ color:var(--copy-2); }
+.deck .mk-share-lede{ font-size:19px; color:var(--text); }
+@media (max-width:620px){
+  .deck .mk-shelves{ width:100%; }
+  .deck .mk-shelf{ flex:1 1 auto; padding:0 8px; font-size:16px; letter-spacing:1px; }
+  .deck .mk-search{ max-width:none; }
+}

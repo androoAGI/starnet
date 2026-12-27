@@ -1,7 +1,7 @@
 /* node test/exact-command-grants.test.js — ONE APPROVAL, ONE COMMAND (GHSA-2hpj #4).
 
    shell.exec, shell.bg.write, terminal.start, terminal.write and verify.run share one danger class (workbench:execute).
-   Before this, "for this session" on `npm test` let every later command of the run go unasked, "always" did that for
+   Before this, "for this task" on `npm test` let every later command of the run go unasked, "always" did that for
    every run forever, a phone could hand out the session answer, and a line typed in parts was screened part by part, so
    `xdg-op` then `en .` ran a line neither check saw. This pins the new shape end to end:
 
@@ -56,7 +56,7 @@ const sh = (cmd, extra) => ({ name: 'shell.exec', args: Object.assign({ cmd }, e
 
     answers.push('session');
     let r = await b(sh('npm test'), SHELL);
-    A.ok(r.allow === true && r.exact === true, '"for this session" approves the command it was given for');
+    A.ok(r.allow === true && r.exact === true, '"for this task" approves the command it was given for');
     A.eq([...(grantsSession.get('default') || [])], [exactKey(sh('npm test'), SHELL)], 'the session holds that exact command, not the class');
     r = await b(sh('npm test'), SHELL);
     A.ok(r.allow === true && /exact command/.test(r.reason) && asked === 1, 'the same command again runs without asking (' + r.reason + ')');
@@ -135,7 +135,7 @@ const sh = (cmd, extra) => ({ name: 'shell.exec', args: Object.assign({ cmd }, e
     A.ok(most > 500, 'B8: a command of several hundred characters still fits (' + most + ')');
     A.eq(require('../sidecar/deskproof.js').cleanWords(shown, 1200), shown.trim(), 'B8: the longest command that fits is shown to its last character (' + most + ' characters), never cut');
 
-    // handleConsent: ALWAYS on a command card is once with no desk prompt; "for this session" goes to the desk with the command
+    // handleConsent: ALWAYS on a command card is once with no desk prompt; "for this task" goes to the desk with the command
     const handleConsent = new Function('readBody', 'pendingByRun', 'runTable', 'agentRoster', 'deskGate', 'persistAgentFullAccess', 'channelPendingByRun', 'commandSessionFits',   // eslint-disable-line no-new-func
       sidecarTopLevelFunction('handleConsent') + '\nreturn handleConsent;');
     async function answer(decision, finishExtra, argsSummary) {
@@ -151,11 +151,11 @@ const sh = (cmd, extra) => ({ name: 'shell.exec', args: Object.assign({ cmd }, e
     let o = await answer('always', { exactCommand: true });
     A.eq([o.got, o.gates.length, o.body.decision, o.body.ok], [['once'], 0, 'once', true], 'ALWAYS on a command card is applied and echoed as once, and the desk is never asked');
     o = await answer('session', { exactCommand: true });
-    A.eq([o.got, o.gates.map(g => g.action), o.gates[0] && o.gates[0].details.command], [['session'], ['consent-session'], '{"cmd":"npm test"}'], 'a command\'s "for this session" is still confirmed at the desk, naming the command');
+    A.eq([o.got, o.gates.map(g => g.action), o.gates[0] && o.gates[0].details.command], [['session'], ['consent-session'], '{"cmd":"npm test"}'], 'a command\'s "for this task" is still confirmed at the desk, naming the command');
     A.ok(!('tooLongForSession' in o.body), 'and its answer carries no long-command note');
     o = await answer('session', { exactCommand: true }, SH('z'.repeat(1500)).argsSummary);
     A.eq([o.got, o.gates.length, o.body.decision, o.body.ok, o.body.tooLongForSession], [['once'], 0, 'once', true, true],
-      'B8: "for this session" on a command too long to show whole is approved once, no confirmation is issued, and the answer says why');
+      'B8: "for this task" on a command too long to show whole is approved once, no confirmation is issued, and the answer says why');
     o = await answer('session', {}, SH('z'.repeat(1500)).argsSummary);
     A.eq([o.got, o.gates.map(g => g.action)], [['session'], ['consent-session']], 'B8: any other card\'s session answer is unchanged (desk-confirmed)');
     o = await answer('always');
@@ -205,10 +205,9 @@ const sh = (cmd, extra) => ({ name: 'shell.exec', args: Object.assign({ cmd }, e
     // (the anchor stops before the branch's last condition: fix-sec2's breakage 9 added `|| p.fresh === true` there)
     const card = chat.slice(chat.indexOf("    } else if (p.tool === 'station.power' || p.tool === 'plugin.submit'"), chat.indexOf('    appendConsentDetails(r.body, p, \'plan\');'));
     A.ok(card.length > 0, 'the card branch is found');
-    A.ok(/const command = isCommandAsk\(p\);/.test(card) && /if \(!command\) mk\('Always'/.test(card) && /labels\.session = '✓ approved for this session \(this exact command\)'/.test(card), 'the default card drops Always for a command and settles a session answer in its words');
-    A.eq(read('website/app/app/chat.js'), chat, 'the website embed carries the same card');
+    A.ok(/const command = isCommandAsk\(p\);/.test(card) && /if \(!command\) mk\('Always'/.test(card) && /labels\.session = '✓ approved for this task \(this exact command\)'/.test(card), 'the default card drops Always for a command and settles a session answer in its words');
 
-    // final review B7: the real card, rendered. A command offers "This session" (the station confirms it at the desk); a fresh
+    // final review B7: the real card, rendered. A command offers "This task" (the station confirms it at the desk); a fresh
     // card, a card naming outside content, and a command too long to show whole in that confirmation (B8) never do
     {
       const extract = (text, a, b) => { const i = text.indexOf(a); A.ok(i >= 0, 'chat.js has ' + a.trim()); return text.slice(i, text.indexOf(b, i)); };
@@ -238,21 +237,21 @@ const sh = (cmd, extra) => ({ name: 'shell.exec', args: Object.assign({ cmd }, e
       };
       const cmd = { promptId: 'c1', tool: 'shell.exec', scope: 'execute', argsSummary: '{"cmd":"npm test"}', exactCommand: true };
       let c = render(cmd);
-      A.eq(c.names, ['Approve once', 'This session', 'Full access', 'Deny'], 'B7: a command card offers "This session" beside once, Full access and deny (no Always)');
+      A.eq(c.names, ['Approve once', 'This task', 'Full access', 'Deny'], 'B7: a command card offers "This task" beside once, Full access and deny (no Always)');
       const sessionKey = c.keys[1];
       A.ok(/this exact command/.test(sessionKey.title) && /these exact settings: a different folder, time limit or background setting asks again/.test(sessionKey.title) && /confirm it first/.test(sessionKey.title),
         'B7/B9: its key says what it covers, in one plain line: ' + sessionKey.title);
       await sessionKey.onclick();
-      A.eq([c.sent, c.result()], [['session'], '✓ approved for this session (this exact command)'], 'B7: it sends "session" (the page\'s desk confirmation runs in the fetch wrapper) and settles in its own words');
+      A.eq([c.sent, c.result()], [['session'], '✓ approved for this task (this exact command)'], 'B7: it sends "session" (the page\'s desk confirmation runs in the fetch wrapper) and settles in its own words');
       c = render(cmd, () => ({ ok: true, decision: 'once', tooLongForSession: true }));
       await c.keys[1].onclick();
-      A.eq(c.result(), '✓ approved once (too long to approve for the session)', 'B8: a session answer the station applied once says so, never "for this session"');
-      A.eq(render(Object.assign({}, cmd, { tooLongForSession: true })).names, ['Approve once', 'Full access', 'Deny'], 'B8: a command too long to show whole offers no "This session"');
+      A.eq(c.result(), '✓ approved once (too long to approve for the task)', 'B8: a session answer the station applied once says so, never "for this task"');
+      A.eq(render(Object.assign({}, cmd, { tooLongForSession: true })).names, ['Approve once', 'Full access', 'Deny'], 'B8: a command too long to show whole offers no "This task"');
       A.eq(render(Object.assign({}, cmd, { fresh: true })).names, ['Approve once', 'Deny'], 'B7: a fresh command card stays once or deny');
       A.eq(render({ promptId: 't1', tool: 'path.trust', scope: 'write', argsSummary: 'C:/proj', file: 'C:/proj/run.js', taintedBy: 'a web page', standing: '' }).names, ['Approve once', 'Deny'],
         'B7: a card naming outside content stays once or deny, even without its fresh stamp');
       A.eq(render({ promptId: 'f1', tool: 'fs.write', scope: 'write', argsSummary: 'notes.md' }).names, ['Approve once', 'Always', 'Full access', 'Deny'], 'B7: any other card is unchanged');
-      A.eq(render({ promptId: 'c2', tool: 'shell.exec', scope: 'execute', argsSummary: '{"cmd":"ls"}' }).names, ['Approve once', 'This session', 'Full access', 'Deny'], 'B7: an unstamped shell ask (an older save) is a command card too');
+      A.eq(render({ promptId: 'c2', tool: 'shell.exec', scope: 'execute', argsSummary: '{"cmd":"ls"}' }).names, ['Approve once', 'This task', 'Full access', 'Deny'], 'B7: an unstamped shell ask (an older save) is a command card too');
     }
 
     // the phone: "this task" on anything that runs is applied once, and the reply says what was applied
@@ -312,7 +311,7 @@ const sh = (cmd, extra) => ({ name: 'shell.exec', args: Object.assign({ cmd }, e
     // ACP: a command is offered once or reject (final review B6: its session answer could only ever be applied once)
     const acp = require('../sidecar/acp/core.js')._internals;
     A.eq(acp.permissionOptions({ exactCommand: true }).map(o => o.optionId), ['once', 'deny'], 'ACP offers a command once or reject, nothing it would not keep');
-    A.eq(acp.permissionOptions({}).map(o => o.optionId + ':' + o.name), ['once:Allow once', 'session:Allow for the rest of this session', 'deny:Reject'], 'any other ask keeps its three answers');
+    A.eq(acp.permissionOptions({}).map(o => o.optionId + ':' + o.name), ['once:Allow once', 'session:Allow until this task ends', 'deny:Reject'], 'any other ask keeps its three answers');
   }
 
   // ---------------- 4. THE ASSEMBLED LINE ----------------

@@ -18,7 +18,7 @@
      3. each fire's session and its NEEDS YOU row (autosessions.js, needsyou.js) say the way out in the chat's own words
         (friendlyerror.js spendUnknownMessage): COUNT AS;
      4. after COUNT AS settles the item, the next fire runs and succeeds;
-     5. an ordinary error still auto-pauses after 5, and the pause note names AUTOMATE › SCHEDULES, where ENABLE is. */
+     5. an ordinary error still auto-pauses after 5, and the pause note names WORK › AUTOMATIONS › SCHEDULES, where ENABLE is. */
 'use strict';
 const A = require('./_assert.js');
 require('./helpers/frontend-esc.js').installEsc();   // needsyou.js escapes with the production U.esc
@@ -106,7 +106,7 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
   /* ---- 1. the reducer (cron-store markRun) ---- */
   {
     const paused = (runId, extra) => Object.assign({ runId, status: 'error', reason: 'error', outcome: 'failed', failureCode: SPEND, transient: false,
-      error: 'An earlier call has no settled charge, so StarNet pauses unattended work (routines, lines, background workers) while the daily spending limit can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.' }, extra || {});
+      error: 'An earlier call has no settled charge, so StarNet pauses unattended work (schedules, lines, background workers) while the daily spending limit can’t be checked. Press COUNT AS $2.00 or enter its charge in SETTINGS › USAGE, or set PER DAY to 0.' }, extra || {});
     let jobs = [intervalJob('r1', 'report')];
     for (let k = 1; k <= 8; k++) jobs = cronStore.markRun(jobs, 'r1', paused('p' + k), { now: T0 + k * HOUR });
     const j = cronStore.getJob(jobs, 'r1');
@@ -115,6 +115,15 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
     A.eq(j.nextRunAt, iso(T0 + 9 * HOUR), 're-armed one period after the last fire');
     A.ok(!/consecutive failures/.test(String(j.finalization && j.finalization.error)), 'no auto-pause note on its result');
     A.ok(/COUNT AS \$2\.00/.test(j.lastError), 'the record keeps the fire\'s own way out (lastError)');
+    // the loop's own sentence for saved limits that could not be read is the page's (friendlyerror.js); it names the key that ends it
+    const said = [], lostGovernor = BillingClass.makeGovernor({ budget: { check: () => null }, limitsLost: () => true, classOfProvider: () => 'metered' });
+    await runAgentLoop({ messages: [{ role: 'user', content: 'x' }], provider: { priceOf: () => ({ in: 0, out: 0 }), contextLimit: () => 0, stream: async function* () { throw Error('called'); } }, emit: (n, p) => said.push([n, p]), signal: new AbortController().signal,
+      cost: makeCostEngine({ priceOf: () => ({ in: 0, out: 0 }) }), model: 'm', agentId: 'a', runId: 'r', budget: { check: spent => lostGovernor.admit('run', { providerId: 'openrouter', agentId: 'a', runId: 'r', spentUsd: spent }) } });
+    A.eq(said.filter(([n]) => n === 'agent.run.error').map(([, p]) => [p.failureCode, p.message]), [['spend_limits_unread', 'Your saved spending limits could not be read, so this did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.']], 'what happened, and the key that ends it');
+    // the saved limits themselves could not be read (12-24): the same pause under its own code, never a broken schedule
+    let lost = [intervalJob('r2', 'report')];
+    for (let k = 1; k <= 8; k++) lost = cronStore.markRun(lost, 'r2', paused('l' + k, { failureCode: 'spend_limits_unread' }), { now: T0 + k * HOUR });
+    A.eq([lost[0].enabled, lost[0].lastFailureCode, lost[0].consecutiveFailures], [true, 'spend_limits_unread', 0], 'eight fires held for lost limits: still on, no streak');
     // the streak stands exactly as it was: a spend pause between real failures neither counts nor clears them
     let m = [intervalJob('r2', 'report')];
     const fail = runId => ({ runId, status: 'error', reason: 'error', outcome: 'failed', failureCode: 'run_failure', error: 'boom', transient: false });
@@ -138,6 +147,19 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
     A.eq(cronStore.getJob(o, 'r5').consecutiveFailures, 1, 'an ordinary failure counts as before');
   }
 
+  // The first tick after an outage can be late. A refusal is recorded at
+  // the actual attempt time, but it must not move the next scheduled fire.
+  for (const policy of [SOFT, CHOSEN]) {
+    W.init(null);
+    const s = station(policy);
+    const late = await fireAt(s, 1 + 17000 / HOUR);
+    A.eq(late.result && late.result.failureCode, SPEND, 'late fire still refuses unresolved spend');
+    A.eq(s.job().nextRunAt, iso(T0 + 2 * HOUR), 'spend refusal keeps the next scheduled hour despite a late tick');
+    const onTime = await fireAt(s, 2);
+    A.eq(onTime.result && onTime.result.failureCode, SPEND, 'the original next slot is checked on time');
+    A.eq(s.job().nextRunAt, iso(T0 + 3 * HOUR), 'successive refusals do not accumulate drift');
+  }
+
   /* ---- 2-4. through the driver, the real loop and the real budget: soft rail, then a chosen (strict) limit ---- */
   for (const [label, strictScope] of [['soft rail (shipped $25/day, paused)', SOFT], ['chosen limit (strict refusal)', CHOSEN]]) {
     W.init(null);
@@ -157,7 +179,7 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
       const ws = W.get('cron-' + fired.runId);
       A.eq(ws && ws.lastRunOk, false, label + ': fire ' + k + '\'s session settles as failed');
       const marker = ws && ws.history.filter(m => m && m.marker === 'fire-end').pop();
-      A.ok(!!marker && /^⚠ Routine failed — /.test(marker.content) && /COUNT AS \$2\.00/.test(marker.content),
+      A.ok(!!marker && /^⚠ Schedule failed — /.test(marker.content) && /COUNT AS \$2\.00/.test(marker.content),
         label + ': fire ' + k + '\'s session says the way out: ' + (marker && marker.content));
       const row = rowOf(fired.runId);
       A.ok(!!row && row.kind === 'routine' && row.oc === 'failed', label + ': fire ' + k + ' is a NEEDS YOU row (failed): ' + JSON.stringify(row && { kind: row.kind, oc: row.oc }));
@@ -208,7 +230,7 @@ const rowOf = runId => NeedsYou.items().find(i => i.key === 'routine:cron-' + ru
     const b = cronStore.getJob(store, 'broken');
     A.eq([runs, b.enabled, b.disabledReason, b.consecutiveFailures, b.nextRunAt], [5, false, 'consecutive-failures', 5, null], 'an ordinary error still auto-pauses after 5 (the sixth tick fires nothing)');
     const note = String(b.finalization && b.finalization.error);
-    A.ok(/Routine paused after 5 consecutive failures\. Fix it, then re-enable it from AUTOMATE › SCHEDULES\./.test(note), 'the pause note names AUTOMATE › SCHEDULES: ' + note);
+    A.ok(/Schedule paused after 5 consecutive failures\. Fix it, then re-enable it from WORK › AUTOMATIONS › SCHEDULES\./.test(note), 'the pause note names WORK › AUTOMATIONS › SCHEDULES: ' + note);
     A.ok(!/from ROUTINES/.test(note), 'and never ROUTINES, which is no door');
     A.eq(events.filter(e => e.name === 'cron.result').pop().payload.pausedAfter, 5, 'cron.result says it paused after 5');
   }

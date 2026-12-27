@@ -53,6 +53,19 @@ A.eq(s.lineName(O), null, 'an OUTBOX id is not a line ref (lineName takes a line
   A.eq(s2.lineName(I1), 'LINE SECOND DOOR', 'the first NAMED INBOX names the line');
   A.eq(s2.lineName(r2.lineId), P.lineWord(r2.name), '…exactly as the compiled line record names it');
 }
+// A READY-MADE LINE CARRIES THE NAME ON ITS TILE (12-25): the panel offered "One agent" as a grey hint while every other place said LINE ACQHM
+{
+  const s4 = fresh(), named = () => s4.props().filter(p => p.t === 'intake').map(p => p.label || null);
+  A.ok(s4.stampBlueprint('front_desk', 34, 2, { name: 'One agent' }).ok, 'the drawn line goes down');
+  A.eq([named(), s4.lineName(s4.props().find(p => p.t === 'intake').id)], [['One agent'], 'LINE ONE AGENT'], '…called what its tile says');
+  A.ok(LE.placeBlueprint(s4, 'front_desk', { x: 60, y: 20 }, { stamp: { name: 'One agent' } }).ok, 'the same line again, laid out to fit');
+  A.eq(named(), ['One agent', 'One agent 2'], '…is numbered');
+  s4.undo();
+  A.eq(named(), ['One agent'], 'one UNDO takes the second line and its name');
+  A.ok(s4.stampBlueprint('two_doors', 34, 12, { name: 'Two ways in' }).ok && s4.stampBlueprint('allowance_desk', 34, 30, { name: 'Capped' }).ok, 'a line with two INBOXes, and one that brings its own name');
+  A.eq(named(), ['One agent', 'Two ways in', null, 'ALLOWANCE'], '…the first INBOX is named; a name the line brings stays');
+  A.ok(/o = \{ name: LINE_PLAIN\[bp\.id\] \|\| bp\.label \};/.test(src('build.js')) && !/stampName/.test(src('build.js') + src('workflowpanel.js')), 'Build hands the tile\'s own name to the stamp, and keeps no second one as a hint');
+}
 // every compiled line: the plan record and lineName agree
 {
   const s3 = fresh();

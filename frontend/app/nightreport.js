@@ -59,11 +59,12 @@
     // lift it (the verdict, an owner run, the goal, the steered priority and the rung are all in sidecar futileBeatFingerprint);
     // never "anything new": a change the fingerprint does not read (a learned interest, a job-limit change) lifts nothing
     'awaiting-verdict': 'it is waiting on your verdict — its last job only proposed a build already waiting on your desk, so it won’t spend another job until you keep or discard that one, message it, or change your goal, priority or autonomy rung',
+    'limits-unread': 'your saved spending limits could not be read, so jobs wait until you set them again in SETTINGS › USAGE',
     // the unattended hold (cost fix W3.1): held before the job limit is spent, on the provider's own window reading or on the
     // 24-hour rail of unattended tokens (status.hold names the reading or the count: unattendedHoldPhrase)
     'window-reserve': 'your plan’s usage window is nearly used — the rest is kept for you, so jobs wait until it resets',
     // RESUME is a press of a rung that turns unattended work on (the sidecar resumes the rail only for SMALL JOBS or FREE)
-    'unattended-rail': 'unattended work used its 24-hour token rail — jobs are paused until you re-arm autonomy (press SMALL JOBS or FREE under ON ITS OWN)'
+    'unattended-rail': 'unattended work reached its 24-hour limit, so jobs are paused — to go on, press SMALL JOBS or FREE under ON ITS OWN in SETTINGS › AUTONOMY'
   };
   // the same two holds in the station's own numbers (status.hold.why, or a ledger row's detail): the reading, its source and the
   // reset, or the count and how it resumes — in LOCAL time; the plain phrase when the numbers are missing
@@ -78,8 +79,9 @@
     const n = w && Number(w.tokens), lim = w && Number(w.limit);
     if (binding === 'unattended-rail' && Number.isFinite(n) && Number.isFinite(lim)) {
       const lifts = fmtLocalWhen(w.liftsAt, tzOffsetMin, nowMs);
-      return 'unattended work used ' + shortTokens(n) + ' weighted tokens in the last 24 hours (the rail is ' + shortTokens(lim) + ') — jobs are paused until you re-arm autonomy (press SMALL JOBS or FREE under ON ITS OWN)'
-        + (lifts ? ', or until ' + lifts : '');
+      const back = fmtLocalWhen(w.resumed, tzOffsetMin, nowMs);   // the count began when it was turned back on, less than 24 hours ago
+      return 'unattended work used ' + shortTokens(n) + ' tokens ' + (back ? 'since it was turned back on at ' + back : 'in the last 24 hours') + ', cached text counted at a tenth (the limit is ' + shortTokens(lim) + '), so jobs are paused' + (lifts ? ' until ' + lifts : '')
+        + ' — to go on now, press SMALL JOBS or FREE under ON ITS OWN in SETTINGS › AUTONOMY';
     }
     return BINDING_PHRASE[binding] || bindingPhrase(binding);
   }
@@ -98,7 +100,7 @@
   // a stable, HONEST label for a binding we don't recognise (forward-compat: a new gate name renders as itself,
   // never a fabricated reason). Used by both the report's idle sentence and the panel's decision trail.
   // gates no wall clock clears: until their cause is fixed, NEXT JOB EARLIEST has no honest time to show
-  const NO_CLOCK_BINDINGS = new Set(['budget', 'spend-unknown', 'no-provider', 'readiness', 'precheck-error', 'routing-held', 'persist-failed', 'awaiting-verdict']);
+  const NO_CLOCK_BINDINGS = new Set(['budget', 'spend-unknown', 'limits-unread', 'no-provider', 'readiness', 'precheck-error', 'routing-held', 'persist-failed', 'awaiting-verdict']);
   function bindingPhrase(binding) {
     if (binding == null || binding === '') return 'nothing is blocking the next job right now';
     return BINDING_PHRASE[binding] || ('held back by the ' + String(binding) + ' gate');
@@ -219,7 +221,7 @@
     }
     const declineLines = Object.keys(byBinding).sort().map(b => {
       const g = byBinding[b];
-      const when = fmtLocalTime(g.lastTs, tz);
+      const when = fmtLocalWhen(g.lastTs, tz, input.nowMs);
       return '— ' + plural(g.count, 'job') + ' skipped: ' + bindingPhrase(b) + (when ? ' (by ' + when + ')' : '');
     });
 
@@ -266,6 +268,7 @@
     const leash = (typeof s.leashPerDay === 'number' && Number.isFinite(s.leashPerDay)) ? s.leashPerDay : null;
     const halted = !!s.halted;
     const leashText = leash == null ? (plural(used, 'job') + ' today') : (used + ' of ' + leash + ' jobs today');
+    const now = Number(input.nowMs) > 0 ? Number(input.nowMs) : 0;   // no clock passed: a time reads alone, without its date
     // THE DURABLE E-STOP HALT WINS OVER EVERYTHING (EL-11 FIX 1). status.halted means the shift is stood down
     // until the Commander re-writes the dial (handleAutonomyPosture → clearHalt) — rendering "ACTIVE · standing
     // by / NEXT ELIGIBLE <time>" here affirmatively claimed a run the E-STOP guarantees won't happen. The halted
@@ -282,7 +285,7 @@
         awayRuleText: awayRuleText(s),
         leashText: leashText,
         leashSpent: leash != null && used >= leash,
-        lastBeatText: fmtLocalTime(s.lastBeatAt, tz) || 'no job yet',
+        lastBeatText: fmtLocalWhen(s.lastBeatAt, tz, now) || 'no job yet',
         nextEligibleText: 'not scheduled — the E-STOP is engaged'
       };
     }
@@ -291,7 +294,6 @@
     const stateText = off ? 'OFF' : (away ? 'ACTIVE · on watch' : 'ACTIVE · standing by');
     // the unattended hold (W3.1): the reading or the count it rests on, from the same precheck the tick runs (status.hold)
     const unattended = (s.binding === 'window-reserve' || s.binding === 'unattended-rail') ? (s.hold && s.hold.binding === s.binding ? s.hold : {}) : null;
-    const now = Number(input.nowMs) > 0 ? Number(input.nowMs) : 0;   // no clock passed: a reset reads as its time alone
     const whyOff = s.binding === 'awaiting-verdict' ? awaitingVerdictPhrase(s.waitingOn)
       : unattended ? unattendedHoldPhrase(s.binding, unattended.why, tz, unattended.keptPct, now)
       : off ? bindingPhrase(s.binding) : (s.binding ? bindingPhrase(s.binding) : bindingPhrase(null));
@@ -307,20 +309,20 @@
       awayRuleText: awayRuleText(s),
       leashText: leashText,
       leashSpent: leash != null && used >= leash,
-      lastBeatText: fmtLocalTime(s.lastBeatAt, tz) || 'no job yet',
+      lastBeatText: fmtLocalWhen(s.lastBeatAt, tz, now) || 'no job yet',
       // binding 'posture' = the dial is on WAIT / SUGGEST, so NO job will run at any time: a cooldown clock here read as a
       // scheduled job the line under the grid says cannot happen (org pass P09-a). Same rule as the halted model above.
       nextEligibleText: s.binding === 'posture' ? 'not scheduled — ON ITS OWN is set to WAIT or SUGGEST'
         // the cooldown clock does not clear these (sweep/autonomy 2026-10-20): a spent leash refills at the local
         // midnight the station reports, and a budget/provider/readiness gate holds until its cause is fixed
-        : s.binding === 'leash' ? ((fmtLocalTime(s.leashResetsAt, tz) ? 'not before ' + fmtLocalTime(s.leashResetsAt, tz) : 'tomorrow') + ' — today’s job limit is used')
+        : s.binding === 'leash' ? ((fmtLocalWhen(s.leashResetsAt, tz, now) ? 'not before ' + fmtLocalWhen(s.leashResetsAt, tz, now) : 'tomorrow') + ' — today’s job limit is used')
         // the unattended hold: the window's own reset, or the rail's re-arm (and when its oldest use rolls off)
         : s.binding === 'window-reserve' ? (heldUntil ? 'not before ' + heldUntil + ' — when the usage window resets' : 'when the usage window resets')
-        : s.binding === 'unattended-rail' ? 'when you re-arm autonomy' + (heldUntil ? ', or ' + heldUntil : '')
+        : s.binding === 'unattended-rail' ? 'when you press SMALL JOBS or FREE' + (heldUntil ? ', or ' + heldUntil : '')
         : NO_CLOCK_BINDINGS.has(String(s.binding || '')) ? 'not scheduled — held until the reason above is fixed'
-        : (fmtLocalTime(s.nextEligibleAt, tz) || 'when the next window opens'),
+        : (fmtLocalWhen(s.nextEligibleAt, tz, now) || 'when the next window opens'),
       // W3.1: what one away job spent, weighted (fresh input + cache writes + output + a tenth of cache reads), over its newest jobs; '' until one is recorded
-      perJobText: (s.tokensPerBeat && Number(s.tokensPerBeat.tokens) > 0) ? '~' + shortTokens(s.tokensPerBeat.tokens) + ' weighted tokens a job' : '',
+      perJobText: (s.tokensPerBeat && Number(s.tokensPerBeat.tokens) > 0) ? '~' + shortTokens(s.tokensPerBeat.tokens) + ' tokens a job, cached text at a tenth' : '',
       modeText: modeText(s),
       modeWarn: s.buildMode === 'draft' && s.draftReason === 'no-workshop-grant',
       readinessText: readinessText(s.readiness)
@@ -331,7 +333,7 @@
   // buildMode/draftReason (server-proven). An older sidecar without the field → '' (render nothing, never guess).
   function modeText(s) {
     if (!s || (s.buildMode !== 'build' && s.buildMode !== 'draft')) return '';
-    if (s.buildMode === 'build') return 'jobs build real deliverables — each arrives as a new session in your rail';
+    if (s.buildMode === 'build') return 'jobs build real deliverables — each arrives as a new session in CREW';
     if (s.draftReason === 'no-workshop-grant') return 'drafts only — the away-workshop grant is off, so jobs can only draft';
     return 'drafts only — to let it build real things while you’re away, set REACH to LOCAL ONLY under FINE-TUNE above';
   }
@@ -384,7 +386,7 @@
       const n = Number(s.leashPerDay);
       const jobs = Number.isFinite(n) && n > 0 ? 'up to ' + plural(n, 'small job') + ' a day' : 'small jobs';
       // (org P09/P31 wire) no ⚒: postureOutlook speaks this in the Dialogue panel, where a symbol glyph falls back to another font
-      return 'While you’re away I’ll do ' + jobs + '; each arrives as a new session in your rail.';
+      return 'While you’re away I’ll do ' + jobs + '; each arrives as a new session in CREW.';
     }
     const why = s.draftReason === 'no-workshop-grant' ? ' (the away-workshop grant is off)' : '';
     return 'While you’re away I’ll draft small jobs, not build them' + why + ' — see LAST REPORT in SETTINGS › AUTONOMY.';
@@ -431,18 +433,34 @@
     return (e.binding === 'window-reserve' || e.binding === 'unattended-rail') ? unattendedHoldPhrase(e.binding, e.detail, tzOffsetMin, undefined, Number(e.ts) || 0)
       : bindingPhrase(e.binding);
   }
-  // a note row's words: its reason code, except a note the station words itself — the rail's RESUME (W3.1) says what it did
+  // a note row's words. The ledger holds the station's own code for what happened (index.js recordAutonomy, runNightshiftAct); a person reads
+  // this sentence. A code with none here is left out: the row still says when, and names the job when it has a title.
+  const NOTE_SAID = {
+    focus: 'chose what to work on', 'off-focus': 'left out ideas that do not fit its priority',
+    'duplicate-veto': 'left out an idea it already had', 'duplicate-backlog': 'its idea was already on its list, so nothing new was made',
+    'queue-refused': 'its idea could not be added to its list', 'source-forgotten': 'dropped it: it was about something you had it forget',
+    'no-workshop-grant': 'wrote a draft: it may not build while you are away', 'not-granted': 'it may not build while you are away',
+    'workshop-grant:auto': 'ON ITS OWN was turned up, so it may build while you are away', 'posture-revoked': 'stopped: ON ITS OWN was turned down',
+    'no-capability': 'no AI model was ready for it', 'no-deliverable': 'the job ended with nothing to show', 'self-rejected': 'its own check turned the result down',
+    'routing-held': 'its desk is on hold until you look at it', aborted: 'the job was stopped', 'stood-down': 'the job ended with nothing to show',
+    approved: 'you found a result useful', denied: 'you did not find a result useful', built: 'finished a build', delivered: 'left a draft'
+  };
+  function noteSaid(reason) {
+    const code = String(reason || '');
+    return Object.prototype.hasOwnProperty.call(NOTE_SAID, code) ? NOTE_SAID[code] : /^not-ready:/.test(code) ? 'it does not know enough about your work yet' : /^error:/.test(code) ? 'the job failed' : '';
+  }
   function noteTail(e) {
     if (e.reason === 'unattended-rail:resumed' && e.detail && e.detail.note) return String(e.detail.note);
-    return e.reason || (e.detail && e.detail.title) || '';
+    const said = noteSaid(e.reason), title = e.detail && String(e.reason) !== 'focus' && e.detail.title, label = e.reason === 'focus' && e.detail && e.detail.label;
+    return label ? 'its priority: ' + String(label) : said && title ? String(title) + ': ' + said : said || (title ? String(title) : '');
   }
-  function trailLine(entry, tzOffsetMin) {
+  function trailLine(entry, tzOffsetMin, nowMs) {
     const e = entry || {};
-    const when = fmtLocalTime(e.ts, tzOffsetMin) || '—';
+    const when = fmtLocalWhen(e.ts, tzOffsetMin, nowMs) || '—';
     const kind = e.kind === 'act' ? 'acted' : (e.kind === 'decline' ? 'declined' : 'noted');
     let tail = '';
     if (e.kind === 'decline') tail = declinePhrase(e, tzOffsetMin);
-    else if (e.kind === 'act') tail = (e.detail && e.detail.title) ? String(e.detail.title) : (e.reason || 'left a draft');
+    else if (e.kind === 'act') tail = (e.detail && e.detail.title) ? String(e.detail.title) : (noteSaid(e.reason) || 'started a job');   // the row written as a job starts: what came of it is a row of its own
     else tail = noteTail(e);
     return when + ' · ' + kind + (tail ? ' · ' + tail : '');
   }
@@ -474,11 +492,12 @@
 
   // the display strings for a collapsed trail: a single row renders exactly like trailLine (locked format); a
   // span renders "4:26–4:37 PM · declined ×12 · <reason>" — one line instead of twelve identical ones.
-  function trailLines(entries, tzOffsetMin) {
+  // nowMs: a row from another day says its date (12-22: "4:26 PM" was yesterday's)
+  function trailLines(entries, tzOffsetMin, nowMs) {
     return collapseTrail(entries).map(e => {
-      if (!e.count || e.count === 1) return trailLine(e, tzOffsetMin);
-      const from = fmtLocalTime(e.spanFromTs, tzOffsetMin) || '—';
-      const to = fmtLocalTime(e.ts, tzOffsetMin) || '—';
+      if (!e.count || e.count === 1) return trailLine(e, tzOffsetMin, nowMs);
+      const from = fmtLocalWhen(e.spanFromTs, tzOffsetMin, nowMs) || '—';
+      const to = fmtLocalWhen(e.ts, tzOffsetMin, nowMs ? e.spanFromTs : 0) || '—';   // a span over midnight names both days
       const kind = e.kind === 'decline' ? 'declined' : (e.kind === 'act' ? 'acted' : 'noted');
       let tail = '';
       if (e.kind === 'decline') tail = declinePhrase(e, tzOffsetMin);

@@ -22,13 +22,13 @@ const build = read('build.js'), world = read('world.js'), panel = read('workflow
 A.ok(/ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT'/.test(build) && /ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT'/.test(world), 'ORPHAN_BAY names its fix on the floor, in REFIT and in the live world');
 A.ok(!/ORPHAN_BAY: 'NOT ON THE LINE'/.test(build + world), '…the old label that named no fix is gone');
 const why = /\n    ORPHAN_BAY: '([^']*)',\n/.exec(build.slice(build.indexOf('const VAL_WHY = {')));
-A.ok(!!why && /isn’t on any line, so it only works when you message it directly/.test(why[1]) && /pick BELT, click the machine that should hand it work, then this BAY/.test(why[1]), 'its hover card says the whole fix: ' + (why && why[1]));
+A.ok(!!why && /This workstation is off the line. Direct messages still reach its agent/.test(why[1]) && /Press BELT \(B\) and drag from the machine that should send it work to this workstation/.test(why[1]), 'its hover card says the whole fix: ' + (why && why[1]));
 
 /* ---------- JOIN A LINE: the panel offers it, the host arms BELT with the BAY as the destination ---------- */
 const shape = panel.slice(panel.indexOf('  function shapeHTML(p) {'), panel.indexOf('  /* ---------- the footer'));
 A.ok(/editBtn\('wrapLine'/.test(shape) && /id="wf-join"[^>]*>⊕ JOIN A LINE</.test(shape), 'a lone BAY\'s panel offers JOIN A LINE beside MAKE IT A LINE');
 A.ok(/const join = \$\('#wf-join'\);\s*if \(join\) join\.onclick = \(\) => \{\s*const ok = H\.joinLine\(p\.id\);/.test(panel), '…and its click asks the host to arm BELT for THIS bay');
-A.ok(/note\('BELT is armed with this BAY as the destination: click the machine on the floor that should hand it work/.test(panel), '…saying in the panel what to click next');
+A.ok(/note\('BELT is ready. Click the workstation or INBOX that should send work here/.test(panel), '…saying in the panel what to click next');
 A.ok(/joinLine: id => armJoin\(id\),/.test(build), 'the Build host offers joinLine');
 const arm = build.slice(build.indexOf('  function armJoin(bayId) {'), build.indexOf('  function openWorkflowPanel('));
 A.ok(/selectTool\('belt', \{ keepKit: true, silent: true \}\);\s*connectTo = bayId;/.test(arm), 'armJoin arms BELT (the Build Library stays out of the panel\'s way) with the BAY as the destination');

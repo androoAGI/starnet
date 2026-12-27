@@ -99,7 +99,7 @@ const MaintQuestStore = (() => {
   // resolving the name would need an async /api/cron fetch off the sync path — not worth the churn. The card
   // reads honestly as "a routine" (the ROUTINES panel is one click away to see WHICH). Kept a seam so a future
   // cheap name cache can slot in without touching the wording.
-  function jobName(_jobId) { return 'a routine'; }
+  function jobName(_jobId) { return 'a schedule'; }
   const JAM_REASON_WORD = {
     'already-running': 'the previous run is still going',
     'caught-up': 'it is firing faster than it can finish',
@@ -132,7 +132,7 @@ const MaintQuestStore = (() => {
     for (const jam of jammedJobs()) {
       const why = JAM_REASON_WORD[jam.reason] || String(jam.reason || 'backlogged');
       const title = jobName(jam.jobId) + ' keeps getting skipped — ' + why;
-      const fix = 'the routine is backed up (' + why + '). space its schedule out, or raise the concurrency cap.';
+      const fix = 'the schedule is backed up (' + why + '). space its times out, or raise the concurrency cap.';
       MaintQuests.record(state, { cause: 'cron-jam:' + jam.jobId, title, fix, hits: jam.skips }, nowMs());
     }
 

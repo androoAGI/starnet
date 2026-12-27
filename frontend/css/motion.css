@@ -307,6 +307,8 @@ button:active {
   font-size: var(--fs-1); line-height: 1.22; letter-spacing: var(--ls-1);
   color: var(--text); text-shadow: 0 0 5px var(--ph-glow2);
   overflow-wrap: anywhere;
+  /* a provider's whole error page stood over two thirds of the screen: ten lines, then an ellipsis. No notice of our own is that long. */
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 10; overflow: hidden;
 }
 /* a labeled card is a READOUT — the message is the VALUE, so it takes the figure grade */
 .toast.labeled .toast-txt { color: var(--ph-bright); letter-spacing: var(--ls-2); }
@@ -367,7 +369,7 @@ button:active {
    replaced by a quiet inset track and a solid sliding handle.
    Scoped to .set-row so only Settings-style toggles are affected.
    ============================================================ */
-.set-row input[type=checkbox], .mkt input[type=checkbox] {
+.set-row input[type=checkbox], :is(.mkt, .ws-required) input[type=checkbox] {
   -webkit-appearance: none; appearance: none;
   position: relative; vertical-align: middle;
   box-sizing: border-box; width: 44px; height: 24px; margin: 0 8px 0 0; padding: 0;
@@ -379,10 +381,10 @@ button:active {
               background-color var(--t-fast) var(--ease-soft),
               box-shadow var(--t-fast) var(--ease-soft);
 }
-.set-row input[type=checkbox]::before, .mkt input[type=checkbox]::before {
+.set-row input[type=checkbox]::before, :is(.mkt, .ws-required) input[type=checkbox]::before {
   content: none;
 }
-.set-row input[type=checkbox]::after, .mkt input[type=checkbox]::after {
+.set-row input[type=checkbox]::after, :is(.mkt, .ws-required) input[type=checkbox]::after {
   content: ''; position: absolute; top: 2px; left: 2px;
   width: 18px; height: 18px; border-radius: 3px;
   background: color-mix(in srgb, var(--ph) 65%, var(--panel2));
@@ -391,26 +393,26 @@ button:active {
               background-color var(--t-fast) var(--ease-soft),
               box-shadow var(--t-fast) var(--ease-soft);
 }
-.set-row input[type=checkbox]:checked, .mkt input[type=checkbox]:checked {
+.set-row input[type=checkbox]:checked, :is(.mkt, .ws-required) input[type=checkbox]:checked {
   border-color: var(--ph);
   background: color-mix(in srgb, var(--ph) 20%, var(--panel2));
   box-shadow: inset 0 1px 3px rgba(0,0,0,.45);
 }
-.set-row input[type=checkbox]:checked::before, .mkt input[type=checkbox]:checked::before {
+.set-row input[type=checkbox]:checked::before, :is(.mkt, .ws-required) input[type=checkbox]:checked::before {
   content: none;
 }
-.set-row input[type=checkbox]:checked::after, .mkt input[type=checkbox]:checked::after {
+.set-row input[type=checkbox]:checked::after, :is(.mkt, .ws-required) input[type=checkbox]:checked::after {
   transform: translateX(20px);
   background: var(--ph-bright);
   box-shadow: inset 0 1px 0 rgba(var(--ph-bright-rgb),.45), 0 1px 2px rgba(0,0,0,.5);
 }
-.set-row input[type=checkbox]:hover:not(:disabled), .mkt input[type=checkbox]:hover:not(:disabled) {
+.set-row input[type=checkbox]:hover:not(:disabled), :is(.mkt, .ws-required) input[type=checkbox]:hover:not(:disabled) {
   border-color: var(--ph-bright);
 }
-.set-row input[type=checkbox]:focus-visible, .mkt input[type=checkbox]:focus-visible {
+.set-row input[type=checkbox]:focus-visible, :is(.mkt, .ws-required) input[type=checkbox]:focus-visible {
   outline: 2px solid var(--ph-bright); outline-offset: 3px;
 }
-.set-row input[type=checkbox]:disabled, .mkt input[type=checkbox]:disabled {
+.set-row input[type=checkbox]:disabled, :is(.mkt, .ws-required) input[type=checkbox]:disabled {
   opacity: 0.6; cursor: not-allowed;
 }
 /* keep the label text aligned with the new pill — ONLY on rows that carry a
@@ -635,7 +637,7 @@ button:active {
    .empty-state that focuses the relevant existing input. Inherits the
    .btn hover bloom from section 2; just sizing + spacing here.
    ============================================================ */
-.empty-state .es-cta {
+:is(.empty-state, .ky-empty) .es-cta {
   margin-top: 10px; display: inline-block;
   background: transparent; color: var(--ph);
   border: 1px solid var(--ph-dim); border-radius: var(--r-sm);
@@ -646,7 +648,7 @@ button:active {
               box-shadow var(--t-fast) var(--ease-soft),
               color var(--t-fast) var(--ease-soft);
 }
-.empty-state .es-cta:hover {
+:is(.empty-state, .ky-empty) .es-cta:hover {
   border-color: var(--ph); color: var(--ph-bright);
   background: var(--ph-faint); box-shadow: 0 0 12px var(--ph-glow2);
 }
@@ -816,93 +818,8 @@ button:active {
   .q-progress-section > .q-section-body { padding-left: 0; }
 }
 
-/* ============================================================
-   18 · MINIMIZE-TO-STRIP — a dock strip of minimized-window chips. Built by
-   StationUI (stationui.js): header double-click minimizes; minimizing collapses
-   the window toward the strip (a compressed power-off), hides it (kept alive),
-   and drops a chip into #term-strip in the bottom bar. Chip click restores.
-   Phosphor / VT323 only, theme vars only, transform/opacity motion only.
-   ============================================================ */
-
-/* hidden (minimized) window: fully removed from layout + interaction, element kept alive */
-.term.term-min-hidden { display: none !important; }
-
-/* collapse animation — a compressed variant of the CRT power-off, toward the bottom (the strip lives in
-   the bottom bar). transform/opacity only. Two variants mirror the close ones: centered vs dragged. */
-.term.term-minimizing {
-  animation: term-minimize 200ms var(--ease-soft) forwards;
-  pointer-events: none;
-}
-.term.term-minimizing.term-moved { animation: term-minimize-moved 200ms var(--ease-soft) forwards; }
-@keyframes term-minimize {
-  0%   { transform: translate(-50%, -50%) scale(1, 1); opacity: 1; }
-  100% { transform: translate(-50%, calc(-50% + 40px)) scale(0.7, 0.05); opacity: 0; }
-}
-@keyframes term-minimize-moved {
-  0%   { transform: scale(1, 1) translateY(0); opacity: 1; }
-  100% { transform: scale(0.7, 0.05) translateY(40px); opacity: 0; }
-}
-/* restore: replay a CRT power-on. A centered (never-dragged) window keeps the translate()-based
-   keyframes; a .term-moved window carries no centering transform, so it gets a plain variant. Both
-   are stamped as an explicit class-scoped animation so it re-triggers even though the base .term-power
-   already ran once on the original mount. */
-.term.term-restoring { animation: term-power-on 0.42s var(--ease-out); }
-@keyframes term-power-on {
-  0%   { transform: translate(-50%, -50%) scale(1, 0.012); filter: brightness(6); }
-  9%   { transform: translate(-50%, -50%) scale(1, 0.04); }
-  46%  { transform: translate(-50%, -50%) scale(1.004, 1.03); filter: brightness(2.2); }
-  100% { transform: translate(-50%, -50%) scale(1, 1); filter: brightness(1); }
-}
-.term.term-restoring.term-moved { animation: term-power-on-moved 0.42s var(--ease-out); }
-@keyframes term-power-on-moved {
-  0%   { transform: scale(1, 0.012); filter: brightness(6); }
-  9%   { transform: scale(1, 0.04); }
-  46%  { transform: scale(1.004, 1.03); filter: brightness(2.2); }
-  100% { transform: scale(1, 1); filter: brightness(1); }
-}
-
-/* THE STRIP — docked in #bottombar before .bb-right. Empty → collapsed to nothing. */
-#term-strip {
-  display: flex; align-items: center; gap: var(--s-2);
-  min-width: 0; max-width: 46vw;
-  margin: 0 var(--s-2);
-  overflow-x: auto; overflow-y: hidden;
-  scrollbar-width: thin; scrollbar-color: var(--ph-dim) transparent;
-}
-#term-strip:not(.has-chips) { display: none; }
-#term-strip::-webkit-scrollbar { height: 6px; }
-#term-strip::-webkit-scrollbar-track { background: transparent; }
-#term-strip::-webkit-scrollbar-thumb { background: var(--ph-dim); border-radius: 3px; }
-#term-strip::-webkit-scrollbar-thumb:hover { background: var(--ph); }
-
-/* a chip — tiny LED + VT323 title, phosphor border, hover bloom (premium-chrome language). */
-.term-chip {
-  display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto;
-  min-width: 54px; max-width: 148px;
-  padding: 3px 10px; border-radius: var(--r-sm);
-  border: 1px solid var(--ph-dim); background: rgba(0,0,0,0.35);
-  color: var(--ph); font-family: inherit; font-size: var(--fs-1); letter-spacing: var(--ls-2);
-  cursor: pointer; text-shadow: 0 0 6px var(--ph-glow2); white-space: nowrap;
-  /* enter/leave: transform + opacity + a width/margin collapse so neighbours slide over on removal */
-  opacity: 0; transform: translateY(6px) scale(0.96);
-  transition:
-    opacity var(--t-med) var(--ease-out),
-    transform var(--t-med) var(--ease-out),
-    border-color var(--t-fast) var(--ease-soft),
-    box-shadow var(--t-fast) var(--ease-soft),
-    background-color var(--t-fast) var(--ease-soft),
-    color var(--t-fast) var(--ease-soft);
-}
-.term-chip.in { opacity: 1; transform: translateY(0) scale(1); }
-.term-chip.out { opacity: 0; transform: translateY(6px) scale(0.96); pointer-events: none; }
-.term-chip:hover { border-color: var(--ph); color: var(--ph-bright); background: var(--ph-faint); box-shadow: 0 0 12px var(--ph-glow2); }
-.term-chip:active { filter: brightness(0.86); transition-duration: 60ms; }
-.term-chip-led {
-  width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
-  background: var(--ok); box-shadow: 0 0 6px var(--ok);
-  animation: term-led-pulse 2.4s steps(9, jump-none) infinite;
-}
-.term-chip-t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* Keep drafts mounted across HUD mode and Work navigation. */
+.term.term-suspended { display: none !important; }
 
 /* ============================================================
    11 · REDUCED MOTION — collapse everything added above to near-0.
@@ -912,13 +829,11 @@ button:active {
    ============================================================ */
 @media (prefers-reduced-motion: reduce) {
   .term.term-closing, .term.term-closing.term-moved,
-  .term.term-minimizing, .term.term-minimizing.term-moved,
-  .term.term-restoring, .term.term-restoring.term-moved,
   .term-scrim.term-closing,
   .swap-in,
   .toast, .toast.leaving, .toast-lamp,
   .bar-active::after,
-  .term-led, .ag-psweep, .term-chip-led,
+  .term-led, .ag-psweep,
   .crew-row, .ag-item, .kb-card, .gx-tro, .perk, .mc-row, .sk-card,
   .key-row, .prov-card, .notif-row, .cn-row,
   .loading, .loading.pulse, .loading::before {
@@ -927,7 +842,7 @@ button:active {
   }
   button, [role="button"],
   .btn, .btn-xl, .btn-sm, .prov, .bb, .bb-grp, .lb-tab,
-  .mc-seg-btn, .set-theme, .phosphor-swatches .swatch, .term-x, .term-chip,
+  .mc-seg-btn, .set-theme, .phosphor-swatches .swatch, .term-x,
   .empty-state .es-cta,
   input, textarea, select,
   .set-row input[type=checkbox], .set-row input[type=checkbox]::after,

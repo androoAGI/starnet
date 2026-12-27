@@ -13,9 +13,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const app = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
-const station = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+const app = readFrontendFile('frontend/app/app.js');
+const station = readFrontendFile('frontend/app/stationui.js');
 const CrewOrder = require('../frontend/app/crew-order.js');
 const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
 
@@ -88,7 +89,36 @@ const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'ut
   A.eq(CrewOrder.move('ultron', 1, hooks), false, 'the bottom row cannot move down');
   A.eq(handed, ['agent,ultron,atlas', 'atlas,agent,ultron'], 'the new order goes to App.reorderCrew, the roster owner');
   A.eq(sfx, ['click', 'click'], 'a real move clicks');
+  // A ROOM IS CHOSEN (12-24): the agents of other rooms are in the list but hidden. A step goes past them; it seemed to do nothing.
+  handed.length = 0;
+  const line = ['agent', 'atlas', 'ultron'].map(id => ({ dataset: { agentId: id }, hidden: id === 'atlas', focus() {} }));
+  global.document = { getElementById: () => ({ querySelectorAll: () => line }) };
+  const room = { ids: () => ['agent', 'atlas', 'ultron'], busy: () => false, sfx() {} };
+  A.eq([CrewOrder.move('agent', 1, room), CrewOrder.move('ultron', -1, room), handed.slice()], [true, true, ['atlas,ultron,agent', 'ultron,agent,atlas']], 'Alt+Down and Alt+Up pass an agent nobody sees');
+  line[2].hidden = true;
+  A.eq(CrewOrder.move('agent', 1, room), false, 'with only hidden agents below there is nowhere to go');
   delete global.App; delete global.document;
+}
+/* the drag itself, over a small list: rows of 20 px, one under the other, a hidden one taking no room */
+{
+  const on = {}, had = { w: global.window, d: global.document, g: global.getComputedStyle }, handed = [];
+  const ul = { rows: [], dataset: {}, contains: li => ul.rows.includes(li), addEventListener: (t, f) => { on['ul:' + t] = f; }, removeEventListener() {}, classList: { add() {}, remove() {} }, querySelectorAll: () => ul.rows, parentElement: null,
+    scrollHeight: 0, clientHeight: 0, get lastElementChild() { return ul.rows[ul.rows.length - 1]; },
+    insertBefore(li, ref) { ul.rows.splice(ul.rows.indexOf(li), 1); ul.rows.splice(ref ? ul.rows.indexOf(ref) : ul.rows.length, 0, li); } };
+  const make = (id, hidden) => { const li = { dataset: { agentId: id }, hidden, classList: { add() {}, remove() {}, contains: () => false }, focus() {}, setPointerCapture() {}, closest: s => s === '.crew-row' ? li : null, contains: () => true,
+    getBoundingClientRect() { const seen = ul.rows.filter(r => !r.hidden), top = hidden ? 0 : seen.indexOf(li) * 20; return { top, bottom: top + (hidden ? 0 : 20), height: hidden ? 0 : 20 }; },
+    get nextElementSibling() { return ul.rows[ul.rows.indexOf(li) + 1] || null; } }; return li; };
+  ul.rows = [make('nova'), make('rhea'), make('vesper', true), make('quill'), make('atlas'), make('finn', true)];
+  global.window = { addEventListener: (t, f) => { on[t] = f; }, removeEventListener() {} };
+  global.document = { body: ul, getElementById: () => ul, addEventListener() {}, removeEventListener() {} };
+  global.getComputedStyle = () => ({ overflowY: 'visible' }); global.App = { reorderCrew: ids => { handed.push(ids.join(' ')); return true; } };
+  CrewOrder.wire(ul, { ids: () => ul.rows.map(r => r.dataset.agentId), busy: () => false, render() {}, sfx() {} });
+  const drag = (id, to) => { const li = ul.rows.find(r => r.dataset.agentId === id), y = li.getBoundingClientRect().top + 10, ev = Y => ({ target: li, button: 0, pointerType: 'mouse', pointerId: 1, clientX: 5, clientY: Y, preventDefault() {}, stopPropagation() {} });
+    on['ul:pointerdown'](ev(y)); on.pointermove(ev(y + 8)); on.pointermove(ev(to)); on.pointerup(ev(to)); return ul.rows.map(r => r.dataset.agentId).join(' '); };
+  A.eq(drag('atlas', 78), 'nova rhea vesper quill atlas finn', 'the last agent in sight, nudged down, stays before the hidden ones');
+  A.eq(drag('nova', 78), 'rhea vesper quill atlas nova finn', 'dragged to the bottom it stands under the last one in sight, not behind agents of other rooms');
+  A.eq(drag('nova', 2), 'nova rhea vesper quill atlas finn', 'and back on top');
+  Object.assign(global, { window: had.w, document: had.d, getComputedStyle: had.g }); delete global.App;
 }
 
 /* ---- 5. the CREW rows ---- */

@@ -423,7 +423,7 @@ for (const c of T.catalog) {
     for (const t of names) A.ok(SIDE_ON.indexOf(t) < 0 && NOT_WALL.indexOf(t) < 0, id + ': lines its back wall with no desk or side-on piece (' + t + ')'); }
   for (const id of Object.keys(V)) {
     A.eq(V[id].id, id, id + ': carries its own name');
-    for (const [t, x, y] of V[id].p) { const sp = Sprites.spec(t); A.ok(sp, id + ': ' + t + ' is a real piece'); if (sp && !sp.flat) A.ok(x >= 0 && y >= 0 && x + sp.w <= V[id].w && y + sp.h <= V[id].h, id + ': ' + t + ' stands inside its group'); }
+    for (const [t, x, y, turn] of V[id].p) { const sp = Sprites.spec(t), box = Sprites.footprintAt(t, turn || 0); A.ok(sp, id + ': ' + t + ' is a real piece'); if (sp && !sp.flat) A.ok(x >= 0 && y >= 0 && box && x + box.w <= V[id].w && y + box.h <= V[id].h, id + ': ' + t + ' stands inside its group'); }
   }
   // the groups added for variety are scenery: none of them hands a room a capability it did not ask for
   const NEW = ['glass_bench', 'music_corner', 'pet_corner', 'easel_corner', 'photo_set', 'spectators', 'break_bench', 'briefing_stand', 'intel_island', 'mail_bay', 'packing_line', 'sorting_line', 'thread_store', 'salvage_heap', 'cold_store', 'culture_table', 'cooldown', 'locker_bench', 'weights_pair', 'potting_bench'];
@@ -478,6 +478,62 @@ for (const c of T.catalog) {
   for (const id of ['reactor_console', 'o2_console', 'telemetry_console', 'vitals_console', 'engineer_console', 'helm_console', 'copilot_console']) {
     const sp = Sprites.spec(id); A.ok(sp && sp.seat && sp.tier === 'functional', id + ' is a crew seat');
   }
+}
+
+// A name changes more than the label. The same diamond must distinguish
+// the three science rooms and keep the original workstations and approaches.
+{
+  const examples = [
+    ['OBSERVATORY', 'lab', 'orrery', 'microscope_desk'],
+    ['BIOLOGY', 'lab', 'vat', 'microscope_desk'],
+    ['HYDROPONICS', 'garden', 'hydro_bed', 'pump_cabinet'],
+    ['HELM', 'comms', 'holo_table', 'watch_console'],
+    ['FABRICATION', 'workshop', 'weld_robot', 'weld_bench'],
+    ['MEDICAL', 'lab', 'diag_scanner', 'ward_bed'],
+  ];
+  const st = fresh(), rooms = examples.map(([name, style]) => ({ name, style }));
+  const plan = SB.planBuild(st.serialize(), { layout: { pattern: 'diamond', rooms } }, env);
+  A.ok(plan.ok && SB.apply(st, plan.plan, env).ok, 'a furnished science station builds');
+  for (const [name, style, centre, auxiliary] of examples) {
+    const r = room(st, name);
+    A.ok(r, name + ' is present');
+    if (!r) continue;
+    const types = st.props().filter(p => st.roomAt(p.x, p.y) === r.id).map(p => p.t);
+    A.ok(types.includes(centre) && types.includes(auxiliary), name + ' combines ' + centre + ' with ' + auxiliary);
+    const cr = SD.critiqueRoom(st, env, r, () => []);
+    A.ok(!cr.findings.some(f => /sealed|cannot be reached|no way/i.test(f)), name + ' retains access');
+    if (style === 'lab') A.ok(types.some(t => Sprites.spec(t).seat), name + ' keeps a real crew desk');
+  }
+}
+
+// Both halves of the dining booth need their real side view. A front-facing
+// 2 x 1 collision box would reject the table or put it under a seat.
+{
+  const st = fresh();
+  const refit = [
+    { op: 'room', x: 0, y: -15, w: 18, h: 11, kind: 'hab', name: 'GALLEY' },
+    { op: 'hall', x: 7, y: -4, w: 4, h: 4 },
+    { op: 'style', room: 'GALLEY', style: 'cafe' },
+  ];
+  const p = SB.planEdit(st.serialize(), { refit }, env);
+  A.ok(p.ok && SB.apply(st, p.plan, env).ok, 'galley built and replayed');
+  const r = room(st, 'GALLEY');
+  const pieces = st.props().filter(p => st.roomAt(p.x, p.y) === r.id);
+  const booths = pieces.filter(p => p.t === 'booth');
+  A.eq(booths.length, 4, 'two facing pairs');
+  for (const b of booths) {
+    A.ok((b.r === 1 || b.r === 3) && b.w === 1 && b.h === 2, 'booth uses the painted profile and footprint');
+    const x = b.x + (b.r === 3 ? 1 : -1);
+    const table = pieces.find(p => p.t === 'loungetable' && p.x === x && p.y === b.y);
+    A.ok(table && table.w === 1 && table.h === 2 && table.r === 3, 'table runs parallel to cushions');
+    A.ok(pieces.some(p => p.t === 'mug' && p.x === x && p.y === b.y && st.mountOf(p) === 'surface'), 'cup stands on the turned tabletop');
+  }
+  for (const piece of pieces.filter(p => p.r)) {
+    const box = Sprites.footprintAt(piece.t, piece.r);
+    A.ok(Sprites.facings(piece.t).includes(piece.r) && box.w === piece.w && box.h === piece.h, 'honest facing and size for ' + piece.t);
+  }
+  const cr = SD.critiqueRoom(st, env, r, () => []);
+  A.ok(!cr.findings.some(f => /sealed|cannot be reached|no way|lies on the bare floor/.test(f)), 'all guests can reach the dining room');
 }
 
 A.report('station-design');

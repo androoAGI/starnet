@@ -213,6 +213,8 @@ const ROUTES = {
       const text = await driver.getText();
       A.ok(/Not found/.test(text), 'the error body is still readable — a non-2xx is reported, not thrown');
       A.ok(/HTTP 404/.test(T.describeResponse(r).text), 'the agent-facing text names the status');
+      await driver.navigate(base + '/missing#part');
+      A.eq(driver.lastResponse()?.status, 404, 'a fragment jump cannot clear the error on the same document');
     }
     // 3. CHALLENGE HONESTY — a 200 interstitial is not successful page content.
     {
@@ -441,6 +443,15 @@ const ROUTES = {
         'and the installed lock override is immutable, not a page-supplied writable value');
       A.eq((await driver.testEval('Object.getOwnPropertyNames(window).filter(x=>/STARNET/.test(x))')).length, 0,
         'the page realm exposes no stable product-named automation marker');
+      await driver.navigate(base + '/missing');
+      A.eq(driver.lastResponse()?.status, 404, 'a new navigation inside an adopted tab records its own failure');
+      A.eq((await driver.testState(null)).syntheticReady, true, 'the popup remains isolated after navigating');
+      await driver.selectTab(0);
+      A.eq(driver.lastResponse()?.status, 200, 'the original tab keeps its good response');
+      await driver.selectTab(1);
+      A.eq(driver.lastResponse()?.status, 404, 'the failed page cannot borrow the original tab’s status');
+      await driver.back();
+      A.ok(/Receipt/.test(await driver.getText()) && driver.lastResponse()?.status === 200, 'Back restores both the receipt and its status');
       await driver.selectTab(0);
 
       await driver.closeTab(1);

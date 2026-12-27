@@ -1,0 +1,16 @@
+{
+  "frontend/app/workactivity.js": [
+    [
+      "const GOAL_WORD = {'in-flight':'Running',done:'Objective met',dormant:'Nothing left to do',paused:'Paused',stopped:'Stopped',disabled:'Disabled',",
+      "047f76f60ccd",
+      "Goal bindings and pause states from /api/loops, independent of run outcome."
+    ]
+  ],
+  "frontend/app/workhome.js": [
+    [
+      "const label = s => ({ pending: 'Needs review', delivered: 'Delivered', held: 'On hold', running: 'Working', interrupted: 'Interrupted', failed: 'Failed', stopped: 'Stopped', kept: 'Kept', produced: 'Result', chat: 'Reply' })[s] || s || 'Record';",
+      "602c8cd46d8f",
+      "Work item and delivery review statuses. Run eligibility for replies is checked separately with RunOutcome.ofRow."
+    ]
+  ]
+}

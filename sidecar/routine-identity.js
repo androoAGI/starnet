@@ -11,6 +11,8 @@
 
      routineRunIdentity(job, firedAt) -> { cronJobId, cronJobName, recipeId?, idempotencyScope }
      runsAsCommand(promptText, script) -> bool
+     startsAsCommand(job)              -> bool   the same, read off a schedule before it fires: one that takes another schedule's result
+                                                 gets it put in front of its prompt, so its '/' is not the first character any more
      isRoutineTrigger(trigger) -> bool — a run the routine fired: 'schedule' (the clock) or 'manual' (Run Now, pressed by hand).
        Run Now labels its runs 'manual' (agent.run.start, the run row) but runs the scheduled fire's real unattended path, so
        every routine-only rule (routine.notepad, the widget publish grant, the images refusal hint, the routine history row)
@@ -25,13 +27,18 @@ function routineRunIdentity(job, firedAt, occurrenceScope) {
   // on that time, every retry minted a new scope and re-sent the connector writes the first attempt already made. The
   // driver hands back the scope the occurrence's first fire used (cron-store keeps it while retries remain), and it is
   // honoured only when it is this job's own.
+  // Run Now omits the third argument. During one-shot backoff its press is the next attempt of the
+  // same occurrence (cron-store markRun), so use its scope for the writes as well as settlement.
+  if (occurrenceScope === undefined && j.schedule && j.schedule.kind === 'once' && !j.lastRunAt && Number(j.retryCount) > 0) {
+    occurrenceScope = j.occurrenceScope;
+  }
   const own = 'cron:' + String(j.id) + ':';
   const kept = typeof occurrenceScope === 'string' && occurrenceScope.indexOf(own) === 0 && occurrenceScope.length <= 200 ? occurrenceScope : '';
   const out = {
     cronJobId: j.id,
     cronJobName: j.name || '',
     // IDEMPOTENCY SCOPE: the same fire retried/resumed must not re-send a connector write, but the NEXT fire of the same
-    // routine legitimately may — so the scope is job + the fire's time (a Run Now press is its own fire)
+    // routine legitimately may — so the scope is job + the fire's time (an extra Run Now press is its own fire)
     idempotencyScope: kept || (own + String(firedAt == null ? '' : firedAt))
   };
   // provenance spine (R3 meta bag -> durable run row): undefined for a plain routine
@@ -44,8 +51,12 @@ function runsAsCommand(promptText, script) {
   return String(promptText == null ? '' : promptText).charAt(0) === '/' && !script;
 }
 
+function startsAsCommand(job) {
+  return runsAsCommand(job.prompt, job.script) && !(job.contextFrom && job.contextFrom.length);
+}
+
 function isRoutineTrigger(trigger) {
   return trigger === 'schedule' || trigger === 'manual';
 }
 
-module.exports = { routineRunIdentity, runsAsCommand, isRoutineTrigger };
+module.exports = { routineRunIdentity, runsAsCommand, startsAsCommand, isRoutineTrigger };

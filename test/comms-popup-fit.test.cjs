@@ -18,7 +18,7 @@ function station({rowTop,popup,drops=false}) {
   const panelClass=new Set();
   const panel=node(box(100,rowTop+120),{classList:{toggle:(c,on)=>{if(on)panelClass.add(c);else panelClass.delete(c);}}});
   const row=node(box(rowTop,rowTop+120)),topbar=node(box(0,40)),idbar=node(box(110,160));
-  const pop=node(popup);pop.style.owner=pop;
+  const classes=new Set(),pop=node(popup,{classList:{contains:k=>classes.has(k),add:k=>classes.add(k)}});pop.style.owner=pop;
   if(drops)idbar.contains=n=>n===pop;
   const nodes={'#chat-panel':panel,'#chat-inputrow':row,'#comms-idbar':idbar,'#topbar':topbar};
   const context={document:{querySelector:s=>nodes[s]||null},getComputedStyle:()=>({transform:'none'}),
@@ -45,12 +45,18 @@ s=station({rowTop:600,popup:box(165,300),drops:true});s.fit();
 assert.equal(s.pop.vars['--comms-fit'],'429px','agent menu stops at the composer');
 assert(!s.panelClass.has('comms-pop-over'),'the agent menu never lifts the composer row');
 
+// A group menu may overlap the header or the input in a very short panel, but the frame clips both edges.
+s=station({rowTop:330,popup:box(50,322)});s.pop.classList.add('gc-popup');s.fit();
+assert.equal(s.pop.vars['--comms-fit'],'204px','the mention list scrolls inside the top of COMMS');
+s=station({rowTop:330,popup:box(165,480),drops:true});s.pop.classList.add('gc-popup');s.fit();
+assert.equal(s.pop.vars['--comms-fit'],'267px','all reply choices fit above the bottom edge');
+
 // Every popup's max-height reads the measured room, and the picker scrolls inside it.
 const app=fs.readFileSync('frontend/css/app.css','utf8'),glass=fs.readFileSync('frontend/css/glass-comms.css','utf8');
 assert.match(app,/\.model-dock \{[^}]*max-height: min\(70vh, 414px, var\(--comms-fit[^}]*overflow-y: auto/,'base picker');
 assert.match(app,/\.chat-slash \{[^}]*max-height: min\(244px, var\(--comms-fit/,'slash palette');
 assert.match(glass,/body\.glass-demo #model-dock \{[^}]*max-height: min\(65vh,480px,var\(--comms-fit[^}]*background: var\(--gd-pop\)/,'glass picker: fitted + opaque');
-assert.match(glass,/\.gd-agent-menu \{[^}]*max-height: min\(260px,var\(--comms-fit/,'agent menu');
+assert.match(glass,/\.gd-agent-menu \{[^}]*max-height: min\(365px,var\(--comms-fit/,'agent menu');
 assert.match(glass,/#chat-panel\.comms-pop-over #chat-inputrow \{ z-index: 7; \}/,'lifted row clears the header z 6');
 /* WIDTH (11-18, a user's shot: with COMMS dragged narrow the picker hung out of its left edge, under the seam, its labels
    cut). COMMS goes down to 300px (chatresize.js MIN) and both picker widths are fixed, so the base rule caps the picker at

@@ -23,6 +23,7 @@ const shared = require('../shared/specialties.js');
 const S = require('../frontend/app/specialties.js');
 const catalog = require('../sidecar/skills/catalog.js');
 const { CAP_REGISTRY } = require('../sidecar/capability/registry.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 /* ---------- 1. GROUNDED CATALOG: kit + skills are REAL and honestly backed ---------- */
 const CAP_TYPES = new Set(Object.keys(CAP_REGISTRY));
@@ -381,8 +382,8 @@ A.ok(/agentSkills:\s*agentSkills/.test(idx), 'the skill-injection site passes th
 A.ok(/const reasoningEffort = resolveReasoningEffort\(providerId, runWire\.reasoningEffort\);/.test(idx), 'reasoning-effort precedence is the one rule, resolved with the pair (falls back to the roster record: section 5)');
 
 /* ---------- 3. SOURCE-LEVEL: the browser summon path applies the loadout honestly ---------- */
-const app = fs.readFileSync(path.join(__dirname, '../frontend/app/app.js'), 'utf8');
-const build = fs.readFileSync(path.join(__dirname, '../frontend/app/build.js'), 'utf8');
+const app = readFrontendFile('frontend/app/app.js');
+const build = readFrontendFile('frontend/app/build.js');
 
 // summonAgent applies the loadout onto the record (model/effort/skills). Under the shared-gear model it does NOT
 // place any per-agent props — the class's `kit` is shared station gear it draws on under the overseer.
@@ -410,6 +411,11 @@ A.ok(!/onAgentRoomAssigned/.test(build), 'build.js no longer fires a room-assign
 const summarySeg = app.slice(app.indexOf('function loadoutSummary('), app.indexOf('function loadoutSummary(') + 900);
 A.ok(/stationGearTypes\(\)/.test(summarySeg), 'loadoutSummary checks the class gear against the STATION (station-wide), not the agent room');
 A.ok(/add .* in BUILD MODE/.test(summarySeg), 'loadoutSummary tells the Commander to add missing station gear in BUILD MODE');
+{
+  const said = (kit, has) => new Function('EquipmentHelp', 'stationGearTypes', A.fnBody(app, 'function loadoutSummary(a, spec) {') + ';return loadoutSummary({ name: "ANALYST", skills: ["plan"], reasoningEffort: "high" }, { kit: ' + JSON.stringify(kit) + ' });')(require('../frontend/app/equipmenthelp.js'), () => has);
+  A.eq([said(['cabinet', 'workbench', 'notebook'], []), said(['dish', 'notebook'], ['dish']), said(['dish'], ['dish']), said([], [])],
+    ['works best with FILE ACCESS, TERMINAL and MEMORY: add them in BUILD MODE.', 'works best with MEMORY: add it in BUILD MODE.', '', ''], 'one short line: only what is missing, by the names BUILD MODE gives it');
+}
 A.ok(!/arrives when it gets a workstation/.test(app), 'the summon copy no longer promises a kit arrives at a workstation');
 // stationGearTypes reads the station-wide caps (the shared source the run\'s skill availability uses)
 A.ok(/function stationGearTypes\(\)[\s\S]{0,200}World\.stationCaps/.test(app), 'stationGearTypes reads World.stationCaps (station-wide shared gear)');
@@ -429,9 +435,9 @@ A.ok(/classes:\s*SPECIALIST_CLASSES/.test(idx), 'the shared class list is inject
 // the STATION has the required shared gear. So the interactive run gates skills on STATION-WIDE gear, not the
 // agent's own (desk-only) room — while TOOL reach stays room-scoped (resolveTools untouched).
 // 4a. the browser sends a station-wide gear list (World.stationCaps) alongside the room-scoped `placed`.
-A.ok(/stationCaps:/.test(fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8')),
+A.ok(/stationCaps:/.test(readFrontendFile('frontend/app/world.js')),
   'World exposes stationCaps() — every capability placed anywhere on the station (station-wide shared gear)');
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 A.ok(/stationPlaced:\s*\(typeof World[\s\S]{0,80}World\.stationCaps\(\)/.test(chat),
   'the run sends stationPlaced = World.stationCaps() for SKILL availability (tools stay `placed`/room-scoped)');
 const harness = fs.readFileSync(path.join(__dirname, '../frontend/app/harness.js'), 'utf8');
@@ -444,7 +450,9 @@ A.ok(/o\.stationObjects[\s\S]{0,120}roomTypes\.concat\(o\.stationObjects\)/.test
   'skill availability unions the room objects with the STATION-WIDE gear (a desk-only specialist still gets its class skills)');
 A.ok(/placedTypes: skillPlacedTypes/.test(composeSeg), 'skillsCatalog.compose gates on the shared-gear placedTypes');
 // and TOOL reach is still resolved from the room only (NOT widened by stationObjects) — the guard the task requires.
-A.ok(/let resolved = enforceSyntheticOnly\(resolveTools\(agentId, station,/.test(idx)
+A.ok(idx.includes("const researchRoom = origin.workflowWeb === true && isTask ? stationWithObject(station, agentId, 'dish') : station;")
+  && idx.includes('const researchOnly = researchRoom !== station;')
+  && /let resolved = enforceSyntheticOnly\(resolveTools\(agentId, researchRoom, researchOnly \? RESEARCH_REGISTRY : undefined,/.test(idx)
   && /resolved = enforceRunAuthority\(resolved, registry, facts\.authority\)/.test(idx) && /authority: userControlAuthority,/.test(idx)
   && !/projectionOrigin = \{[^}]*stationObjects/.test(idx),
   'room-scoped tool projection is preserved, then the host removes unauthorized user-control effects');
@@ -500,7 +508,7 @@ for (const c of [{ name: 'Legacy', purpose: 'x' }]) {
    loadout into the saved spec, and resolveTierModel consults the persisted tier->model map.
    ============================================================================================ */
 const mkt = fs.readFileSync(path.join(__dirname, '../frontend/app/marketplace.js'), 'utf8');
-const sui = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+const sui = readFrontendFile('frontend/app/stationui.js');
 
 /* ---------- S3a'. SPECIALIST ARCHIVE: the bay keeps the deep cuts one click away (never gated) ---------- */
 A.ok(/function archiveSectionHTML\(/.test(mkt), 'the bay has a SPECIALIST ARCHIVE section');
@@ -625,16 +633,16 @@ A.ok(/Object\.assign\(\{\}, editing \|\| \{\}/.test(createSeg), 'editing starts 
 A.ok(/TIER_MODELS_KEY = 'starnet\.tierModels\.v1'/.test(app), 'app.js defines the tier->model store key');
 const rtm = app.slice(app.indexOf('function resolveTierModel('), app.indexOf('function resolveTierModel(') + 400);
 // org P22 fix: the read moved into tierModelFor (shared with the Recruitment Bay's MODEL helper); resolveTierModel calls it
-A.ok(/tierModelFor\(tier\)/.test(rtm) && /tierModelMap\(\)\[tier\]/.test(A.fnBody(app, 'function tierModelFor(')), 'resolveTierModel consults the persisted tier->model map (the S1 seam is filled)');
+A.ok(/tierModelFor\(tier\)/.test(rtm) && /tierPinFor\(tier\)/.test(A.fnBody(app, 'function tierModelFor(')) && /tierModelMap\(\)[\s\S]*m\[tier\]/.test(A.fnBody(app, 'function tierPinFor(')), 'resolveTierModel consults the persisted tier->model map (the S1 seam is filled)');
 A.ok(/return baseModel \|\|/.test(rtm), 'an unpinned tier still falls back to the base/station-default model (default unchanged)');
 // the SETTINGS MODELS section adds the CLASS TIER MODELS mapping + wires it to the SAME localStorage key.
 A.ok(/CLASS TIER MODELS/.test(sui), 'SETTINGS surfaces a CLASS TIER MODELS mapping');
 A.ok(/TIER_MODELS_KEY = 'starnet\.tierModels\.v1'/.test(sui), 'the settings writer uses the SAME key app.js reads (no new plumbing)');
 A.ok(/function wireTierModels\(body\)/.test(sui) && /wireTierModels\(host\)/.test(sui), 'the tier-model picker is wired into buildSettings');
-// Tier choices follow the active provider. The fallback chain retains its OpenRouter accessor.
-A.ok(/Harness\.api\.get\('\/api\/models\/' \+ encodeURIComponent\(provider\)/.test(sui.slice(sui.indexOf('function wireTierModels'))), 'the tier-model selects use the active provider catalog');
+// 12-08 (Andrew): tier choices list EVERY connected provider (the bay/dossier catalog), not only the active one.
+const tmSeg = A.fnBody(sui, 'function wireTierModels(body)');
+A.ok(tmSeg && tmSeg.length < 5000 && /MD\.catalog\(/.test(tmSeg), 'the tier-model selects use the all-provider ModelDock catalog');
 A.ok(/function openRouterCatalog\(\)[\s\S]{0,400}models\/openrouter/.test(sui), 'and that shared accessor is the live /api/models/openrouter catalog');
-const tmSeg = sui.slice(sui.indexOf('function wireTierModels'), sui.indexOf('  // P1-8 NOTIFICATION'));
 A.ok(/writeTierModels\(map\)/.test(tmSeg), 'a tier-model pick persists to the store on change');
 
 // Rebuilding search results reuses the stage. Arrow keys must still move exactly one

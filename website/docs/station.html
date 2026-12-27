@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Station &amp; capabilities — StarNet Docs</title>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
-<link rel="stylesheet" href="docs.css?v=20260913-brand-nav">
+<link rel="stylesheet" href="docs.css?v=20261210-dash">
 </head>
 <body class="docs-page" data-group="Station &amp; agents" data-group-id="station" data-kind="Reference" data-title="Station &amp; capabilities">
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -62,7 +62,7 @@
     <details class="side-group">
     <summary class="side-title">Repeat &amp; automate</summary>
     <a href="guides/routines.html">Create repeatable work</a>
-    <a href="skills.html">Skills &amp; routines reference</a>
+    <a href="skills.html">Skills &amp; schedules reference</a>
     <a href="guides/night-shift.html">Set up autonomy</a>
     <a href="autonomy.html">Autonomy controls</a>
     </details>
@@ -87,32 +87,62 @@
 <p class="doc-sub">// the layout you draw is the workflow they run</p>
 
 <h2 id="placed-gear-is-real-capability">Placed gear is real capability</h2>
-<p>Props aren't decoration. A <b>signal dish</b> grants web access, a <b>cabinet</b> grants
-files, a <b>workbench</b> grants a terminal — and so on across the catalog. Gear is
-<b>room-scoped</b>: place a thing once and every agent in that room draws on it; on a one-room station that's everyone. An agent without a room draws on the whole station. Removing a prop revokes the capability on the very next run —
-the floor is the permission surface, no config files.</p>
+<p>The gear on the <b>ABILITIES</b> shelf in BUILD isn't decoration. A <b>DISH</b> grants web access, an
+<b>INTEL CAB</b> grants files, a <b>WORKBENCH</b> grants a terminal — and so on. Gear is
+<b>room-scoped</b>: place a thing once and every workflow agent in that room draws on it; on a one-room station that's everyone. An agent that is not part of a workflow draws on the whole station. Take the gear away and the next run
+starts without it, unless that agent's own <a href="guides/crew.html#crew-access">access</a> already includes it.</p>
+<p>When rooms join into one open space, each part still keeps its own gear. To share it, click the room's name
+sign on the floor (twice if your station has several rooms). <b>Room settings</b> can share the <b>Web</b> or
+<b>Images</b> gear with one agent at a time. Files, terminals and accounts are never shared this way.</p>
 
-<h2 id="bays-are-concurrency">Bays are concurrency</h2>
-<p>Each bay you place hosts another agent running its own genuinely separate, bounded runs at
-the same time. A bay needs its own PC to run — and the station tells you honestly when one
-can't ("NO COMPUTE — ADD A PC") instead of pretending.</p>
+<h2 id="bays-are-concurrency">Workstations are concurrency</h2>
+<p>A <b>WORKSTATION</b> is one step of a workflow, done by the agent you pick for it. Agents on different
+steps have their own genuinely separate, bounded runs and can work at the same time. A workstation has its own
+computer from the moment you pick its agent. An older one may not. The floor then says
+<b>NO COMPUTE — ADD A PC</b>, and the step can't run. Give that agent a desk in the same room to fix it.</p>
+<p>If the agent also has a desk, its steps use the gear in the room where the <b>desk</b> stands. Keep the desk and the
+workstation in one room and you never have to think about it.</p>
 
 <h2 id="build-mode">Build mode</h2>
-<p>Open build mode to draw rooms and hallways, set surfaces, and place props. The station is
+<p>Press <b>BUILD</b> on the station view to draw rooms and hallways, set surfaces, and place props. The station is
 yours from minute one: there is no unlock tree, no gated progression, no grind. Full power
 immediately; the game layer is presentation, never permission.</p>
 
-<h2 id="workstations">Workstations</h2>
-<p>Every agent has a home desk — chosen when the agent is created. When a run uses a tool, the
-agent physically walks to the workstation that grants it. That trip is driven by the real tool
-call in the run, which is why watching the floor tells you what's actually happening.</p>
+<h2 id="workstations">Home desks</h2>
+<p>Each agent can have one home desk. A new recruit gets one by itself when there is space. To change it, open
+<b>BUILD</b>, select a desk and pick a name under <b>WHO SITS HERE</b>. The agent leaves its old desk for the new one.
+You can also click a desk on the floor without opening BUILD.</p>
+<p>When a run uses a tool, the gear that grants it lights up: green when the tool worked, red when it failed or
+was refused. A <b>WORKBENCH</b> glows green each time a command runs and red when a check fails. The lights come from real
+runs, which is why watching the floor tells you what's actually happening. Click a machine to see
+<b>WHO CAN USE IT</b>.</p>
+<p>A <b>DUTY CONSOLE</b> is a desk too. There are two, W and E, on the <b>EQUIPMENT</b> shelf. Its chair stands at the side,
+so leave room beside the keyboard and a clear way to reach it. If there isn't, StarNet says so and seats nobody.</p>
+
+<h2 id="displays">Displays</h2>
+<p>A display shows one of your apps in a room. Open the app in <b>APPS</b> and press <b>Place in room</b>. Pick the room and
+the <b>Display size</b>, click a spot and it is placed:</p>
+<table>
+<tr><th>Size</th><th>Where it goes</th></tr>
+<tr><td><b>Desk</b></td><td>A small screen on clear floor.</td></tr>
+<tr><td><b>Wall</b></td><td>On the back wall.</td></tr>
+<tr><td><b>Command</b></td><td>A wide screen on the back wall.</td></tr>
+<tr><td><b>Adaptive</b></td><td>On a pedestal on clear floor, or mounted at the back edge of the room.</td></tr>
+</table>
+<p>Click the display on the floor to open its app. The same four are on the <b>EQUIPMENT</b> shelf in BUILD. A display
+placed from there is empty until you click it and choose an app. A display gives agents no new ability.</p>
+
+<h2 id="screen-style">Screen style</h2>
+<p>Open <b>SYSTEM &rsaquo; SETTINGS &rsaquo; LOOK &amp; SOUND</b> and find <b>SCREEN STYLE</b>.
+<b>ENHANCED</b> is the default: it highlights the active crew member, tints the glass and frames the
+message box in silver. <b>CLASSIC</b> keeps the screens dark. The change is instant, and it only affects
+the look of the side screens. The bars, the dock and the windows are the same in both. Theme color, glow, brightness and room lighting are on the same page.</p>
 
 <h2 id="truthful-telemetry">Truthful telemetry</h2>
 <p>The core law of the whole product: <b>the app never asserts state the harness can't
 prove.</b> No fake progress bars, no idle animations pretending to be work, no "agents online"
 counters that aren't real. If the station shows an agent at a desk mid-run, there is a live run
-behind it; when you see nothing happening, nothing is happening. This is what makes the window
-worth glancing at.</p>
+behind it. This is what makes the window worth glancing at.</p>
 
 <nav class="doc-pager" aria-label="More in Station &amp; agents"><span></span><a class="pg next" href="guides/crew.html"><span class="pg-k">NEXT &rarr;</span><span class="pg-t">Set up your crew</span></a></nav>
   </main>

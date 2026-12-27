@@ -15,7 +15,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, waitUp, waitDevReady } from '../scripts/lib/seed.mjs';
 const require = createRequire(import.meta.url);
 const { bootToken } = require('./_httpToken.js');
@@ -88,7 +88,7 @@ const appPort = await freePort(), cdpPort = await freePort();
 const base = 'http://127.0.0.1:' + appPort;
 materializeSeedWorkspace(workspace, 'test/model');
 const sidecar = bootSeededSidecar({ port: appPort, scratchDir: workspace, model: 'test/model', key: 'sk-or-v1-fake', env: Object.assign({ SKYNET_OPENROUTER_BASE: mock.base }, iso) });
-const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
+const chrome = spawn(chromePath, ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
   '--remote-debugging-port=' + cdpPort, '--window-size=1440,900', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
 
 const NOTIFS = `(() => { try { return (JSON.parse(localStorage.getItem('starnet.station.v1')) || {}).notifs || []; } catch (_) { return null; } })()`;
@@ -109,10 +109,21 @@ try {
   const seeded = await evalJS(cdp, NOTIFS);
   check('setup: a result and a NEEDS YOU notification are saved', Array.isArray(seeded) && seeded.some(n => n.kind === 'result') && seeded.some(n => n.kind === 'needs'), JSON.stringify((seeded || []).map(n => n.kind)));
   // the NOTIFICATIONS window's counts include the NEEDS YOU row it shows, and "New" is the bell badge's own number
-  await evalJS(cdp, `(() => { StationUI.openTerm('notifs'); return true; })()`); await sleep(400);
+  await evalJS(cdp, `(() => { document.querySelector('#topbar #tb-notifs').click(); return true; })()`); await sleep(400);
+  check('the opened bell owns the count and System shows no unread badge', await evalJS(cdp, `!!document.querySelector('#tb-notifs[aria-expanded="true"] #nf-badge') && document.querySelector('#bb-sys-badge').hidden`));
   const counts = await evalJS(cdp, `(() => ({ all: (document.querySelector('[data-nf-view="all"]') || {}).textContent, fresh: (document.querySelector('[data-nf-view="unread"]') || {}).textContent,
     bell: (document.getElementById('nf-badge') || {}).textContent, needs: document.querySelectorAll('.nf-list-needs .nf').length, rest: document.querySelectorAll('.nf-list:not(.nf-list-needs) .nf').length }))()`);
   check('NOTIFICATIONS counts what it shows: All · 2, New · 2 = the bell', counts && counts.all === 'All · 2' && counts.fresh === 'New · 2' && counts.bell === '2' && counts.needs === 1 && counts.rest === 1, JSON.stringify(counts));
+  check('the bell uses the station panes and keeps both shortcuts outside the feed', await evalJS(cdp, `(() => {
+    const tray = document.querySelector('.notifs-win'), row = tray.querySelector('.nf-feed .nf');
+    return !!row.querySelector('.nf-sev .rail-ico') && getComputedStyle(row).backgroundImage !== 'none'
+      && tray.querySelectorAll('.nf-inbox > .nf-actions [data-ez-go]').length === 2;
+  })()`));
+  await evalJS(cdp, `document.querySelector('.notifs-win [data-ez-go="settings-alerts"]').click()`); await sleep(350);
+  check('the four alert controls use the station switches inside the bell', await evalJS(cdp, `(() => {
+    const switches = [...document.querySelectorAll('.notifs-win .set-row input[type=checkbox]')];
+    return switches.length === 4 && switches.every(s => getComputedStyle(s).appearance === 'none' && s.offsetWidth > s.offsetHeight);
+  })()`));
   await evalJS(cdp, `(() => { StationUI.closeTerm('notifs'); return true; })()`);
   const halt0 = await api(base, token, 'GET', '/api/halt');
   check('setup: the station is not halted', halt0.json && halt0.json.halted === false, JSON.stringify(halt0.json));

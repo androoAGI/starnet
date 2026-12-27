@@ -1,20 +1,22 @@
 /* sidecar/routes/workshop-deliverables.js — Away Workshop and Deliverable Library routes. */
 'use strict';
+const { json: _defaultRespondJson } = require('../respond.js');
 
 function makeWorkshopDeliverablesRoutes(deps) {
+  const respondJson = (deps && deps.respondJson) || _defaultRespondJson;
   const {
     now, newUuid, fs, fsp, path, os, readBody, refuseBadAgentId, failNote, chanEmit, redact,
     workshopOf, workshopRaiseAtDesk, workshopStore, armWorkshopShift, disarmWorkshopShift,
     deliverableStore, deliverableRows, lifecycleRow, getDeliverablePreviewMax, getDeliverableImageMax,
     isBlessedRoot, blessedRoots, findWorkshopRoutine, schedulerState, SchedulerState,
-    getWorkshopShiftSchedule, validateWorkshopManifest, workshopBecause, workshopBuiltAtOf,
+    getWorkshopShiftSchedule, validateWorkshopManifest, workshopBecause, workshopGoal, workshopBuiltAtOf,
     fsJail, runGit, nightpatch, nightshiftDecideLearn,
     pageRunSink, openRunAnswer, attachStreamKeepAlive, runLineWriter, wrapEmitDiag, makeEmitter,
     runWorkshopShift, runImplementBuild
   } = deps;
 
   async function handleWorkshopGrant(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
     const agentId = String(body.agentId || '');
     if (refuseBadAgentId(res, agentId)) return;
@@ -26,7 +28,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleWorkshopQueue(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
     const agentId = String(body.agentId || '');
     if (refuseBadAgentId(res, agentId)) return;
@@ -38,7 +40,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
     };
     let r;
     try { r = await workshopStore.queue(agentId, item, now()); } catch (e) { return json(500, { error: 'could not queue that' }); }
-    if (r.reason === 'duplicate') return json(200, { ok: false, reason: 'duplicate', item: r.item, message: 'That is already on the build list — no need to add it again.' });
+    if (r.reason === 'duplicate') return json(200, { ok: false, reason: 'duplicate', item: r.item, message: 'That is already one of its away jobs — no need to add it again.' });
     if (r.reason === 'discarded') return json(200, { ok: false, reason: 'discarded', message: 'That work was discarded before and will not be built again — do not re-queue it.' });
     if (r.reason === 'exists') return json(200, { ok: true, item: r.item, reason: 'exists', message: 'Already queued.' });
     json(200, { ok: true, item: r.item, reason: 'added' });
@@ -120,7 +122,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleDeliverablesCleanupPreview(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
     const p = deliverableStore.previewCleanup({ statuses: body.statuses });
     const all = await deliverableRows(); const targetIds = new Set(p.targets.map(r => r.id));
@@ -128,7 +130,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleDeliverablesCleanup(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
     const token = newUuid();
     const out = await deliverableStore.applyCleanup({ statuses: body.statuses, fingerprint: body.fingerprint }, token, now());
@@ -137,7 +139,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleDeliverablesClear(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1 << 18)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
     const byIds = Array.isArray(body.ids), byFilter = !!(body.filter && typeof body.filter === 'object');
     if (byIds === byFilter) return json(400, { ok: false, error: 'name what to clear: ids or a filter' });
@@ -152,7 +154,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleDeliverablesClearUndo(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
     const out = await deliverableStore.unclear(String(body.undoToken || ''), now());
     if (!out.ok) return json(404, { ok: false, error: 'That clear can no longer be undone.' });
@@ -160,7 +162,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleDeliverablesCleanupUndo(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
     const out = await deliverableStore.undoCleanup(String(body.undoToken || ''), now());
     if (!out.ok) return json(404, { ok: false, error: 'That cleanup can no longer be undone.' });
@@ -168,7 +170,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleWorkshopBacklog(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     const agentId = String((new URL(req.url, 'http://x')).searchParams.get('agent') || '');
     if (refuseBadAgentId(res, agentId)) return;
     let rec; try { rec = workshopStore.read(agentId); } catch (e) { return json(500, { error: 'could not read the backlog' }); }
@@ -177,6 +179,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
       id: b.id, title: b.title || '', source: b.source || 'queued', ts: b.ts || 0,
       state: b.builtRunId ? 'built' : (b.buildingRunId ? 'building' : ((Number(b.attempts) || 0) >= MAX_ATTEMPTS ? 'parked' : 'queued')),
       builtRunId: b.builtRunId || undefined,
+      note: b.cutNote || undefined,   // parked because it was cut off on an outside agent: what that agent had done
       attempts: Number(b.attempts) || 0
     }));
     const routine = findWorkshopRoutine(agentId);
@@ -190,7 +193,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleWorkshopRemove(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
     const agentId = String(body.agentId || '');
     if (refuseBadAgentId(res, agentId)) return;
@@ -218,7 +221,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleWorkshopPending(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     const agentId = String((new URL(req.url, 'http://x')).searchParams.get('agent') || '');
     if (refuseBadAgentId(res, agentId)) return;
     const rec = workshopStore.read(agentId);
@@ -229,6 +232,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
       if (!man) continue;
       try { man.implementPlan = workshopImplementPlan(man); } catch (e) { failNote('workshop.pending.plan', e); }
       try { man.because = workshopBecause(it); } catch (e) { failNote('workshop.pending.because', e); }
+      try { const g = workshopGoal ? workshopGoal(it) : null; if (g) man.goal = g; } catch (e) { failNote('workshop.pending.goal', e); }   // the goal this build serves
       man.builtAt = workshopBuiltAtOf(it);
       out.push(man);
     }
@@ -268,7 +272,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleWorkshopDecide(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
     const agentId = String(body.agentId || '');
     const runId = String(body.runId || '');
@@ -282,6 +286,8 @@ function makeWorkshopDeliverablesRoutes(deps) {
       return json(200, { ok: true, decision: 'later' });
     }
     if (decision === 'discard') {
+      // kept already (a keep retires the item; an undone keep brings it back): its copied files are the Commander's, so nothing is written off
+      if (!item && deliverableStore.list().some(r => r.id === 'workshop:' + agentId + ':' + runId && r.status === 'kept')) return json(409, { ok: false, error: 'it was kept, so its files stay in the folder they were put in' });
       const discardMan = await validateWorkshopManifest(agentId, runId);
       try { await deliverableStore.record(lifecycleRow('discarded', agentId, runId, item, discardMan), now()); }
       catch (_) { return json(500, { ok: false, error: 'could not record the discard, so no files were removed' }); }
@@ -326,7 +332,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
       return json(500, { error: 'could not copy the files: ' + ((e && e.message) || e) });
     }
     if (item) { try { await workshopStore.complete(agentId, item.id); } catch (e) { failNote('workshop.keep.complete', e); } }
-    try { await deliverableStore.record(lifecycleRow('kept', agentId, runId, item, man), now()); }
+    try { await deliverableStore.record(Object.assign(lifecycleRow('kept', agentId, runId, item, man), { keptIn: destPath }), now()); }
     catch (_) { return json(500, { ok: false, error: 'the files were copied, but their library record could not be saved', destPath, copied }); }
     const opened = false;
     nightshiftDecideLearn(agentId, runId, true);
@@ -337,7 +343,7 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleWorkshopUndo(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1 << 14)) || {}; } catch (e) { return json(400, { error: 'bad request' }); }
     const agentId = String(body.agentId || '');
     const runId = String(body.runId || '');
@@ -381,11 +387,12 @@ function makeWorkshopDeliverablesRoutes(deps) {
       const r = await workshopStore.restorePending(agentId, runId, { backlogId: (man && man.backlogId) || '', title: (man && man.title) || keptRow.title, source: keptRow.source, builtAt: origBuiltAt }, now());
       restored = !!(r && r.restored);
     } catch (e) { failNote('workshop.undo.restore', e); }
+    if (restored) try { chanEmit('workshop.decided', { agentId, runId, decision: 'later' }); } catch (e) { failNote('workshop.undo.emit', e); }   // undecided again: an open Files & reviews reads its list anew
     json(200, { ok: true, removed, missing, destPath, restored });
   }
 
   async function handleWorkshopOpen(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     return json(403, { error: 'Open this file manually; StarNet cannot launch desktop applications from a run.' });
   }
 
@@ -409,7 +416,8 @@ function makeWorkshopDeliverablesRoutes(deps) {
   }
 
   async function handleWorkshopImplement(req, res) {
-    let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
+    let body; try { body = JSON.parse(await readBody(req, 16384)) || {}; } catch (e) { res.writeHead(400); return res.end('bad json'); }
+    if (String(body.note || '').trim().length > 2000) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ error:'Shorten the build instruction to 2,000 characters.' })); }
     const agentId = String(body.agentId || '');
     const runId = String(body.runId || '');
     if (refuseBadAgentId(res, agentId)) return;

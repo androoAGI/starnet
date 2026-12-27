@@ -4,7 +4,7 @@
    browser history lives only in localStorage. A messaging chat has no browser holding its transcript, so the
    adapter must own its own durable per-chat memory. This module is that store:
 
-     makeChannelStore({ fs, pathMod, root, clock, limits?, timers?, holding?, ledgerLimits? }) -> {
+     makeChannelStore({ fs, pathMod, root, clock, limits?, timers?, holding?, updating?, ledgerLimits? }) -> {
        ledger                          -> the DELIVERY LEDGER over channels/delivery.json (channels/delivery-ledger.js)
        makeEphemeralLedger()           -> the same ledger code with nothing on disk (a one-job hub, fire-store.js)
        migrateV1()                     -> bool                   // inbox.json + outbox.json into the ledger; never throws
@@ -248,7 +248,7 @@
     /* THE DELIVERY LEDGER (channel-delivery-ledger S2) lives in this store's own files, written through this store's own IO:
        readJson (the .bak last-known-good, a busy file is an error) and writeJsonAtomic (fsync'd through writeDurable, so
        the update freeze applies to every ledger write too). One per store, so every hub over this store (and every
-       makeBotScopedStore view of it) shares it. timers and holding() (the update barrier) are the host's. */
+       makeBotScopedStore view of it) shares it. timers, holding() and updating() (the update barrier) are the host's. */
     const deliveryFile = () => pathMod.join(root, 'delivery.json');
     const timers = (d.timers && typeof d.timers.setTimeout === 'function') ? d.timers : null;
     const ledger = Ledger ? Ledger.makeDeliveryLedger({
@@ -259,7 +259,9 @@
           if (result.kind !== 'ok') throw Object.assign(new Error('The delivery publication primary could not be confirmed'), { code: 'ECHANNEL_PUBLICATION_UNPROVEN' });
           return result.value;
         } },
-      clock: clock, timers: timers, bootId: bootId, limits: d.ledgerLimits, holding: d.holding, onHealth: d.onLedgerHealth,
+      clock: clock, timers: timers, bootId: bootId, limits: d.ledgerLimits, holding: d.holding, updating: d.updating, onHealth: d.onLedgerHealth,
+      bareStop: msg => require('./hub.js').bareStop(msg),
+      startsNoRun: msg => require('./hub.js').startsNoRun(msg),   // for a channel that has no hub right now (loaded on use: it is asked only at an E-STOP)
       beforeDrive: () => { if (!migration.done) migrateV1(); }   // an unfinished migration retries before any lane sends
     }) : null;
     let ephemeralSeq = 0;

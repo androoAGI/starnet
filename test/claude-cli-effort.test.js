@@ -368,8 +368,6 @@ const asSent = t => t.effort || 'cli-default';
       'the mark rides the roster push, the save and the restore');
     const h = read('frontend/app/harness.js');
     A.ok(/cliEffortMode = \(j && \(j\.cliEffort === 'picked' \|\| j\.cliEffort === 'all'\)\) \? j\.cliEffort : 'off';/.test(h) && /\bcrewDefaults, cliEffort, /.test(h), 'the page learns the switch from GET /api/providers');
-    for (const f of ['app.js', 'harness.js', 'chat.js', 'provider-registry.js'])
-      A.ok(read('frontend/app/' + f) === read('website/app/app/' + f), 'website/app/app/' + f + ' is the same file');
   }
 
   // ---- J. THE DIAL'S LINES FOLLOW THE SWITCH (COMMS and the terminal read one fact) ----------------------------------------
@@ -397,7 +395,7 @@ const asSent = t => t.effort || 'cli-default';
     A.eq(comms('claude-cli', 'high', 'all').reasoning('low'), 'Reasoning effort: high → low (for claude-cli). Takes effect on your next message.', 'COMMS, all: the dial reaches the next message, and the line says so');
     A.eq(comms('claude-cli', 'high', 'all').fast(), 'Reasoning effort: high → minimal — quicker, cheaper replies. /reasoning high to put it back.', 'COMMS, all: /fast reads as on any other route');
     A.eq(comms('claude-cli', 'high', 'picked').reasoning('low'), 'Reasoning effort: high → low (for claude-cli). Takes effect on your next message.' + PICKED, 'COMMS, picked: the effort just set reaches the next message, and the note says which efforts do');
-    A.eq(comms('claude-cli', 'high', 'picked').reasoning(''), 'Reasoning effort: high (for claude-cli). Set it with /reasoning none|minimal|low|medium|high|xhigh — lower answers faster and cheaper, higher thinks longer first.' + PICKED,
+    A.eq(comms('claude-cli', 'high', 'picked').reasoning(''), 'Reasoning effort: high (for claude-cli). Set it with /reasoning none|minimal|low|medium|high|xhigh|max — lower answers faster and cheaper, higher thinks longer first.' + PICKED,
       'COMMS, picked: the status line does not claim a class effort is in force');
     A.eq(comms('openrouter', 'high', 'picked').reasoning('low'), 'Reasoning effort: high → low (for openrouter). Takes effect on your next message.', 'COMMS: another route is untouched by the switch');
 
@@ -416,7 +414,7 @@ const asSent = t => t.effort || 'cli-default';
     A.eq(await terminal('claude-cli', 'high', '', t => t.reasoningCommand('low')), 'Reasoning effort: high → low for ADA.' + UNREACHED, 'terminal, off: the line it had');
     A.eq(await terminal('claude-cli', 'high', 'all', t => t.reasoningCommand('low')), 'Reasoning effort: high → low for ADA. Takes effect on your next message.', 'terminal, all: the dial reaches the next message');
     A.eq(await terminal('claude-cli', 'high', 'picked', t => t.fastCommand()), 'Reasoning effort: high → minimal for ADA. Takes effect on your next message. /reasoning high puts it back.' + PICKED, 'terminal, picked: /fast is a pick, and the note says which efforts reach a run');
-    A.eq(await terminal('claude-cli', 'high', 'picked', t => t.reasoningCommand('')), 'Reasoning effort: high. Set it with /reasoning none|minimal|low|medium|high|xhigh — lower answers faster and cheaper, higher thinks longer first.' + PICKED, 'terminal, picked: the status line');
+    A.eq(await terminal('claude-cli', 'high', 'picked', t => t.reasoningCommand('')), 'Reasoning effort: high. Set it with /reasoning none|minimal|low|medium|high|xhigh|max — lower answers faster and cheaper, higher thinks longer first.' + PICKED, 'terminal, picked: the status line');
     A.eq(await terminal('openrouter', 'high', 'picked', t => t.reasoningCommand('low')), 'Reasoning effort: high → low for ADA. Takes effect on your next message.', 'terminal: another route is untouched by the switch');
   }
 

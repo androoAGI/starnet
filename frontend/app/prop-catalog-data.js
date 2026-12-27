@@ -2,10 +2,10 @@
 'use strict';
 const PropCatalogData = {
   "version": 1,
-  "catalogTypes": 519,
-  "supportedViews": 720,
+  "catalogTypes": 523,
+  "supportedViews": 723,
   "source": "frontend/assets/industrial/projection-correction/manifest.json",
-  "sourceSha256": "abdbeacf01060f1839f77bd031074ea1e6daeae849bc5d4412766f6915d7e0cd",
+  "sourceSha256": "f9ff25cca3299df44233bbf6d193b92737207211846709705ae1ec1594d36487",
   "categories": [
     {
       "id": "workstation",
@@ -696,35 +696,6 @@ const PropCatalogData = {
       "animated": true
     },
     {
-      "key": "desk:n",
-      "id": "desk",
-      "face": "n",
-      "r": 2,
-      "label": "DESK",
-      "category": "workstation",
-      "tier": "functional",
-      "footprint": {
-        "w": 3,
-        "h": 1
-      },
-      "bounds": {
-        "x": -2,
-        "y": -11,
-        "width": 40,
-        "height": 23
-      },
-      "placement": "floor",
-      "requiredMount": null,
-      "optionalStack": false,
-      "flat": false,
-      "artFace": "n",
-      "nativeMirror": false,
-      "nativeTurn": false,
-      "image": "desk-n.png",
-      "surface": false,
-      "animated": true
-    },
-    {
       "key": "desk:e",
       "id": "desk",
       "face": "e",
@@ -1048,7 +1019,7 @@ const PropCatalogData = {
       "id": "bay",
       "face": "s",
       "r": 0,
-      "label": "BAY",
+      "label": "WORKSTATION",
       "category": "workflow",
       "tier": "functional",
       "footprint": {
@@ -20936,6 +20907,122 @@ const PropCatalogData = {
       "image": "attitude_panel.png",
       "surface": false,
       "animated": false
+    },
+    {
+      "key": "app_display_small:s",
+      "id": "app_display_small",
+      "face": "s",
+      "r": 0,
+      "label": "DESK DISPLAY",
+      "category": "screens",
+      "tier": "functional",
+      "footprint": {
+        "w": 2,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -9,
+        "width": 24,
+        "height": 21
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": null,
+      "surface": false,
+      "animated": true
+    },
+    {
+      "key": "app_display:s",
+      "id": "app_display",
+      "face": "s",
+      "r": 0,
+      "label": "WALL DISPLAY",
+      "category": "screens",
+      "tier": "functional",
+      "footprint": {
+        "w": 4,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -14,
+        "width": 48,
+        "height": 26
+      },
+      "placement": "wall",
+      "requiredMount": "wall",
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": null,
+      "surface": false,
+      "animated": true
+    },
+    {
+      "key": "app_display_wide:s",
+      "id": "app_display_wide",
+      "face": "s",
+      "r": 0,
+      "label": "COMMAND DISPLAY",
+      "category": "screens",
+      "tier": "functional",
+      "footprint": {
+        "w": 7,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -17,
+        "width": 84,
+        "height": 29
+      },
+      "placement": "wall",
+      "requiredMount": "wall",
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": null,
+      "surface": false,
+      "animated": true
+    },
+    {
+      "key": "app_display_stand:s",
+      "id": "app_display_stand",
+      "face": "s",
+      "r": 0,
+      "label": "ADAPTIVE DISPLAY",
+      "category": "screens",
+      "tier": "functional",
+      "footprint": {
+        "w": 5,
+        "h": 1
+      },
+      "bounds": {
+        "x": 0,
+        "y": -23,
+        "width": 60,
+        "height": 35
+      },
+      "placement": "floor",
+      "requiredMount": null,
+      "optionalStack": false,
+      "flat": false,
+      "artFace": "s",
+      "nativeMirror": false,
+      "nativeTurn": false,
+      "image": null,
+      "surface": false,
+      "animated": true
     }
   ]
 };

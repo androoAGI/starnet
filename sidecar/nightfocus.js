@@ -301,7 +301,7 @@
       if (!(r > 0)) continue;
       const tag = dayTag(w.lastAt, now);
       const label = str(w.name).replace(/\s+/g, ' ').trim().slice(0, 120);
-      const why = ['you asked for this ' + count + ' times on separate days' + (tag ? ' (last ' + tag + ')' : '') + ' and no routine does it yet',
+      const why = ['you asked for this ' + count + ' times on separate days' + (tag ? ' (last ' + tag + ')' : '') + ' and no schedule does it yet',
         'in your words: "' + quotes[quotes.length - 1].slice(0, 160) + '"'];
       if (quotes.length > 1 && quotes[0] !== quotes[quotes.length - 1]) why.push('earlier: "' + quotes[0].slice(0, 120) + '"');
       const score = r * (0.6 + 0.1 * Math.min(count, 6));

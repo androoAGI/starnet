@@ -189,7 +189,7 @@ const stubs = (host) => ({
 const idx = readSidecarIndex();
 async function nightShift(deltas) {
   const fn = vm.runInNewContext('(' + sidecarTopLevelFunction('nightshiftChat') + ')', Object.assign(stubs(runHost(deltas)), {
-    NIGHTSHIFT_AGENT: 'ns', cronIdentityFor: () => ({}), cronProviderFor: () => 'p', cronKeyFor: () => 'k', cronModelFor: () => 'm', cronHasCredential: () => true, PromptScrub: { scrubStored: (s) => s }
+    getProviderProfile: require('../sidecar/providers/factory.js').getProviderProfile, NIGHTSHIFT_AGENT: 'ns', cronIdentityFor: () => ({}), cronProviderFor: () => 'p', cronKeyFor: () => 'k', cronModelFor: () => 'm', cronHasCredential: () => true, PromptScrub: { scrubStored: (s) => s }
   }));
   return fn({ agentId: 'ns', messages: [] });
 }

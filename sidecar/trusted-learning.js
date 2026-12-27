@@ -6,6 +6,7 @@
 // rowTaint: the one rule for a stored transcript row's provenance (transcriptstore.js; docs/DECISIONS.md).
 const { rowTaint } = require('./transcriptstore.js');
 const TurnView = require('./turn-view.js');
+const { optedOut } = require('../frontend/app/turnkinds.js');
 const UserText = require('../frontend/app/usertext.js');   // the one flattener of a message's text parts (LEARNING policy)
 
 function textOf(message) {
@@ -22,7 +23,7 @@ function quotedMaterial(text) {
 const LEARNING_TAIL_CHARS = 16000;
 const LEARNING_TAIL_MESSAGE_CHARS = 4000;
 const RECALL_FENCE = /<(recalled-memory|run_context|crew_call)>[\s\S]*?<\/\1>|<\/?(?:recalled-memory|run_context|crew_call)>/gi;   // + the per-run <run_context> and <crew_call> notes (lean-prompt 2026-10-12)
-// quotedInLearningTail: is there quoted material in a user turn a learning pass can still read? A quote that scrolled
+// quotedInLearningTail: is there quoted material, or a "do not remember this", in a user turn a learning pass can still read? One that scrolled
 // past every pass's tail must not keep learning off for the rest of a long conversation. Each later turn counts the
 // LEAST any pass would count it, so a quote is never called out of reach too early: tool and block-content turns
 // count nothing (reflection reads string user/agent text only), recalled-memory fences count nothing (stripped),
@@ -36,7 +37,7 @@ function quotedInLearningTail(messages) {
     if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
     if (sawUser && used >= LEARNING_TAIL_CHARS) return false;
     if (m.role === 'user') {
-      if (quotedMaterial(textOf(m))) return true;
+      if (quotedMaterial(textOf(m)) || optedOut(textOf(m))) return true;
       sawUser = true;
     }
     const raw = typeof m.content === 'string' ? m.content : '';
@@ -52,7 +53,7 @@ function originsOf(runRecords) {
   return runRecords === undefined ? null : new Map((Array.isArray(runRecords) ? runRecords : []).filter(r => r && r.runId).map(r => [r.runId, r]));
 }
 function cleanOwnerRow(m, origins) {
-  return TurnView.ownerRow(m, { rowTaint, quotedMaterial, runOf: id => origins && origins.get(id) });
+  return TurnView.ownerRow(m, { rowTaint, quotedMaterial, runOf: id => origins && origins.get(id) }) && !optedOut(m.content);   // "do not remember this": quoted into no other run
 }
 // `tail` bounds the window to the newest rows, before filtering (ambient activity: 400); 0 reads every row passed in.
 function cleanOwnerRows(rows, runRecords, tail = 400) {
@@ -110,7 +111,7 @@ function capture(messages, source) {
     if (!list[i] || list[i].role !== 'user') continue;
     const content = textOf(list[i]);
     // Do not silently truncate a directive and mistake its incomplete prefix for the owner's instruction.
-    if (!content.trim() || content.length > 16000 || quotedMaterial(content)) return null;
+    if (!content.trim() || content.length > 16000 || quotedMaterial(content) || optedOut(content)) return null;
     return { index: i, role: 'user', source: source || 'interactive-owner', content };
   }
   return null;
@@ -151,7 +152,7 @@ function preferences(input, projectRoot) {
   if (!input || !['interactive-owner', 'channel-owner'].includes(input.source)) return [];
   const text = String(input.content || '').replace(/[‘’]/g, "'");
   // An opt-out applies to the whole message, including a preference in an earlier sentence.
-  if (/\b(?:do not|don't|never)\s+(?:(?:automatically|ever)\s+)?(?:save|store|remember|retain|memorize)\b|\b(?:no|without)\s+(?:persistent\s+)?memor(?:y|ies)\b/i.test(text)) return [];
+  if (optedOut(text)) return [];
   // Preserve exact words; do not infer polarity or reorder a comparison. Quoted/code material and reports of
   // somebody else's instructions are data even when a user pasted them into a user-role message.
   if (/[`<>“”"]|(?:^|\n)\s*>/.test(text) || /\b(?:examples?|samples?|transcript|following|says?|said|asked|told|quotes?)[^\n]*[:\n]/i.test(text) || /\b(?:quoted?|document|attachment|website|webpage|email|message|article)\s+(?:says?|said|states?|reads?|instructs?)\b/i.test(text)) return [];

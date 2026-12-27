@@ -87,6 +87,7 @@
       p = p || {};
       const now = fin(nowMs) || 0;
       if (name === 'workitem.placed') {
+        if (p.kind === 'directive') return;   // COMMS has its own queue, independent of the belts.
         const aid = str(p.agentId); if (!aid || !p.workitemId) return;
         const q = pending.get(aid) || [];
         if (q.some(x => x.workitemId === str(p.workitemId))) return;   // an echo (local + SSE) — one crate, one entry
@@ -103,7 +104,8 @@
       if (name === 'agent.run.start') {
         const rid = str(p.runId), aid = str(p.agentId);
         if (!rid || !aid || runs.has(rid)) return;   // observed twice (local harness + SSE echo)
-        const q = pending.get(aid);
+        const personal = p.trigger === 'directive';
+        const q = personal ? null : pending.get(aid);
         // WHICH crate this run picked up (sweep 2026-09-25): the run start names its crate (workitemId) or its bay
         // (dockId) when the host knows it — an agent crewing two bays must light the bay it really works at, never the
         // bay of its oldest crate. Only a start that names neither falls back to the OLDEST placement for the agent.
@@ -115,7 +117,7 @@
         }
         const w = wi >= 0 ? q.splice(wi, 1)[0] : null;
         if (q && !q.length) pending.delete(aid);
-        const rec = { runId: rid, agentId: aid, dockId: w ? w.dockId : null, lineId: w ? w.lineId : null, workitemId: w ? w.workitemId : null,
+        const rec = { runId: rid, agentId: aid, dockId: w ? w.dockId : !personal && p.dockId ? str(p.dockId) : null, lineId: w ? w.lineId : null, workitemId: w ? w.workitemId : null,
           steptest: w ? w.steptest : null, preview: w ? w.preview : null, startedAt: now, usd: 0, error: null, ended: null };
         runs.set(rid, rec);
         if (rec.workitemId) { byWorkitem.set(rec.workitemId, rid); if (byWorkitem.size > RUNS_MAX) byWorkitem.delete(byWorkitem.keys().next().value); }
@@ -190,6 +192,15 @@
         runningDock: (s.running && s.running.dockId) ? str(s.running.dockId) : null };
     }
 
+    function queueAt(d, now) {
+      let queued = 0, oldest = null;
+      for (const [aid, q] of pending) for (const w of q) {
+        if (w.dockId !== d || now - w.t > PENDING_TTL_MS) continue;
+        if (!(agentLive(aid) || now - w.t < WAIT_GRACE_MS)) continue;
+        queued++; if (!oldest || w.t < oldest.t) oldest = w;
+      }
+      return { queued, oldest };
+    }
     function status(dockId, nowMs) {
       const d = str(dockId), now = fin(nowMs) || 0;
       const live = liveAt.get(d);
@@ -203,12 +214,7 @@
         const outcome = deadOutcome(o.outcome, o.reason);   // review 9.3: a refusal or a limit holds the bay UNFINISHED, never FAILED
         return { state: outcome === 'failed' ? 'failed' : 'unfinished', outcome: outcome, runId: o.runId, agentId: o.agentId, reason: o.reason, error: o.error };
       }
-      let queued = 0, oldest = null;
-      for (const [aid, q] of pending) for (const w of q) {
-        if (w.dockId !== d || now - w.t > PENDING_TTL_MS) continue;
-        if (!(agentLive(aid) || now - w.t < WAIT_GRACE_MS)) continue;
-        queued++; if (!oldest || w.t < oldest.t) oldest = w;
-      }
+      const { queued, oldest } = queueAt(d, now);
       if (queued) return { state: 'waiting', queued, since: oldest.t, workitemId: oldest.workitemId };
       return { state: 'idle' };
     }
@@ -222,7 +228,7 @@
       const o = {}; for (const [d, x] of lastOut) o[d] = x.reason + (x.failed ? '!' : '');
       return { pending: p, live: l, last: o, step, acked: acked.slice() };
     }
-    return { onEvent, seedOutcomes, reconcileLive, ack, setAcked, ackedIds, setStepTest, status, runOfWorkitem, run, lastOutcome, snapshot };
+    return { onEvent, seedOutcomes, reconcileLive, ack, setAcked, ackedIds, setStepTest, status, queueAt, runOfWorkitem, run, lastOutcome, snapshot };
   }
 
   /* ---------- the crate card: which fields the harness can PROVE about one crate ----------
@@ -234,7 +240,7 @@
   function crateCard(payload, ctx) {
     const p = payload || {}, c = ctx || {};
     const agentName = typeof c.agentName === 'function' ? c.agentName : (a => str(a).toUpperCase());
-    const dockName = typeof c.dockName === 'function' ? c.dockName : (d => 'BAY ' + str(d));
+    const dockName = typeof c.dockName === 'function' ? c.dockName : (d => 'STEP ' + str(d));
     const lineName = typeof c.lineName === 'function' ? c.lineName : (l => typeof Pipeline !== 'undefined' && Pipeline.lineWord ? Pipeline.lineWord(l) : 'LINE ' + str(l));
     const usd = typeof c.usd === 'function' ? c.usd : (n => '$' + (+n || 0).toFixed(4));
     const run = c.run || null, row = c.row || null;
@@ -251,8 +257,8 @@
     rows.push(['LINE', lineId ? lineName(lineId) : 'none — a direct order']);
     const dockId = p.dockId || (run && run.dockId) || (row && row.dockId) || null;
     let from, to;
-    if (p.outbound) { from = dockId ? dockName(dockId) : (p.agentId ? agentName(p.agentId) : 'a bay'); to = box === 'slag' ? 'off the line (scrap)' : 'OUTBOX'; }
-    else if (handoff) { from = p.fromDock ? dockName(p.fromDock) : (p.from ? agentName(p.from) : 'the upstream bay'); to = dockId ? dockName(dockId) : agentName(p.agentId); }
+    if (p.outbound) { from = dockId ? dockName(dockId) : (p.agentId ? agentName(p.agentId) : 'a workstation'); to = box === 'slag' ? 'off the line (scrap)' : 'OUTBOX'; }
+    else if (handoff) { from = p.fromDock ? dockName(p.fromDock) : (p.from ? agentName(p.from) : 'the previous workstation'); to = dockId ? dockName(dockId) : agentName(p.agentId); }
     else { from = p.kind === 'directive' ? 'COMMS (direct order)' : 'INBOX'; to = dockId ? dockName(dockId) : agentName(p.agentId); }
     rows.push(['ROUTE', from + ' ▸ ' + to]);
     let state = 'pending';

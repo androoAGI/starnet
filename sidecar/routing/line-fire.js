@@ -101,7 +101,7 @@ function lineStopNote(res) {
   /* A HELD JOB (line-hold lane, S3): the walk parked at a gate and its job is saved as held (line-runner.js sets res.held after the
      verified write). It says so, and where the person decides: the job in WORKFLOWS. A hold that could not be saved says why in `why`
      itself (res.stop.why, the terminal stop's own sentence) and reads as every other early stop. */
-  if (res.held && typeof res.held === 'object') return '\n\n⏸ the work line paused — ' + why + '. It is saved for a person to decide: open ' + (res.held.jobId ? 'job ' + String(res.held.jobId) + ' ' : 'the job ') + 'in WORKFLOWS.';
+  if (res.held && typeof res.held === 'object') return '\n\n⏸ the work line paused — ' + why + '. It is saved for a person to decide: open ' + (res.held.jobId ? 'job ' + String(res.held.jobId) + ' ' : 'the job ') + 'in WORK.';
   // a line SOMEONE STOPPED (res.halted / code 'stopped', routing/chain.js) is said as a stop, never as a stage that failed (review r7)
   if (res.halted || (res.stop && res.stop.code === 'stopped')) return '\n\n■ the work line was stopped before it finished' + (why !== 'stopped' ? ' — ' + why : '') + '.';
   return '\n\n⚠ the work line stopped early — ' + why + '.';
@@ -131,6 +131,8 @@ function foldLineIntoFire(state, line, handed) {
   else if (line.stopped && line.stopped !== 'stopped') state.buf = String(state.buf || '') + lineStopNote(line);
   if (typeof line.usd === 'number' && isFinite(line.usd)) state.usd = (Number(state.usd) || 0) + line.usd;
   state.line = lineFacts(line);
+  // a schedule of a workflow made in WORK whose approved steps did not all run (line-runner.js) did not finish: it is no ok fire
+  if (line.unfinished && !state.errMsg) state.errMsg = String(line.stopped);
   return state;
 }
 

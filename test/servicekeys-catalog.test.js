@@ -30,6 +30,8 @@ for (const p of C.PLATFORMS) {
   A.ok(!ids.has(p.id), 'id is unique' + at); ids.add(p.id);
   A.ok(!!p.name && !!p.category && !!p.blurb, 'name/category/blurb present' + at);
 
+  A.ok(!/connector in APPS/.test(p.note || ''), 'setup guidance never directs a service to the app launcher' + at);
+
   // THE LOAD-BEARING ONE: the picker prefills `name`, and servicekeys derives the env var from it.
   A.eq(K.deriveEnvVar(p.name), p.envVar, 'deriveEnvVar(name) === advertised envVar' + at);
 

@@ -93,7 +93,7 @@
     if (/(^|[\\/])\.env(\.|:|$)/i.test(probe)) return 'reading ' + probe + ' is blocked by the protected-file floor (.env)';
     if (/(^|[\\/])\.git([\\/:]|$)/i.test(probe)) return 'reading ' + probe + ' is blocked by the protected-file floor (.git)';
     const cred = credentialFloor(probe);
-    if (cred) return 'reading ' + probe + ' is blocked by the credential floor (' + cred + ') — no setting reaches it, Full Power included';
+    if (cred) return 'reading ' + probe + ' is blocked by the credential floor (' + cred + ') — no setting reaches it, Full Access included';
     return null;
   }
 
@@ -247,7 +247,7 @@
       // whole floor (.env, .git and credentials) on a host-wide read or write, as 0.15.3 did for every Full Power run.
       if (unrestrictedHost && !taintedWrite) {
         const keepFloor = o.protectedFloor === true;
-        const credOf = (p) => { const c = credentialFloor(p); return c ? 'reading ' + p + ' is blocked by the credential floor (' + c + ') — no setting reaches it, Full Power included' : null; };
+        const credOf = (p) => { const c = credentialFloor(p); return c ? 'reading ' + p + ' is blocked by the credential floor (' + c + ') — no setting reaches it, Full Access included' : null; };
         const fhr = keepFloor ? hardlineReason(raw, norm) : credOf(norm);
         if (fhr) throw new Error(fhr);
         const freal = await realpathDeepest(norm);

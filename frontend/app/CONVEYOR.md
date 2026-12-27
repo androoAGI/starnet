@@ -175,8 +175,12 @@ agents/props.
 
 ## Builder (build.js)
 
-`BELT` tool (key 7): **drag to lay a run** — flow follows the dominant drag axis (drag east → `E`
-belts, drag up → `N`, …). Ghost previews the run + a flow arrow, green/red via validation.
+`BELT` tool (its button, or `B`): **drag from one machine to the next** and the belt routes itself, however the two
+stand (2026-12-21; it used to lay one straight run along the longer drag axis, so any slant ended in a belt that fed nothing). The
+drag may start and end ON a machine or on the floor BESIDE it (`beltdrag.js`: `press` reads where it starts, `target` where it lands,
+`through` keeps the pressed tile); both ends on bare floor lay a loose belt that turns its own corner (`station.layRun`), carried on
+from its end later. The ghost is the belt that will be laid. With SELECT, dragging a piece MOVES it and its belts follow; the one belt a
+piece lays is when it is let go right ON another machine. Locked by test/belt-drag.test.js.
 RECLAIM removes belt tiles. Belts stay **quiet** until a real work-item rides them (no decorative flow).
 
 ## Cargo, motion & belt craft (polish pass)

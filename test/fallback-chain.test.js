@@ -9,6 +9,7 @@
    4) SOURCE GUARD (frontend): the SETTINGS → MODELS panel exists, is wired, and states the REAL trigger classes. */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
@@ -118,7 +119,7 @@ const fc = require('../sidecar/fallbackchain.js');
   const idx = readSidecarSource({ except: ['sidecar/loop.js'] });   // the run host, not the loop that consumes initialFallback
   A.ok(/\/api\/fallback\/chain/.test(idx) && /handleFallbackChain/.test(idx) && /handleFallbackStatus/.test(idx), 'GET+POST /api/fallback/chain routes + handlers present');
   A.ok(/require\('\.\/fallbackchain\.js'\)/.test(idx), 'host uses the pure fallbackchain helper (single source of logic)');
-  A.ok(/const fallbackStore = makeDomainStore/.test(idx) && /fallbackStore\.load\(\)\.value/.test(idx) && /fallbackStore\.save\(fallbackSaved\)/.test(idx), 'chain persists via the normalized domain store (durable + .bak + read-back proof)');
+  A.ok(/const fallbackStore = makeDomainStore/.test(idx) && /fallbackStore\.load\(\)\.value/.test(idx) && /fallbackStore\.save\(next\); fallbackSaved = next; return true;/.test(idx), 'chain persists via the normalized domain store (durable + .bak + read-back proof), and is in force only once it is on disk');
   // the RUN HOST actually consumes the persisted chain: request list > saved-or-env (live, per-run read — no restart)
   A.ok(/Array\.isArray\(o\.fallbackModels\) \? o\.fallbackModels : effectiveFallbackChain\(\)/.test(idx), 'runOnce resolves: explicit per-run list, else the persisted-or-env chain');
   A.ok(/fallbackChain\.promoteToolCapable\(model, fallbackModels/.test(idx), 'task admission consumes the configured chain before refusing a tool-less primary');
@@ -132,7 +133,7 @@ const fc = require('../sidecar/fallbackchain.js');
 // ---------- 5. SOURCE GUARD: the frontend MODELS panel ----------
 {
   const station = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
-  const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'app.css'), 'utf8');
+  const css = readAppCss();
   A.ok(/>FALLBACK MODELS </.test(station) && !/>Backup models </.test(station), 'FALLBACK MODELS section header present in SETTINGS (org P04: not "backup")');
   A.ok(/function wireFallbackChain/.test(station) && /wireFallbackChain\(body\)/.test(station), 'wireFallbackChain builder present and called');
   A.ok(/id="fbc-list"/.test(station) && /id="fbc-add"/.test(station), 'ordered list + add-from-catalog picker present');
@@ -146,4 +147,51 @@ const fc = require('../sidecar/fallbackchain.js');
   A.ok(/\.fbc-row/.test(css) && /select\.fbc-sel/.test(css), 'MODELS panel styles present (row + picker, phosphor vars)');
 }
 
-A.report('fallback-chain');
+// ---------- 6. the panel at work (0.17.0 hold): a save before the list was read, after a failed read, from an older window ----------
+(async () => {
+  const code = require('./_fnbody.js').fnBody(fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8'), 'function wireFallbackChain(body)');
+  A.ok(code.length > 1000 && code.length < 12000, 'the panel\'s wiring is sliced');
+  const tick = async () => { for (let i = 0; i < 4; i++) await new Promise(r => setImmediate(r)); };
+  let station;
+  const open = () => {
+    const nodes = {}, asked = [];
+    for (const id of ['form', 'list', 'add', 'msg', 'save', 'reset', 'max']) nodes['#fbc-' + id] = { on: {}, style: {}, textContent: '', innerHTML: '', className: 'msg', addEventListener(t, f) { this.on[t] = f; }, appendChild() {} };
+    const list = nodes['#fbc-list'], state = () => ({ chain: station.slice(), saved: true, envDefault: [], maxEntries: 8 });
+    let keys = [];
+    list.querySelectorAll = () => (keys = [...list.innerHTML.matchAll(/data-act="(\w+)"/g)].map((m, n) => ({ dataset: { act: m[1] }, closest: () => ({ dataset: { i: String(Math.floor(n / 3)) } }), addEventListener(t, f) { this.click = f; } })));
+    const wait = (kind, give) => new Promise((ok, no) => asked.push({ kind, ok: () => ok(give()), no: () => no(new Error('no answer')) }));
+    const api = { get: () => wait('read', state), post: (u, b) => { const models = b.models && b.models.slice(); return wait('save', () => { station = models || []; return { ok: true, j: state() }; }); } };
+    new Function('Harness', 'esc', 'sfx', 'openRouterCatalog', 'document', code + '; return wireFallbackChain;')({ api }, String, () => {}, () => new Promise(() => {}), {})({ querySelector: q => nodes[q] });
+    return {
+      answer: async (kind, how) => { const i = asked.findIndex(a => a.kind === kind); A.ok(i >= 0, 'a ' + kind + ' is waiting'); if (i >= 0) asked.splice(i, 1)[0][how || 'ok'](); await tick(); },
+      waiting: kind => asked.filter(a => a.kind === kind).length,
+      add: id => { nodes['#fbc-add'].value = id; nodes['#fbc-add'].on.change(); }, save: () => nodes['#fbc-save'].on.click(), key: (row, act) => keys.filter(k => k.dataset.act === act)[row].click(),
+      shows: () => [...list.innerHTML.matchAll(/class="fbc-id" title="([^"]*)"/g)].map(m => m[1]), text: () => list.innerHTML, msg: () => nodes['#fbc-msg'].textContent, ok: () => / ok$/.test(nodes['#fbc-msg'].className)
+    };
+  };
+  station = ['a', 'b']; let p = open();
+  p.add('new'); p.save(); await tick();
+  A.eq(p.waiting('save'), 0, 'nothing is sent before the saved list was read'); A.ok(/not loaded yet/.test(p.msg()) && !p.ok(), 'and that is said');
+  await p.answer('read'); A.eq([p.shows(), p.msg()], [['a', 'b'], ''], 'the saved list arrives');
+  p.add('new'); await p.answer('read'); A.eq(p.shows(), ['a', 'b', 'new'], 'a second, later answer does not take an added model away');
+  while (p.waiting('read')) await p.answer('read');
+  p.save(); await p.answer('read'); await p.answer('save'); A.eq([station, p.ok()], [['a', 'b', 'new'], true], 'and is saved with the rest');
+
+  station = ['a', 'b']; p = open(); await p.answer('read', 'no');
+  A.ok(/Could not load the list/.test(p.text()), 'a failed read is said'); p.save(); await tick();
+  A.eq([p.waiting('save'), station], [0, ['a', 'b']], 'SAVE after a failed read does not empty the saved list');
+  await p.answer('read'); A.eq(p.shows(), ['a', 'b'], 'it asks for the list again');
+
+  station = ['a', 'b']; const left = open(), right = open(); await left.answer('read'); await right.answer('read');
+  left.add('from-left'); left.save(); await left.answer('read'); await left.answer('save');
+  right.key(0, 'dn'); right.save(); await right.answer('read');
+  A.eq([right.waiting('save'), station], [0, ['a', 'b', 'from-left']], 'an older window does not write its list over the newer one');
+  A.ok(/^Not saved/.test(right.msg()) && !right.ok(), 'it says so'); A.eq(right.shows(), ['a', 'b', 'from-left'], 'and shows the saved list');
+  right.key(0, 'dn'); right.save(); await right.answer('read'); await right.answer('save'); A.eq(station, ['b', 'a', 'from-left'], 'the change made again is saved');
+
+  station = ['a', 'b']; p = open(); await p.answer('read'); p.key(1, 'rm'); p.save(); await p.answer('read'); p.add('later'); await p.answer('save');
+  A.eq([station, p.shows()], [['a'], ['a', 'later']], 'a change made while saving stays on the screen'); A.ok(/not saved yet/.test(p.msg()), 'and is not called saved');
+  p.save(); await p.answer('read'); await p.answer('save', 'no'); A.ok(!p.ok(), 'a save without an answer is not called saved');
+  station = ['a', 'later']; p.save(); await p.answer('read'); await p.answer('save'); A.ok(p.ok(), 'if it had arrived after all, saving again just confirms it');
+  A.report('fallback-chain');
+})().catch(e => { console.error(e); process.exit(1); });

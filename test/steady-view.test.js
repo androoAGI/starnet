@@ -438,8 +438,12 @@ const lift = (header, ctx, name) => {
   A.ok(i('const liveRoom = steady ? steady.room(card) : 0;') > 0 && i('const liveRoom = steady ? steady.room(card) : 0;') < i("card.classList.remove('cp-live');"),
     'the live card\'s room is measured before it resolves');
   A.ok(i('if (steady) steady.keep(card, liveRoom);') > i("card.appendChild(sum);"), 'the resolved footer goes on taking that room once its summary is written');
-  A.ok(/const compact = \(\) => \{\s*if \(steady\) steady\.release\(\);[\s\S]*rails\.forEach\(r => fold\.appendChild\(r\)\)[\s\S]*foldBriefCards\(spent\);\s*settleSummaryUnderReply\(card\);\s*\};/.test(rp),
+  A.ok(/const compact = \(\) => \{\s*if \(steady\) steady\.release\(\);[\s\S]*rails\.forEach\(r => fold\.insertBefore\(r, fold\.querySelector\(':scope > \.run-telemetry'\)\)\)[\s\S]*foldBriefCards\(spent\);\s*settleSummaryUnderReply\(card\);\s*\};/.test(rp),
     'the compaction = the held room back, the rail fold, the spent read\'s fold and the footer settling under the reply');
+  // ONE FOLD PER RUN (comms-say-once-1210): when the run's numbers landed first, their fold (the one the click opens) takes the calls
+  A.ok(/const had = card\.nextElementSibling && card\.nextElementSibling\.classList\.contains\('run-fold'\) \? card\.nextElementSibling : null, fold = had \|\| document\.createElement\('div'\);/.test(rp)
+    && /if \(!had\) \{ fold\.className = 'run-fold'; fold\.hidden = true;/.test(rp) && /if \(!card\.querySelector\('\.cp-chev'\)\) \{/.test(rp),
+    'one fold per run and one chevron: a footer hydrated before the compaction never gets a second, unopenable fold');
   A.ok(/steadyShrink\(runStretch\(card\)\.concat\(rails, spent\.map\(c => c\.node\)\), compact\);\s*autoscroll\(\);\s*\}$/.test(rp),
     'resolvePresence hands the compaction to the steady view, never applies it under the reader');
   A.ok(!/\n    settleSummaryUnderReply\(card\);|\n    foldBriefCards\(\);/.test(rp), 'no compaction step runs outside it');
@@ -455,9 +459,16 @@ const lift = (header, ctx, name) => {
   A.ok(/if \(steady\) steady\.flush\(\);\s*vanishNow\+\+;\s*try \{ if \(ws\) retirePriorRatings\(ws\.id\); \} finally \{ vanishNow--; \}/.test(sft),
     'settleForTurn flushes, then retires the rating row instantly (vanishNow), always releasing the flag');
   const sa = A.fnBody(chat, '  function streamingAgent(whoName, whoAgentId, runRoot) {');
-  A.ok(/done\(\) \{ if \(typeof steady !== 'undefined' && steady && seg\) steady\.closing\(seg\.d, closeSeg\); else closeSeg\(\); \}/.test(sa),
+  A.ok(/done\(result\) \{\s+if \(result && seg && typeof RepeatWork !== 'undefined'\) RepeatWork\.chatButton\([^\n]+;\s+if \(typeof steady !== 'undefined' && steady && seg\) steady\.closing\(seg\.d, closeSeg\); else closeSeg\(\);\s+\}/.test(sa),
     'the run\'s last paragraph closes through steady.closing (its caret\'s line is held), guarded for the sandboxes that lift streamingAgent');
   A.ok(/function autoscroll\(\) \{(\s*\/\/[^\n]*)*\s*if \(steady\) steady\.absorbSoon\(refollow\);/.test(chat), 'every follow books held room for the row that landed under it (absorbed at the next frame, a follower re-pinned right behind it)');
+  const resized = A.fnBody(chat, '  function followLiveResize() {');
+  const runResize = ctx => require('node:vm').runInNewContext(resized + '\nfollowLiveResize()', ctx);
+  for (const [change, follow] of [[{},true],[{stick:false},false],[{userScrollHeld:true},false],[{userScrollAt:Date.now()},false],[{runPendingOf:()=>true},false],[{historyPinPending:3},false],[{greeting:true},false]]) {
+    const log = { scrollTop:12, scrollHeight:830, clientHeight:380, querySelector:()=>change.greeting ? {} : null };
+    runResize({log, stick:true, userScrollHeld:false, userScrollAt:0, historyPinPending:0, activeWs:{}, runPendingOf:()=>null, ...change});
+    A.eq(log.scrollTop,follow ? 830 : 12,'a resize keeps a follower on the newest line, working or idle, and leaves readers, approvals, loading history and a greeting alone');
+  }
   const rf = A.fnBody(chat, '  function refollow() {');
   A.ok(/^\s*function refollow\(\) \{\s*if \(!\(stick && log\)\) return;\s*log\.scrollTop = log\.scrollHeight;/.test(rf), 'that re-pin moves only a follower: a reader scrolled up stays where they are');
   A.ok(/const until = Date\.now\(\) \+ 400;/.test(rf) && /if \(!stick \|\| !log \|\| userScrollHeld \|\| Date\.now\(\) - userScrollAt < 1200 \|\| Date\.now\(\) > until\) return;/.test(rf),

@@ -27,9 +27,6 @@
 .widget-rail::-webkit-scrollbar-track { background: transparent; }
 .widget-rail::-webkit-scrollbar-thumb { background: var(--ph-faint); border-radius: 3px; }
 
-/* the bottom rail shares its bar with #term-strip: cap it so minimized-window chips keep room */
-#wr-bot { max-width: 42vw; }
-
 /* a drag is live: both rails reveal themselves as targets; the hovered one blooms */
 .widget-rail.wg-armed { border-color: var(--ph-faint); }
 .widget-rail.wg-hot { border-color: var(--ph); background: rgba(0,0,0,0.35);
@@ -68,15 +65,16 @@
 .wg-fed { border-left: 2px solid rgba(var(--gold-rgb, 255,211,74), 0.55); }
 .wg-fed:hover { border-left-color: var(--gold); }
 
-.wg-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
-.wg-lbl { font-size: 10px; letter-spacing: var(--ls-3, 2px); color: var(--ph-dim); line-height: 1; white-space: nowrap; }
-.wg-src { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; letter-spacing: 1px;
+.wg-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 0; min-width: 0; }
+.wg-lbl { font-size: 14px; letter-spacing: 1px; color: var(--ph-dim); line-height: 1; white-space: nowrap; }
+.wg-src { display: inline-flex; align-items: center; gap: 3px; font-size: 14px; letter-spacing: 0;
   color: var(--ph-dim); opacity: 0.85; line-height: 1; white-space: nowrap; }
 .wg-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ok);
   box-shadow: 0 0 4px var(--ok); animation: wg-breathe 2.4s steps(9, jump-none) infinite; }
 /* AGENT-FED provenance: gold dot + "who · when" — the station asserts the reporter, never the figure */
 .wg-dot-fed { background: var(--gold); box-shadow: 0 0 4px var(--gold); animation: none; }
-.wg-fed .wg-src { color: var(--ph-dim); max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.wg-fed .wg-src { color: var(--ph-dim); max-width: 200px; }
+.wg-fed .wg-srctext { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 .wg-val { font-size: 16px; letter-spacing: 1px; color: var(--ph-bright); line-height: 1;
   text-shadow: 0 0 8px var(--ph-glow2), 0 0 2px var(--ph-glow2); white-space: nowrap; font-weight: normal;
@@ -98,9 +96,9 @@
 .wg[data-stale="1"] .wg-val { opacity: 0.42; text-shadow: none; }
 .wg[data-stale="1"] .wg-src { color: var(--warn); opacity: 1; }
 .wg[data-stale="1"] .wg-dot { background: var(--warn); box-shadow: 0 0 4px var(--warn); animation: none; }
-.wg-sub { font-size: 10px; letter-spacing: 1px; color: var(--ph-dim); white-space: nowrap; }
+.wg-sub { font-size: 14px; letter-spacing: 0; color: var(--ph-dim); white-space: nowrap; }
 /* ticker form (agent-fed list): one cycling line at reading size instead of a big figure */
-.wg-sub.wg-ticktext { display: block; font-size: 12px; letter-spacing: 0.5px; color: var(--text, var(--ph-bright));
+.wg-sub.wg-ticktext { display: block; font-size: 14px; letter-spacing: 0; color: var(--text, var(--ph-bright));
   max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---- spark: line + soft area fill + bright endpoint dot (the "now" reading) ---- */

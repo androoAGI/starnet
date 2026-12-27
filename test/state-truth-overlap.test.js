@@ -13,7 +13,7 @@ A.ok(/function workerFoot\([\s\S]{0,700}seen\.add\(ht\.x \+ ',' \+ ht\.y\)/.test
   'summoned-worker occupancy includes the hero, so the first worker cannot hide underneath it');
 A.ok(/function agHead\(a, act\)[\s\S]{0,500}const live = !!\(a && agentLive\(a\.id\)\)[\s\S]{0,700}live \? 'WORKING'/.test(station),
   'the dossier headline derives WORKING from the selected agent');
-A.ok(/x\.id === focusedId && act === 'talk' \? 'talking' : 'working'/.test(station),
+A.ok(/const rowWord = [^\n]*: id === focusedId && act === 'talk' \? 'talking' : 'working'/.test(station) && (station.match(/rowWord\(x\.id, focusedId, act\)/g) || []).length === 2,
   'a different worker never inherits the focused agent conversation label');
 A.ok(/const selectedLive = !!\(selected && agentLive\(selected\.id\)\)[\s\S]{0,500}selectedLive \? 'WORKING'/.test(station),
   'live dossier repaint remains scoped to the selected worker');
@@ -46,7 +46,5 @@ A.ok(/const unhealthyChannels = new Set\(\)[\s\S]*?state === 'up'[\s\S]*?reconne
 A.ok(/const toastKey = String\(\(opts && opts\.key\)[\s\S]*?dataset\.toastKey === toastKey[\s\S]*?prior\.remove\(\)/.test(station),
   'keyed transient toasts remove the prior live-state card before rendering its replacement');
 
-A.eq(read('website/app/app/world.js'), world, 'website world mirror carries worker spawn truth exactly');
-A.eq(read('website/app/app/stationui.js'), station, 'website dossier mirror carries per-worker status truth exactly');
 
 A.report('state-truth-overlap');

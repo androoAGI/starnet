@@ -4,7 +4,7 @@
 
   // The network lookup below remains authoritative. This is the last signed public
   // release so an offline/rate-limited page never falls back to an older train.
-  var FALLBACK_VERSION = '0.15.5';
+  var FALLBACK_VERSION = '0.16.0';
 
   // Pricing page is written but deliberately NOT deployed (Andrew, 2026-08-02). Every link to
   // it is marked data-pricing-link and hidden while this is false, so the site never offers a
@@ -42,7 +42,7 @@
       var tier = a.getAttribute('data-tier');
       if(!CREDITS.live){
         // Only the buttons that promise a transaction get defused; in-page nav stays usable.
-        if(tier || a.hasAttribute('data-account')){ a.textContent = '[ SOON ]'; a.href = '#get'; }
+        if(tier || a.hasAttribute('data-account')){ a.textContent = 'SOON'; a.href = '#get'; }
         return;
       }
       if(tier) a.href = CREDITS.accountUrl + '/account?tier=' + encodeURIComponent(tier);
@@ -122,7 +122,7 @@
      card on EVERY Mac, and an Intel Mac owner who followed it got macOS's "not supported on this type of Mac" (customer
      report, 2026-11-08). The chip is now named only when the browser really says it (SNPlatform.detect); a Mac whose chip
      stays unknown gets both Mac cards marked alike and the About This Mac check, never a guess.
-     The hero CTA stays a plain [ DOWNLOAD ] (Andrew 2026-07-20); this only marks the download cards. */
+     The hero CTA stays a plain DOWNLOAD (Andrew 2026-07-20); this only marks the download cards. */
   var SNP = window.SNPlatform;
   if(SNP && document.querySelector('.dl-card')){
     SNP.detect(navigator, document).then(function(r){
@@ -158,7 +158,12 @@
       var assets = rel.assets || [];
       document.querySelectorAll('.dl-btn[data-asset]').forEach(function(btn){
         var suffix = btn.getAttribute('data-asset');
-        var match = assets.find(function(a){ return a.name.indexOf(suffix) !== -1; });
+        // Signatures may be listed first. Keep the release-page fallback for incomplete uploads.
+        var root = 'https://github.com/' + RELEASES_REPO + '/releases/download/' + rel.tag_name + '/';
+        var match = assets.find(function(a){
+          return a && typeof a.name === 'string' && a.name.endsWith(suffix) &&
+            a.browser_download_url === root + encodeURIComponent(a.name);
+        });
         if(match) btn.href = match.browser_download_url;
       });
     })
@@ -171,7 +176,7 @@
       if(!target) return;
       navigator.clipboard.writeText(target.textContent).then(function(){
         var old = btn.textContent;
-        btn.textContent = '[ COPIED ]';
+        btn.textContent = old.charAt(0) === '[' ? '[ COPIED ]' : 'COPIED';
         setTimeout(function(){ btn.textContent = old; }, 1400);
       });
     });

@@ -40,13 +40,16 @@ const MODEL = 'hook-job-fixture';
     STARNET_REFLECTION: '0', STARNET_STUDY: '0', STARNET_FAILURE_REVIEW: '0', STARNET_SKILL_REVIEW: '0',
     STARNET_SKILL_CURATOR: '0', STARNET_THREAD_MINE: '0', STARNET_SCOUT: '0', STARNET_QUEST_REFRESH: '0'
   } });
-  const marker = path.join(fixture.workspace, 'response-fault.json'), ackMarker = path.join(fixture.workspace, 'lose-ack'), boot = path.join(fixture.workspace, 'hook-boot.cjs');
+  const marker = path.join(fixture.workspace, 'response-fault.json'), ackMarker = path.join(fixture.workspace, 'lose-ack'), refuse = path.join(fixture.workspace, 'refuse-save'), boot = path.join(fixture.workspace, 'hook-boot.cjs');
   // Inject a failure at the real response-ledger rename, after the job has been accepted. No product fault switches.
   fs.writeFileSync(boot, "const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');\n"
     + "const marker=" + JSON.stringify(marker) + ";const rename=fs.renameSync;fs.renameSync=function(from,to){"
     + "if(path.basename(String(to))==='api-requests.json'&&fs.existsSync(marker)){const m=JSON.parse(fs.readFileSync(marker,'utf8'));"
     + "const id=crypto.createHash('sha256').update('trigger:'+m.triggerId+'\\n'+m.key).digest('hex');"
     + "const rows=JSON.parse(fs.readFileSync(from,'utf8'));if(rows.some(r=>r.id===id&&r.response))throw Object.assign(new Error('fixture response write refusal'),{code:'EIO'});}"
+    // 'name' refuses that one file; 'name|on' refuses it and, from then on, every file, until the marker is gone (a disk that fills up and stays full)
+    + "const full=fs.existsSync(" + JSON.stringify(refuse) + ")?fs.readFileSync(" + JSON.stringify(refuse) + ",'utf8').split('|'):null;if(!full)globalThis.fixtureFull=0;"
+    + "else if(globalThis.fixtureFull||path.basename(String(to))===full[0]){globalThis.fixtureFull=full[1]?1:0;throw Object.assign(new Error('fixture disk refusal'),{code:'EIO'});}"
     + "return rename.apply(this,arguments);};\n"
     // Drop only the synthetic delivery's HTTP response, after triggerJson has already received its durable receipt.
     + "const Response=require('node:http').ServerResponse,end=Response.prototype.end;Response.prototype.end=function(){"
@@ -127,6 +130,41 @@ const MODEL = 'hook-job-fixture';
     A.eq(count('hold-live'), 1, 'stopping the live job never retries it');
     A.eq((await fixture.json('DELETE', '/api/line-jobs/' + live.body.jobId)).body.stopRequested, false, 'a finished job has no fresh stop action');
 
+    // GH #97: external webhook caller cancels its own queued and live jobs over a public tunnel Host using only its trigger secret (no station launch token).
+    const otherTrigger = await api('POST', '/api/routing/triggers', { kind: 'webhook', lineId, maxPerHour: 60, config: { task: 'Other trigger work.' } });
+    const rawTunnel = (method, route, headers, body) => new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port: fixture.port, path: route, method,
+        headers: Object.assign({ Host: 'webhook-cancel.trycloudflare.com' }, headers || {}) }, res => {
+        let text = ''; res.on('data', d => { text += d; });
+        res.on('end', () => { let parsed = null; try { parsed = JSON.parse(text); } catch (_) {} resolve({ status: res.statusCode, text, body: parsed }); });
+      });
+      req.on('error', reject);
+      if (body != null) req.write(body);
+      req.end();
+    });
+    const extLive = await hook(trigger, 'ext-live', { token: 'hold-extcancel' });
+    assert.equal(extLive.status, 202, extLive.text);
+    await until(() => held.has('hold-extcancel'), 'external-cancel live upstream call');
+    const extQueued = await hook(trigger, 'ext-queued', { token: 'ext-queued-stop' });
+    assert.equal(extQueued.status, 202, extQueued.text);
+    const badSecretCancel = await rawTunnel('DELETE', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extLive.body.jobId, { 'X-StarNet-Hook-Key': 'wrong-secret' });
+    A.eq(badSecretCancel.status, 401, 'wrong trigger secret cannot cancel a webhook job');
+    const crossTriggerCancel = await rawTunnel('DELETE', '/api/hooks/' + otherTrigger.trigger.id + '/jobs/' + extLive.body.jobId, { 'X-StarNet-Hook-Key': otherTrigger.secret });
+    A.eq(crossTriggerCancel.status, 404, 'another trigger secret cannot cancel trigger A job');
+    const getHookJobBlocked = await rawTunnel('GET', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extLive.body.jobId, { 'X-StarNet-Hook-Key': trigger.secret });
+    A.eq(getHookJobBlocked.status, 403, 'GET on external hook job path remains blocked by Host floor');
+    const extStopQueued = await rawTunnel('DELETE', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extQueued.body.jobId, { 'X-StarNet-Hook-Key': trigger.secret });
+    A.eq([extStopQueued.status, extStopQueued.body && extStopQueued.body.stopRequested, extStopQueued.body && extStopQueued.body.outcome], [200, true, 'stopped'], 'external DELETE durably stops queued webhook job over tunnel Host');
+    A.eq([extStopQueued.body && extStopQueued.body.runs, extStopQueued.text.indexOf(fixture.token) < 0], [undefined, true], 'external cancel answer leaks neither internal runs nor station token');
+    A.eq(count('ext-queued-stop'), 0, 'externally cancelled queued job buys no provider call');
+    const extStopLive = await rawTunnel('POST', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extLive.body.jobId + '/cancel', { 'X-StarNet-Hook-Key': trigger.secret, 'Content-Type': 'application/json' }, '{}');
+    A.ok([200, 202].includes(extStopLive.status) && extStopLive.body && extStopLive.body.stopRequested, 'external POST .../cancel reaches the live job owner over tunnel Host');
+    A.eq((await settled(extLive.body.jobId)).outcome, 'stopped', 'externally cancelled live job settles stopped');
+    await until(() => !held.has('hold-extcancel'), 'external-cancel upstream abort');
+    const extStopAgain = await rawTunnel('DELETE', '/api/hooks/' + trigger.trigger.id + '/jobs/' + extLive.body.jobId, { 'X-StarNet-Hook-Key': trigger.secret });
+    A.eq([extStopAgain.status, extStopAgain.body && extStopAgain.body.stopRequested, extStopAgain.body && extStopAgain.body.outcome], [200, false, 'stopped'], 'duplicate external cancel is idempotent');
+    A.eq(count('hold-extcancel'), 1, 'external live cancel never retries upstream');
+
     fs.writeFileSync(ackMarker, 'drop only the acceptance acknowledgement');
     let acknowledgementLost = false;
     try { await hook(trigger, 'lost-ack', { token: 'lost-ack' }); } catch (_) { acknowledgementLost = true; }
@@ -148,8 +186,25 @@ const MODEL = 'hook-job-fixture';
     await settled(restored.body.jobId);
     A.eq(count('lost-response'), 1, 'failed response persistence does not duplicate the walk');
 
+    // the job, or the hour's count, could not be saved: nothing ran, the sender is told to send it again with the same key, and that works (0.17 hold)
+    // '|on': the job is saved, the count is not and neither is the job's own ending: it used to stay in front of every later delivery until a restart
+    for (const file of ['line-jobs.json', 'triggers.json', 'triggers.json|on']) {
+      const key = 'full-' + file.slice(0, 4) + file.slice(-3), token = 'never-lost-' + file.slice(0, 4) + file.slice(-3);
+      fs.writeFileSync(refuse, file);
+      const full = await hook(trigger, key, { token });
+      A.ok(full.status === 503 && /same Idempotency-Key/.test(full.text), file + ' cannot be written: refused, and the sender is told to send it again with the same key: ' + full.text.slice(0, 200));
+      fs.unlinkSync(refuse);
+      const sent = await hook(trigger, key, { token });
+      A.eq(sent.status, 202, file + ' can be written again: the same key is accepted: ' + sent.text.slice(0, 200));
+      const end = sent.body.jobId ? await settled(sent.body.jobId) : {};
+      A.eq([end.outcome, count(token)], ['delivered', 1], file + ': and its work runs, once');
+      A.eq([(await hook(trigger, key, { token })).body.jobId, count(token)], [sent.body.jobId, 1], file + ': the key then stands for that one job');
+    }
+
     const interrupted = await hook(trigger, 'restart-live', { token: 'hold-restart' });
     await until(() => held.has('hold-restart'), 'run before restart');
+    const behind = await hook(trigger, 'restart-queued', { token: 'queued-restart' });
+    A.eq(behind.status, 202, 'a delivery behind it is accepted');
     // A CRASH, not a stop: on POSIX restart() is SIGTERM, whose graceful shutdown settles the held job "stopped"
     // (the race this test used to win on Linux). Work lost to a crash is what reads "interrupted".
     await fixture.crash();
@@ -158,6 +213,9 @@ const MODEL = 'hook-job-fixture';
     A.eq(replay.body.jobId, interrupted.body.jobId, 'restart returns the same unfinished job identity');
     A.eq((await job(replay.body.jobId)).outcome, 'interrupted', 'accepted work lost at restart is not advertised as still running');
     A.eq(count('hold-restart'), 1, 'restart never reruns interrupted paid work');
+    const unbegun = await hook(trigger, 'restart-queued', { token: 'queued-restart' });
+    A.eq([unbegun.status, unbegun.body.accepted, unbegun.body.jobId, count('queued-restart')], [409, undefined, behind.body.jobId, 0], 'a job that never began before the crash is not called accepted again: ' + unbegun.text.slice(0, 300));
+    A.ok(/will not run any more\..*with a new key/.test(unbegun.body.error), 'the refusal says so, and what to do');
     await api('POST', '/api/routing', hint);
 
     const haltLive = await hook(trigger, 'halt-live', { token: 'hold-estop' });
@@ -169,6 +227,56 @@ const MODEL = 'hook-job-fixture';
     A.eq(count('queued-estop'), 0, 'E-STOP never starts a waiting job');
     A.eq((await hook(trigger, 'while-halted', { token: 'never-halted' })).status, 409, 'halted station refuses new keyed work');
     A.eq(count('never-halted'), 0, 'halt refusal buys no provider call');
+    // the sender sends it again once automation is back: the refusal is not kept as that key's answer for a day (0.17 hold)
+    await api('POST', '/api/halt/resume', { confirm: true });
+    const again = await hook(trigger, 'while-halted', { token: 'never-halted' });
+    A.eq(again.status, 202, 'sent again after automation resumes, the same key is accepted: ' + again.text.slice(0, 160));
+    A.eq([(await settled(again.body.jobId)).outcome, count('never-halted')], ['delivered', 1], 'and its work runs, once');
+    A.eq([(await hook(trigger, 'while-halted', { token: 'never-halted' })).body.jobId, count('never-halted')], [again.body.jobId, 1], 'and the key then stands for that one job');
+
+    /* THE LIST OF RUNS DAMAGED IN BOTH COPIES, WITH A RUN GOING (12-24, r6bad-4): no workflow could ever be started again. Now the damaged files are
+       kept beside it, the list starts empty and says so, new runs work, and the run that was going is not sent a second time. */
+    const list = path.join(fixture.workspace, 'line-jobs.json'), files = [list, list + '.bak'];
+    const cutOff = await hook(trigger, 'damage-live', { token: 'hold-damage' });
+    await until(() => held.has('hold-damage'), 'run before the damage');
+    await fixture.crash();
+    for (const file of files) fs.writeFileSync(file, Buffer.alloc(fs.statSync(file).size));
+    const before = calls.length;
+    await fixture.start();
+    await api('POST', '/api/routing', hint);
+    const listed = await fixture.json('GET', '/api/line-jobs');
+    A.eq([listed.status, listed.body.storage.ready, listed.body.jobs], [200, true, []], 'damaged in both copies: the list starts empty');
+    A.ok((await api('GET', '/api/halt')).lostLists.runs > 0, 'and the station says that it was lost');
+    A.eq(fs.readdirSync(fixture.workspace).filter(name => /^line-jobs\.json.*\.corrupt-/.test(name)).sort(), ['line-jobs.json.bak.corrupt-1', 'line-jobs.json.corrupt-1'], 'both damaged files are kept');
+    await hook(trigger, 'damage-live', { token: 'hold-damage' });
+    const fresh = await hook(trigger, 'after-damage', { token: 'after-damage' });
+    A.eq([fresh.status, (await settled(fresh.body.jobId)).outcome], [202, 'delivered'], 'a new run works: ' + fresh.text.slice(0, 200));
+    A.eq([count('hold-damage'), calls.length - before], [1, 2], 'and the run that was going was not sent again, also when its sender asks again');
+    A.eq((await job(cutOff.body.jobId)) || null, null, 'nothing is said of it that the list no longer holds');
+    await fixture.restart();
+    A.eq([(await api('GET', '/api/halt')).lostLists, (await api('GET', '/api/line-jobs')).jobs.map(j => j.id)], [{}, [fresh.body.jobId]], 'the next start has the new list, and nothing more to say');
+    /* SAVED SPENDING LIMITS THAT COULD NOT BE READ (12-24, r7work-5): the steps of a workflow run without anybody watching each one, so one started by
+       hand waits as well. It made a run that failed at its first step; now the press is refused, with the reason and the key that ends it. */
+    await api('POST', '/api/budget/caps', { perRun: 2 });
+    await fixture.stop();
+    fs.writeFileSync(path.join(fixture.workspace, 'budget.json'), Buffer.alloc(60)); fs.writeFileSync(path.join(fixture.workspace, 'budget.json.bak'), '{"version":1,"ca');
+    await fixture.start();
+    await api('POST', '/api/routing', hint);
+    const byHand = () => fixture.json('POST', '/api/routing/sample', { line: lineId, text: 'sent by hand without limits' });
+    const waits = await byHand();
+    A.eq([waits.status, waits.body.error, waits.body.jobId], [409, 'Your saved spending limits could not be read, so this workflow did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.', undefined], 'refused at the press');
+    A.eq([(await api('GET', '/api/line-jobs')).jobs.map(j => j.id), count('sent by hand without limits')], [[fresh.body.jobId], 0], 'and no failed run is made of it');
+    await api('POST', '/api/budget/caps', { perRun: 2 });
+    const goes = await byHand();
+    A.eq([goes.status, goes.body.delivered && goes.body.delivered.reason], [200, 'done'], 'limits are saved: it runs: ' + goes.text.slice(0, 200));
+    // a list that cannot be written right now (here: one of a newer StarNet) refuses before anything is sent, and says that
+    await fixture.stop();
+    for (const file of files) fs.writeFileSync(file, '{"version":99,"jobs":[]}');
+    await fixture.start();
+    await api('POST', '/api/routing', hint);
+    const refused = await fixture.json('POST', '/api/routing/sample', { line: lineId, text: 'refused before the start' });
+    A.eq([refused.status, refused.body.unstarted, count('refused before the start')], [503, true, 0], 'refused before anything was sent: ' + refused.text.slice(0, 200));
+    A.ok(/nothing was sent/.test(refused.body.error), 'in words');
     A.report('line-hook-jobs.e2e');
   } catch (error) {
     // Synthetic-only evidence survives fixture cleanup. Preserve actual request text and durable jobs so a

@@ -400,7 +400,7 @@ async function blobOf(aid, id, p) {
         child.once('spawn', () => setTimeout(() => resolve({ child: child }), 300));
       });
       // an open that shares nothing goes through while it runs: no handle holds that file (what the store asked alone before)
-      const sharesNothing = (file) => { try { fs.closeSync(fs.openSync(file, 0x10000000)); return true; } catch (_) { return false; } };
+      const sharesNothing = async (file) => { for (let i = 0; i < 60; i++) { try { fs.closeSync(fs.openSync(file, 0x10000000)); return true; } catch (_) { await new Promise(r => setTimeout(r, 250)); } } return false; };   // a virus scanner reads a program that has just been written and lets go again (12-25: once it had not yet)
       for (const [aid, run, ro] of [['x1', 'tool.exe'], ['x2', 'aa/tool.exe'], ['x3', 'cs/tool.exe'], ['x4', 'aa/tool.exe', true]]) row(aid, async ({ refusedClean }) => {
         const wt = path.join(ROOT, aid);
         if (!holdSkip(aid)) return;
@@ -422,7 +422,7 @@ async function blobOf(aid, id, p) {
         const { child, why } = await runFrom(path.join(wt, run));
         if (!child) { console.log('[skip] ' + aid + ': a copy of PING.EXE could not run from the workspace (' + why + ')'); return; }
         try {
-          A.ok(sharesNothing(path.join(wt, run)), 'fixture (' + aid + '): an open that shares nothing goes through while ' + run + ' runs: no handle holds it');
+          A.ok(await sharesNothing(path.join(wt, run)), 'fixture (' + aid + '): an open that shares nothing goes through while ' + run + ' runs: no handle holds it');
           await refusedClean(store, aid, wt, t.id, 'uncaptured_check_failed', aid === 'x3' ? heldRe('cs/tool.exe') : inUseRe(run),
             aid + ', a rewind ' + (aid === 'x3' ? 'that empties a folder that reads case apart' : 'Git would stop partway at ' + (aid === 'x1' ? 'tool.exe' : 'aa')) + ', ' + run + ' running' + (ro ? ', read-only' : ''));
         } finally {

@@ -89,7 +89,7 @@ const read = rel => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
   const everything = resolvedWith('web', 'cabinet', 'workbench', 'memory');
   everything.tools.push('mcp__drive__search');   // a live connector tool too: nothing at all is missing
   const full = summarizeCapabilities(everything, { surface: 'autonomous', unrestrictedHost: true, soloRoutine: true });
-  A.ok(/FULL POWER is active/.test(full) && !/You do NOT have/.test(full), 'a Full Power routine lacks no floor power (saw: ' + full.slice(0, 400) + ')');
+  A.ok(/FULL ACCESS is active/.test(full) && !/You do NOT have/.test(full), 'a Full Power routine lacks no floor power (saw: ' + full.slice(0, 400) + ')');
   A.ok(ALONE.test(full), 'and is still told it runs alone: delegation is the lead\'s under Full Power too');
 
   const base = summarizeCapabilities(resolvedWith('web', 'cabinet'), { surface: 'autonomous' });

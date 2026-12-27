@@ -53,8 +53,8 @@ function median(xs) {
 /* lineStats({ rows, lines, since, spentToday(lineId)->$, capOf(lineId)->$|null, shipments:[terminal-job receipts], shippedUnknown?:why,
                shipmentsMissedAt?:ms — the newest time a productive job shipped without a receipt (line-shipments missedAt) })
      rows  — run rows NEWEST-FIRST (runStore.list order); may span more than `since` (older rows only feed `docks`)
-     lines — the compiled plan's line list ([{ lineId, propIds? }]); a line with no runs still answers zeros
-   -> { since, spendDay: 'utc', lines: [{ lineId, runs, shipped, failed, unfinished, tests, medianMs, usdToday, capUsdPerDay, spendDay }], docks } */
+     lines — the compiled plan's line list ([{ lineId, name?, propIds? }]); a line with no runs still answers zeros
+   -> { since, spendDay: 'utc', lines: [{ lineId, name?, runs, shipped, failed, unfinished, tests, medianMs, usdToday, capUsdPerDay, spendDay }], docks } */
 function lineStats(o) {
   o = o || {};
   const rows = Array.isArray(o.rows) ? o.rows : [];
@@ -64,7 +64,7 @@ function lineStats(o) {
   const byLine = new Map();
   for (const l of (Array.isArray(o.lines) ? o.lines : [])) {
     const id = l && l.lineId != null ? String(l.lineId) : '';
-    if (id && !byLine.has(id)) byLine.set(id, { lineId: id, runs: 0, shipped: 0, failed: 0, unfinished: 0, tests: 0, _ms: [] });
+    if (id && !byLine.has(id)) byLine.set(id, { lineId: id, name: typeof l.name === 'string' ? l.name.trim().slice(0, 64) : '', runs: 0, shipped: 0, failed: 0, unfinished: 0, tests: 0, _ms: [] });
   }
   const docks = {};
   for (const r of rows) {
@@ -77,6 +77,7 @@ function lineStats(o) {
     }
     const ts = fin(r.ts);
     if (!r.lineId || ts == null || ts <= since) continue;
+    if (r.cronJobId && r.runsLine !== true) continue;   // a schedule of the agent itself, or an old row that does not say: not counted, never guessed
     const L = byLine.get(String(r.lineId));
     if (!L) continue;   // a line that is no longer on the floor has no plate to feed
     if (r.stepTest === true) { L.tests++; continue; }   // a test hop is not a job the line ran, shipped or failed
@@ -111,6 +112,7 @@ function lineStats(o) {
     try { usd = fin(spentToday(L.lineId)) || 0; } catch (_) { usd = 0; }
     try { const c = fin(capOf(L.lineId)); cap = (c != null && c > 0) ? c : null; } catch (_) { cap = null; }
     const line = { lineId: L.lineId, runs: L.runs, shipped: unknown ? null : L.shipped, failed: L.failed, unfinished: L.unfinished, tests: L.tests, medianMs: median(L._ms), usdToday: Math.round(usd * 1e6) / 1e6, capUsdPerDay: cap, spendDay: 'utc' };
+    if (L.name) line.name = L.name;   // the plan's own name for it: a workflow that never ran has no job to be named by
     if (unknown) line.shippedUnknown = unknown;   // on each line too, the way spendDay rides both: a consumer holding one line knows why
     if (atLeast) line.shippedAtLeast = true;
     lines.push(line);

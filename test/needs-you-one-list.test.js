@@ -114,7 +114,7 @@ const NY = require('../frontend/app/needsyou.js');
   // only a build whose session cannot be had (the Commander deleted it: ensureSession returns null, adopt refuses the
   // tombstone) falls back to DELIVERABLES › NEEDS A DECISION, and its row names DELIVERABLES before the click
   deleted.add('workshop-b1');
-  A.eq(NY.items(NOW).find(i => i.key === 'build:b1').where, 'DELIVERABLES', 'a build whose session was deleted names DELIVERABLES, where its door now goes');
+  A.eq(NY.items(NOW).find(i => i.key === 'build:b1').where, 'FILES & REVIEWS', 'a build whose session was deleted names FILES & REVIEWS, where its door now goes');
   global.document = { querySelector: sel => sel === '#dl-status' ? { closest: () => ({}) } : null, hidden: false };
   ensured.length = 0;
   A.eq(NY.openKey('build:b1'), { conversation: false }, '…and opens DELIVERABLES, a window (NOTIFICATIONS keeps the focus there)');
@@ -129,7 +129,20 @@ const NY = require('../frontend/app/needsyou.js');
   A.eq(NY.openKey('approval:nope'), false, 'an unknown key opens nothing');
   {
     const su0 = read('frontend/app/stationui.js');
-    A.ok(/const did = NY && NY\.openKey\(el\.dataset\.nyKey\); if \(did && did\.conversation && open\.notifs\) workConversation\('notifs'\);/.test(su0),
+    const tray = require('../frontend/app/easy-play.js');
+    let click, stepsAside = 0, closes = 0;
+    const link = { dataset: { nyKey: 'extensions' }, addEventListener(name, fn) { if (name === 'click') click = fn; } };
+    const body = { querySelector: () => null, querySelectorAll: sel => sel === '.nf.nf-live.nf-door' ? [link] : [] };
+    tray.mountNotifInbox(body, {
+      view: 'all', live: [], history: [], sfx() {},
+      NY: { openKey: key => ({ conversation: key === 'session' }) },
+      onConversation() { stepsAside++; }, onWindow() { closes++; }
+    });
+    click();
+    A.eq([stepsAside, closes], [0, 1], 'a window door does not go to a chat: the bell is told a window opened');
+    link.dataset.nyKey = 'session';
+    click();
+    A.ok(stepsAside === 1 && /onConversation\(\) \{ if \(open\.notifs\) workConversation\('notifs'\);/.test(su0),
       'NOTIFICATIONS › NEEDS YOU steps aside only when the row opened a conversation (a STEP-IN / EXTENSIONS / DELIVERABLES / QUESTS / GOAL LOOPS window keeps the focus)');
   }
   A.ok(!NY.dismissKey('stepin:h1') && !NY.dismissKey(att.key), 'a wait is never dismissed away — only failed work has Dismiss (as on the rail)');
@@ -171,9 +184,9 @@ const NY = require('../frontend/app/needsyou.js');
   const from = su.indexOf('  let notifView = \'all\';'), to = su.indexOf('  /* ============== periodic + save dot');
   A.ok(from > 0 && to > from, 'fixture: the NOTIFICATIONS window + bell');
   const badge = { textContent: '', style: { display: '' } };
-  const body = { innerHTML: '', querySelectorAll: () => [], querySelector: () => ({ addEventListener() {} }) };
+  const body = { innerHTML: '', querySelectorAll: () => [], querySelector: sel => (/:focus/.test(sel) ? null : { addEventListener() {} }) };
   const ctx = {
-    NeedsYou: NY, store: { notifs: [
+    NeedsYou: NY, EasyPlay: require('../frontend/app/easy-play.js'), consoleSection: {}, store: { notifs: [
       // covered by a live row: the bell's stored entries for an approval (prompt), STEP-IN, extensions, loop reviews
       { id: 'n1', kind: 'needs', txt: 'VEX needs approval', prompt: 'bg1', key: 'needs:home', read: false, t: NOW - 50000 },
       { id: 'n2', kind: 'needs', txt: 'STEP-IN: MIRA', key: 'stepin-h1', read: false, t: NOW - 40000 },
@@ -187,7 +200,7 @@ const NY = require('../frontend/app/needsyou.js');
       { id: 'n8', kind: 'needs', done: true, txt: 'answered', key: 'needs:x', read: true, t: NOW - 2000 }
     ] },
     open: {}, save() {}, uid: () => 'u', esc: s => String(s), severityOf: () => 'warn', SEV_GLYPH: { warn: '⚠', bad: '✗', good: '✓', gold: '★', info: '▸' },
-    notifStamp: () => '[t]', reapDeadPrompts() {}, rerender() {}, invalidate() {}, sfx() {}, openNotif() {}, workConversation() {}, $: sel => sel === '#nf-badge' ? badge : null
+    notifStamp: () => '[t]', reapDeadPrompts() {}, rerender() {}, invalidate() {}, sfx() {}, openNotif() {}, workConversation() {}, bellAside() {}, $: sel => sel === '#nf-badge' ? badge : null
   };
   vm.runInNewContext(su.slice(from, to) + '\nthis.api = { buildNotifs, badges, notifsMarkRead, storedWaits, settleStoredWait };', ctx);
   // NeedsYou reads the station's stored waits through StationUI, as on the page
@@ -195,6 +208,11 @@ const NY = require('../frontend/app/needsyou.js');
   global.StationUI.settleStoredWait = ctx.api.settleStoredWait;
   ctx.api.buildNotifs(body);
   const h = body.innerHTML;
+  const empty = ctx.EasyPlay.notifInbox({ view: 'all', live: [], rest: 0, unread: 0, history: [] });
+  A.ok(empty.includes('No notifications yet') && !empty.includes('nf-filters') && !empty.includes('nf-clear') &&
+    empty.includes('settings-alerts') && empty.includes('deliverables'), 'an empty bell keeps its two shortcuts and skips dead filters');
+  const older = ctx.EasyPlay.notifStamp(new Date(2020, 0, 10).getTime(), () => '6:05 PM');
+  A.eq(older, 'Jan 10 6:05 PM', 'older notifications keep the date alongside the station clock');
   const needsSec = h.slice(h.indexOf('<section class="nf-needs">'), h.indexOf('</section>'));
   A.ok(/<h4 class="ms-h">NEEDS YOU <span class="dim">— 7 waiting<\/span><\/h4>/.test(needsSec), 'NOTIFICATIONS › NEEDS YOU counts what the rail counts (6 live + the stored question)');
   A.eq((needsSec.match(/class="nf [^"]*nf-live/g) || []).length, 7, 'one row per wait');
@@ -202,10 +220,25 @@ const NY = require('../frontend/app/needsyou.js');
   A.ok(/<span class="nf-kind">in STEP-IN<\/span>/.test(needsSec) && /<span class="nf-kind">in EXTENSIONS<\/span>/.test(needsSec) && !/<span class="nf-kind">NEEDS YOU</.test(needsSec) && !/Waiting on you/.test(h),
     'each row\'s tag says where it waits (the NEEDS YOU heading above already says what they are; never "Waiting on you")');
   A.ok(/<span class="nf-txt">MIRA needs you to sign in at github\.com<\/span>/.test(needsSec), 'the line is who + what, the place in the tag (never " · in STEP-IN" again)');
-  A.ok(/data-ny-key="build:b1"[^>]*>[\s\S]{0,120}<span class="nf-kind">in Pricing page v2<\/span>/.test(needsSec), 'a build\'s row there names its own session too, where its OPEN lands');
+  A.ok(/data-ny-key="build:b1"[^>]*>[\s\S]{0,120}<span class="nf-kind">Build to review<\/span>/.test(needsSec) && (needsSec.match(/<span class="nf-kind">[^<]*Pricing page v2/g) || []).length === 0,
+    'a build\'s sentence names its session already, so the tag above it says what waits, not the same title again (st-system-3)');
   A.eq((needsSec.match(/OPEN ▸/g) || []).length, 7, 'every row is a door');
   A.ok(!/data-ny-dismiss/.test(needsSec), 'no Dismiss on a wait (only failed work, or a stored wait with no conversation left, has one)');
   A.ok(!/ title=/.test(needsSec), 'no native title tooltips on the new rows');
+  // (0.17.0 release hold) the list left the crew panel, and with it the only Deny and Retry: they stand on the bell's rows
+  A.eq([...needsSec.matchAll(/data-ny-press="([^"]+)"[^>]*>([^<]+)</g)].map(m => m[1].split(':')[0] + ':' + m[2]).join(), byKind('approval')[0].key.split(':')[0] + ':Deny', 'an approval has its Deny on the row; no other wait gets a key');
+  {
+    const routine = { key: 'routine:r1', kind: 'routine', routineId: 'r1', oc: 'failed', who: 'NOVA', what: 'routine "Lunch" failed', where: 'Lunch', wsId: 'other' };
+    const row = it => { const b = {}; ctx.EasyPlay.mountNotifInbox({ set innerHTML(v) { b.h = v; }, get innerHTML() { return b.h; }, querySelector: () => null, querySelectorAll: () => [] },
+      { view: 'all', NY, live: [it], waiting: [], history: [], severityOf: () => 'warn', stamp: () => '', sfx() {}, notifsMarkRead() {}, selectView() {}, onConversation() {}, openSaved() {}, dismissSaved() {}, onDismiss() {} }); return b.h; };
+    A.ok(/data-ny-press="routine:r1" aria-label="Retry: [^"]+">Retry</.test(row(routine)), 'a failed schedule has its Retry on the row');
+    const tag = it => /class="nf-kind">([^<]*)</.exec(row(it))[1], long = 'Use the browser to find the most relevant news from the last week';
+    A.eq([tag(routine), tag({ ...routine, what: 'schedule "' + long.slice(0, 40) + '…" failed', where: long }), tag({ ...routine, what: 'schedule "' + long + '" failed', where: long.slice(0, 30) + '…' })],
+      ['Schedule failed', 'Schedule failed', 'Schedule failed'], 'a title the sentence has already is not the tag as well, also when one of the two is cut short');
+    A.ok(!/data-ny-press/.test(row({ ...routine, oc: 'asked' })), 'a schedule that asked something wants an answer, not a rerun');
+    A.ok(!/data-ny-press/.test(row({ key: 'failed:x', kind: 'failed', what: 'failed', where: 'Lunch', wsId: 'other' })), 'failed work keeps its one Dismiss, the ✕');
+    A.eq(NY.press('nothing'), null, 'a wait that is gone has nothing to press');
+  }
   // the stored question: a row of THIS section, in the station's own words (who + line, its conversation in the tag)
   A.ok(/data-ny-key="asked:n5"[^>]*>[\s\S]{0,200}<span class="nf-kind">in Launch plan<\/span>[\s\S]{0,200}<span class="nf-txt">NOVA has a question for you<\/span><span class="nf-go">OPEN ▸<\/span>/.test(needsSec),
     'a finished reply\'s question is a NEEDS YOU row: who + its line, "in <conversation>", OPEN');
@@ -284,6 +317,41 @@ const NY = require('../frontend/app/needsyou.js');
     A.ok(ctx.store.notifs.find(n => n.id === 'n13').done && !NY.items(NOW).some(i => i.key === 'asked:n13'), '…and it leaves both lists');
   }
 
+  // ---- a workflow job HELD for the person's decision (0.17 sweep A1): the crew panel counted it, this list and the bell did not ----
+  {
+    const heldRow = { key: 'job:job-h1:r1', jobId: 'job-h1', agentId: 'writer', wsId: 'cron-r1', title: 'Weekly brief', state: 'needs', held: true, detail: 'Waiting for you' };
+    const others = [{ key: 'job:job-p:r2', jobId: 'job-p', agentId: 'writer', title: 'Broken', state: 'failed' }, { key: 'job:job-u:r3', jobId: 'job-u', agentId: 'writer', title: 'Unapproved', state: 'needs' }];
+    const cron = { id: 'cron-r1', title: 'Weekly brief', agentId: 'writer', lastRunOk: null, lastRunReason: 'blocked', lastActiveAt: NOW - 1000 };
+    const wasUnread = Workstreams.unread, shown = [];
+    global.RunOutcome = require('../frontend/app/runoutcome.js');
+    let openOk = true;
+    sessions.set(cron.id, cron);
+    Workstreams.unread = w => /^cron-/.test(w.id);
+    A.eq(NY.items(NOW).filter(i => i.wsId === cron.id).map(i => i.kind).join(), 'routine', 'control: the scheduled run of that workflow has a row of its own');
+    global.CrewJobs = { items: () => [heldRow, ...others], decided: () => false, open: async key => { shown.push(key); return openOk; } };
+    const list = NY.items(NOW), mine = list.filter(i => i.kind === 'held');
+    A.eq(mine.map(i => [i.key, i.who, i.what, i.where].join(' | ')).join(), 'held:job-h1 | VEX | has a workflow job waiting for you: "Weekly brief" | WORK', 'a held job is a row; a failed one and an unread result are not');
+    A.ok(!list.some(i => i.kind === 'routine'), 'its scheduled run is not a second row');
+    A.eq(NY.kindLabel(mine[0]), 'Workflow', 'its door says what it is');
+    A.eq(list.map(i => i.kind).filter(k => ['approval', 'stepin', 'held', 'failed'].includes(k)).join(), 'approval,stepin,held', 'it sorts with the station\'s other waits');
+    ctx.api.badges();
+    A.eq(badge.textContent, String(ctx.store.notifs.filter(n => n.kind && n.kind !== 'needs' && !n.read).length + list.length), 'the bell counts it');
+    NY.openKey('held:job-h1'); await new Promise(r => setTimeout(r, 0));
+    A.eq([shown.join(), ui.notes.length], ['job:job-h1:r1', 0], 'its row opens the review the crew panel opens');
+    openOk = false; NY.openKey('held:job-h1'); await new Promise(r => setTimeout(r, 0));
+    A.eq(ui.notes.pop(), ['That run changed. Check its latest status in Work.', 'warn'], 'a job that moved on says so, as the crew panel does');
+    // decided in WORK, or anywhere else, without ever opening this row
+    CrewJobs.items = () => others; CrewJobs.decided = ws => ws.id === cron.id;
+    A.ok(!NY.items(NOW).some(i => i.kind === 'held' || i.kind === 'routine'), 'decided: the row is gone, and the scheduled run does not come back');
+    ctx.api.badges();
+    A.eq(badge.textContent, String(ctx.store.notifs.filter(n => n.kind && n.kind !== 'needs' && !n.read).length + NY.items(NOW).length), '…nor in the bell');
+    const later = { ...cron, id: 'cron-r7' };
+    sessions.set(later.id, later);
+    A.eq(NY.items(NOW).filter(i => i.kind === 'routine').map(i => i.wsId), ['cron-r7'], 'a later firing of the same schedule still shows');
+    sessions.delete(later.id);
+    delete global.CrewJobs; delete global.RunOutcome; Workstreams.unread = wasUnread; sessions.delete(cron.id);
+  }
+
   // ---- NEEDS YOU lives in the SESSIONS view: a render from PROJECTS (a build landing, a STEP-IN, an extension change, a
   // dismiss from NOTIFICATIONS) never un-hides it above the projects list (wiring review 2026-10-14) ----
   {
@@ -316,9 +384,10 @@ const NY = require('../frontend/app/needsyou.js');
   A.ok(/notifsMarkRead, notifsClear, badges,/.test(su), 'StationUI exposes badges() for it');
   // a place the agent can show
   const Places = require('../frontend/app/places.js');
-  A.eq(Places.get('needs-you') && Places.get('needs-you').words, 'SESSIONS › NEEDS YOU', 'station.show knows the needs-you place');
+  A.eq(Places.get('needs-you') && Places.get('needs-you').words, 'CREW · NEEDS YOU', 'station.show knows the needs-you place');
   const M = require('../sidecar/manual.js');
-  A.ok(/NEEDS YOU at the top of SESSIONS \[needs-you\] lists every card waiting \(also NOTIFICATIONS › NEEDS YOU\)/.test(M.manualSection('concepts')), 'the agent manual points at the rail first, NOTIFICATIONS second');
+  A.ok(M.manualSection('concepts').includes('Check under the agent in CREW. For all requests use [needs-you] or NOTIFICATIONS › NEEDS YOU.'), 'the agent manual points at Crew first, NOTIFICATIONS second');
   A.ok(!/NOTIFICATIONS › NEEDS YOU lists every/.test(M.starnetManual()), 'no manual line points only at NOTIFICATIONS any more');
+  A.ok(!/top of SESSIONS|SESSIONS › NEEDS YOU/.test(M.starnetManual()), 'no retired rail directions');
   A.report('needs-you-one-list.test');
 })().catch(e => { console.error(e); process.exit(1); });

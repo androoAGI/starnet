@@ -54,12 +54,12 @@ function originOf(job, facts) {
     o = { kind: entry, routineId: ref(f.routineId), fireRunId: key(f.fireRunId), policyDigest: HASH.test(String(f.policyDigest)) ? String(f.policyDigest) : null };
     if (o.routineId === null || o.fireRunId === null || o.policyDigest === null) return null;
   } else if (entry === 'trigger') {
-    const d = job && job.delivery, kind = f.triggerKind === 'folder' ? 'folder' : (f.triggerKind === 'webhook' || d) ? 'webhook' : null;
+    const d = job && job.delivery, kind = ['folder', 'email', 'channel'].includes(f.triggerKind) ? f.triggerKind : (f.triggerKind === 'webhook' || d) ? 'webhook' : null;
     const hash = x => HASH.test(String(x)) ? String(x) : null;
     o = { kind: 'trigger', triggerId: ref(f.triggerId || (d && d.triggerId)), triggerKind: kind,
       reservationId: kind === 'webhook' ? hash(f.reservationId || (d && d.reservationId)) : null,
       fingerprint: kind === 'webhook' ? hash(f.fingerprint || (d && d.fingerprint)) : null,
-      sourceDigest: kind === 'folder' ? hash(f.sourceDigest) : null };
+      sourceDigest: kind !== 'webhook' ? hash(f.sourceDigest) : null };
     if (o.triggerId === null || kind === null || (kind === 'webhook' ? o.reservationId === null || o.fingerprint === null : o.sourceDigest === null)) return null;
   } else if (entry === 'sample') {
     o = { kind: 'sample' };

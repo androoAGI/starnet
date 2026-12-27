@@ -45,6 +45,13 @@
     // pathTrust (issue #77): with the run's guard wired, a relative path in a project-scoped run lands IN the
     // project and an absolute path inside a trusted project is allowed, exactly like fs.write / image_generate.
     const jail = fsMod.makeFsTools({ fsp, pathMod: P, root: ROOT, pathTrust: typeof deps.pathTrust === 'function' ? deps.pathTrust : undefined })._internals;
+    const saveFirst = require('../../save-first.js').makeSaveFirst({ fsp, pathMod: P, resolveInside: jail.resolveInside });
+
+    function checkStopped(ctx) {
+      if (!ctx || !ctx.signal || !ctx.signal.aborted) return;
+      const e = new Error('this was stopped, so no audio was saved. The speech may already have been billed.');
+      e.name = 'AbortError'; throw e;
+    }
 
     function emitDeliverable(ctx, aid, rel) {
       if (!ctx || typeof ctx.emit !== 'function') return;
@@ -94,7 +101,14 @@
         }
         if (!synth) throw new Error('this station has no speech synthesizer wired — voice_generate cannot produce audio here');
 
-        const r = await synth({ text: text, voice: str(args.voice), style: str(args.style) });
+        // the folder is proven before the speech is paid for, and its restore point runs beside it (save-first.js)
+        const wantPath = str(args.path), named = /\.[a-z0-9]+$/i.test(wantPath);
+        const save = await saveFirst.begin(aid, wantPath ? (named ? wantPath : wantPath + '.mp3') : 'audio/voice.mp3', ctx, { exact: named });
+        await save.startRestorePoint();
+        checkStopped(ctx);
+        // gone: once this was stopped, no second try and no other provider is paid for
+        const r = await synth({ text: text, voice: str(args.voice), style: str(args.style), gone: () => !!(ctx && ctx.signal && ctx.signal.aborted) });
+        checkStopped(ctx);
         if (!r || r.ok === false || !r.buf || !r.buf.length) {
           throw new Error('speech synthesis failed' + (r && r.reason ? ': ' + str(r.reason) : '') + ' — no audio was written');
         }
@@ -110,11 +124,18 @@
           const h = nodeCrypto ? nodeCrypto.createHash('sha1').update(buffer).digest('hex').slice(0, 12) : 'take';
           rel = 'audio/voice-' + h + ext;
         }
-        const placed = await jail.resolveInside(aid, rel, { scope: 'write', ctx });   // throws on escape / '..' / untrusted
+        const placed = await save.target(rel);   // proven above (throws there on escape / '..' / untrusted)
+        checkStopped(ctx);
+        let besideNote = '';
+        // beside the target first, then one rename: a stop at any moment leaves an existing clip as it was and announces nothing
+        await save.publish(placed.abs, buffer, { check: () => checkStopped(ctx), published: spot => {
+          if (spot !== placed.abs) {
+            besideNote = '\nSaved beside ' + rel + ', which already exists and was left alone: no restore point holds this version of it yet, or it could not be replaced.';
+            rel = rel.slice(0, rel.length - P.basename(placed.abs).length) + P.basename(spot); placed.abs = spot;
+          }
+          emitDeliverable(ctx, aid, rel);
+        } });
         const abs = placed.abs;
-        await fsp.mkdir(P.dirname(abs), { recursive: true });
-        await fsp.writeFile(abs, buffer);
-        emitDeliverable(ctx, aid, rel);
 
         const where = await jail.outputPlacement(aid, placed);
         const viewer = where.viewer;
@@ -122,7 +143,7 @@
         const via = str(r.provider);
         return {
           content: 'Spoke ' + text.length + ' characters and saved ' + rel + ' (' + kb + ', ' + mime
-            + (via ? ', via ' + via : '') + ').\n' + where.line + (viewer ? '\nPlay: ' + viewer : ''),
+            + (via ? ', via ' + via : '') + ').' + besideNote + '\n' + where.line + (viewer ? '\nPlay: ' + viewer : ''),
           summary: 'voice → ' + rel,
           produced: [{ kind: 'file', path: abs, bytes: buffer.length }]   // the run's artifact ledger carries it (a hand-off delivers it)
         };

@@ -11,15 +11,17 @@
 const A = require('assert');
 const fs = require('fs');
 const path = require('path');
-const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
-const app = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
-const chat = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
+const build = readFrontendFile('frontend/app/build.js');
+const app = readFrontendFile('frontend/app/app.js');
+const chat = readFrontendFile('frontend/app/chat.js');
 const fn = name => { const i = build.indexOf('function ' + name + '('); A.ok(i > 0, name + ' exists'); return build.slice(i, build.indexOf('\n  }\n', i)); };
 
 // 1. the card is the picker
 const sel = fn('renderSelection');
 A.ok(/if\(WORKSTATION_TYPES\[p\.t\]\)actions\.before\(sitsRow\(p\)\);/.test(sel), 'a selected workstation shows WHO SITS HERE above its keys');
-A.ok(/if\(isEditableProp\(p\.t\)&&!WORKSTATION_TYPES\[p\.t\]\)add\('CONFIGURE'/.test(sel), 'a workstation has no CONFIGURE key');
+A.ok(sel.includes("if(isEditableProp(p.t)&&!WORKSTATION_TYPES[p.t])add(isDisplay(p.t)?(p.appId?'CHANGE APP':'CHOOSE APP'):'CONFIGURE',"),
+  'workstations skip CONFIGURE and displays name the app assignment action');
 const row = fn('sitsRow');
 A.ok(/WHO SITS HERE/.test(row) && /const res = assignDesk\(p\.id, aid\);/.test(row), 'each chip assigns in one click');
 A.ok(/if \(p\.agentId\) chip\('NOBODY', ''\);/.test(row), 'a bound desk can be emptied from the same row');
@@ -44,6 +46,7 @@ A.ok(/return station\.assignDesk\(propId, String\(aid \|\| ''\)\);/.test(assign)
 // 3. PLACE ITS DESK places THEIR desk
 A.ok(/placement\.agentId = owner;/.test(build) && /const owner = WORKSTATION_TYPES\[propType\] \? deskOwner : null;/.test(build), 'a desk placed for an agent lands bound to it');
 A.ok(/selectedPropId = res\.id; renderSelection\(\);   \/\/ the tool stays armed/.test(build), 'a placed desk becomes the selection so its card asks who sits there');
+A.ok(/if \(owner\) deselectTool\(\);/.test(build), 'THEIR desk is down: the tool is put away, so no second desk hangs on the pointer (12-25)');
 A.ok(/if \(id !== 'prop'\) deskOwner = null;/.test(fn('selectTool')) && /deskOwner = null;/.test(fn('close')), 'leaving the prop tool or BUILD MODE drops the pending owner');
 A.ok(/openAssign, placeDeskFor,/.test(build), 'Build exports placeDeskFor');
 A.ok(/function openDeskPlacement\(agentId\)/.test(app) && /Build\.placeDeskFor\(agentId\)/.test(app), 'the app door passes the agent through');

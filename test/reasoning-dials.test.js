@@ -22,7 +22,7 @@ const pmStart = backend.indexOf('function publicModel(m)');
 const publicModel = vm.runInNewContext('(' + backend.slice(pmStart, backend.indexOf('\n}\n', pmStart) + 2) + ')');
 const I = Dock._internals;
 
-const OPENAI_CATALOG = { object: 'list', data: ['gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.5', 'gpt-5.5-pro', 'gpt-5.4-mini', 'gpt-5.1', 'gpt-5', 'o3', 'o1-mini', 'gpt-4.1']
+const OPENAI_CATALOG = { object: 'list', data: ['gpt-6.4-sol', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-astra', 'gpt-6-sol', 'gpt-6-luna-2026-09-22', 'gpt-5.6-sol', 'gpt-5.5', 'gpt-5.5-pro', 'gpt-5.4-mini', 'gpt-5.1', 'gpt-5', 'o3', 'o1-mini', 'gpt-4.1']
   .map(id => ({ id, object: 'model', created: 1780000000, owned_by: 'openai' })) };
 const DEEPSEEK_CATALOG = { object: 'list', data: [
   { id: 'deepseek-flash', object: 'model', owned_by: 'deepseek', name: 'DeepSeek-V4.1-Flash', context_window: 1048576, max_output_tokens: 393216,
@@ -67,6 +67,20 @@ module.exports = (async () => {
     A.eq(m['o1-mini'].reasoningEfforts, [], 'o1-mini: no dial');
     A.eq(m['gpt-5.5-pro'].reasoningEffortsDeclared, false, 'a Responses-only id no rule covers stays unknown');
 
+    /* GPT-6 and tools on this wire (OpenAI's model pages, 2026-12-23): Sol and Luna 6 take them with reasoning off; Astra 6 and
+       every 6.1 to 6.3 model takes them on the Responses API only; a version nobody has documented stays unknown. */
+    for (const id of ['gpt-6-sol', 'gpt-6-luna-2026-09-22']) A.eq([m[id].reasoningEfforts, m[id].supportsTools, publicModel(m[id]).supportsTools], [['none'], null, true], id + ': runs tools, reasoning off');
+    for (const id of ['gpt-6-astra', 'gpt-6.1-terra', 'gpt-6.2-sol']) {
+      A.eq([m[id].supportsTools, publicModel(m[id]).supportsTools, p.supportsTools(id)], [false, false, false], id + ': known not to run tools with an API key');
+      A.ok(/use your ChatGPT plan instead/.test(p.toolsNote(id)) && publicModel(m[id]).reasoningNote === p.toolsNote(id), id + ': ...and says what to do instead');
+    }
+    A.eq([m['gpt-6.4-sol'].supportsTools, p.supportsTools('gpt-6.4-sol'), p.toolsNote('gpt-6.4-sol'), p.toolsNote('gpt-6-sol'), p.toolsNote('gpt-5.5')], [null, null, '', '', ''], 'an undocumented version is unknown, never refused');
+    A.eq(['gpt-6.2-sol', 'gpt-6-sol', 'gpt-4.1'].map(factory.selectProvider({ provider: 'openai', fetch: ep.fetch, key: 'k', baseUrl: 'https://openai-cold.test/v1' }).supportsTools), [false, null, null],
+      'before any catalog has answered, the documented row is known already');
+    const says = factory.selectProvider({ provider: 'openai', fetch: endpoint({ data: [{ id: 'gpt-6.2-sol', supported_parameters: ['tools'] }] }).fetch, key: 'k', baseUrl: 'https://openai-says.test/v1' });
+    await says.listModels();
+    A.eq(says.supportsTools('gpt-6.2-sol'), true, 'an endpoint whose own list says the model takes tools is believed');
+
     // the dock shows exactly that
     const item = id => I.asModel(publicModel(m[id]), 'openai');
     A.eq(I.effortOptionsFor(item('gpt-5.5')), ['none', 'low', 'medium', 'high', 'xhigh'], 'dock: gpt-5.5 dial');
@@ -90,6 +104,9 @@ module.exports = (async () => {
     ep.posts.length = 0;
     await collect(factory.selectProvider({ provider: 'openai', fetch: ep.fetch, key: 'fixture-key', baseUrl: 'https://openai-1.test/v1' }), { model: 'gpt-5.6-sol', messages: [{ role: 'user', content: 'hi' }], tools: TOOLS, reasoningEffort: 'high' });
     A.eq(ep.posts[0].reasoning_effort, 'none', 'gpt-5.6 + tools: reasoning_effort none is sent explicitly');
+    ep.posts.length = 0;
+    await collect(factory.selectProvider({ provider: 'openai', fetch: ep.fetch, key: 'fixture-key', baseUrl: 'https://openai-1.test/v1' }), { model: 'gpt-6-sol', messages: [{ role: 'user', content: 'hi' }], tools: TOOLS, reasoningEffort: 'high' });
+    A.eq([ep.posts.length, ep.posts[0].reasoning_effort], [1, 'none'], 'gpt-6-sol + tools: none on the first request, whatever level was picked');
   }
 
   // ---- 2. OpenAI: the endpoint's own refusal teaches the real list ----

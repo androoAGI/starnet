@@ -1,7 +1,8 @@
 'use strict';
 const assert = require('node:assert/strict');
-const http = require('node:http');
-const { SidecarFixture } = require('./helpers/sidecar-fixture.js');
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path');
+const { SidecarFixture, allocatePort } = require('./helpers/sidecar-fixture.js');
+const Phone = require('../relay/app/phone-client.js');
 const requests = [];
 // keys.save in a group (release review F9): the group's one "user" turn is the shared transcript — the Commander's words
 // AND the peers' replies — so neither key below may ever be offered to keys.save on a participant's run
@@ -41,8 +42,10 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port + '/api/v1';
+  const lanPort = await allocatePort();
+  let phone;
   const fixture = SidecarFixture.create({ prefix: 'group-http-', timeoutMs: 20000,
-    env: { SKYNET_OPENROUTER_BASE: base, STARNET_OPENROUTER_BASE: base,
+    env: { STARNET_REMOTE_PORT: String(lanPort), STARNET_REMOTE_LAN: '1', STARNET_REMOTE_RELAY: 'off', SKYNET_OPENROUTER_BASE: base, STARNET_OPENROUTER_BASE: base,
       SKYNET_OPENROUTER_KEY: 'sk-or-v1-group-test', STARNET_OPENROUTER_KEY: 'sk-or-v1-group-test', SKYNET_DEFAULT_MODEL: 'test/model', STARNET_DEFAULT_MODEL: 'test/model' } });
   try {
     await fixture.start();
@@ -124,11 +127,37 @@ const server = http.createServer((req, res) => {
     assert.equal(question.sample, 'Draft: A technical report for engineers.');
     assert.match(question.reason, /technical depth/);
     assert.equal(state.turns[0].state, 'waiting for answer');
+    // THE PHONE SEES IT TOO (0.17 review F3): the real sealed door lists the group's question, and drops it once the desk answers
+    assert.equal((await fixture.deskJson('POST', '/api/remote/enable', { on: true })).status, 200, 'phone door enabled');
+    const pair = (await fixture.deskJson('POST', '/api/remote/pair', { name: 'Group phone' })).body;
+    const key = await Phone.makeDeviceKey(), lan = 'http://127.0.0.1:' + lanPort;
+    const paired = await Phone.pair({ base: lan, pairingId: pair.pairingId, secret: pair.secret, name: 'Group phone', key });
+    assert.equal((await fixture.deskJson('POST', '/api/remote/activate', { deviceId: paired.deviceId })).status, 200, 'the phone is approved at the desk');
+    phone = Phone.connect({ base: lan, deviceId: paired.deviceId, stationPub: pair.stationPub, key });
+    const asks = (await phone.call('approvals')).data;
+    assert.deepEqual(asks.map(a => [a.kind, a.promptId, a.agentId, JSON.parse(a.argsSummary).question]), [['question', question.id, 'agent', 'Who is this report for?']], 'the group question waits on the phone');
     await request('POST', '', { op: 'answerQuestion', id: judgment.id, questionId: question.id, text: 'Executives' });
+    assert.deepEqual((await phone.call('approvals')).data, [], 'answered at the desk: nothing waits on the phone');
     for (let n = 0; n < 150; n++) { state = await request('GET', '?id=' + judgment.id); if (state.turns[0].state === 'completed') break; await new Promise(r => setTimeout(r, 100)); }
     assert.equal(state.turns[0].state, 'completed', JSON.stringify(state));
     assert.ok(requests.some(r => (r.messages || []).some(m => m.role === 'tool' && String(m.content).includes('Executives'))));
+    /* THE GROUP CHATS DAMAGED IN BOTH COPIES (12-24, r6bad-4): every group call was refused, on every later start. Now the damaged files are kept beside
+       it, the list starts empty and says so, and a new group works. */
+    await fixture.crash();
+    const file = path.join(fixture.workspace, 'group-sessions.json');
+    for (const name of [file, file + '.bak']) fs.writeFileSync(name, Buffer.alloc(900));
+    const asked = requests.length;
+    await fixture.start();
+    assert.deepEqual((await request('GET', '')).groups, [], 'the list starts empty');
+    assert.ok((await fixture.json('GET', '/api/halt')).body.lostLists.groups > 0, 'and the station says that it was lost');
+    assert.deepEqual(fs.readdirSync(fixture.workspace).filter(n => /^group-sessions\.json.*\.corrupt-/.test(n)).sort(), ['group-sessions.json.bak.corrupt-1', 'group-sessions.json.corrupt-1'], 'both damaged files are kept');
+    const anew = await request('POST', '', { op: 'create', members: ['agent', 'qa'], title: 'After the damage' });
+    await fixture.restart();
+    assert.deepEqual([(await request('GET', '')).groups.map(x => x.id), (await fixture.json('GET', '/api/halt')).body.lostLists, requests.length - asked], [[anew.id], {}, 0], 'a new group is kept, the next start has nothing more to say, and no reply was asked for again');
+    fs.writeFileSync(file, Buffer.alloc(900));
+    await fixture.restart();
+    assert.deepEqual([(await request('GET', '')).groups.map(x => x.id), (await fixture.json('GET', '/api/halt')).body.lostLists], [[anew.id], {}], 'one damaged file alone is repaired from its copy');
     console.log('group HTTP: brief.ask choice -> durable group card -> answer -> SAME run resumed PASS');
     console.log('group HTTP: actual runOnce -> fs.write -> immutable publish -> peer handoff -> exact file review -> restart PASS');
-  } catch (e) { console.error(fixture.output().slice(-8000)); throw e; } finally { await fixture.dispose(); await new Promise(r => server.close(r)); }
+  } catch (e) { console.error(fixture.output().slice(-8000)); throw e; } finally { if (phone) phone.close(); await fixture.dispose(); await new Promise(r => server.close(r)); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

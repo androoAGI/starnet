@@ -1,0 +1,16 @@
+/* Reuse the Work strip's metal buttons and recessed choice list. App names
+   can be long. The picker, unlike the compact target, shows them in full. */
+.ws-strip .ws-track [data-work-app="target"] {
+  flex: 0 1 auto; margin-left: auto; min-width: 7em; max-width: min(15em, 54%);
+  white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+}
+@container workstrip (max-width:590px) {
+  .ws-strip .ws-track [data-work-app="target"] { min-width: 6.3em; font-size: 16px; }
+  .ws-strip .ws-track [data-work-app="target"] svg { display:none; }
+}
+.ws-strip .ws-track [data-work-app="target"] svg { vertical-align: -0.16em; margin-right: 0.3em; }
+.ws-strip.ws-app-picker .ws-app-hint { line-height: 1.1; font-size: 17px; }
+.ws-strip.ws-app-picker .ws-choices { min-height: 5em; grid-template-columns: minmax(0,1fr); }
+.ws-strip.ws-app-picker .ws-choices button:disabled::after { content: none; }
+.ws-strip.ws-app-picker .ws-choices button b { white-space: normal; overflow-wrap: anywhere; }
+.ws-strip .ws-output .ws-tools:has([data-work-app]) { flex-wrap: wrap; justify-content: flex-end; }

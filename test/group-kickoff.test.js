@@ -18,7 +18,8 @@ const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'group-kickoff-'));
 let sequence = 0, execute;
 const seen = [];
-const deps = { fs, path, root, now: () => ++sequence, id: () => 'id' + (++sequence), log: () => {},
+// Keep the test clock fixed while the approval is persisted. Its timer uses the remaining time to the deadline.
+const deps = { fs, path, root, now: () => 1700000000000, id: () => 'id' + (++sequence), log: () => {},
   roster: () => [{ id: 'agent', name: 'NOVA' }, { id: 'research', name: 'MIRA' }, { id: 'builder', name: 'ROOK' }],
   execute: async o => { seen.push(o); o.emit('agent.run.start', { runId: o.runId }); return execute(o); },
   readFile: async () => ({ name: 'x.md', content: 'aGVsbG8=', bytes: 5, hash: 'h' }),

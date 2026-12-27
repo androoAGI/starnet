@@ -9,14 +9,14 @@ const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 const BUILTIN_COMMANDS = Object.freeze([
   Object.freeze({
     name: 'retry',
-    category: 'Session',
+    category: 'Chat',
     desc: 're-run the last turn',
     action: 'retry'
   }),
   Object.freeze({
     name: 'stop',
-    category: 'Session',
-    desc: 'interrupt the running turn',
+    category: 'Chat',
+    desc: 'stop the work in this chat',
     action: 'stop'
   }),
   Object.freeze({
@@ -34,106 +34,106 @@ const BUILTIN_COMMANDS = Object.freeze([
   Object.freeze({
     name: 'new',
     aliases: ['reset'],
-    category: 'Session',
-    desc: 'start a fresh workstream',
+    category: 'Chat',
+    desc: 'start a new chat',
     argsHint: '[title]',
     action: 'new'
   }),
   Object.freeze({
     name: 'branch',
     aliases: ['fork'],
-    category: 'Session',
-    desc: 'fork this conversation into a new workstream',
+    category: 'Chat',
+    desc: 'fork this conversation into a new chat',
     argsHint: '[title]',
     action: 'branch'
   }),
   Object.freeze({
     name: 'status',
-    category: 'Session',
-    desc: 'show current stream and run state',
+    category: 'Chat',
+    desc: 'show this chat and what is running in it',
     action: 'status'
   }),
   Object.freeze({
     name: 'usage',
     category: 'Info',
-    desc: 'show real spend from the station ledger',
+    desc: 'show what you have really spent',
     action: 'usage',
     dispatch: 'server'
   }),
   Object.freeze({
     name: 'queue',
     aliases: ['q'],
-    category: 'Session',
+    category: 'Chat',
     desc: 'show or add queued follow-up text',
     argsHint: '[message]',
     action: 'queue'
   }),
   Object.freeze({
     name: 'steer',
-    category: 'Session',
-    desc: 'steer the running turn (nothing to steer when idle)',
+    category: 'Chat',
+    desc: 'guide the agent while it works (nothing to guide when idle)',
     argsHint: '<guidance>',
     action: 'steer'
   }),
   Object.freeze({
     name: 'undo',
-    category: 'Session',
+    category: 'Chat',
     desc: 'remove the last local exchange',
     action: 'undo'
   }),
   Object.freeze({
     name: 'compress',
-    category: 'Session',
+    category: 'Chat',
     desc: 'show context compaction status',
     argsHint: '',
     action: 'compress'
   }),
   Object.freeze({
     name: 'title',
-    category: 'Session',
-    desc: 'show or rename the current workstream',
+    category: 'Chat',
+    desc: 'show or rename the current chat',
     argsHint: '[name]',
     action: 'title'
   }),
   Object.freeze({
     name: 'resume',
     aliases: ['sessions', 'switch'],
-    category: 'Session',
-    desc: 'list or switch workstreams',
+    category: 'Chat',
+    desc: 'list or switch chats',
     argsHint: '[name|number]',
     action: 'resume'
   }),
   Object.freeze({
     name: 'save',
-    category: 'Session',
+    category: 'Chat',
     desc: 'save the current station state',
     action: 'save'
   }),
   Object.freeze({
     name: 'agents',
     aliases: ['tasks'],
-    category: 'Session',
-    desc: 'show active agents and running streams',
+    category: 'Chat',
+    desc: 'show your agents and which ones are working',
     action: 'agents'
   }),
   Object.freeze({
     name: 'background',
     aliases: ['bg', 'btw'],
-    category: 'Session',
-    desc: 'run a prompt in a new background workstream',
+    category: 'Chat',
+    desc: 'run a prompt in a new background chat',
     argsHint: '<prompt>',
     action: 'background'
   }),
   Object.freeze({
     name: 'goal',
-    category: 'Session',
+    category: 'Chat',
     desc: 'set a goal this session works toward (status/pause/resume/clear)',
     argsHint: '[text|status|pause|resume|clear]',
     action: 'goal'
   }),
   Object.freeze({
     name: 'subgoal',
-    category: 'Session',
+    category: 'Chat',
     desc: 'add a criterion the session goal must also satisfy',
     argsHint: '[text|remove N|clear]',
     action: 'subgoal'
@@ -141,16 +141,16 @@ const BUILTIN_COMMANDS = Object.freeze([
   Object.freeze({
     name: 'clear',
     aliases: ['cls'],
-    category: 'Session',
-    desc: 'clear COMMS and start a fresh workstream',
+    category: 'Chat',
+    desc: 'clear COMMS and start a new chat',
     argsHint: '[title]',
     action: 'clear'
   }),
   Object.freeze({
     name: 'history',
     aliases: ['hist'],
-    category: 'Session',
-    desc: 'show recent turns of this workstream',
+    category: 'Chat',
+    desc: 'show recent turns of this chat',
     argsHint: '[n]',
     action: 'history'
   }),
@@ -237,7 +237,7 @@ const BUILTIN_COMMANDS = Object.freeze([
   Object.freeze({
     name: 'cron',
     category: 'Tools',
-    desc: 'show or arm scheduled routines',
+    desc: 'show schedules, or turn them on or off',
     argsHint: '[on|off|status]',
     action: 'cron'
   }),
@@ -245,7 +245,7 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'routine',
     aliases: ['routines'],
     category: 'Tools',
-    desc: 'list, create, preview, pause or delete a scheduled routine',
+    desc: 'list, create, preview, pause or delete a schedule',
     argsHint: '[list | add <schedule> | <task> | preview <schedule> | pause N | resume N | rm N]',
     action: 'routine',
     dispatch: 'server'
@@ -254,15 +254,15 @@ const BUILTIN_COMMANDS = Object.freeze([
     name: 'away',
     aliases: ['build-away', 'buildaway'],   // both spellings the old client-only /build-away answered to
     category: 'Tools',
-    desc: 'queue work for this agent to build on its own away shift',
+    desc: 'away jobs: what this agent builds on its own while you are away',
     argsHint: '[<what to build> | list | on | off | now]',
     action: 'away',
     dispatch: 'server'
   }),
   Object.freeze({
     name: 'loop',
-    category: 'Session',
-    desc: 'repeat a prompt on an interval in this workstream',
+    category: 'Chat',
+    desc: 'repeat a prompt on an interval in this chat',
     argsHint: '<interval> <prompt> | status | off',
     action: 'loop'
   }),
@@ -576,8 +576,8 @@ const CHANNEL_COMMANDS = Object.freeze([
     { command: 'model', description: 'Show or change the current agent\'s model', usage: '/model [id]', owner: 'write' },
     { command: 'usage', description: 'Real spend from the station ledger', slash: true, owner: 'always' },
     { command: 'tools', description: 'The tools this agent can actually call', slash: true },
-    { command: 'routine', description: 'List, create or pause scheduled routines', usage: '/routine [list|add <schedule> | <task>|pause N|rm N]', slash: true, owner: 'always' },
-    { command: 'away', description: 'Queue work to build on the away shift', usage: '/away [<what to build>|list|on|off]', slash: true, owner: 'always' },
+    { command: 'routine', description: 'List, create or pause schedules', usage: '/routine [list|add <schedule> | <task>|pause N|rm N]', slash: true, owner: 'always' },
+    { command: 'away', description: 'Add an away job or see them', usage: '/away [<what to build>|list|on|off]', slash: true, owner: 'always' },
     { command: 'approvals', description: 'Approve/deny buttons for this chat (on or off)', usage: '/approvals [on|off]', owner: 'write' },
     { command: 'mention', description: 'In a group: when I answer, and whether I follow the rest', usage: '/mention [on|observe|off]', owner: 'write' },
     // A group is closed until the paired owner sends /allow IN it (2026-10-19). The adapter lets exactly these two

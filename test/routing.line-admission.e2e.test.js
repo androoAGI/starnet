@@ -174,6 +174,7 @@ async function startSseCollector(url) {
        still names the bay's line (LINE WATCH), which is exactly how the entry cap used to mistake it for a line entry. */
     const ledgerLine = () => ((JSON.parse(fs.readFileSync(ledger, 'utf8')).lines || {})[lineA] || null);
     const ledgerBefore = JSON.stringify(ledgerLine());
+    const counted = async () => { const l = (await fixture.json('GET', '/api/routing/lines/stats?since=1')).body.lines.find(x => x.lineId === lineA); return [l.runs, l.failed]; }, countedBefore = await counted();
     const terminal = await fixture.json('POST', '/api/cron', { name: 'Solo report', prompt: 'Write the workflow result.',
       schedule: 'every 1h', agentId: 'writer', dockId: 'a1', model: 'test/model', provider: 'openrouter', runsLine: false });
     assert.ok(terminal.body.job?.id && !terminal.body.duplicate, terminal.text);
@@ -201,6 +202,7 @@ async function startSseCollector(url) {
     assert.equal(firedTerminal.lastStatus, 'ok', 'a scheduled terminal routine on a capped line\'s bay succeeds: ' + JSON.stringify(firedTerminal).slice(0, 400));
     assert.ok(calls.length > count, 'and really called its provider');
     assert.equal(JSON.stringify(ledgerLine()), ledgerBefore, 'the scheduled terminal fire leaves the line ledger alone too');
+    assert.deepEqual(await counted(), countedBefore, 'and the plate over the line counts neither of them as a run of that workflow');
 
     count = before();
     const other = await sample(lineB);

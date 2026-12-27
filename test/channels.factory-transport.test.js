@@ -52,7 +52,7 @@ async function until(predicate, label) {
 }
 
 function station(kind, root) {
-  const runs = [], wire = [], warnings = [], lifecycle = [], events = [], hubs = [], adapters = [];
+  const runs = [], wire = [], warnings = [], lifecycle = [], events = [], hubs = [], adapters = [], triggers = [];
   let next = 0, routed = 'writer', chained = false;
   const roster = new Map([
     ['agent', { name: 'NOVA', provider: 'custom', model: 'station-model', system: 'STATION-SYSTEM' }],
@@ -140,7 +140,14 @@ function station(kind, root) {
     router: { resolveDock: () => ({ agentId: routed }), lineOriginFor: () => chained ? 'fixture-line' : null, stationFor: () => null, stageBrief: () => null },
     // the host asks the router through its admit (dispatch) and observe (read) seams, routing/saved-seams.js
     admit: { resolveDock: () => ({ agentId: routed }), lineOriginFor: () => chained ? 'fixture-line' : null, stationFor: () => null, stageBrief: () => null },
+    lineDesks: { pass: lineId => lineId },   // every step of this fixture's line has its desk (routing/line-desks.js; test/routing.line-desk.e2e.test.js drives the refusal)
     observe: { intakeReceiptFor: () => null },
+    triggerRunner: { channelTrigger(evt) {
+      triggers.push(evt);
+      if (evt.text === 'Order received') return { handled: true, reply: 'Order queued' };
+      if (evt.text === 'Ignore this') return { handled: true };
+      return null;
+    } },
     rosterWireRows: () => [...roster].map(([agentId, row]) => ({ agentId, ...row })),
     setAgentModelFromChannel: (agentId, model) => { roster.get(agentId).model = model; return { ok: true, model }; },
     maybeRewarmModelCatalog() {}, orModelCatalogIds: null,
@@ -172,7 +179,7 @@ function station(kind, root) {
     else if (kind === 'discord') context.stopDiscord();
     else context.stopGenericChannel(kind);
   };
-  return { context, runs, wire, warnings, lifecycle, events, connection, roster, stop,
+  return { context, runs, wire, warnings, lifecycle, events, connection, roster, stop, triggers,
     route: (agentId, hops) => { routed = agentId; chained = hops; },
     cleanup: () => { stop(); for (const hub of hubs) hub.close(); for (const adapter of adapters) adapter.disconnect(); } };
 }
@@ -214,6 +221,20 @@ function station(kind, root) {
         await until(() => s.wire.length > sent, kind + ' live status reply');
         A.ok(s.wire.slice(sent).some(reply => reply.text.includes('(writer-updated)')), kind + ': real adapter status reads the current target model');
         A.eq(s.runs.length, paid, kind + ': status does not invoke the run host');
+        A.eq(s.triggers.map(t => t.text), ['Write the requested answer two-hop'], kind + ': only messages reaching a workflow check rules');
+        const before = s.wire.length;
+        s.connection.adapter._internals.dispatch(raw(kind, 'Order received', 51, true));
+        s.connection.adapter._internals.dispatch(raw(kind, 'Ignore this', 52));
+        await until(() => s.triggers.length >= 2 && !s.connection.hub._internals.activeInbox.size, kind + ' silent rule');
+        A.eq(s.wire.length, before, kind + ': a filtered message sends no reply');
+        s.connection.adapter._internals.dispatch(raw(kind, 'Order received', 53));
+        await until(() => s.wire.length > before && !s.connection.hub._internals.activeInbox.size, kind + ' rule acknowledgement');
+        const instance = kind === 'telegram-bot' ? 'telegram:bot' : kind;
+        A.eq(s.triggers.slice(1).map(t => [t.channel, t.lineId, t.agentId, t.senderId, t.text]),
+          ['Ignore this', 'Order received'].map(words => [instance, 'fixture-line', 'writer', 'owner', words]),
+          kind + ': only admitted messages reach the trigger runner on the resolved line');
+        A.eq(s.wire.slice(before).map(r => r.text), ['Order queued'], kind + ': only one acknowledgement');
+        A.eq(s.runs.length, paid, kind + ': handled events do not also dispatch a normal paid turn');
         A.eq(s.warnings, [], kind + ': actual host wrappers did not swallow a wiring exception');
         const beforeStop = s.lifecycle.length;
         s.stop();

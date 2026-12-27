@@ -2,14 +2,16 @@
 
    chat.js is browser/DOM flow and is not directly require-able. As with chat-runmeta.test.js,
    this locks the exact behavioral seam in source: a deliberate stop must preserve truthful partial
-   output, expose the existing one-turn retry action immediately and after reload, and discard the
-   whole replaced attempt before re-running the already-present user turn. */
+   output, expose the existing one-turn retry action immediately and after reload, and leave the
+   whole replaced attempt out of the retry of the already-present user turn (its words stay on screen under their stop
+   line: retry-replaced-try.test.js). */
 'use strict';
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const src = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const src = readFrontendFile('frontend/app/chat.js');
 
 // The deliberate-stop branch owns the recovery offer. Network errors use their classified action;
 // a Commander stop is not an error and must use the plain existing Try again action.
@@ -78,6 +80,17 @@ A.ok(retryFn, 'retryLast exists');
 }
 A.ok(/send\s*\(\s*text\s*,\s*\{\s*retry:\s*true\s*,\s*retryUserRunId:/.test(retryFn[1]),
   'Try again uses the existing no-duplicate retry send path');
+
+/* 12-25: the stopped words stay behind the message they answered, so a retried "yes" no longer stood last: the offer it accepted was not found,
+   and the run went out without tools. */
+{
+  const line = /const retryDirectiveTurn = [^\n]+/.exec(src)[0], prior = /const priorAgentTurn = [^\n]+/.exec(src)[0];
+  const of = history => new Function('ws', line + '\n' + prior + '\nreturn priorAgentTurn;')({ history });
+  const offer = { role: 'assistant', content: 'Want me to draft it now?' }, yes = { role: 'user', content: 'yes' };
+  A.eq(of([offer, yes]), offer.content, 'a "yes" just sent reads the offer before it');
+  A.eq(of([offer, yes, { role: 'assistant', content: 'Here is the dra', stopped: true, stopNote: 'RUN STOPPED' }]), offer.content, 'and so does its Try again, with the stopped words still on screen');
+  A.eq(of([offer, { role: 'user', content: 'no' }, yes]), '', 'two messages in a row: no offer stands before the second');
+}
 
 // Reload/switch reconstructs the same recovery affordance from durable history once the stream is idle.
 A.ok(/lastReal\s*&&\s*lastReal\.role\s*===\s*'assistant'\s*&&\s*\(lastReal\.error\s*\|\|\s*lastReal\.stopped\)\s*&&\s*!isBusy\(\)[\s\S]{0,120}?offerTryAgain\s*\(\s*\)/.test(src),

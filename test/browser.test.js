@@ -3,6 +3,7 @@
    capability projection, and graceful Chromium-missing errors. */
 'use strict';
 const A = require('./_assert.js');
+require('./helpers/public-names.js')('example.com', 'erank.com');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -198,6 +199,10 @@ function fakeDriver() {
     A.ok(/careful/.test(con.content), 'console returns recent messages');
     A.ok(/confirm/.test(dlg.content), 'dialog action routes to driver');
     A.ok(/hello/.test(txt.content), 'get_text returns page text');
+    A.ok(/^read [1-9]\d* chars \(status unknown\)$/.test(txt.summary), 'the receipt records nonempty text without inventing HTTP success');
+    const empty = makeBrowserTools({ driver: { ...fakeDriver(), getText: async () => '   ' } });
+    const blank = await empty.tools.find(t => t.name === 'browser.get_text').run({selector:'h1'}, {});
+    A.ok(blank.isError && /selector/.test(blank.content) && !/^read /.test(blank.summary), 'a missing element is not evidence of a read');
     A.ok(/vision answer/.test(vis.content), 'vision hook is available');
   }
 
@@ -432,6 +437,8 @@ function fakeDriver() {
     A.ok(popupShim.some(m => /requestPointerLock/.test(m.params.source)), 'an adopted popup gets the input-isolation shim');
     const resumeAt = sent.findIndex(m => m.sessionId === 'popup-session' && m.method === 'Runtime.runIfWaitingForDebugger');
     const shimAt = sent.findIndex(m => m.sessionId === 'popup-session' && m.method === 'Page.addScriptToEvaluateOnNewDocument');
+    const enableAt = sent.findIndex(m => m.sessionId === 'popup-session' && m.method === 'Page.enable');
+    A.ok(enableAt >= 0 && enableAt < shimAt, 'the adopted target enables Page before registering its preload');
     A.ok(shimAt >= 0 && resumeAt > shimAt, 'the shim is installed BEFORE the popup is allowed to run');
     A.ok(!sent.some(m => m.method === 'Target.closeTarget' && m.params.targetId === 'popup-target'), 'a successfully shimmed popup is kept, not killed');
     await d.close();
@@ -894,6 +901,16 @@ function fakeDriver() {
       R.ws().emit('Target.attachedToTarget', { sessionId: 'tab-2', targetInfo: { type: 'page', targetId: 'T2' } });
       await tick();
       A.eq((await R.d.tabs()).length, 2, 'a second tab was adopted');
+      R.ws().emit('Network.responseReceived', { requestId: 'doc1', type: 'Document', frameId: 'T0', response: { status: 200 } });
+      R.ws().fire('message', { data: JSON.stringify({ sessionId: 'tab-2', method: 'Network.responseReceived', params: {
+        requestId: 'other', type: 'Document', frameId: 'T2', response: { status: 503, url: 'https://other.test/' }
+      } }) });
+      A.eq(R.d.lastResponse().status, 200, 'a failed background tab cannot taint the active document');
+      A.ok(!R.d.networkLog().some(r => r.id === 'other'), 'background tab requests stay out of the foreground log');
+      await R.d.selectTab(1);
+      A.eq(R.d.lastResponse().status, 503, 'the failed tab retains its own status when selected');
+      await R.d.selectTab(0);
+      A.eq(R.d.lastResponse().status, 200, 'returning to the good tab restores its status');
       R.ws().emit('Network.requestWillBeSent', { requestId: 'stuck', request: { method: 'GET', url: 'https://x.test/slow' } });
       R.gone.add('opener');
       R.ws().emit('Target.detachedFromTarget', { sessionId: 'opener' });
@@ -1401,6 +1418,27 @@ function fakeDriver() {
         A.eq([R.submitted.length - n4, R.submitted.slice(-1)[0].target], [1, '_self'], 'the shim retargets with the NATIVE setAttribute it captured' + mode);
       }
     }
+    // A PAGE LEAVES FULLSCREEN (0.17.0 review, D11). document.exitFullscreen() gives a promise in every browser; the stand-in
+    // gave nothing, so a video player that waits for it, or adds .catch(), threw there and the rest of its code never ran.
+    for (const allow of [false, true]) {
+      const { ctx } = shimRealm(allow), mode = allow ? ' (popups adopted)' : ' (popups blocked)';
+      const ran = await vm.runInContext(`(async () => {
+        const seen = [], where = () => document.fullscreenElement ? 'full' : 'page';
+        document.dispatchEvent = e => { seen.push(e.type + ' ' + where()); return true; };
+        const player = new Element();
+        await player.requestFullscreen(); seen.push('entered ' + where());
+        document.exitFullscreen().catch(() => seen.push('refused'));
+        seen.push('next line'); await null;
+        await player.requestFullscreen(); await document.exitFullscreen(); seen.push('left ' + where());
+        return seen;
+      })()`, ctx).catch(e => 'the page stopped: ' + e.message);
+      A.eq(ran, ['fullscreenchange full', 'entered full', 'next line', 'fullscreenchange page', 'fullscreenchange full', 'fullscreenchange page', 'left page'], 'a page that waits for exitFullscreen() keeps running' + mode);
+      // the browser's own check before it opens a page: the page must hold exactly these stand-ins, none of them replaceable
+      const check = /const isolationCheckExpr = `([\s\S]*?)`;/.exec(T.makeCdpDriver.toString())[1].replace('${inputStateExpr}', 'globalThis.__STARNET_SYNTHETIC_INPUT__');
+      A.eq(vm.runInContext(check, ctx), { ready: true, error: null }, 'and the check made before each page still accepts it' + mode);
+      vm.runInContext('Document.prototype.exitFullscreen = () => {};', ctx);
+      A.eq([vm.runInContext(check, ctx).ready, vm.runInContext('typeof (document.exitFullscreen() || {}).then', ctx)], [true, 'function'], 'a page cannot swap it for its own' + mode);
+    }
   }
 
   // ---- the SESSION recovers ONCE from a closed tab 0 on navigate --------------------------------
@@ -1733,8 +1771,10 @@ function fakeDriver() {
     // B. THE SUB-FRAME TRAP: an ad/iframe 404 must never read as the page's own status.
     {
       const rig = netRig([
-        ['Network.responseReceived', { type: 'Document', frameId: 'MAIN', response: { status: 200, statusText: 'OK', url: 'https://x.test/' } }],
-        ['Network.responseReceived', { type: 'Document', frameId: 'IFRAME', response: { status: 404, statusText: 'Not Found', url: 'https://ads.test/' } }]
+        ['Network.requestWillBeSent', { requestId: 'main', type: 'Document', frameId: 'MAIN' }],
+        ['Network.responseReceived', { requestId: 'main', type: 'Document', frameId: 'MAIN', response: { status: 200, statusText: 'OK', url: 'https://x.test/' } }],
+        ['Network.responseReceived', { type: 'Document', frameId: 'IFRAME', response: { status: 404, statusText: 'Not Found', url: 'https://ads.test/' } }],
+        ['Network.loadingFailed', { requestId: 'iframe', type: 'Document', errorText: 'net::ERR_CONNECTION_CLOSED' }]
       ]);
       await rig.driver.navigate('https://x.test/');
       A.eq(rig.driver.lastResponse().status, 200, 'a sub-frame document response never overwrites the top frame status');
@@ -1764,12 +1804,56 @@ function fakeDriver() {
 
     // E. the tool text the agent actually reads carries the status.
     {
+      for (const status of [200,404]) {
+        const rig = netRig([
+          ['Network.responseReceived', { type:'Document', frameId:'MAIN', loaderId:'A', response:{ status } }],
+          ['Page.frameNavigated', { frame:{ id:'MAIN', loaderId:'A' } }],
+          ['Page.frameNavigated', { frame:{ id:'MAIN', loaderId:'B' } }]
+        ]);
+        await rig.driver.navigate('https://x.test/');
+        A.eq(rig.driver.lastResponse(), null, 'an unseen document inherits neither a previous failure nor a success');
+        await rig.driver.close();
+      }
       const statusDriver = fakeDriver();
       statusDriver.lastResponse = () => ({ status: 403, statusText: 'Forbidden', failure: null });
       const B403 = makeBrowserTools({ driver: statusDriver });
       const out = await B403.tools.find(t => t.name === 'browser.navigate').run({ url: 'https://example.com' }, {});
       A.ok(/HTTP 403/.test(out.content), 'browser.navigate tells the agent the page was a 403');
       A.ok(/error response, not the content/.test(out.content), 'and warns that the body is the error page');
+      A.eq(out.isError, true, 'a rejected navigation is not successful work');
+      const readPage = B403.tools.find(t => t.name === 'browser.get_text');
+      for (const bad of [{status:204},{status:205},{status:302},{status:503},{status:0,failure:'connection lost'}]) {
+        statusDriver.lastResponse = () => bad;
+        const nav = await B403.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {});
+        const body = await readPage.run({}, {});
+        A.ok(nav.isError && body.isError && !body.content.includes('Example page text') && !/^read \d/.test(body.summary),
+          'never credit an error document as a successful page read: '+JSON.stringify(bad));
+      }
+      // A 401/403/404 can still show a page (0.16 gave it): the number and the warning first, then its text. It stays a failed read.
+      const hands = makeBrowserTools({ driver: statusDriver, handoff: { request: async () => ({}) } });
+      const pageWas = statusDriver.getText;
+      for (const status of [401,403,404]) {
+        statusDriver.lastResponse = () => ({status});
+        const nav = await B403.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {});
+        const body = await readPage.run({}, {});
+        A.ok(nav.isError && body.isError && nav.summary === 'navigation failed ' + status && body.summary === 'read failed ' + status, 'an error page is never credited as a successful page read: ' + status);
+        A.ok(!/could not load/.test(nav.content) && nav.content.indexOf('HTTP ' + status) > 0 && /browser\.get_text/.test(nav.content), 'the navigation says the number and that there is text: ' + nav.content);
+        A.ok(body.content.indexOf('HTTP ' + status) > 0 && body.content.indexOf('error response, not the content') < body.content.indexOf('Example page text'), 'the read gives the warning first and then the text of the page: ' + status);
+        statusDriver.challengeStatus = async () => ({ challenged: false, authWall: 'login', authSignal: 'a password field' });
+        A.ok(/browser\.need_human \{reason:"login"\}/.test((await hands.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {})).content), 'a sign-in page under ' + status + ' names the way to hand the browser over');
+        delete statusDriver.challengeStatus;
+        statusDriver.getText = async () => ' ';
+        const none = await B403.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {}), noText = await readPage.run({}, {});
+        A.ok(/could not load/.test(none.content) && /^Cannot read this page/.test(noText.content), 'one that shows nothing did not load: ' + status);
+        statusDriver.getText = pageWas;
+      }
+      statusDriver.lastResponse = () => ({status:304});
+      const cached = await B403.tools.find(t => t.name === 'browser.navigate').run({url:'https://example.com'}, {});
+      A.ok(!cached.isError && cached.content.includes('cached document') && !cached.content.includes('error response'),
+        'a cached page is distinct from a failed request');
+      statusDriver.lastResponse = () => ({status:200});
+      const recovered = await readPage.run({}, {});
+      A.ok(!recovered.isError && /^read [1-9]\d* chars \(HTTP 200\)$/.test(recovered.summary), 'a subsequent successful page can supply evidence again');
       // A driver with no network visibility must not invent a status.
       const plain = await makeBrowserTools({ driver: fakeDriver() }).tools.find(t => t.name === 'browser.navigate').run({ url: 'https://example.com' }, {});
       A.ok(!/HTTP/.test(plain.content), 'a driver without network visibility claims no status (truthful telemetry)');
@@ -1787,6 +1871,7 @@ function fakeDriver() {
       A.ok(/browser\.attach/.test(nav.content) && /browser\.login/.test(nav.content), 'navigation gives the honest attended escalation paths');
       const text = await wall.tools.find(t => t.name === 'browser.get_text').run({}, {});
       A.eq(text.summary, 'verification wall', 'browser.get_text preserves the same challenge outcome');
+      A.ok(nav.isError && text.isError, 'a wall counts as neither a productive navigation nor a read');
       A.ok(!/Example page text/.test(text.content), 'browser.get_text never returns the challenge body as readable content');
     }
   }

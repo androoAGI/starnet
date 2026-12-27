@@ -39,6 +39,7 @@ const slice = (from, to) => {
   return harness.slice(a, b);
 };
 const helpers = slice('  function normalizeProviderId(provider) {', '  function providerNeedsKey(provider) {');
+const queue = (harness.match(/  const lastStore = new Map\(\);\n  function store\(cmd, args, orElse\) \{[\s\S]*?\n  \}\n/) || [''])[0];   // saves go to the shell one after another
 const handOver = slice('  /* #137 DESKTOP ENDPOINT HAND-OVER', '  // #62: no provider key contains whitespace');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -70,7 +71,7 @@ function page(opts) {
     setTimeout: opts.setTimeout || setTimeout, clearTimeout: opts.clearTimeout || clearTimeout,
     console: { warn: m => warns.push(String(m)), log() {} }
   };
-  const api = vm.runInNewContext(helpers + handOver + "\n({ pushDesktopEndpoints, noteStationReply, desktopEndpointsHeld, endpointHandOverSettled: typeof endpointHandOverSettled === 'function' ? endpointHandOverSettled : null })", scope);
+  const api = vm.runInNewContext(helpers + queue + handOver + "\n({ pushDesktopEndpoints, noteStationReply, desktopEndpointsHeld, endpointHandOverSettled: typeof endpointHandOverSettled === 'function' ? endpointHandOverSettled : null })", scope);
   return { api, invokes, warns, settled: () => settled };
 }
 
@@ -322,13 +323,13 @@ async function waitFor(fn, label) {
     A.eq(browser.invokes.length, 0, 'a browser page never invokes the shell');
 
     // review r7 (m6): a run waits for an in-flight hand-over, never past 8 s — a shell command that never answers must not hold
-    // every run — and the hung hand-over is let go, so the next one starts
-    let fire = null;
-    const hung = page({ desktop: true, storage: { 'starnet.byok.baseUrl.custom': endpoint }, shell: () => new Promise(() => {}), fetch: async () => ({ ok: false }),
+    // every run. The next hand-over starts too, and waits its turn: nothing passes a save the shell has not answered (12-23)
+    let fire = null, answer = null;
+    const hung = page({ desktop: true, storage: { 'starnet.byok.baseUrl.custom': endpoint }, shell: () => new Promise(r => { answer = r; }), fetch: async () => ({ ok: false }),
       setTimeout: (fn, ms) => { fire = { fn, ms }; return 1; }, clearTimeout: () => {} });
     A.ok(typeof hung.api.endpointHandOverSettled === 'function', 'harness.js has the bounded wait a run uses (endpointHandOverSettled)');
     if (hung.api.endpointHandOverSettled) {
-      hung.api.pushDesktopEndpoints();   // never settles
+      hung.api.pushDesktopEndpoints();   // does not settle
       await waitFor(() => hung.invokes.length === 1, 'the hung push');
       let done = false;
       const waited = hung.api.endpointHandOverSettled().then(() => { done = true; });
@@ -337,9 +338,13 @@ async function waitFor(fn, label) {
       fire.fn();
       await waited;
       A.ok(done, '...and goes on when the cap fires');
-      hung.api.pushDesktopEndpoints();
+      fire = null; hung.api.pushDesktopEndpoints();
+      await waitFor(() => !!fire, 'the next hand-over waits for the save the shell has not answered');
+      fire.fn(); await sleep(30);
+      A.eq(hung.invokes.length, 1, 'the next hand-over never passes the hung one: an older endpoint could land on the newer');
+      answer(null);
       await waitFor(() => hung.invokes.length === 2, 'the next hand-over');
-      A.eq(hung.invokes.length, 2, 'the hung hand-over was let go: the next one starts');
+      A.eq(hung.invokes.length, 2, '...and goes the moment the shell answers it');
       const idle = page({ desktop: true, storage: {}, shell });
       A.eq(await idle.api.endpointHandOverSettled(), undefined, 'with no hand-over in flight a run does not wait');
     }

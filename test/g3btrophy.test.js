@@ -44,7 +44,8 @@ A.ok(/setOnTrophyCase/.test(appSrc) && /openTerm\('trophies'\)/.test(appSrc), 'a
 A.ok(/SeedReuseStore\.init/.test(appSrc), 'app.js arms the seed-reuse aggregate store');
 A.ok(/SeedReuseStore\.reset/.test(appSrc), '…and resets it on new-hero (a fresh Commander inherits no tool-usage tally)');
 
-const psSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/propsprites.js'), 'utf8');
+const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+const psSrc = readPropSpritesSource();
 A.ok(/setTrophyCount/.test(psSrc) && /F\.trophycase\s*=/.test(psSrc), 'propsprites carries the trophy feed + the case sprite');
 
 const uiSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/windows/trophies.js'), 'utf8');   // TROPHY window extracted from stationui.js (BUILDERS split)
@@ -64,4 +65,34 @@ A.ok(!/XpStore|applyEvent|mintXp|awardXp/.test(fs.readFileSync(path.join(__dirna
 A.ok(!/XpStore|applyEvent|awardXp/.test(fs.readFileSync(path.join(__dirname, '../frontend/app/seedreuse.js'), 'utf8')),
   'the seed-reuse aggregate never mints XP');
 
+// Render the real window against a small quest list. Only dated completions
+// may lead the case, and an open challenge never contributes a badge.
+{
+  const vm = require('node:vm');
+  let build, opened;
+  const quests = [], byId = new Map();
+  const context = {
+    StationUI: { h: { esc: v => String(v).replaceAll('<', '&lt;') }, registerWindow: (_, __, render) => { build = render; },
+      openTerm: (key, section) => { opened = key + '/' + section; } },
+    QuestStore: { view: () => ({ quests }) },
+    QuestStateStore: { stateOf: id => byId.get(id) },
+    Trophies: require('../frontend/app/trophies.js'),
+    RailIcons: require('../frontend/app/railicons.js')
+  };
+  vm.runInNewContext(uiSrc, context);
+  const link = {}, body = { querySelector: sel => sel === '.tro-next' && body.innerHTML.includes('class="tro-next"') ? link : null };
+  build(body);
+  A.ok(!body.innerHTML.includes('tro-medal') && !body.innerHTML.includes('tro-next'), 'no placeholder badges or fabricated challenge');
+  quests.push({ id:'dim:goals', kind:'dossier', status:'done', title:'Aims' }, { id:'st:belt', kind:'station', status:'open', title:'Build <first> line' });
+  build(body);
+  A.ok(body.innerHTML.includes('date unknown') && !body.innerHTML.includes('LATEST UNLOCK'), 'no latest label without a real date');
+  quests.push({ id:'st:crew', kind:'station', status:'done', title:'Add a second agent' });
+  byId.set('st:crew', { completedAt: Date.UTC(2026, 4, 4) });
+  build(body);
+  A.eq((body.innerHTML.match(/class="tro-medal /g) || []).length, 2, 'one badge per completion, including the newest exactly once');
+  A.ok(body.innerHTML.includes('LATEST UNLOCK') && body.innerHTML.indexOf('Crew of two') < body.innerHTML.indexOf('Aims'), 'the confirmed latest unlock leads');
+  A.ok(body.innerHTML.includes('Build &lt;first> line') && !body.innerHTML.includes('<first>'), 'quest text is escaped');
+  link.onclick();
+  A.eq(opened, 'quests/available', 'challenge opens the live quest list');
+}
 A.report('g3btrophy.test');

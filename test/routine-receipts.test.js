@@ -110,7 +110,7 @@ const fireRow = (runId, prompt) => ({ role: 'user', content: prompt, sourceRunId
     const bad = W.get('cron-chk-bad');
     A.ok(bad, 'a script check that failed forms its session, so the failure can be read');
     A.eq(bad && bad.title, 'Synthetic check', 'titled after its routine');
-    A.ok(bad && bad.history.some(m => m.sys && /Routine failed/.test(m.content)), 'and it says it failed');
+    A.ok(bad && bad.history.some(m => m.sys && /Schedule failed/.test(m.content)), 'and it says it failed');
     A.eq(busy.size, 0, 'and it is settled');
 
     for (let i = 0; i < 25; i++) {

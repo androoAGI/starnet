@@ -1,10 +1,6 @@
-/* STARNET — navdock.js : the grouped bottom-bar navigation.
-   The 13 station panels were a flat, undifferentiated row of cryptic glyphs. They're now
-   regrouped (in index.html) into 4 labelled docks — CREW / WORK / BUILD / SYSTEM — each a
-   .bb-grp trigger that opens a .bb-menu popover of its items. The item buttons keep their
-   original id / data-term, so stationui/app handlers fire unchanged; this file only manages
-   the popover open/close + reflects each group's live state (a panel open under it, or a
-   pending notification) onto the collapsed trigger so nothing important hides in a closed menu. */
+/* One set of direct actions. StationUI owns windows, App owns Build, and Work opens here.
+   Shared keyboard traversal, coach, active lights and live badges stay on the bar.
+   Optional legacy groups with a popover use the existing focus and viewport behavior. */
 'use strict';
 
 (() => {
@@ -13,9 +9,34 @@
   const groups = Array.from(bar.querySelectorAll('.bb-group'));
   if (!groups.length) return;
 
+  // Keep one focus target, update badge and click handler per action, even as the view changes.
+  const system = bar.querySelector('.bb-group[data-group="system"]');
+  const build = bar.querySelector('.bb-group[data-group="build"]');
+  const tools = document.getElementById('tb-actions');
+  if (tools && system) tools.appendChild(system);
+  const stage = document.getElementById('stage-wrap');
+  const actions = document.getElementById('stage-actions');
+  if (stage && actions && build) {
+    // COMMS can occupy the entire station. Return Build to the dock before its button would clip.
+    const placeBuild = () => {
+      // The controls keep their physical size when the user scales text.
+      const { width, height } = stage.getBoundingClientRect();
+      const onStage = width >= 204 && height >= 84;
+      const parent = onStage ? actions : bar;
+      if (build.parentElement === parent) return;
+      const focused = build.contains(document.activeElement);
+      parent.insertBefore(build, onStage ? actions.firstChild : bar.querySelector('[data-group="connect"]'));
+      bar.classList.toggle('with-build', !onStage);
+      if (focused) build.querySelector('button').focus({ preventScroll: true });
+    };
+    bar.classList.add('with-build');
+    new ResizeObserver(placeBuild).observe(stage);
+  }
+
   // the menuitem buttons inside a group's popover (role=menuitem; see index.html .bb-menu)
   // (an item whose station system is not online yet carries data-offline — systems.js — and is skipped too)
   const itemsOf = g => Array.from(g.querySelectorAll('.bb-menu .bb')).filter(item => !item.hidden && !item.hasAttribute('data-offline'));
+  const menuKey = g => g.querySelector('.bb-grp');
 
   /* The four triggers wrap onto different rows on phone-width stations, so a fixed
      left:0 popover cannot be made viewport-safe with one CSS alignment. Clamp the open
@@ -56,8 +77,8 @@
       const wasOpen = g.classList.contains('open');
       g.classList.remove('open');
       const menu = g.querySelector('.bb-menu'); if (menu) menu.inert = true;
-      const t = g.querySelector('.bb-grp');
-      if (t) t.setAttribute('aria-expanded', 'false');
+      const t = menuKey(g);
+      if (t && menu) t.setAttribute('aria-expanded', 'false');
       // a11y: if focus was inside the popover we just closed, hand it back to the trigger
       if (wasOpen && t && g.contains(document.activeElement)) { try { t.focus(); } catch (_) {} }
     });
@@ -68,11 +89,16 @@
   // focus meant any stray Enter/Space afterwards "clicked" TASKS, so the task board popped open
   // seemingly at random. Mouse users keep their focus; keyboard users still land on the first item.
   function toggle(g, viaKeyboard) {
+    if (!g.querySelector('.bb-menu')) {
+      closeAll(null);
+      if (viaKeyboard) menuKey(g)?.focus();
+      return;
+    }
     const willOpen = !g.classList.contains('open');
     closeAll(g);
     g.classList.toggle('open', willOpen);
     const menu = g.querySelector('.bb-menu'); if (menu) menu.inert = !willOpen;
-    const t = g.querySelector('.bb-grp');
+    const t = menuKey(g);
     if (t) t.setAttribute('aria-expanded', String(willOpen));
     if (willOpen) {
       clampMenu(g);
@@ -150,7 +176,16 @@
   }
 
   groups.forEach(g => {
-    const trigger = g.querySelector('.bb-grp');
+    const primary = menuKey(g), trigger = g.querySelector('.bb-menu') ? primary : null;
+    if (primary && !trigger) primary.addEventListener('click', ev => {
+      ev.stopPropagation();
+      closeAll(null);
+      dismissCoach();
+      if (g.dataset.group === 'work' && typeof WorkflowsWindow !== 'undefined') {
+        if (typeof StationUI === 'undefined' || !StationUI.toggleWork()) WorkflowsWindow.openHome();
+      }
+      if (ev.detail) primary.blur();
+    });
     // ev.detail === 0 ⇒ the click was synthesized by Enter/Space on the trigger (keyboard); > 0 ⇒ real mouse.
     // After a MOUSE toggle, also drop focus from the trigger — otherwise it silently keeps focus and a stray
     // Space/Enter later re-toggles the dock (the same "opens by itself" class of bug, one level up).
@@ -170,14 +205,15 @@
     // trapped inside an open popover so focus can't wander to the page behind it.
     // the adjacent group in the visual row (wrapping), for horizontal dock navigation.
     // (a HIDDEN dock — APPS before the first app — is skipped)
-    const sibling = (dir) => { let gi = groups.indexOf(g); for (let k = 0; k < groups.length; k++) { gi = (gi + (dir > 0 ? 1 : groups.length - 1)) % groups.length; if (!groups[gi].hidden) break; } return groups[gi]; };
+    const sibling = (dir) => { let gi = groups.indexOf(g); for (let k = 0; k < groups.length; k++) { gi = (gi + (dir > 0 ? 1 : groups.length - 1)) % groups.length; if (groups[gi].parentElement === bar && !groups[gi].hidden) break; } return groups[gi]; };
     g.addEventListener('keydown', ev => {
+      if (g.parentElement !== bar) return;
       const open = g.classList.contains('open');
-      if (!open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && document.activeElement === trigger) {
+      if (trigger && !open && (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && [primary, trigger].includes(document.activeElement)) {
         ev.preventDefault(); toggle(g, true); return;   // keyboard open → toggle() focuses the first item
       }
       // closed trigger: Left/Right walks to the adjacent dock trigger (menubar-style), no popover opened.
-      if (!open && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && document.activeElement === trigger) {
+      if (!open && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && [primary, trigger].includes(document.activeElement)) {
         ev.preventDefault();
         const nt = sibling(ev.key === 'ArrowRight' ? 1 : -1).querySelector('.bb-grp');
         if (nt) { try { nt.focus(); } catch (_) {} }
@@ -210,42 +246,57 @@
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeAll(null); });
   window.addEventListener('resize', () => groups.forEach(g => clampMenu(g)));
 
-  /* ---------- reflect live state onto the collapsed trigger ----------
-     A group underlines its trigger while one of its panels is open (mirrors stationui's
-     .bb.active), and the SYSTEM trigger mirrors the pending NOTIFS COUNT into its own chip
-     so the badge isn't buried inside a closed menu. NOTE: never probe the in-menu badge via
-     offsetParent — a closed .bb-menu is display:none, so offsetParent is null exactly when
-     the mirror matters; read the textContent + inline display that stationui.badges() writes. */
-  const nfBadge = document.getElementById('nf-badge');
+  // The System badge is for verified updates only. The bell owns its count.
   const upBadge = document.getElementById('up-badge');   // updates.js paints NEW while a verified update is armed
   const sysBadge = document.getElementById('bb-sys-badge');
   function syncGroupState() {
     groups.forEach(g => {
-      const anyOpen = !!g.querySelector('.bb-menu .bb.active');
+      const anyOpen = !!g.querySelector('.bb-grp.active, .bb-menu .bb.active');
       g.classList.toggle('has-active', anyOpen);
     });
-    if (nfBadge) {
-      const sys = bar.querySelector('.bb-group[data-group="system"]');
-      const notifs = (nfBadge.style.display !== 'none' && nfBadge.textContent) ? nfBadge.textContent : '';
-      // an armed update also lights the collapsed SYSTEM trigger — the notif count wins the chip when both apply
-      const update = !!(upBadge && upBadge.style.display !== 'none' && upBadge.textContent);
-      const n = notifs || (update ? 'NEW' : '');
-      if (sys) sys.classList.toggle('has-alert', !!n);
-      // guard the writes: this runs inside a MutationObserver on the bar's subtree, and an
-      // unconditional textContent set replaces the text node even when the value is identical —
-      // a new mutation record every pass = an infinite observer loop that pegs the main thread.
-      if (sysBadge) {
-        if (sysBadge.textContent !== n) sysBadge.textContent = n;
-        if (sysBadge.hidden === !!n) sysBadge.hidden = !n;
-        const label = notifs ? 'unread notifications' : (update ? 'a StarNet update is ready' : 'unread notifications');
-        if (sysBadge.getAttribute('aria-label') !== label) sysBadge.setAttribute('aria-label', label);
-      }
+    // Family badges share the same sources as the dock. A handoff stays outside the tab
+    // switcher so that switching Crew tabs can never hand back control of the browser.
+    document.querySelectorAll('[data-fam-badge]').forEach(chip => {
+      const src = document.getElementById(chip.dataset.famBadge);
+      const value = src && src.style.display !== 'none' ? src.textContent : '';
+      if (chip.textContent !== value) chip.textContent = value;
+      chip.hidden = !value;
+      const handoff = chip.closest('[data-stepin]');
+      if (handoff) handoff.hidden = !value;
+    });
+    const update = !!(upBadge && upBadge.style.display !== 'none' && upBadge.textContent);
+    if (system) system.classList.toggle('has-alert', update);
+    // Guard writes inside the observer on this same subtree.
+    if (sysBadge) {
+      const text = update ? 'NEW' : '';
+      if (sysBadge.textContent !== text) sysBadge.textContent = text;
+      if (sysBadge.hidden === update) sysBadge.hidden = !update;
     }
   }
 
-  // stationui toggles .bb.active and the nf-badge imperatively — observe the bar so the
-  // collapsed triggers stay truthful without coupling the two files together.
+  document.addEventListener('starnet:family-mounted', event => {
+    const { nav, tabs } = event.detail;
+    for (const tab of tabs) {
+      if (!tab.badge) continue;
+      const chip = document.createElement('span');
+      chip.className = 'fam-count';
+      chip.dataset.famBadge = tab.badge;
+      nav.querySelector('[data-fam-tab="' + tab.id + '"]').appendChild(chip);
+    }
+    if (nav.dataset.family === 'crew') {
+      const take = document.createElement('button');
+      take.className = 'bb sm fam-stepin'; take.textContent = 'STEP-IN ';
+      take.type = 'button'; take.hidden = true; take.dataset.stepin = '';
+      const chip = document.createElement('span');
+      chip.className = 'fam-count';
+      chip.dataset.famBadge = 'si-badge'; take.appendChild(chip);
+      take.addEventListener('click', () => StationUI.showTerm('stepin'));
+      nav.after(take);
+    }
+    syncGroupState();
+  });
   const mo = new MutationObserver(syncGroupState);
+  if (tools) mo.observe(tools, { subtree: true, attributes: true, attributeFilter: ['class'] });
   mo.observe(bar, { subtree: true, attributes: true, attributeFilter: ['class', 'style'], childList: true, characterData: true });
   syncGroupState();
 })();

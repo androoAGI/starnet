@@ -168,7 +168,7 @@ function station() {
 }
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-const WORDS = { verified: '● SIGNED IN · VERIFIED', unverified: '● SIGNED IN · UNVERIFIED', rejected: 'THE PROVIDER REFUSED IT', duplicate: 'SAME ACCOUNT AS', expired: 'SIGN-IN EXPIRED', 'signed-out': 'NOT SIGNED IN' };
+const WORDS = { verified: 'SIGNED IN · VERIFIED', unverified: 'SIGNED IN · UNVERIFIED', rejected: 'THE PROVIDER REFUSED IT', duplicate: 'SAME ACCOUNT AS', expired: 'SIGN-IN EXPIRED', 'signed-out': 'NOT SIGNED IN' };
 const PEOPLE = ['ann', 'bob', 'cy', 'dee'];
 
 async function walk(seed, steps) {
@@ -309,7 +309,7 @@ async function walk(seed, steps) {
     rows = await st.rows();
     A.eq(rows.map(r => [r.label, r.state, r.connected, r.email]), [['account 1', 'verified', true, 'ann@example.test']], '#193: removing the copy leaves the first sign-in signed in and verified');
     const drawn = st.page(rows);
-    A.ok(drawn.length === 1 && drawn[0].includes('● SIGNED IN · VERIFIED') && drawn[0].includes('ann@example.test'), '#193: and its row is still on the page');
+    A.ok(drawn.length === 1 && drawn[0].includes('SIGNED IN · VERIFIED') && drawn[0].includes('ann@example.test'), '#193: and its row is still on the page');
   } finally { st.done(); }
 
   // THE REPAIR, spelled out once (0.15.5 hunt): the provider refused account 1, and ADD ACCOUNT signs in to it again
@@ -326,7 +326,7 @@ async function walk(seed, steps) {
     A.eq(rows.map(r => [r.label, r.state, r.duplicateOf, r.connected]), [['account 1', 'rejected', '', true], ['account 2', 'unverified', '', true]], 'repair: the new sign-in is its own row, never a copy of the refused one');
     A.eq([rs.inRunChain(''), rs.inRunChain(rows[1].account)], [false, true], 'repair: a run opens on the new sign-in, never on the refused one');
     let drawn = rs.page(rows);
-    A.ok(drawn.length === 2 && drawn[0].includes('THE PROVIDER REFUSED IT') && drawn[1].includes('● SIGNED IN · UNVERIFIED') && !drawn[1].includes('ADDS NO USAGE'), 'repair: the page never says the working sign-in adds no usage');
+    A.ok(drawn.length === 2 && drawn[0].includes('THE PROVIDER REFUSED IT') && drawn[1].includes('SIGNED IN · UNVERIFIED') && !drawn[1].includes('ADDS NO USAGE'), 'repair: the page never says the working sign-in adds no usage');
     rs.check(rows[1].account, 'ok');
     rows = await rs.rows();
     A.eq(rows.map(r => r.state), ['rejected', 'verified'], 'repair: the provider confirms the new sign-in');

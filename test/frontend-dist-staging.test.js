@@ -44,17 +44,20 @@ const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   A.ok(!missingCrate.enabled && missingCrate.status.failed.includes('calibration/crate'), 'regression probe catches the original installer-wide fallback');
 
   // ---- 1. the rule: everything ships except industrial subfolders the runtime never loads from ----
-  A.eq(KEEP_INDUSTRIAL.slice().sort(), ['approved-sheet', 'calibration', 'complete-sheet', 'projection-correction', 'remaster'], 'the kept industrial folders are exactly the runtime roots');
+  A.eq(KEEP_INDUSTRIAL.slice().sort(), ['calibration', 'complete-sheet', 'projection-correction', 'remaster'], 'industrial folders shipped in full');
+  for (const part of ['before/intake.png','sources/outbox.png','unused.png']) {
+    A.ok(!shouldStage('assets/industrial/dispatch-polish/'+part),'keep workflow design files out of the app');
+  }
   for (const p of ['index.html', 'app/chat.js', 'css/app.css', 'assets/sprites/manifest.json', 'assets/brand/starnet-logo.png', 'assets/fonts/vt323.woff2', 'assets/sfx/click.wav', 'prop-catalog-review.html']) {
     A.ok(shouldStage(p), 'ships verbatim: ' + p);
   }
   for (const p of ['assets/industrial/shell.png', 'assets/industrial/wall-acoustic.png', 'assets/industrial/floor-lunar.png', 'assets/industrial/SHELL-MATERIALS.md']) {
     A.ok(shouldStage(p), 'root-level industrial texture ships: ' + p);
   }
-  for (const p of ['assets/industrial/projection-correction/manifest.json', 'assets/industrial/projection-correction/runtime-geometry.json', 'assets/industrial/remaster/walls/viewport.png', 'assets/industrial/complete-sheet/sheet.png', 'assets/industrial/approved-sheet/manifest.json']) {
+  for (const p of ['assets/industrial/projection-correction/manifest.json', 'assets/industrial/projection-correction/runtime-geometry.json', 'assets/industrial/remaster/walls/viewport.png', 'assets/industrial/complete-sheet/sheet.png']) {
     A.ok(shouldStage(p), 'runtime industrial folder ships: ' + p);
   }
-  for (const p of ['assets/industrial/batch03/crew/sidetable.png', 'assets/industrial/props-v3/lowtable.png', 'assets/industrial/batch02/x.png', 'assets/industrial/props-v2/x.png', 'assets/industrial/camera-audit/x.png', 'assets/industrial/catalog-crew/x.png', 'assets/industrial/scale-calibration/x.png', 'assets/industrial/parallel-0914/x.png']) {
+  for (const p of ['assets/industrial/approved-sheet/manifest.json', 'assets/industrial/approved-sheet/desk.png', 'assets/industrial/batch03/crew/sidetable.png', 'assets/industrial/props-v3/lowtable.png', 'assets/industrial/batch02/x.png', 'assets/industrial/props-v2/x.png', 'assets/industrial/camera-audit/x.png', 'assets/industrial/catalog-crew/x.png', 'assets/industrial/scale-calibration/x.png', 'assets/industrial/parallel-0914/x.png']) {
     A.ok(!shouldStage(p), 'review/source art is dropped from the bundle: ' + p);
   }
   A.ok(shouldStage('assets\\industrial\\remaster\\floors\\hex.png'), 'Windows separators are normalized');
@@ -121,6 +124,20 @@ const rd = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     fs.unlinkSync(path.join(staged, 'app', 'boot.js'));
     mod.stageEmbedded(staged, embed);
     A.ok(!fs.existsSync(path.join(embed, 'app', 'boot.js')), 'restaging cannot embed stale code');
+    const src = path.join(temp, 'src'), dist = path.join(temp, 'dist');
+    const media = ['assets/industrial/dispatch-polish/intake.png', 'assets/industrial/dispatch-polish/outbox.png', 'assets/fonts/vt323.woff2'];
+    for (const dir of KEEP_INDUSTRIAL) fs.mkdirSync(path.join(src, 'assets', 'industrial', dir), {recursive:true});
+    for (const rel of media) {
+      const dest = path.join(src, rel);
+      fs.mkdirSync(path.dirname(dest), {recursive:true});
+      fs.copyFileSync(path.join(ROOT, 'frontend', rel), dest);
+    }
+    fs.writeFileSync(path.join(src, 'assets/industrial/dispatch-polish/unused.png'), 'source only');
+    mod.stage({src, dest:dist, embed, log:()=>{}});
+    A.eq(JSON.parse(fs.readFileSync(path.join(embed, 'loose-assets.json'))), media.map(p => '/' + p).sort(), 'desktop can open both ports and the UI font by exact key');
+    for (const rel of media) A.ok(fs.readFileSync(path.join(dist, rel)).equals(fs.readFileSync(path.join(src, rel))), rel+' is intact in the staged desktop');
+    fs.unlinkSync(path.join(src, media[1]));
+    require('node:assert/strict').throws(()=>mod.plan(src), /outbox\.png/);
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
   A.ok(/^src-tauri\/frontend-embed\/$/m.test(rd('.gitignore')), 'embedded staging is generated and ignored');
   A.ok(/"frontend-embed",/.test(rd('src-tauri/build.rs')), 'embedded staging invalidates provenance');

@@ -134,14 +134,22 @@ const AutoJobStore = (() => {
      this session (asideThisSession), so it costs at most one model call per session until it is answered. And the honest
      done-line still reaches the Commander: Esc consumes only its own "not now" (the line after it is read like any other), and a
      step-aside with routines already scheduled leaves that line in the transcript (Chat.localLine) instead of saying nothing. */
+  // why the model gave no answer, in the app's own words: only the clause that says what is wrong
+  function whyNot(res) {
+    try {
+      const said = res && res.error ? Friendly.friendlyError(res.error, null, { engineAlive: true, code: res.errorCode, provider: res.errorProvider }) : null;
+      return said && said.kind !== 'unknown' ? said.userMessage.split(' — ')[0].replace(/\.\s[\s\S]*$/, '').replace(/[.\s]+$/, '') : '';
+    } catch (_) { return ''; }
+  }
   const JOBS_ASIDE = { aside: true }, JOBS_NOT_NOW = { notNow: true };
   let asideThisSession = false;
   async function propose(opts) {
     opts = opts || {};
+    const say = !opts.proactive && typeof opts.say === 'function' ? opts.say : () => {};   // pressed on the Schedules page: that page says it
     if (firing || !ready()) return { scheduled: 0 };
     if (typeof Harness === 'undefined' || !Harness.chat || typeof Dialogue === 'undefined') return { scheduled: 0 };
     firing = true;
-    let scheduled = 0, answered = 0;
+    let scheduled = 0, answered = 0, asking = false;
     let leave = null, left = null, ctl = null;
     const arm = () => { left = new Promise(resolve => { leave = resolve; }); };   // re-armed once an Esc is consumed
     arm();
@@ -151,6 +159,11 @@ const AutoJobStore = (() => {
     const leaveDoneLine = async () => {
       if (scheduled <= 0 || typeof Chat === 'undefined' || !Chat.localLine) return;
       try { Chat.localLine(AutoJobs.doneLine(scheduled, await schedulerArmed())); } catch (_) {}
+    };
+    // an explicit ask never ends without a word; the offer nobody asked for stays as quiet as it was
+    const closeSaying = async line => {
+      const ours = opts.proactive || asking; asking = false; say(line);
+      if (ours && Dialogue.isOpen()) Dialogue.close();
     };
     try {
       let existing = [];
@@ -162,19 +175,25 @@ const AutoJobStore = (() => {
       const system = deps.getSystem ? deps.getSystem() : '';
       const name = deps.getName ? deps.getName() : 'AGENT';
 
-      if (typeof Chat !== 'undefined' && Chat.clearNudge) Chat.clearNudge();   // retire any stale gentle nudge before the focused panel opens
-      Dialogue.open({ name, offer: { notNow: () => leave(JOBS_NOT_NOW), stepAside: () => leave(JOBS_ASIDE) } });
-      const heard = await until(Dialogue.say('give me a second — let me think about what would be worth running for you on a schedule…', { auto: true }));   // latency patter — never gate a wait on a click
-      if (heard === JOBS_ASIDE || heard === JOBS_NOT_NOW) { standDown(); return { scheduled: 0 }; }   // nothing offered yet: the flag stays unset
+      const openPanel = () => {
+        if (typeof Chat !== 'undefined' && Chat.clearNudge) Chat.clearNudge();   // retire any stale gentle nudge before the focused panel opens
+        Dialogue.open({ name, offer: { notNow: () => leave(JOBS_NOT_NOW), stepAside: () => leave(JOBS_ASIDE) } });
+      };
+      if (opts.proactive) {
+        openPanel();
+        const heard = await until(Dialogue.say('give me a second — let me think about what would be worth running for you on a schedule…', { auto: true }));   // latency patter — never gate a wait on a click
+        if (heard === JOBS_ASIDE || heard === JOBS_NOT_NOW) { standDown(); return { scheduled: 0 }; }   // nothing offered yet: the flag stays unset
+      } else say(AutoJobs.thinkingLine(name));   // COMMS stays free until there is something to answer
       try { ctl = typeof AbortController === 'function' ? new AbortController() : null; } catch (_) { ctl = null; }
       const res = await until(Harness.chat({ system, messages: [{ role: 'user', content: directive }], agentId: 'agent', isTask: false, placed: [], internal: true, signal: ctl ? ctl.signal : undefined }));
       if (res === JOBS_ASIDE || res === JOBS_NOT_NOW) { standDown(); return { scheduled: 0 }; }   // stepped aside mid-call: aborted, flag unset
       ctl = null;
       // THE GROUNDING VETO runs here: a proposal whose GROUNDS shares nothing with `known` is dropped, so an
       // invented rationale can never become a cron job the station wakes to forever.
-      const proposals = (res && !res.error && (!res.outcome || res.outcome === 'succeeded')) ? AutoJobs.parseProposals(res.text, { beliefs: known }) : [];   // only a reply whose run SUCCEEDED (review r7: Harness.chat's stamped outcome — a cut, limited or stopped reply's partial text is no complete answer)
-      if (!proposals.length) {   // model hiccup / nothing groundable → say nothing useful, leave the flag UNSET so a later run can retry
-        if (Dialogue.isOpen()) Dialogue.close();
+      const finished = !!(res && !res.error && (!res.outcome || res.outcome === 'succeeded'));
+      const proposals = finished ? AutoJobs.parseProposals(res.text, { beliefs: known }) : [];   // only a reply whose run SUCCEEDED (review r7: Harness.chat's stamped outcome — a cut, limited or stopped reply's partial text is no complete answer)
+      if (!proposals.length) {   // model hiccup / nothing groundable → the flag stays UNSET so a later run can retry
+        await closeSaying(finished ? AutoJobs.noIdeaLine() : AutoJobs.failedLine(whyNot(res)));
         return { scheduled: 0 };
       }
 
@@ -183,13 +202,17 @@ const AutoJobStore = (() => {
       // Dialogue approval — the Commander decides at the board / quest log (approve → the real cron POST). The
       // fire-once flag is still spent (the offer was delivered — it now lives on the board, not in a settings toggle).
       if (boardPlaced()) {
-        if (Dialogue.isOpen()) Dialogue.close();
         const added = pinProposals(proposals);
         if (opts.proactive) { state.proposed = true; }
         save();
+        await closeSaying(AutoJobs.pinnedLine());   // pressed: say where they are
         return { scheduled: 0, pinned: added };
       }
 
+      if (!opts.proactive) {
+        for (; Dialogue.isOpen(); await new Promise(r => setTimeout(r, 400))) say(AutoJobs.waitingLine());   // another question is being answered there
+        asking = true; say(AutoJobs.askingLine()); openPanel();
+      }
       const intro = await until(Dialogue.say(AutoJobs.introLine(proposals.length)));
       if (intro === JOBS_ASIDE) { standDown(); return { scheduled: 0 }; }   // stepped aside before any proposal was shown
       if (intro === JOBS_NOT_NOW) arm();   // that Esc is spent: the line after it waits to be read
@@ -236,9 +259,10 @@ const AutoJobStore = (() => {
       }
       if (opts.proactive) { state.proposed = true; save(); }   // the one-time proactive offer is spent (delivered)
     } catch (_) {
-      try { if (Dialogue.isOpen()) Dialogue.close(); } catch (__) {}
+      try { await closeSaying(scheduled > 0 ? AutoJobs.doneLine(scheduled) : AutoJobs.failedLine('')); } catch (__) {}
     } finally {
       firing = false;
+      if (asking) say('');   // answered, or stepped aside
     }
     return { scheduled };
   }

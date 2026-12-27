@@ -40,6 +40,12 @@ const snap = (id, ts) => ({ id: id.repeat(40).slice(0, 40), ts, label: 'shell.ex
   let r = await render({ enabled: true, snapshots, health: null });
   A.eq(r.url, '/api/checkpoint?agent=nova', 'the lane reads the selected agent\'s checkpoints');
   A.ok(!/rw-health/.test(r.list) && (r.list.match(/class="mc-row"/g) || []).length === 2, 'no health yet: no note, both rows render');
+  // each row says in plain words what the station was about to do, never the tool's own name, and names a step only when it knows one
+  const kinds = [['fs mutation', 'Before a file was changed'], ['shell.exec', 'Before a command ran'], ['terminal.write', 'Before a command ran'],
+    ['pre-restore (before rewinding to 0123456789ab)', 'Before a restore'], ['baseline (re-init)', 'Fresh start of this history'], ['', 'Restore point']];
+  r = await render({ enabled: true, health: null, snapshots: kinds.map(([label], i) => Object.assign(snap(String(i), t0 + i), { label, turn: i })) });
+  A.eq((r.list.match(/<div class="mc-top"><b>[^<]*/g) || []).map(x => x.slice(x.lastIndexOf('>') + 1)).sort(), kinds.map(k => k[1]).sort(), 'the rows are named in plain words');
+  A.ok(!/turn/.test(r.list) && (r.list.match(/ · step \d/g) || []).length === kinds.length - 1, 'and a point without a step does not say "turn 0"');
   r = await render({ enabled: true, snapshots, health: { ok: true, at: t0 + 60000, since: null, failures: 0, lastFailure: null } });
   A.ok(!/rw-health/.test(r.list), 'a clean net shows no note');
   r = await render({ enabled: true, snapshots });
@@ -63,6 +69,15 @@ const snap = (id, ts) => ({ id: id.repeat(40).slice(0, 40), ts, label: 'shell.ex
   A.ok(!/cannot be rolled back/.test(r.list), 'it never claims the changes since that point cannot be rolled back (restoring that point does roll them back)');
   A.ok(r.list.indexOf('rw-health') < r.list.indexOf('mc-row'), 'the note sits above the restore points');
   A.eq((r.list.match(/data-act="restore"/g) || []).length, 2, 'the real restore points stay listed');
+
+  // what became of the files meanwhile, as sidecar/save-first.js does it: copied first by the file tools, never by a command, and not at all while
+  // restore points for file edits are switched off (then a file tool asks for none: test/save-first-held.test.js)
+  const KEPT = "Before the agent's file tools edited, replaced or deleted a file meanwhile, the earlier version was copied to kept-originals in its workspace, unless the agent wrote that version itself in the same job. Of each file the first copy and the newest five stay there. What a command changed was not copied.";
+  A.ok(r.list.indexOf(KEPT) >= 0, 'it says which files were copied first, and which were not');
+  for (const ok of [false, true]) {
+    r = await render({ enabled: false, snapshots, health: Object.assign({}, failing, { ok }) });
+    A.ok(/id="rw-health"/.test(r.list) && !/copied to kept-originals/.test(r.list) && /Restore points for file edits are off here, so nothing was copied first either\./.test(r.list), 'file edits without a net: no copy is claimed (' + (ok ? 'missed' : 'failing') + ')');
+  }
 
   // per ROOT: a project root that keeps failing while the agent workspace saves fine is still an alarm, about THAT root
   const app = '/work/app', appScope = 'c'.repeat(24);

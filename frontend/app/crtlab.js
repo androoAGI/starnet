@@ -334,3 +334,203 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => boot(40));
   else boot(40);
 })();
+
+// Local seeded station only. Compare dock buttons without saving anything to the user's layout.
+(function dockLab() {
+  if (!window.__STARNET_DEV__) return;
+  const params = new URLSearchParams(location.search);
+  const requested = params.get('docklab');
+  const rail = document.getElementById('bottombar');
+  if (!requested || !rail) return;
+  const presets = { steel: [9, 4, 16], glass: [9, 4, 16], round: [24, 8, 12], silver: [24, 8, 16], prism: [15, 8, 16], orbit: [24, 10, 14], alloy: [20, 8, 13], bridge: [16, 4, 13] };
+  const controls = [['radius', 'Corners', 5, 24], ['space', 'Spacing', 4, 12], ['icon', 'Icon size', 11, 16]];
+  const css = document.createElement('style');
+  css.textContent = `
+    #dock-lab {
+      position: fixed; z-index: 2147483000; top: 10vh; left: 50%; transform: translateX(-50%);
+      color: var(--ph-bright); font: 18px/1.15 'VT323',monospace; text-shadow: none;
+      background: var(--vx-lcd); border-radius: 16px; padding: 7px; box-shadow: var(--vx-seat-shadow), 0 0 0 2px #a6b1bc, 0 6px 30px #000b;
+      max-width: 96vw; width: max-content; max-height: 75vh; overflow: auto;
+      & summary { font-size: 17px; cursor: pointer; letter-spacing: 1px; padding: 2px 8px; }
+      & button {
+        font: inherit; color: var(--ph-bright); border: none; padding: 6px 12px; cursor: pointer;
+        background: var(--vx-cap); box-shadow: var(--vx-cap-shadow); border-radius: 8px;
+      }
+      & button:hover { background: var(--vx-cap-hot); }
+      & button[aria-pressed=true] { background: var(--vx-cap-on); color: var(--vx-ink-hot); }
+      & :focus-visible { outline: 2px solid var(--ph); }
+      & [role=group], & footer { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; padding: 5px; }
+      & label { display: grid; grid-template-columns: 85px 1fr 40px; padding: 5px 12px; gap: 14px; align-items: center; }
+      & input { min-width: 0; width: 100%; accent-color: var(--ph); }
+      & output { justify-self: end; }
+      @media (max-width: 1199px) { & [data-setting=space] { display: none; } }
+      & [role=group] { display: grid; grid-template-columns: repeat(6, 1fr); }
+      & [role=group] button:is([value=steel], [value=glass]) { grid-column: span 3; }
+      @media (max-width: 520px) {
+        & [role=group] button { grid-column: span 2; }
+      }
+      & [data-position] button { grid-column: span 3; }
+      @media (max-width: 860px), (max-width: 1000px) and (max-height: 500px) {
+        & [data-position] { display: none; }
+      }
+      & footer { justify-content: flex-end; }
+    }
+    @media (min-width: 861px) and (min-height: 501px), (min-width: 1001px) {
+      html body.vx:not(.hud-mode) #screen-game #bottombar[data-dock-side=center] {
+        grid-template-columns: minmax(0, 1fr) repeat(var(--dock-count), var(--dock-key)) minmax(0, 1fr);
+        & > #wr-bot { grid-column: 1; margin-inline: 3px 10px; }
+      }
+    }
+    html body.vx:not(.hud-mode) #screen-game #bottombar#bottombar[data-preview] > .bb-group[data-group] {
+      & > .bb-grp {
+        border-radius: var(--preview-radius) !important;
+        @media (min-width: 1200px) {
+          width: calc(100% - var(--preview-space));
+          margin-inline: calc(var(--preview-space) / 2);
+        }
+        & .bb-gi svg { width: var(--preview-icon); height: var(--preview-icon); }
+      }
+    }
+    html body.vx:not(.hud-mode) #screen-game #bottombar#bottombar {
+      &:is([data-preview=steel], [data-preview=glass]) > .bb-group[data-group] {
+        &[data-group=crew] > .bb-grp { border-radius: 20px var(--preview-radius) var(--preview-radius) 20px !important; }
+        &[data-group=apps] > .bb-grp { border-radius: var(--preview-radius) 20px 20px var(--preview-radius) !important; }
+      }
+      &:is([data-preview=round], [data-preview=orbit], [data-preview=bridge], [data-preview=alloy], [data-preview=silver], [data-preview=prism]) > .bb-group[data-group] {
+        &::before { content: none; }
+        &:not(.has-active, .open) > .bb-grp:not(:active) {
+          --key-face: var(--vx-keyg), linear-gradient(#535e6b, #2a3039 42%, #141820 49%, #090c10 84%, #202630);
+          --key-ink: #f0f6ff; text-shadow: 0 1px 2px #000;
+          box-shadow: inset 0 1px #ffffff5e, 0 0 0 1px #06070a,
+            0 1px 0 2px #cbd0d9, 0 -1px 0 2px #1f262c, 0 2px 1px 2px #0007;
+          & .bb-gi { filter: none; color: var(--vx-ink); border-radius: 50%; background: var(--vx-knob); box-shadow: 0 0 0 1px #040506; }
+        }
+      }
+      &[data-preview=glass] > .bb-group[data-group]:not(.has-active, .open) > .bb-grp:not(:active) {
+        --key-face: var(--vx-cap);
+        box-shadow: inset 0 1px #ffffffa6, inset 0 -1px #d9e6f47a, inset 0 -5px 7px -4px #000,
+          inset 0 0 0 1px #8a9bae4d, 0 0 0 1px #040608, 0 2px 3px #000;
+        & .bb-gi { color: #e4ecf7; filter: drop-shadow(0 1px 1px #000); }
+      }
+      &[data-preview=silver] > .bb-group[data-group] {
+        /* Round's smoked glass with a single silver edge. Keep the glyph bare even when selected. */
+        & > .bb-grp .bb-gi { background: none; box-shadow: none; color: inherit; }
+        &:not(.has-active, .open) > .bb-grp:not(:active) {
+          --key-face: var(--vx-keyg), linear-gradient(#ffffff21, #ffffff07 43%, transparent 45%),
+            linear-gradient(#53606f, #2c343e 43%, #111720 47%, #080c12 79%, #202a36);
+          box-shadow: inset 0 1px #ffffff91, inset 0 -1px #aebfcf52, 0 0 0 1px #07090d,
+            0 1px 0 1px #d6e0eacc, 0 2px 3px 1px #02060a9c;
+          & .bb-gi { color: #dce6f1; filter: drop-shadow(0 1px 1px #000); }
+          @media (hover: hover) {
+            &:hover { --key-face: var(--vx-cap-hot); }
+          }
+        }
+        &:is(.has-active, .open) > .bb-grp .bb-gi, & > .bb-grp:active .bb-gi {
+          background: none; color: inherit;
+        }
+      }
+      &[data-preview=orbit] > .bb-group[data-group] > .bb-grp {
+        background: linear-gradient(#404b58, #101820 47%, #060b10 54%, #232d37) !important;
+        box-shadow: inset 0 1px 0 #ffffff4d, inset 0 -1px #000, 0 0 0 2px #080c10, 0 2px 0 2px #ffffff96;
+        & .bb-gi {
+          color: #10151d; background: radial-gradient(circle at 38% 20%, white, #b3bfce 46%, #6b7480 75%, #c9d3de 92%);
+          box-shadow: 0 0 0 1px #050609, 0 1px 4px #000b;
+        }
+        @media (min-width: 1200px) {
+          padding-left: 24px !important;
+          & .bb-gi { position: absolute; left: 2px; width: 24px !important; height: 24px; }
+        }
+      }
+      &[data-preview=orbit] > .bb-group[data-group].has-active > .bb-grp {
+        color: var(--vx-core) !important; text-shadow: 0 0 6px var(--ph); box-shadow: 0 0 0 1px #000, inset 0 0 0 1px var(--ph), inset 0 0 13px rgba(var(--ph-rgb),.45);
+        & .bb-gi { background: var(--vx-cap-on); }
+      }
+      &[data-preview=alloy] > .bb-group[data-group]:not(.has-active) > .bb-grp:not(:active) {
+        --key-face: var(--vx-keyg), linear-gradient(#fff8, transparent 22%), var(--vx-grain-tube), linear-gradient(#e8edf3, #b6c1cc 44%, #828e9f 75%, #abb6c4);
+        --key-ink: var(--vx-ink2); text-shadow: 0 1px var(--vx-ink-hi);
+        box-shadow: inset 0 1px #fff, inset 0 -1px #fff9, inset 0 -4px 4px #090e1850, 0 0 0 1px #050608, 0 2px 2px 1px #0009;
+        & .bb-gi { background: var(--vx-lcd); color: #e9f1ff; box-shadow: 0 1px 0 #ffffffce; }
+      }
+      &[data-preview=prism] > .bb-group[data-group]:not(.has-active) > .bb-grp:not(:active) {
+        --key-face: var(--vx-cap);
+        box-shadow: inset 0 1px #ffffff91, inset 0 -1px #ffffff38, 0 0 0 1px #030405, 0 2px 2px 1px #040608ba;
+        & .bb-gi { background: transparent; color: #e7eff7; box-shadow: none; filter: drop-shadow(0 1px 1px #000); }
+      }
+      &[data-preview=bridge] > .bb-group[data-group] {
+        &::before {
+          content: ''; inset: -3px 0; border-radius: 0; clip-path: inset(-4px 0);
+          background: #05080c; box-shadow: 0 1px 1px #fffa, 0 -1px 1px #000;
+        }
+        &[data-group=crew]::before { border-radius: 30px 0 0 30px; }
+        &[data-group=apps]::before { border-radius: 0 30px 30px 0; }
+        &:not(.has-active) > .bb-grp:not(:active) {
+          --key-face: linear-gradient(#666f79, #313a43 35%, #1b2229 54%, #171d25 84%, #303945);
+          box-shadow: inset 0 1px #c2c7cd, inset 0 -1px #000, inset 0 -4px 6px #0008;
+          & .bb-gi { background: var(--vx-knob); box-shadow: 0 1px 0 #fff6, 0 0 0 1px #000; }
+        }
+      }
+      &[data-preview] > .bb-group[data-group] > .bb-grp:active { filter: brightness(.87); }
+      @media (hover:hover) {
+        &[data-preview] > .bb-group[data-group] > .bb-grp:hover { filter: brightness(1.18); }
+      }
+    }
+  `;
+  document.head.appendChild(css);
+  const panel = document.createElement('details');
+  panel.id = 'dock-lab';
+  panel.open = true;
+  panel.innerHTML = '<summary>DOCK STYLES</summary><div role="group" aria-label="Button finish"></div>' +
+    '<div data-position role="group" aria-label="Dock position"><button type="button" value="left">LEFT</button>' +
+    '<button type="button" value="center">CENTER</button></div>' +
+    '<details><summary>FINE TUNE</summary><div class="sliders"></div><footer><button type="button" data-reset>RESET</button>' +
+    '<button type="button" data-copy>COPY VALUES</button></footer></details>';
+  const copy = panel.querySelector('[data-copy]');
+  const buttons = panel.querySelector('[role=group]');
+  const positions = panel.querySelector('[data-position]');
+  function align(side) {
+    rail.dataset.dockSide = side;
+    for (const b of positions.children) b.setAttribute('aria-pressed', String(b.value === side));
+    copy.textContent = 'COPY VALUES';
+  }
+  for (const b of positions.children) b.onclick = () => align(b.value);
+  align(params.get('dockside') === 'center' ? 'center' : 'left');
+  const sliders = controls.map(([prop, label, min, max]) => {
+    const row = document.createElement('label');
+    row.dataset.setting = prop;
+    row.innerHTML = label + '<input type="range" min="' + min + '" max="' + max + '"><output></output>';
+    const input = row.querySelector('input');
+    function set(value) {
+      input.value = value;
+      row.querySelector('output').value = value + 'px';
+      rail.style.setProperty('--preview-' + prop, value + 'px');
+      copy.textContent = 'COPY VALUES';
+    }
+    input.oninput = () => set(input.value);
+    panel.querySelector('.sliders').appendChild(row);
+    return { input, set };
+  });
+  function choose(name) {
+    rail.dataset.preview = name;
+    for (const b of buttons.children) b.setAttribute('aria-pressed', String(b.value === name));
+    sliders.forEach((slider, i) => slider.set(presets[name][i]));
+  }
+  for (const name of Object.keys(presets)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.value = name;
+    b.textContent = (name === 'steel' || name === 'glass' ? '0.16 ' : '') + name.toUpperCase();
+    b.onclick = () => choose(name);
+    buttons.appendChild(b);
+  }
+  panel.querySelector('[data-reset]').onclick = () => choose(rail.dataset.preview);
+  const settings = () => [rail.dataset.preview, 'position=' + rail.dataset.dockSide, ...controls.map(([key], i) => key + '=' + sliders[i].input.value)].join(' ');
+  copy.onclick = () => {
+    const current = settings();
+    U.copyText(current).then(ok => {
+      if (current === settings()) copy.textContent = ok ? 'COPIED' : 'COPY FAILED';
+    });
+  };
+  panel.addEventListener('keydown', e => e.stopPropagation());
+  rail.closest('#screen-game').appendChild(panel);
+  choose(Object.hasOwn(presets, requested) ? requested : 'round');
+})();

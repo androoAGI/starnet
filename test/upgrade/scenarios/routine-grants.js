@@ -63,8 +63,18 @@ module.exports = {
     const sw = await st.call(st.API, 'POST', '/api/roster', { updatedAt: ++stamp, agents: rows('other/model', 'test/model') });
     f = await runNow(st, ctx.state.tidy);
     const ranOn = [...new Set(requestsFor(ctx.llm, 'TIDY').map(b => b.model))];
-    out.push({ id: 'granted-routine-runs-after-model-change', says: 'after the owner changes that agent\'s model, the granted routine still runs its terminal command',
-      ok: sw.status === 200 && !!findFile(ws, 'TIDY_RAN.txt'), detail: 'model change ' + sw.status + '; ran on ' + JSON.stringify(ranOn) + '; ' + why(f.events) });
+    /* Withheld on purpose since 0.15.4 (Andrew, 2026-12-05): the yes was for the model it named. What an update may never
+       do is take the terminal away in silence: the schedule's own row says so, and one yes at the desk gives it back. */
+    const ran = !!findFile(ws, 'TIDY_RAN.txt'), paused = (await cronRow(ctx.state.tidy) || {}).accessPaused || null;
+    const shown = !!paused && paused.kind === 'model' && (paused.missing || []).includes('workbench');
+    out.push({ id: 'granted-routine-runs-or-says-why-after-model-change', says: 'after the owner changes that agent\'s model, the granted routine still runs its terminal command, or the schedule says its access is paused',
+      ok: sw.status === 200 && (ran || shown), detail: 'model change ' + sw.status + '; ran=' + ran + ' on ' + JSON.stringify(ranOn) + '; accessPaused=' + JSON.stringify(paused) + '; ' + why(f.events) });
+    gone('TIDY_RAN.txt');
+    const again = await st.viaDesk('POST', '/api/cron/update', { id: ctx.state.tidy, patch: {}, keepGrants: true });
+    f = await runNow(st, ctx.state.tidy);
+    const left = (await cronRow(ctx.state.tidy) || {}).accessPaused || null;
+    out.push({ id: 'one-yes-gives-it-back', says: 'one yes at the desk gives the command back on the new model', ok: again.status === 200 && !!findFile(ws, 'TIDY_RAN.txt') && !left,
+      detail: 'the yes ' + again.status + '; accessPaused=' + JSON.stringify(left) + '; ' + why(f.events) });
     gone('TIDY_RAN.txt');
 
     let before = scriptRuns();

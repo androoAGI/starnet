@@ -134,7 +134,7 @@ const VoiceLive = (() => {
     panel.hidden = true;
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'false');
-    panel.setAttribute('aria-label', 'Starnet local live voice');
+    panel.setAttribute('aria-label', 'StarNet local live voice');
     panel.innerHTML = [
       '<header class="lv-head">',
         '<span class="lv-brand">LOCAL LIVE</span>',
@@ -288,7 +288,7 @@ const VoiceLive = (() => {
   }
 
   // the name the rail shows (Workstreams.titleOf): only the General home is "General" — an untitled other session is a
-  // "New session", so the voice model never hears two Generals or a run "in General" the rail calls something else
+  // "New chat", so the voice model never hears two Generals or a run "in General" the rail calls something else
   const sessionName = ws => (typeof Workstreams !== 'undefined' && Workstreams.titleOf) ? Workstreams.titleOf(ws) : ((ws && ws.title) || 'General');
   function statusSnapshot() {
     if (typeof Workstreams === 'undefined' || typeof Channels === 'undefined') return { active: null, workstreams: [] };
@@ -334,7 +334,7 @@ const VoiceLive = (() => {
     // the panel reports the session the CALL is bound to — not whatever the Commander is browsing, which
     // would misreport whose work the strip is showing the moment they click around mid-call.
     const ws = boundSession() || Workstreams.active();
-    if (!ws) { el.textContent = 'No active workstream.'; return; }
+    if (!ws) { el.textContent = 'No chat is open.'; return; }
     const busy = Channels.isBusy(ws.id), pending = Channels.pendingOf(ws.id);
     el.textContent = (pending ? 'APPROVAL NEEDED · ' : busy ? 'WORKING · ' : 'READY · ') + (ws.title || 'GENERAL');
     el.title = pending ? `${pending.tool || 'Action'} needs approval${pending.argsSummary ? `: ${String(pending.argsSummary).replace(/\s+/g, ' ').trim().slice(0, 120)}` : ''}` : (Channels.statusOf(ws.id) || ws.title || 'Ready');
@@ -406,7 +406,7 @@ const VoiceLive = (() => {
       if (data.error && (data.asr === 'error' || data.tts === 'error')) setError(`Local speech model failed: ${data.error}`);
       return data;
     } catch (_) {
-      if ($('lv-model')) $('lv-model').textContent = 'LOCAL MODELS: SIDECAR OFFLINE';
+      if ($('lv-model')) $('lv-model').textContent = 'LOCAL MODELS: STATION NOT ANSWERING';
       return null;
     }
   }
@@ -472,7 +472,7 @@ const VoiceLive = (() => {
       .filter(row => !row.querySelector('.consent-confirm'))
       .reduce((all, row) => all.concat(Array.from(row.querySelectorAll('button'))), []);
     const buttons = asks.length ? asks : Array.from(document.querySelectorAll('#chat-log .choice-row button.choice'));
-    return buttons.filter(b => !b.disabled);
+    return buttons.filter(b => !b.disabled && !(b.closest && b.closest('.kept')));   // the button an older failed reply keeps is no answer to anything said now
   }
   function chipLabel(b) {
     // strip the leading glyph (▤, ◈, …) chips carry — nobody SAYS the icon
@@ -568,11 +568,9 @@ const VoiceLive = (() => {
   // An ask after outside content (pending.outsideContent) approves that one call whatever the answer, like ONCE_ONLY
   // below: chat.js's card offers no Always for it either.
   const approvalSubmissions = new Set();
-  // asks the station grants one call at a time whatever grade arrives (no Always key: the leash, the login window; the
-  // plugin install; a command): a spoken "always allow" approves this one call and says so (app-shell-ui-02/03)
+  // once-only asks: spoken "always allow" submits once and says so (app-shell-ui-02/03)
   const ONCE_ONLY = new Set(['station.power', 'browser.login', 'browser.login.done', 'plugin.submit']);
-  // which ask a spoken line is about, in the card's own words (Chat.consentPhrase): who asks (the worker, else the lead) and
-  // what for, without the card's fine print. what = '' when there is no phrase, and the line keeps its plain form
+  // spoken summary from Chat.consentPhrase (asker + action, no fine print)
   function askParts(pending, ws) {
     const what = typeof Chat !== 'undefined' && Chat.consentPhrase
       ? String(Chat.consentPhrase(pending) || '').split(' — ')[0].replace(/\s*\([^()]*\)?\s*$/, '').trim().slice(0, 140) : '';
@@ -585,9 +583,11 @@ const VoiceLive = (() => {
     const pending = ws && Channels.pendingOf(ws.id);
     if (!pending || pending.tool === 'brief.ask') return false;
     let decision = '';
-    if (/^(?:approve|approve once|yes[, ]+approve|allow it|go ahead)$/.test(lower)) decision = 'once';
-    else if (/^(?:always allow|approve always|always approve)$/.test(lower)) decision = 'always';
-    else if (/^(?:deny|deny it|do not allow|don't allow|reject)$/.test(lower)) decision = 'deny';
+    const lead = lower.replace(/^(?:(?:yes|yeah|yep|sure|okay|ok|alright|please)[,\s]+)+/, '').trim();
+    const negLead = lower.replace(/^(?:(?:no|nope|nah|please)[,\s]+)+/, '').trim();
+    if (/^(?:(?:do not|don'?t)\s+(?:allow|approve|run)|deny|reject)(?: it| that| this)?$/.test(negLead)) decision = 'deny';
+    else if (/^(?:always allow|approve always|always approve)(?: it| that| this)?$/.test(lead)) decision = 'always';
+    else if (/^(?:(?:approve|allow)(?: once| it| that| this)?|go ahead(?: and (?:do|run) (?:it|that))?)$/.test(lead)) decision = 'once';
     if (!decision) return false;
     const onceOnly = decision === 'always' && (ONCE_ONLY.has(pending.tool) || pending.outsideContent === true || (typeof Chat !== 'undefined' && !!Chat.isCommandAsk && Chat.isCommandAsk(pending)));
     if (onceOnly) decision = 'once';
@@ -685,16 +685,17 @@ const VoiceLive = (() => {
     setState('thinking');
     refreshTask();
     const lower = value.toLowerCase().replace(/[.!?]+$/, '').trim();
-    if (/^(?:end|stop|exit|leave)(?: the)? (?:voice(?: mode| chat)?|call)$/.test(lower)) { end(); return true; }
-    if (/^(?:pause|mute)(?: the| my)? (?:mic|microphone)$/.test(lower)) { togglePause(); return true; }
+    const polite = lower.replace(/^(?:(?:ok(?:ay)?|hey|please)[,\s]+)+/, '').trim();
+    if (/^(?:end|stop|exit|leave)(?: the)? (?:voice(?: mode| chat)?|call)$/.test(polite)) { end(); return true; }
+    if (/^(?:pause|mute)(?: the| my)? (?:mic|microphone)$/.test(polite)) { togglePause(); return true; }
     if (approvalCommand(lower)) return true;   // the blocking wait answers first
     if (chipCommand(lower)) return true;       // then a visible chip row — spoken pick clicks the real button
     if (agentCommand(value, lower)) return true;
-    if (/^(?:what(?:'s| is) (?:the )?status|status update|task status|what are (?:my )?agents doing|how(?:'s| is) (?:it|the task) going)$/.test(lower)) {
+    if (/^(?:what(?:'s| is) (?:the )?status|status update|task status|what are (?:my )?agents doing|how(?:'s| is) (?:it|the task) going)$/.test(polite)) {
       speakLocal(answerStatusQuestion());
       return true;
     }
-    if (/^(?:stop (?:speaking|talking|reading)|quiet|be quiet|mute (?:your )?voice)$/.test(lower)) {
+    if (/^(?:stop (?:speaking|talking|reading)|quiet|be quiet|mute (?:your )?voice)$/.test(polite)) {
       // what is speaking stops; a reply still thinking speaks when it arrives (the task is still running)
       if (typeof Voice !== 'undefined' && Voice.stopSpeaking) Voice.stopSpeaking('audible', 'user_stop');
       caption('agent', typeof Chat !== 'undefined' && Chat.isBusy && Chat.isBusy()
@@ -723,10 +724,11 @@ const VoiceLive = (() => {
       return true;
     }
     if (typeof Chat === 'undefined' || !Chat.sendOrQueue) {
-      setError('The signed-in Starnet agent is not ready yet.');
+      setError('The signed-in StarNet agent is not ready yet.');
       return true;
     }
     const result = Chat.sendOrQueue(value);
+    if (result && result.state === 'answerTooLong') { setError(result.error); return true; }
     // a turn that STARTS a run replaces what the agent was about to say; a queued or answered turn leaves it alone
     if (result && result.state === 'started') prior.forEach(reply => Voice.cancelReply(reply, 'superseded'));
     caption('agent', result && result.state === 'queued' ? 'Queued behind the current task.' : 'Working on it.');
@@ -865,7 +867,7 @@ const VoiceLive = (() => {
       || /\b(?:and|but|or|so|because|then|like|well|actually|basically|uh|um|hmm|i|i'm|we|to|the|a|an|my|your|that|which|if|when|while|with|for|of)\s*[.!?]?$/.test(partial);
     if (wait === 0) {
       if (continues) return 1800;
-      if (/^(yes|no|okay|thanks|stop|cancel)[.!?]?$/.test(partial)) return 650;
+      if (/^(?:yes|no|yeah|nope|sure|okay|ok|thanks|stop|cancel|approve|deny|allow it|go ahead|always allow|reject|stop speaking|pause mic|mute mic|use your judgment)[.!?]?$/.test(partial)) return 650;
       return /[.!?]$/.test(partial) && partial.split(/\s+/).length >= 3 ? 800 : 1200;
     }
     if (continues) wait = Math.min(3600, wait + 600);
@@ -972,10 +974,19 @@ const VoiceLive = (() => {
 
   function processFrame(event) {
     if (!active) return;
-    const frame = new Float32Array(event.inputBuffer.getChannelData(0));
-    let energy = 0;
-    for (let i = 0; i < frame.length; i++) energy += frame[i] * frame[i];
+    const raw = (event && ArrayBuffer.isView(event)) ? event : event.inputBuffer.getChannelData(0);
+    const frame = new Float32Array(raw);
+    let energy = 0, peak = 0, zc = 0;
+    for (let i = 0; i < frame.length; i++) {
+      const s = frame[i];
+      energy += s * s;
+      const a = s < 0 ? -s : s;
+      if (a > peak) peak = a;
+      if (i > 0 && ((frame[i - 1] >= 0 && s < 0) || (frame[i - 1] < 0 && s >= 0))) zc++;
+    }
     const rms = Math.sqrt(energy / frame.length);
+    const crest = rms > 1e-6 ? peak / rms : 0;
+    const zcr = frame.length > 1 ? zc / (frame.length - 1) : 0;
     const agentTalking = typeof Voice !== 'undefined' && Voice.isSpeaking && Voice.isSpeaking();
     // ONE CLOCK for the strip. The mic frame is what scrolls it — always, even while the agent holds the
     // turn — so the meter keeps a single steady rate instead of speeding up when a second source (the
@@ -1002,7 +1013,10 @@ const VoiceLive = (() => {
     const replyPending = typeof Voice !== 'undefined' && Voice.isReplyPending && Voice.isReplyPending();
     const outputActive = agentTalking || replyPending;
     const threshold = Math.max(0.008, noiseFloor + (outputActive ? 0.025 : 0.006));
-    const voiced = rms > threshold;
+    // Reject sharp high-frequency mechanical transients (keyboard clacks, mic pops) during playback barge-in
+    // without disturbing voiced speech or sustained-energy measurements.
+    const impulsiveClick = outputActive && crest > 8.5 && zcr > 0.35;
+    const voiced = rms > threshold && !impulsiveClick;
     if (!recording) {
       if (!voiced) noiseFloor = noiseFloor * 0.995 + rms * 0.005;
       keepPreRoll(frame, frameMs);
@@ -1091,13 +1105,33 @@ const VoiceLive = (() => {
     catch (error) { if (!owns()) { releaseInput(acquired, openedContext); return false; } throw error; }
     if (!owns()) { releaseInput(acquired, openedContext); return false; }
     source = openedContext.createMediaStreamSource(acquired);
-    processor = openedContext.createScriptProcessor(2048, 1, 1);
     sink = openedContext.createGain();
     sink.gain.value = 0;
-    processor.onaudioprocess = processFrame;
-    source.connect(processor);
-    processor.connect(sink);
-    sink.connect(openedContext.destination);
+    // Prefer off-main-thread AudioWorkletNode capture when available; fall back seamlessly to
+    // ScriptProcessorNode in embedded WebViews or test harnesses without AudioWorklet support.
+    let wiredWorklet = false;
+    if (openedContext.audioWorklet && typeof AudioWorkletNode === 'function') {
+      try {
+        await openedContext.audioWorklet.addModule('app/voice-worklet.js');
+        if (!owns()) { releaseInput(acquired, openedContext); return false; }
+        const worklet = new AudioWorkletNode(openedContext, 'starnet-pcm-capture');
+        worklet.port.onmessage = event => {
+          if (owns() && event && ArrayBuffer.isView(event.data)) processFrame(event.data);
+        };
+        processor = worklet;
+        source.connect(processor);
+        processor.connect(sink);
+        sink.connect(openedContext.destination);
+        wiredWorklet = true;
+      } catch (_) { wiredWorklet = false; }
+    }
+    if (!wiredWorklet) {
+      processor = openedContext.createScriptProcessor(2048, 1, 1);
+      processor.onaudioprocess = processFrame;
+      source.connect(processor);
+      processor.connect(sink);
+      sink.connect(openedContext.destination);
+    }
     calibratedUntil = performance.now() + 700;
     return true;
   }
@@ -1110,6 +1144,7 @@ const VoiceLive = (() => {
     if (finalAbort) { finalAbort.abort(); finalAbort = null; }
     partialPending = false; transcriptionPending = false; finalTurn = null; queuedAudio = [];
     utteranceSeq++; speechFrames = 0; silenceMs = 0;
+    try { if (processor && processor.port) processor.port.onmessage = null; } catch (_) {}
     try { if (processor) processor.disconnect(); } catch (_) {}
     try { if (source) source.disconnect(); } catch (_) {}
     try { if (sink) sink.disconnect(); } catch (_) {}
@@ -1284,7 +1319,7 @@ const VoiceLive = (() => {
     button.setAttribute('aria-label', on ? 'Stop Local Live hands-free voice' : 'Start Local Live hands-free voice');
     button.title = on
       ? 'Stop Local Live hands-free voice'
-      : 'Local Live hands-free voice — local speech with your active Starnet agent';
+      : 'Local Live hands-free voice — local speech with your active StarNet agent';
   }
 
   async function start(retry) {

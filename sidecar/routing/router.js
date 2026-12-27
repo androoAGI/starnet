@@ -9,6 +9,7 @@
    the caller fall back to its own resolution, so real work never stalls. */
 'use strict';
 const Pipeline = require('../../frontend/app/pipeline.js');
+const { homeSeat } = require('../../frontend/app/worldmodel.js');
 const { makeStationStore } = require('../station-store.js');
 const { healPlan } = require('./planlines.js');
 const { fullOffice } = require('../capability/office.js');
@@ -265,6 +266,11 @@ function makeRouter(o) {
      not know (a stale id after a floor edit) falls back to the entry dock rather than to nothing. */
   function dockOf(agentId, dockId) {
     const p = capabilityPlan();
+    // A scheduled workflow has no default desk fallback. An earlier version
+    // may have been undone, archived, or reassigned since the schedule was set.
+    if (/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId) && (!activePlan() ||
+        Pipeline.agentOfDock(p,dockId)!==agentId || Pipeline.lineOfDock(p,dockId)!==dockId.slice(0,27)))
+      throw savedFailure('workflow-changed', true);
     return p ? Pipeline.dockOf(p, agentId, dockId) : null;
   }
   function entryDockOf(agentId) { const p = activePlan(); return p ? Pipeline.entryDockOf(p, agentId) : null; }
@@ -350,6 +356,8 @@ function makeRouter(o) {
     // or not (a broken belt graph must not widen an agent's reach; see the setPlan note).
     const p = capabilityPlan();
     if (!agentId) return null;
+    if (/^wf_[a-f0-9]{24}_d[a-f0-9]{1,8}$/.test(dockId) && (!p || Pipeline.agentOfDock(p,dockId)!==agentId))
+      return roomStation(agentId, dockId, []);
     if (!savedProjection && savedStation && !stationStore.hasStation()) return savedStationFor(agentId, dockId, p);
     if (!p) return null;
     // a bay isolates its agent whether or not a belt is hooked to it: `bays` = belt-hooked dispatch targets,
@@ -360,7 +368,10 @@ function makeRouter(o) {
        rooms. A deskful agent still gets its desk room on every hop: the floor computes each dock record's
        `objects` through worldmodel.bayObjects(agentId, dockId), which prefers the desk room (remote-bay
        ruling). The first matching record is only the fallback for a plan that predates the dock key. */
-    const bay = planBayOf(p, agentId, dockId);
+    // Personal work can have a chosen workstation. Never change the entry
+    // dock, stage brief or permissions of a job addressed to a specific bay.
+    const home = !dockId && homeSeat(getStation()?.props, agentId);
+    const bay = planBayOf(p, agentId, home?.t === 'bay' ? home.id : dockId);
     if (!bay) return null;
     const authoritative = !savedProjection && stationStore.hasStation() ? stationStore.bayObjects(agentId, bay.propId) : null;
     const objs = Array.isArray(authoritative) ? authoritative : (Array.isArray(bay.objects) ? bay.objects : []);
@@ -371,7 +382,7 @@ function makeRouter(o) {
     if (!p) return null;
     const want = dockOf(agentId, dockId);
     return (want && ((p.bays || []).find(b => b.propId === want && b.agentId === agentId) || (p.dockBays || []).find(b => b.propId === want && b.agentId === agentId)))
-      || (p.bays || []).find(b => b.agentId === agentId) || (p.dockBays || []).find(b => b.agentId === agentId) || null;
+      || (p.bays || []).find(b => b.agentId === agentId) || (p.dockBays || []).find(b => !b.workflow && b.agentId === agentId) || null;
   }
   /* A PLAN MAY NARROW A GRANT, NEVER WIDEN IT (2026-10-21). The saved floor and the posted plan each bound a bay's room:
      - the saved floor crews the agent: the room of the run's dock when that dock is one of its saved bays (else its first
@@ -390,7 +401,8 @@ function makeRouter(o) {
     const bays = st ? st.props().filter(b => b && b.t === 'bay' && b.agentId === agentId).map(b => String(b.id)) : [];
     if (bays.length) {
       const planDock = p ? dockOf(agentId, dockId) : null;
-      const dock = [dockId, planDock].map(d => (d == null ? '' : String(d))).find(d => d && bays.indexOf(d) >= 0) || bays[0];
+      const home = !dockId && st.homeWorkstation?.(agentId);
+      const dock = [dockId, home?.t === 'bay' ? home.id : null, planDock].map(d => (d == null ? '' : String(d))).find(d => d && bays.indexOf(d) >= 0) || bays[0];
       const saved = st.bayObjects(agentId, dock);
       const objs = Array.isArray(saved) ? saved : [];
       const listed = planBayOf(p, agentId, dock);
@@ -461,7 +473,7 @@ function makeRouter(o) {
     // and prompt text may not move the dispatch hash (a brief edit was re-posting the plan and wiping splitter
     // balance — see the pipeline.js note). `bays` stays as a fallback so a plan persisted by an older compile,
     // which carried the brief on both lists, still answers. dockBays ⊇ bays, so nothing is lost.
-    const bay = (p.dockBays || []).find(b => b.agentId === agentId) || (p.bays || []).find(b => b.agentId === agentId);
+    const bay = (p.dockBays || []).find(b => !b.workflow && b.agentId === agentId) || (p.bays || []).find(b => b.agentId === agentId);
     const b = bay && typeof bay.brief === 'string' ? bay.brief.trim() : '';
     return b ? b.slice(0, 2000) : null;
   }

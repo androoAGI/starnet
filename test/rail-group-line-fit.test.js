@@ -6,6 +6,7 @@
    cut mid-word, and a wider rail brings the second name back; (3) the compact names line is not shrunken text. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -78,7 +79,7 @@ A.ok(/ResizeObserver/.test(lines) && /fitRailAgentLine\(/.test(lines), 'a rail w
 
 /* ---- (1)(3) the layout: the names own their whole first line; the time sits on the title's line ---- */
 const rulesOf = file => {
-  const css = read(file).replace(/\/\*[\s\S]*?\*\//g, '');
+  const css = (file === 'frontend/css/app.css' ? readAppCss() : read(file)).replace(/\/\*[\s\S]*?\*\//g, '');
   return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sels: m[1].split(/,(?![^()]*\))/).map(s => s.trim().replace(/\s+/g, ' ')), body: m[2] }));
 };
 const decl = (rules, sel, prop) => {

@@ -66,17 +66,8 @@ export const STEP_DEFS = [
   { id: 'title',          label: 'CREATE YOUR OVERSEER screen reached', budgetMs: 30000 },
   { id: 'connect',        label: 'name + key + model entered',          budgetMs: 30000 },
   { id: 'create-agent',   label: 'WAKE OVERSEER accepted',              budgetMs: 30000 },
-  { id: 'awakening',      label: 'in-game floor + awakening began',     budgetMs: 90000 },
-  // first-directive's budget must cover the WHOLE remaining awakening cinematic, not just a control
-  // appearing. The awakening (onboarding.js) is a deliberate, minutes-long "witnessed birth" — its own
-  // comments call it "the first three minutes" — that types ignite → flood → first-contact → mandate →
-  // the stakes line → the pain PROMPT before the first selectable option chip (.fnv-opts button) ever
-  // renders. MEASURED live (2026-07-08, loaded multi-agent host): the focused dialogue panel opens
-  // ~83s after WAKE and the first chip lands ~93s after WAKE (~102s of wall clock into the run). The
-  // original 60000 was an un-measured estimate this cinematic always overran under load — the fresh-user
-  // path never actually stalls (the ceremony is fine; there are zero console errors/exceptions), the
-  // BUDGET was simply too tight. 180s gives honest headroom on a slow/loaded box while the real gate —
-  // the 10-minute TOTAL (overTotal, checked before every step) — still catches a genuinely hung birth.
+  { id: 'awakening',      label: 'Hold to awaken accepted',             budgetMs: 90000 },
+  // Keep headroom for the full arrival and the first question on a loaded machine.
   { id: 'first-directive',label: 'first directive interaction reached', budgetMs: 180000, boundary: true },
   { id: 'first-deliverable', label: 'first visible deliverable',        budgetMs: 240000, liveOnly: true }
 ];
@@ -137,6 +128,17 @@ export function isolatedOsDataEnv(root, pathMod = path) {
 // that gate is armed; otherwise a synthetic key could skip or answer unrelated UI.
 export function ceremonyAdvanceKey(readGateArmed) {
   return readGateArmed === true ? ' ' : '';
+}
+
+// Evaluated in the browser. Use the button's actual hit point even under text zoom.
+export function arrivalHoldPoint(doc) {
+  if (!doc.querySelector('#screen-game.active')) return null;
+  const b = doc.querySelector('.arrival-controls button.arrival-hold');
+  if (!b || b.hidden || b.disabled || !/hold to awaken/i.test(b.textContent)) return null;
+  if (!b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return null;
+  const r = b.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  return b.contains(doc.elementFromPoint(x, y)) ? { x, y } : null;
 }
 
 export function startUiOnlyOpenRouter(model) {
@@ -414,7 +416,7 @@ if (INVOKED_DIRECTLY) (async () => {
     // a live run needs it to complete the first directive without a manual approval; keep it off for
     // ui-only (we stop before any tool run) and on for live (so the first deliverable isn't blocked).
     if (MODE === 'live') env.SKYNET_FULL_ACCESS = '1'; else { delete env.SKYNET_FULL_ACCESS; delete env.STARNET_FULL_ACCESS; }
-    return spawn(process.execPath, [SIDECAR], { cwd: REPO, env, stdio: 'ignore' });
+    return spawn(process.execPath, MODE === 'live' ? [SIDECAR] : ['--require', path.join(REPO, 'scripts', 'lib', 'loopback-only.cjs'), SIDECAR], { cwd: REPO, env, stdio: 'ignore' });
   }
 
   let sidecar = null, chromeProc = null, cdp = null, uiOnlyProvider = null;
@@ -544,20 +546,14 @@ if (INVOKED_DIRECTLY) (async () => {
     if (!s || !s.classList.contains('active')) return false;
     return !!(document.getElementById('in-name') && document.getElementById('in-key') && document.getElementById('in-model') && document.getElementById('btn-wake'));
   } catch (e) { return false; } })()`;
-  const gameActive = `(() => { try { const g = document.getElementById('screen-game'); return !!(g && g.classList.contains('active')); } catch (e) { return false; } })()`;
-  // the awakening runs in the DIALOGUE panel (.fnv-dialogue inside #chat-panel); a live line or an
-  // options list means the ceremony is interactive (client-scripted — no LLM needed to reach here).
-  const awakeningLive = `(() => { try {
-    const g = document.getElementById('screen-game'); if (!g || !g.classList.contains('active')) return false;
-    const dlg = document.querySelector('#chat-panel .fnv-dialogue');
-    if (dlg) return true;
-    // fallback: before the focused panel opens, the awakening's monologue mirrors into COMMS as .cmsg
-    // rows (the live class — the old '#chat-log .msg' selector was stale and never matched, so this
-    // fallback silently no-op'd; verified live 2026-07-08 that #chat-log children are '.cmsg agent').
-    return !!document.querySelector('.fnv-dialogue, .say-bubble, #chat-log .cmsg');
-  } catch (e) { return false; } })()`;
+  const holdTarget = `(${arrivalHoldPoint})(document)`;
+  const holdAccepted = `(() => {
+    const b = document.querySelector('.arrival-controls button.arrival-hold');
+    return !!document.querySelector('#screen-game.active') && !!b && (b.hidden || !b.getClientRects().length);
+  })()`;
   // an interactive directive point: the dialogue exposes clickable option chips OR a custom input.
   const directiveInteractive = `(() => { try {
+    if (document.querySelector('.arrival-controls')) return false;
     const opts = document.querySelectorAll('#chat-panel .fnv-opts button, #chat-panel .fnv-custom-in, .fnv-opts button');
     return opts.length > 0;
   } catch (e) { return false; } })()`;
@@ -724,18 +720,31 @@ if (INVOKED_DIRECTLY) (async () => {
     acct.endStep();
     log('create-agent ok — WAKE accepted, left the connect screen');
 
-    // STEP awakening (the in-game floor is active + the awakening ceremony begins) ----------------
+    // STEP awakening: hold the visible control through the real pointer-capture path.
     acct.startStep('awakening');
-    const inGame = await waitFor(gameActive, STEP_DEFS[4].budgetMs * STEP_SCALE);
-    if (inGame.ok) { await waitFor(awakeningLive, Math.min(30000, STEP_DEFS[4].budgetMs) * STEP_SCALE); }
+    const ready = await waitFor(holdTarget, STEP_DEFS[4].budgetMs * STEP_SCALE);
     await shoot('awakening');
-    if (!inGame.ok) {
+    const point = ready.ok && await evalJS(cdp, holdTarget).catch(() => null);
+    if (!point) {
       const screen = await evalJS(cdp, activeScreen).catch(() => '?');
-      await fail('awakening', STEP_DEFS[4].label, 'never reached the in-game floor after WAKE (active screen=' + screen + ') — ' + inGame.reason);
+      await fail('awakening', STEP_DEFS[4].label, 'Hold to awaken is not clickable (active screen=' + screen + ') — ' + (ready.reason || 'control moved or disappeared'));
+      throw new Error('awakening-failed');
+    }
+    const mouse = { ...point, button: 'left', clickCount: 1 };
+    let held;
+    await cdp.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed', buttons: 1 });
+    try {
+      await sleep(1500);
+      held = await waitFor(holdAccepted, 6000, 100);
+    } finally {
+      await cdp.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased', buttons: 0 });
+    }
+    if (!held.ok) {
+      await fail('awakening', STEP_DEFS[4].label, 'Hold to awaken did not complete — ' + held.reason);
       throw new Error('awakening-failed');
     }
     acct.endStep();
-    log('awakening ok — on the floor, ceremony live');
+    log('awakening ok — held through activation, waiting for the interview');
 
     // STEP first-directive (the awakening/tutorial exposes an interactive directive point) ---------
     // In UI-only this is the BOUNDARY: the ceremony chips are reachable without an LLM; the FIRST real

@@ -28,7 +28,7 @@ function fakeEl(tag) {
   const cls = new Set();
   const e = {
     tagName: String(tag).toUpperCase(), children: [], parentElement: null, listeners: {}, attrs: {},
-    value: '', textContent: '', title: '', placeholder: '', maxLength: -1, spellcheck: true, style: {}, onclick: null,
+    value: '', textContent: '', title: '', placeholder: '', maxLength: -1, spellcheck: true, style: {}, dataset: {}, onclick: null,
     classList: {
       toggle(c, on) { if (on === undefined ? !cls.has(c) : on) cls.add(c); else cls.delete(c); },
       contains: c => cls.has(c), add: c => cls.add(c), remove: c => cls.delete(c)
@@ -45,7 +45,7 @@ function fakeEl(tag) {
     setAttribute(k, v) { this.attrs[k] = v; },
     addEventListener(t, f) { (this.listeners[t] = this.listeners[t] || []).push(f); },
     fire(t) { (this.listeners[t] || []).forEach(f => f({ target: e })); },
-    focus() {}, setSelectionRange() {}, querySelector() { return null; }
+    dispatchEvent(ev) { this.fire(ev.type); }, focus() {}, setSelectionRange() {}, querySelector() { return null; }
   };
   return e;
 }
@@ -56,13 +56,14 @@ const type = (ta, s) => { ta.value = ta.maxLength >= 0 ? s.slice(0, ta.maxLength
 
 // ---- the dossier editors (stationui.js), run for real ----
 const SUI = read('frontend/app/stationui.js');
-const edSrc = slice(SUI, '  const cdTextMax = ', '\n  // QUEST LOG');
-const saved = [];
+// with the words being typed (typing, typed, holdTyping), which the editors hand over to
+const edSrc = slice(SUI, '  const typing = {};', '  function requestCloseTerm(') + slice(SUI, '  const cdTextMax = ', '\n  // QUEST LOG');
+const saved = [], said = [];
 const ctx = {
   Dossier,
   mkEl: (tag, cls, html) => { const e = fakeEl(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; },
   CDS: () => ({ upsert: (dim, b) => saved.push({ dim, b }) }),
-  sfx() {}, rerender() {}
+  sfx() {}, rerender() {}, notify: t => said.push(t), Event: function (t) { this.type = t; }
 };
 const { cdEdit, cdAddRow } = vm.runInNewContext(edSrc + '\n({ cdEdit, cdAddRow });', ctx);
 const MAX = Dossier.TEXT_CHARS;
@@ -88,6 +89,8 @@ A.ok(addCount.classList.contains('warn'), '…in the warning colour, so the stop
 // a starter chip fills the editor programmatically (no input event) — the count still follows
 const chip = findCls(row, 'cd-starter');
 chip.onclick();
+A.ok(addTa.value === 'x'.repeat(MAX) && /This detail is full/.test(said.join()), 'a starter never takes the place of typed words: a full field says it is full');
+type(addTa, ''); chip.onclick();
 A.eq(addCount.textContent, addTa.value.length + ' / 280 chars', 'a starter chip refreshes the count');
 A.ok(!addCount.classList.contains('warn'), 'and clears the warning');
 // opening the add editor from an empty dimension’s inline chip (pre-filled) counts the starter immediately
@@ -141,5 +144,37 @@ for (const id of ['mkt-r-tag', 'mkt-f-tag', 'mkt-b-tag']) {
   A.ok(count.classList.contains('over'), id + ': in the warning colour');
 }
 A.ok(/\.mkt-name-count\.over \{ ?color: ?var\(--warn/.test(read('frontend/css/marketplace.css')), 'the tagline count reuses the existing over → warn colour');
+
+/* ---- one plain name each (AGY-25 and the names list, 2026-12-24): what these windows SAY, never what the code calls it. Only
+   words a person reads count: text, and a title / placeholder / aria-label / data-tip. Ids, routes, events and comments stay ---- */
+{
+  const said = file => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../frontend/app', file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+    return (src.match(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g) || [])
+      .map(s => s.slice(1, -1).replace(/<[^>]*>?/g, t => (t.match(/(?:title|placeholder|aria-label|data-tip)="[^"]*/g) || []).map(a => a.replace(/^[^"]*"/, ' ')).join(' ')))
+      .filter(s => /[A-Za-z] [A-Za-z]|^[A-Z]{3}/.test(s) && !/^[a-z-]+="|^[.#[]/.test(s));
+  };
+  const rules = {
+    'windows/routines.js': /\broutines?\b|toolset|\bMCP\b|\btick\b|sidecar|quarantin/i,
+    'windows/loops.js': /\bloops?\b|acknowledg|sidecar/i,
+    'marketplace.js': /\broutines?\b|sidecar/i,
+    'deskscreen.js': /\broutines?\b|\biteration\b|\(http/i,
+    'datareset.js': /\broutines?\b|SKYNET/,
+    'updates.js': /update center|\bHTTP\b|sidecar/i,
+    'tutorial.js': /\broutines?\b|toolset|sidecar/i,
+    'windows/connectors.js': /sidecar|\(HTTP|toolset/i
+  };
+  for (const [file, bad] of Object.entries(rules)) A.eq(said(file).filter(s => bad.test(s)).map(s => s.slice(0, 90)), [], file + ' speaks in one plain name each');
+  const page = require('fs').readFileSync(require('path').join(__dirname, '../frontend/index.html'), 'utf8'), note = /id="byok-note"[^>]*>([\s\S]*?)<\/p>/.exec(page);
+  A.ok(note && !/sidecar|127\.0\.0\.1|Jina|DuckDuckGo|shipped|STARNET/.test(note[1]) && /only to the provider you choose/.test(note[1]), 'the key note on the first screen says where the key goes, in plain words');
+  // the clock line under SCHEDULING IS ON
+  const routines = require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/windows/routines.js'), 'utf8');
+  const at = routines.indexOf('function tickHealthLine('), line = new Function('fmtRel', 'esc', routines.slice(at, routines.indexOf('\n    }', at) + 6) + ';return tickHealthLine;')(() => 'now', s => s);
+  A.eq(line({ enabled: true, health: { healthy: true, lastSuccessAt: 1 } }).replace(/<[^>]*>/g, '').trim(), 'Last looked for due work just now', 'the clock says when it last looked');
+  A.ok(/failed: no room\. If this stays, restart StarNet\./.test(line({ enabled: true, health: { lastTickError: 'no room' } })), '…and what to do when it cannot');
+  // AGY-21: the switches under Access & options are the station's own
+  A.eq((routines.match(/class="set-row rt-term"/g) || []).length, 6, 'the five options of a new schedule and the list of other schedules are switches, never the computer’s checkboxes');
+  A.ok(!/<input type="checkbox"[^>]*style=/.test(routines), '…with no paint of their own');
+}
 
 A.report('visible-text-caps.test');

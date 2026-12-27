@@ -30,9 +30,9 @@ ctx.render(host, [
 const html = host.innerHTML;
 const first = html.slice(0, html.indexOf('data-agent-skill="old"'));
 A.ok(/<div class="sk-tags"><span class="sk-tag">PRODUCTIVITY<\/span><span class="sk-tag-sep"> · <\/span><span class="sk-tag on">ACTIVE<\/span><\/div>/.test(first), 'one tag line: category · state, in plain words');
-A.ok(/Used 1 time · viewed 3 · patched 0 · updated Oct 13</.test(first), 'counts read as a sentence, dots between, the date as the station prints one');
+A.ok(/Used 1 time · updated Oct 13</.test(first), 'the count reads as a sentence, dots between, the date as the station prints one, and a skill never improved does not say so');
 A.ok(/updated Jan 2, 2025</.test(html), 'an older date carries its year');
-A.ok(/<span class="sk-tag held">WITHHELD<\/span>/.test(html), 'WITHHELD joins the same tag line, not a third badge style');
+A.ok(/<span class="sk-tag held">(WAITS FOR YOUR OK|NOT GIVEN TO THE AGENT)<\/span>/.test(html), 'a held skill says so on the same tag line, not in a third badge style');
 A.ok(/<div class="sk-card-actions"><button class="sk-expand" data-ag-act="expand" aria-expanded="false"[^>]*>Read instructions<\/button>/.test(first), 'the footer opens with "Read instructions", like the library');
 A.ok(/<button class="sk-pin on" data-ag-act="pin" aria-pressed="true"[^>]*><svg class="sk-pin-i" viewBox="0 0 16 16"/.test(first) && /<span>Pinned<\/span>/.test(first), 'a pinned skill shows a drawn pin, pressed');
 A.ok(!/class="sk-toggle"|>\*<|>\+<|&gt;<\/button>|>v<\/button>/.test(html), 'no ASCII * / + / > / v keys');

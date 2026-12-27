@@ -69,7 +69,7 @@ station with a fixed `STARNET_API_TOKEN`.
   `Run npm test`) and a **file location**, so your editor can jump to what the agent is looking at. Calls are
   typed — read / edit / search / execute / fetch — so an `execute` is easy to spot in a long list.
 - **Native approval cards.** When the station's consent gate fires, your editor asks you: *Allow once*,
-  *Allow for the rest of this session*, or *Reject*. This is the real gate — rejecting it means the write does
+  *Allow until this task ends*, or *Reject*. This is the real gate — rejecting it means the write does
   not happen. Nothing is pre-approved for the editor that would not be pre-approved in the station.
 - **Cancel.** Stopping the turn in your editor really aborts the run (it does not keep spending in the
   background).

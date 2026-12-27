@@ -46,13 +46,14 @@
   // why a stopped run ended, as a short human note appended to the reply (mirrors chat.js endReason handling).
   // A 'budget' stop names WHICH spend cap fired (scope/cap ride the additive agent.run.end fields; absent on an
   // old payload → the generic money line) so a channel user isn't sent hunting through runtime settings.
-  function budgetNote(scope, capUsd, atBalance, projected) {
+  function budgetNote(scope, capUsd, atBalance, projected, payer, provider) {
+    const pays = (Friendly && Friendly.payerClause) ? Friendly.payerClause(payer, provider) : '';   // WHO PAYS (agent.run.end budgetPayer), the one copy COMMS reads too
     const cap = (typeof capUsd === 'number' && isFinite(capUsd) && capUsd >= 0.01) ? '$' + capUsd.toFixed(2).replace(/\.00$/, '') + ' ' : '';   // sub-cent caps would read "$0.00"
     // projected (agent.run.end budgetProjected): the run family's calls still in flight already took what was left, so
     // the run stopped BEFORE the cap — never say it hit one it did not reach (mirrors chat.js budgetStopLine)
     if (scope === 'run' && projected === true) {
       if (atBalance === true) return '\n\n(' + (cap ? 'stopped before it would spend more than the ' + cap + 'left on your StarNet balance' : 'stopped before it would spend more than what is left on your StarNet balance') + ' — add credits in the app under SETTINGS → AI & MODELS.)';
-      return '\n\n(stopped before it would pass the ' + cap + 'per-run spend cap — raise it in the app under SETTINGS › USAGE.)';
+      return '\n\n(stopped before it would pass the ' + cap + 'per-run spend cap' + pays + ' — raise it in the app under SETTINGS › USAGE.)';
     }
     const what = scope === 'run' ? 'hit the ' + cap + 'per-run spend cap'
       : scope === 'agent' ? 'this agent hit its ' + cap + 'lifetime spend cap'
@@ -64,13 +65,14 @@
     if (scope === 'run' && atBalance === true) return '\n\n(' + (cap ? 'used the ' + cap + 'left on your StarNet balance' : 'used what was left on your StarNet balance') + ' — add credits in the app under SETTINGS → AI & MODELS.)';
     // the caps live in SETTINGS › USAGE (MISSION CONTROL is only a room label). A per-RUN stop says
     // "raise", never "remove" — on StarNet credits PER RUN 0 still stops at the managed default (mirrors chat.js).
-    return '\n\n(' + what + (scope === 'run' ? ' — raise it' : ' — raise or remove it') + ' in the app under SETTINGS › USAGE.)';
+    return '\n\n(' + what + pays + (scope === 'run' ? ' — raise it' : ' — raise or remove it') + ' in the app under SETTINGS › USAGE.)';
   }
   // a follow-up that is itself a stop request never steers the running task — from the owner it IS /stop (onInbound);
   // anything else (a group, a forward) still stops it through the supersede path
   const STOP_WORDS_RE = /^\s*(?:stop|cancel|abort|halt|never\s*mind|nvm|forget\s+(?:it|that)|scratch\s+that)\s*[.!]*\s*$/i;
   // plain-English stop sentences shared with routines/loops (sidecar/stop-reason.js); the inline fallback only serves a
   // non-node embed, which never runs the hub against a real host.
+  const Friendly = (typeof require === 'function') ? require('../../frontend/app/friendlyerror.js') : null;   // payerClause: who pays, in the words COMMS uses
   const StopReason = (typeof require === 'function') ? require('../stop-reason.js') : { stopSentence: (r) => (r ? 'it stopped before finishing (' + r + ')' : '') };
   // TYPED OUTCOMES: how the run ended, read through the ONE resolver every surface shares (frontend/app/runoutcome.js)
   const RunOutcome = (typeof require === 'function') ? require('../../frontend/app/runoutcome.js') : null;
@@ -90,7 +92,7 @@
     if (reason === 'max_iters') return '\n\n(reached the step limit — message "continue" to keep going.)';
     if (reason === 'budget') {
       if (st.unpricedModel || st.subscriptionModel) return '\n\n(' + StopReason.stopSentence('budget', st) + '.)';
-      return budgetNote(st.budgetScope, st.budgetCapUsd, !!st.budgetCapIsBalance, st.budgetProjected === true);
+      return budgetNote(st.budgetScope, st.budgetCapUsd, !!st.budgetCapIsBalance, st.budgetProjected === true, st.budgetPayer, st.budgetProvider);
     }
     // a /stop, a newer message or an E-STOP never reaches here (abandoned() owns those); what is left is a STOP by run
     // id from the station (the desk screen / HUD STOP → POST /api/cancel), so say so instead of going quiet.
@@ -119,6 +121,7 @@
   const { chunkTextParts, chunkText } = require('./chunk.js');
   // WHERE IN A CHAT an answer goes (channels/routes.js): one route book per hub, made in makeChannelHub.
   const { makeRouteBook } = require('./routes.js');
+  const NextTurn = require('./next-turn.js'), OutsideSteps = require('../agy/steps.js');   // what is sent while an outside agent works waits for its turn
   const ChannelHistory = require('./history-port.js');
   const TurnView = require('../turn-view.js');
   const TurnKinds = require('../../frontend/app/turnkinds.js');
@@ -239,6 +242,24 @@
     if (!head || !KNOWN_CMDS[head]) return null;   // not a control command -> treat as a normal message
     const arg = sp === -1 ? '' : s.slice(sp + 1).trim();
     return { cmd: head, arg: arg };
+  }
+
+  // Words the sender did not author (a platform-flagged forward, or a reply quoting one). Arrives under the
+  // owner's id, so owner admission cannot see it — the run is tainted instead (2026-09-23 security audit).
+  function carriesThirdPartyText(msg) {
+    return !!(msg && (msg.forwarded || (msg.replyTo && msg.replyTo.forwarded)));
+  }
+  /* A message that starts no run whichever hub reads it: a built-in command, an overheard line, an admission or pairing message. The
+     hub's own rule (deferrable) knows more: the Commander's commands, the run its chat has working. The delivery ledger asks this one
+     about a channel that has no hub right now (haltKept). */
+  function startsNoRun(msg) {
+    if (!msg || msg.tap) return false;
+    return !!(msg.directReply || msg.admissionOnly || msg.observeOnly) || (!carriesThirdPartyText(msg) && !!parseCommand(msg.text));
+  }
+
+  // Somebody's own bare "stop". Kept past its moment it is read as any other message and starts a run, but there is nothing in it to send again (haltKept)
+  function bareStop(msg) {
+    return !!msg && !msg.tap && !carriesThirdPartyText(msg) && !(Array.isArray(msg.media) && msg.media.length) && STOP_WORDS_RE.test(String(msg.text || ''));
   }
 
   /* parseUserCommand(text, names) — recognise one of the Commander's OWN commands (`names` = what the sidecar's
@@ -368,6 +389,7 @@
        belongs to, or null when nothing triggered a workflow. Injected (index.js passes router.lineOriginFor)
        so the compiled plan alone decides; absent -> null -> the chain never advances, the safe default. */
     const lineOriginFor = typeof o.lineOriginFor === 'function' ? o.lineOriginFor : null;
+    const channelTrigger = typeof o.channelTrigger === 'function' ? o.channelTrigger : null;
     const intakeReceiptFor = typeof o.intakeReceiptFor === 'function' ? o.intakeReceiptFor : null;
     // Target-agent runtime identity for downstream work-line hops. The connection's own secrets belong only
     // to stage one; reusing them would silently run every later dock on the upstream model/provider.
@@ -428,8 +450,8 @@
     // In-messenger control surface (channel-agnostic — lives HERE so Telegram/Discord/any future adapter behave
     // identically). All optional: absent -> commands degrade to an honest "not available here" reply.
     //   roster()          -> [{ agentId, name, model, provider }]  (the SAME roster the browser dossier reads)
-    //   setModel(id,model)-> { ok, agentId, model, name?, error? } (MUST go through the roster's own write path)
-    //   modelCatalog()    -> [modelId,...]  (optional; when reachable, /model validates against it)
+    //   setModel(id,model)-> { ok, agentId, model, name?, note?, error?, station? }, or a promise of it (MUST go through the roster's own write path)
+    //   modelCatalog(id)  -> [modelId,...]  (optional; that agent's own provider's list: when reachable, /model validates against it)
     // runSlash(input, ctx) -> { ok, text } — executes a slash command through the SHARED registry the desktop
     // palette uses, in-process (no self-HTTP, no api token). Injected so this module stays testable and so a
     // wire-up that has no slash layer simply reports the command as unavailable rather than crashing.
@@ -631,6 +653,26 @@
     // to the acting agent and age it, exactly like an interactive/cron/workshop run in the run table. Additive to the
     // record: halt.js only ever reads { abort, endReason }, so the extra fields are invisible to it.
     const inflight = new Map();
+    const nextTurn = NextTurn.makeNextTurn({ live: chatId => inflight.has(chatId) });
+    // left by a process that died before it began, and not taken up again yet
+    const notBegun = r => !r.attempt && !delivery.activeInbox.get(r.id) && !delivery.ledger.liveClaim(r.id);
+    // the run they waited behind was cut short, so they are not sent: their receipts (and `also`) leave in the one write that keeps the line saying so.
+    // What an update wait (or a full lane) keeps for after an outside agent's job goes with them: it was sent behind that job too. Of one of
+    // StarNet's own, only a kept correction of what the stopped run had read (one of a message that is itself kept stays with it)
+    function notSent(chatId, rec, also) {
+      const left = nextTurn.drop(chatId), ids = left.reduce((list, w) => list.concat(w.ids), []);
+      const all = delivery.ledger.pending(channel).filter(r => r.chatId === chatId && !r.attempt && ids.indexOf(r.id) < 0 && (r.deferred || (rec.outside && notBegun(r))));
+      const kept = rec.outside || left.length ? all : all.filter(r => r.editAdmission && r.editAdmission.state === 'accepted'
+        && !all.some(x => !x.message.edited && String(x.message.messageId) === String(r.message.messageId)));
+      if (!left.length && !kept.length) return false;
+      delivery.settleWithNotice(chatId, NextTurn.notSent(rec.outside, left.map(w => w.text).concat(kept.map(r => r.message.text))), rec.runId || newId(), 'not-sent', 'interrupted', rec.agentId,
+        ids.concat(kept.map(r => r.id), also || [])).catch(swallow('channels.hub.nextTurn.notSent'));
+      return true;
+    }
+    // /stop, or the owner's plain "stop", while nothing runs in the chat: it is about the messages an update or a full lane keeps there
+    const keepsAny = chatId => delivery.ledger.pending(channel).some(r => r.chatId === chatId && r.deferred && !r.attempt);
+    // (a stop that is itself read again after a restart has only later ones behind it, and those go)
+    const stopKept = (chatId, agentId, ids, intake) => !(intake && intake.recovered) && notSent(chatId, { outside: 'the agent', runId: '', agentId }, ids);
 
     // chatId -> a per-chat agentId, sanitized to the notebook/fs-jail grammar (/^[A-Za-z0-9_-]{1,40}$/). Telegram
     // chat ids are already safe (numeric, '-' for groups); the prefix namespaces them away from the browser 'agent'.
@@ -731,7 +773,7 @@
     /* ---- ROUTE: answer WHERE the question was asked (channels/routes.js) -----------------------------------------
        The chat's forum topic and the message to quote ride every send as neutral opts ({ threadId, replyTo }); the
        quote is spent on first use, the topic is not. Ambient per chat, bounded, one book per hub. */
-    const { routes, noteRoute, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES } = makeRouteBook();
+    const { routes, noteRoute, noteHeard, beginWork, isCurrentWork, editIsCurrent, forgetThread, routeOpts, MAX_ROUTES } = makeRouteBook();
 
     /* ---- REACTION ACK: "I heard you", for the price of one API call -----------------------------------------
        The typing bubble answers "is it working?" only while you are looking at the chat. A reaction is durable:
@@ -882,8 +924,8 @@
        when it fails; recoverInbox replays a receipt no live run owns ('up' and a timer). */
     const delivery = makeHubDelivery({
       channel: channel, store: store, send: send, editMessage: editMessage, deleteMessage: deleteMessage, scrubHostPaths: scrubHostPaths,
-      maxMessageLength: maxMessageLength, routeOpts: routeOpts, forgetThread: forgetThread, emit: emit, routeInbound: routeInbound,
-      deferrable: deferrable, editIsCurrent, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
+      maxMessageLength: maxMessageLength, routeOpts: routeOpts, noteHeard: noteHeard, forgetThread: forgetThread, emit: emit, routeInbound: routeAndBack,
+      deferrable: deferrable, editIsCurrent, corrects, dropJoins, now: o.now, setTimeout: o.setTimeout, clearTimeout: o.clearTimeout, recoverMs: o.recoverMs
     });
     /* WHAT BACKPRESSURE MAY HOLD BACK (review round 1). A chat that owes too many undelivered replies has its new messages
        kept (deferred) until its lane drains: it starts no new paid run meanwhile. A message that starts no run is never held
@@ -894,12 +936,11 @@
        message. Everything else may start a run, and waits its turn. Read at intake, before the receipt is written. */
     function deferrable(msg) {
       if (!msg || msg.tap) return true;
-      if (msg.directReply || msg.admissionOnly || msg.observeOnly) return false;
-      if (msg.edited && !editIsCurrent(msg)) return false;
+      if (startsNoRun(msg)) return false;
+      if (msg.edited && !editIsCurrent(msg) && !corrects(msg)) return false;
       const text = String(msg.text || '');
       const third = carriesThirdPartyText(msg);
       if (!third && text.trim().charAt(0) === '/') {
-        if (parseCommand(text)) return false;
         let names = [];
         try { names = userCommandNames() || []; } catch (e) { failNote('channels.hub.userCommandNames', e); names = []; }
         if (parseUserCommand(text, names)) return false;
@@ -909,10 +950,21 @@
       const live = inflight.get(String(msg.chatId));
       if (live && live.abort && !endOf(live)) {
         if (STOP_WORDS_RE.test(text)) return false;
+        // it corrects the message being worked on, so it replaces that run now, whatever is kept behind it (an update keeps it: no run may start)
+        if (msg.edited && msg.messageId != null && !delivery.ledger.updating() && String((live.msg || {}).messageId || '') === String(msg.messageId)) return false;
         const media = Array.isArray(msg.media) && msg.media.length;
-        if (steerRun && msg.chatType !== 'group' && !msg.edited && !third && !media && text.trim()) return false;
+        if (steerRun && !live.outside && msg.chatType !== 'group' && !msg.edited && !third && !media && text.trim()) return false;
+      } else if (STOP_WORDS_RE.test(text) && msg.chatType !== 'group' && !third && !(Array.isArray(msg.media) && msg.media.length) && keepsAny(String(msg.chatId))) {
+        try { if (isOwnerFor(msg) === true) return false; } catch (e) { failNote('channels.hub.isOwner', e); }
       }
       return true;
+    }
+    /* THE MESSAGE AN EDIT CORRECTS HAS NOT GONE YET: it waits behind an outside agent's job (next-turn.js), or an update or a full lane keeps
+       it, or a crash left it, whoever it is for. -> its receipt, whose place the edit takes; '' for every other edit. */
+    function corrects(msg) {
+      const chatId = String(msg.chatId), id = String(msg.messageId == null ? '' : msg.messageId), inLine = nextTurn.waits(chatId, id);
+      const row = id && delivery.ledger.pending(channel).find(r => r.chatId === chatId && !r.attempt && (inLine || r.deferred || notBegun(r)) && String(r.message.messageId) === id);
+      return row ? row.id : '';
     }
     const { deliver, close, onInbound, inboxId, withInbox, inboxIdsOf, recoverInbox, activeInbox, notModified } = delivery;
 
@@ -1249,18 +1301,20 @@
         // Validate against the model catalog when one is reachable sidecar-side; otherwise accept and be honest
         // that no catalog was available to check against.
         let catalog = null;
-        try { catalog = modelCatalogFn ? (modelCatalogFn() || null) : null; } catch (_) { catalog = null; }
+        try { catalog = modelCatalogFn ? (modelCatalogFn(String(me.agentId)) || null) : null; } catch (_) { catalog = null; }
         if (Array.isArray(catalog) && catalog.length && catalog.indexOf(arg) === -1) {
           const near = catalog.filter(id => String(id).toLowerCase().indexOf(arg.toLowerCase()) !== -1).slice(0, 8);
           await deliver(chatId, '"' + arg + '" is not in the available model catalog.' + (near.length ? ('\nDid you mean:\n' + near.map(x => '  ' + x).join('\n')) : ''), '', 'command');
           return;
         }
         if (!setModelFn) { await deliver(chatId, '⚠ Model changes are not available on this channel (no roster write path wired).', '', 'command'); return; }
-        let r; try { r = setModelFn(String(me.agentId), arg); } catch (e) { r = { ok: false, error: (e && e.message) || 'write threw' }; }
+        let r; try { r = await setModelFn(String(me.agentId), arg); } catch (e) { r = { ok: false, error: (e && e.message) || 'write threw' }; }
+        // the app was asked and did not confirm in time: it may still apply it, so the reply says only what the station holds now
+        if (r && r.station) { await deliver(chatId, '⚠ ' + r.error + '. The station has ' + (me.name || me.agentId) + (r.station.model ? ' on ' + r.station.model : ' with no model') + ' right now.', '', 'command'); return; }
         if (!r || r.ok === false) { await deliver(chatId, '⚠ Could not change the model — ' + ((r && r.error) || 'roster write failed') + '. It is still ' + (currentModel || 'not set') + '.', '', 'command'); return; }
         const next = configForCommand(boundId);
         await deliver(chatId, next && next.ok === false ? 'Model selection saved to the roster. Not ready: ' + next.error
-          : (me.name || me.agentId) + '\'s model is now ' + ((next && next.model) || r.model || arg) + ' (saved to the roster).', '', 'command');
+          : (me.name || me.agentId) + '\'s model is now ' + ((next && next.model) || r.model || arg) + ' (saved to the roster).' + (Array.isArray(catalog) && catalog.length ? '' : ' StarNet could not check that name against a model list.') + (r.note ? ' Note: ' + r.note + '.' : ''), '', 'command');
         return;
       }
     }
@@ -1392,6 +1446,20 @@
       const runId = String(prior.runId || '');
       const ask = clipAsk(msg && msg.text);
       const what = ask ? '"' + ask + '"' : 'your message';
+      if (prior.outside) {
+        // an outside agent reads no StarNet note, so there is nothing to tell its next run: the person reads what it did, and decides
+        let note = '';
+        // what this chat sent behind it never reached the agent (next-turn.js) and may only make sense with the job that was cut off: named here, not run.
+        // So is what an update wait kept (deferred); not what the chat sent since this start
+        const behind = prior.restart === false ? [] : delivery.ledger.pending(channel).filter(r => r.chatId === chatId && !r.attempt && inboxIds.indexOf(r.id) < 0
+          && !activeInbox.get(r.id) && !delivery.ledger.liveClaim(r.id) && (r.deferred ? !delivery.ledger.fresh(r.id) : r.message.edited ? delivery.editState(r.message, { inboxIds: [r.id] }) === 'accepted' : deferrable(r.message)));
+        if (prior.restart !== false && typeof o.closedNote === 'function') { try { note = String(o.closedNote(prior.outside) || ''); } catch (e) { failNote('channels.hub.closedNote', e); } }
+        await delivery.settleWithNotice(chatId, (note ? '⚠ ' + (ask ? '"' + ask + '"' : 'Your message') + ' was cut off. ' + note.replace(/^Interrupted: /, '')
+          : (prior.restart !== false ? '⚠ StarNet restarted while it was working on ' + what : '⚠ The attempt at ' + what + ' stopped on an error')
+            + '. An outside agent had the job, so part of it may already be done. It was NOT run again. Send it again if you still want it.') + NextTurn.neverSent(behind.map(r => r.message.text)),
+          runId, 'interrupted', 'interrupted', agentId, inboxIds.concat(behind.map(r => r.id)));
+        return;
+      }
       if (prior.tools > 0) {
         // the next run in this chat reads this once (interruptedAttemptNote). Counts only — never the message text, which
         // may be a third party's words and has no business in a system prompt.
@@ -1419,6 +1487,14 @@
         + 'is already here, and check the current state before redoing a step whose result is not.';
     }
 
+    // what came in while a run works (a command from another topic) is done: the answer still to come belongs where THAT run's message was sent
+    function routeAndBack(msg, intake) {
+      return routeInbound(msg, intake).finally(() => {
+        const live = inflight.get(String(msg && msg.chatId));
+        if (live && live.msg && live.msg !== msg) noteRoute(live.msg, true);
+      });
+    }
+
     async function routeInbound(msg, intake) {
       // work that already had a run is never merged into a newer batch: it is settled on its own, exactly once
       if ((intake && intake.priorAttempt) || (msg && msg.edited)) return processInbound(msg, intake);
@@ -1429,12 +1505,6 @@
       if (gid) return albumInbound(msg, gid, intake);
       if (TEXT_BATCH_WAIT_MS > 0 && textBatchable(msg)) return textInbound(msg, intake);
       return processInbound(msg, intake);
-    }
-
-    // Words the sender did not author (a platform-flagged forward, or a reply quoting one). Arrives under the
-    // owner's id, so owner admission cannot see it — the run is tainted instead (2026-09-23 security audit).
-    function carriesThirdPartyText(msg) {
-      return !!(msg && (msg.forwarded || (msg.replyTo && msg.replyTo.forwarded)));
     }
 
     function textBatchable(msg) {
@@ -1498,13 +1568,21 @@
       rec.resolve();
     }
 
+    // E-STOP took back a message that was still being joined: that batch ends here, every bubble's wait with it. What the person sends next starts
+    // one of its own and never carries the stopped words along
+    function dropJoins() {
+      for (const joins of [textBatches, albums]) for (const [key, rec] of joins) if (delivery.ledger.claimHalted(rec.inboxIds)) { joins.delete(key); rec.resolve(); }
+    }
+
     // a message the ledger's write failure holds back (processInbound): thrown out with its receipt still pending
     function ledgerHeld() { return Object.assign(new Error('the delivery ledger cannot be written right now: this message waits, and runs once it can'), { code: 'LEDGER_HELD' }); }
 
     async function processInbound(msg, intake) {
       // the durable receipts this message stands for, and how far an earlier run of it got (attemptOf, hub-delivery.js)
       const inboxIds = inboxIdsOf(intake);
+      if (delivery.ledger.claimHalted(inboxIds)) return;   // E-STOP took it back while it waited to be processed, and its chat was told (delivery-ledger.js haltKept)
       const priorAttempt = (intake && intake.priorAttempt) || null;
+      const turnFor = (intake && intake.turnFor) || null;   // { agentId, who }: it waited for that outside agent, and its turn has come
       // how far this message's run got, on its receipts (the ledger write each mark is): the run's id, the steps it began.
       // true only once the mark is on disk (hub-delivery.js markAttempt): nothing runs on a mark a crash would lose
       const markAttempt = (patch, opts) => delivery.markAttempt(inboxIds, patch, opts);
@@ -1541,10 +1619,11 @@
         // A deferred edit only becomes admitted when its actual dispatch still proves current.
         // Keep that decision before any await; a restart has no in-memory route book.
         if (!delivery.admitEdit(msg, intake)) throw ledgerHeld();
+        nextTurn.corrected(chatId, msg.messageId);   // whatever the new words do, a command too, the old ones no longer go
       }
       // Remember where this came from BEFORE anything can reply — the very first deliver() below (a command
       // answer, a config error) must already land in the right topic, not just the run's final reply.
-      noteRoute(msg);
+      noteRoute(msg, !!turnFor || msg.edited === true);   // an edit is not a newer message: the last one heard stays the last
       /* THEY ARE BACK. A chat marked dead (it blocked or removed this bot) has just spoken, which is proof the block is
          over — clear the ledger's mark here rather than waiting for a `my_chat_member` we may never be sent. (A message
          with a receipt already cleared it in the receipt's own write; a tap or a one-job fire has none.) The shared chat
@@ -1625,7 +1704,9 @@
         // settle must reach the disk first, so while the ledger cannot be written a command waits (held, its receipt
         // pending) — all but /stop, which stops the run that is spending now, whatever the disk does
         const stopping = parsed.cmd === 'stop' ? inflight.get(chatId) : null;
-        if (stopping) settleNow(!endOf(stopping) ? stopping.inboxIds : null);   // a /stop and the run it stops: one write
+        if (parsed.cmd === 'stop' && !stopping && stopKept(chatId, currentBoundAgent(chatId, boundAgentId, sec), inboxIds, intake)) { beginWork(chatId); return; }
+        if (stopping && !endOf(stopping)) stopping.stopIds = inboxIds;   // a /stop, the run it stops and what waited behind that: one write (onEnd)
+        else if (stopping) settleNow(null);
         else if (!settleNow(null, { undo: true })) throw ledgerHeld();
         await handleCommand(chatId, parsed, boundAgentId, sec, boundRec, msg.chatType, ownerTrusted, channelSenderOwner);
         return;
@@ -1676,7 +1757,7 @@
       if (deskCmd && NOTE_CMDS[deskCmd.name]) {
         const noteText = deskCmd.line.slice(deskCmd.name.length + 1).trim();
         if (!noteText) {
-          const joins = !!steerRun && msg.chatType !== 'group';
+          const joins = !!steerRun && msg.chatType !== 'group' && !(inflight.get(chatId) || {}).outside;
           await deliver(chatId, '/' + deskCmd.name + ' needs your note after it. Or just send the note as a message'
             + (joins ? ' — while a task is running here it joins that task at its next step.' : '.'), '', 'command');
           return;
@@ -1757,9 +1838,11 @@
       // the dock this run is AT: only when the floor's own resolution picked this agent (never inferred)
       const dockId = (routedDock && routed && String(routed) === agentId) ? routedDock : null;
 
-      // A re-delivered receipt whose run had already BEGUN tool steps (whichever process left it), or that already had its
-      // one second go, is never run again (attemptOf, hub-delivery.js): before anything below can steer, supersede or start one.
-      if (priorAttempt && (priorAttempt.tools > 0 || priorAttempt.replays > 0)) { await reportInterruptedAttempt(chatId, agentId, msg, priorAttempt, inboxIds); return; }
+      // A re-delivered receipt whose run had already BEGUN tool steps (whichever process left it), was with an outside agent, or already
+      // had its one second go, is never run again (attemptOf, hub-delivery.js): before anything below can steer, supersede or start one.
+      if (priorAttempt && (priorAttempt.tools > 0 || priorAttempt.replays > 0 || priorAttempt.outside)) { await reportInterruptedAttempt(chatId, agentId, msg, priorAttempt, inboxIds); return; }
+      // this chat talks to another agent now: words written for the one it waited for are not that one's to read
+      if (turnFor && turnFor.agentId !== agentId) { await deliver(chatId, NextTurn.notSent(turnFor.who, [msg.text]), '', 'error', undefined, undefined, '', answers); return; }
 
       /* A FOLLOW-UP JOINS THE RUN IN FLIGHT (2026-10-11 — "they start a task and then stop repeatedly with no
          explanation as to why"). Every message used to ABORT this chat's working run and delete its partial, so a
@@ -1774,11 +1857,16 @@
       // a plain "stop"/"cancel" from the owner while this chat's run is working IS /stop: the same reply, no supersede
       // notice, and no paid model run on the word "stop". Same message kinds the steer below accepts; anything else
       // (a group, a forward, media, a non-owner) falls through unchanged.
-      if (liveRun && liveRun.abort && !endOf(liveRun) && senderIsOwner
-          && msg.chatType !== 'group' && !msg.edited && !carriesThirdPartyText(msg)
-          && !(Array.isArray(msg.media) && msg.media.length)
-          && STOP_WORDS_RE.test(String(msg.text || ''))) {
-        settleNow(liveRun.inboxIds);   // the stop and the run it stops end here, in one write, before anything else goes
+      const neverWent = msg.edited === true && inboxIds.some(id => (delivery.ledger.receipt(id) || {}).unsent);
+      const plainStop = senderIsOwner && msg.chatType !== 'group' && (!msg.edited || nextTurn.waits(chatId, msg.messageId) || neverWent) && !carriesThirdPartyText(msg)
+          && !(Array.isArray(msg.media) && msg.media.length) && STOP_WORDS_RE.test(String(msg.text || ''));
+      if (plainStop && !liveRun && !(intake && intake.recovered) && (neverWent || keepsAny(chatId))) {
+        beginWork(chatId);
+        if (!stopKept(chatId, agentId, inboxIds, intake)) await deliver(chatId, 'Nothing is running for this chat right now.', '', 'command');
+        return;
+      }
+      if (plainStop && liveRun && liveRun.abort && !endOf(liveRun)) {
+        liveRun.stopIds = inboxIds;    // the stop, the run it stops and what waited behind it end here, in one write (onEnd), before anything else goes
         markEnd(liveRun, 'stopped');   // the run's teardown stays quiet, exactly like /stop
         let aborted = false;
         try { liveRun.abort.abort(); aborted = true; } catch (e) { failNote('channels.hub.plainStop', e); }
@@ -1796,6 +1884,20 @@
          receipt still pending, it is replayed by recovery once the writes work again (hub-delivery.js recoverInbox). A
          stop, a command and an overheard line above act now: none of them runs anything. */
       if (inboxIds.length && delivery.held()) throw ledgerHeld();
+      /* AN OUTSIDE AGENT READS NOTHING WHILE IT WORKS (next-turn.js, 0.17 B12): whatever this chat sends it meanwhile, a group's line or a
+         file too, waits and is then a message of its own (and, once the agent has moved to a StarNet model, as long as others still wait).
+         A stop word, an edit of the message it is working on and a message for another agent still replace the run, as below. */
+      if (!turnFor && (STOP_WORDS_RE.test(String(msg.text || '')) ? false : msg.edited ? nextTurn.waits(chatId, msg.messageId) || (neverWent && !!liveRun)
+          : liveRun ? (!!liveRun.outside || nextTurn.holds(chatId)) && !endOf(liveRun) && liveRun.agentId === agentId : nextTurn.busy(chatId))) {
+        const who = (liveRun && liveRun.outside) || '';
+        const turn = nextTurn.join(chatId, { ids: inboxIds, messageId: msg.messageId, edited: msg.edited === true, text: msg.text,
+          run: inPlace => processInbound(inPlace || neverWent ? Object.assign({}, msg, { edited: false }) : msg, Object.assign({}, intake, { turnFor: { agentId, who } })) });
+        // the answer still to come belongs where ITS message was sent (a group's topic, the message quoted), so the route goes back to it, at
+        // once: the job may end while this line, which names its own place, is being sent
+        delivery.sayAt(msg, NextTurn.waiting(who, !!liveRun && liveRun.awaitingConsent > 0), liveRun ? liveRun.runId : '').catch(swallow('channels.hub.nextTurn.ack'));
+        if (liveRun) noteRoute(liveRun.msg, true);
+        return turn;
+      }
       const workIntent = beginWork(chatId);
       // 409 = that run's loop already FINISHED its work and is settling its reply: never abort it (that would throw away
       // a finished answer) — it delivers, and this message runs next, queued behind it on the same conversation.
@@ -1817,6 +1919,7 @@
         let steered = false;
         try { const r = await steerRun(liveRun.runId, note); steered = !!(r && r.ok); letPrevFinish = !steered && !!r && r.status === 409; }
         catch (e) { failNote('channels.hub.steer', e); steered = false; }
+        if (delivery.ledger.claimHalted(inboxIds)) return;   // E-STOP pressed meanwhile: the run it was offered to is over, and its chat was told this one will not run
         const afterSteer = inflight.get(chatId);
         if (steered) {
           settleNow();   // joined the working run: this message ends here, before its ack is on the wire
@@ -1840,6 +1943,9 @@
         // A replaced/stopped owner or newer steer cannot authorize this older fallback.
         if (!isCurrentWork(chatId, workIntent) || liveRun.steerIntent !== steerIntent || endOf(liveRun) || (afterSteer && afterSteer !== liveRun)) return;
       }
+      // From here on it starts work, a chat rule's included. An update that began to wait after this message came in (two quick messages
+      // being joined, a follow-up the run no longer took) would refuse that work: the message is kept instead (hub-delivery.js).
+      { const kept = delivery.keepForUpdate(msg, inboxIds); if (kept) { await kept; return; } }
 
       if (resolveEntryRunConfig) {
         try {
@@ -1896,6 +2002,31 @@
           return;
         }
       }
+      // A channel rule can only take a message that already reached THIS line. Commands, prior attempts and
+      // steering were settled above. The host checks and enqueues synchronously under the same routing decision.
+      // null keeps the usual path. A handled message never opens another job, posts a crate or aborts live work.
+      if (lineId && channelTrigger) {
+        let decision;
+        try {
+          decision = channelTrigger({
+            lineId, agentId, dockId, channel, chatId, chatType: msg.chatType === 'group' ? 'group' : 'dm',
+            senderId: msg.userId == null ? '' : String(msg.userId), threadId: msg.threadId == null ? null : String(msg.threadId),
+            messageId: msg.messageId == null ? '' : String(msg.messageId), receiptIds: inboxIds.slice(),
+            text: String(msg.text || ''), edited: msg.edited === true, hasMedia
+          });
+          if (decision !== null && (!decision || decision.handled !== true)) throw new Error('Invalid channel trigger decision');
+        } catch (e) {
+          failNote('channels.hub.channelTrigger', e);
+          await deliver(chatId, '⚠ Could not confirm the workflow start. Check its jobs before trying again.', '', 'error', undefined, undefined, '', answers);
+          return;
+        }
+        if (decision) {
+          if (typeof decision.reply === 'string' && decision.reply.trim()) {
+            await deliver(chatId, decision.reply, '', 'admission', undefined, undefined, '', answers);
+          } else settleNow();
+          return;
+        }
+      }
       // A host-derived observation of this final resolution, never an input to the next dispatch. Unknown floor
       // clears old evidence; a changed /talk or hard-locked bot cannot inherit another agent's intake receipt.
       try { if (bindChats && typeof store.saveChatRecord === 'function' && (!boundAgentId || boundAgentId === agentId)) store.saveChatRecord(chatId,
@@ -1914,8 +2045,9 @@
       // The same stop owner spans preparation and execution. A pending read has no run id or
       // start time; only the actual paid attempt below fills those fields. STOP/E-STOP and a newer
       // request can withdraw it while media or canonical history awaits, without another registry.
-      const myRec = { runId: '', abort: new AbortController(), endReason: null, agentId: agentId, startedAt: null, inboxIds: inboxIds,
-        onEnd: (reason) => { if (reason !== 'superseded') delivery.settleNow(inboxIds); } };
+      const myRec = { runId: '', abort: new AbortController(), endReason: null, agentId: agentId, startedAt: null, inboxIds: inboxIds, msg: msg,
+        outside: OutsideSteps.isOutside(provider) ? OutsideSteps.nameOf(provider) : '',   // the outside agent that has this chat's work, by name
+        onEnd: (reason) => { const all = inboxIds.concat(myRec.stopIds || []); if (reason !== 'superseded' && !notSent(chatId, myRec, all)) delivery.settleNow(all); } };
       if (lineJob) lineJob.stopHandle = cause => { markEnd(myRec, cause === 'fault' ? 'faulted' : 'halted'); if (myRec.abort) myRec.abort.abort(); };
       let jobResult = null, intakeSettled = false;
       const settleJob = () => {
@@ -1939,9 +2071,14 @@
         await deliver(chatId, '⚠ StarNet did not run this message: ' + why + '.', '', 'error', agentId, undefined, '', answers);
       };
       try {
+      // A manual Antigravity assignment is work even if its Inbox contains only a greeting
+      // or a few IDs. The floor and runner must agree before onResolved places the crate.
+      const assignedEntry = lineJob && lineId && dockId && lineJob.line === lineId;
+      if (assignedEntry && provider === 'antigravity' && ownerSurface && channel === 'sample') isTask = true;
       const resolvedInfo = { chatId: chatId, agentId: agentId, text: msg.text, isTask: isTask, lineId: lineId };
       if (lineJob) resolvedInfo.jobId = lineJob.id;
       if (dockId) resolvedInfo.dockId = dockId;   // additive: the host lands the crate at THIS bay (multi-bay)
+      if (turnFor) resolvedInfo.waited = true;    // additive: the message before it ran to its end, so its crate was not replaced
       if (onResolved) { try { onResolved(resolvedInfo); } catch (_) {} }
       if (intake && typeof intake.onResolved === 'function') { try { intake.onResolved(resolvedInfo); } catch (_) {} }
 
@@ -1952,12 +2089,13 @@
       const prev = inflight.get(chatId);
       if (prev && !(letPrevFinish && prev === liveRun)) { markEnd(prev, 'superseded'); try { prev.abort.abort(); } catch (_) {} }
       inflight.set(chatId, myRec);
+      delivery.ledger.claimBegan(inboxIds);   // a stop reaches this record now
 
       try { emit('channel.inbound', { channel, chatId, agentId, userId: msg.userId || '', kind: msg.chatType === 'group' ? 'group' : 'dm' }); } catch (_) {}
 
       if (!sec.model || (!usingCodex && !sec.configured && !sec.key)) {
         jobFacts.refusedSaid = sec.error || 'No provider/model is configured yet.';
-        await deliver(chatId, '⚠ ' + (sec.error || 'No provider/model is configured yet. Open the STARNET app → Messaging tab and connect.'), '', 'error', undefined, undefined, '', answers);
+        await deliver(chatId, '⚠ ' + (sec.error || 'No AI model is connected yet. In StarNet, open SYSTEM › SETTINGS › AI & MODELS and connect one.'), '', 'error', undefined, undefined, '', answers);
         return;
       }
       // an earlier run of this message began no tool step: running it again cannot do anything twice — but the chat is told
@@ -2142,6 +2280,8 @@
         interruptedNote = interruptedAttemptNote(rec.interruptedAttempt);
         try { store.saveChatRecord(chatId, { interruptedAttempt: null }); } catch (e) { failNote('channels.hub.interruptedAttempt.clear', e); }
       }
+      // Keep the verified brief separate from the transcript and from private system context.
+      const entryBrief = assignedEntry ? dockBrief : undefined;
       const system = dockSystem(persona, dockBrief, isTask) + interruptedNote;
 
       // B5: if this agent runs at a bound BAY, its tools are that bay room's objects (resolveStation), not the
@@ -2187,14 +2327,21 @@
          with its receipt pending) until recovery replays it under the marks that did reach the disk. */
       let attemptTools = 0;
       let heldBy = null;
-      const noteToolStep = () => {
-        attemptTools++;
-        if (markAttempt({ tools: attemptTools }, { undo: true })) return true;
-        attemptTools--;
+      const markOrHold = (patch) => {
+        if (markAttempt(patch, { undo: true })) return true;
         if (!heldBy) heldBy = ledgerHeld();
         try { if (myRec.abort) myRec.abort.abort(); } catch (e) { failNote('channels.hub.held.abort', e); }
         return false;
       };
+      const noteToolStep = () => {
+        attemptTools++;
+        if (markOrHold({ tools: attemptTools })) return true;
+        attemptTools--;
+        return false;
+      };
+      // an outside agent is about to be handed the work (agy/steps.js; the entry run or a line hop): what it does with its own tools
+      // may never be counted above, so from here on this message is never run again
+      const noteOutside = (id) => markOrHold({ outside: String(id) });
 
       let attempt = 0;
       try {
@@ -2228,11 +2375,12 @@
           // stream.push is fire-and-forget and throttled; it can never delay or fail the run.
           if (fed === 'token') { if (stream) stream.push(state.buf); }
           else if (fed === 'tool') noteToolStep();
-          else if (name === 'agent.run.start') state.runId = p.runId || state.runId;
+          else if (name === 'agent.run.start') { state.runId = p.runId || state.runId; if (p.outside === true) noteOutside(p.runId || runId); }
+          else if (name === 'agent.compact') { if (lead && p.reason === 'new_session' && p.note) deliver(chatId, '↪ ' + p.note, runId, 'command').catch(swallow('channels.hub.newSession')); }   // what the outside agent no longer has
           else if (name === 'agent.run.error') { if (lead) { state.errMsg = p.message || 'run error'; state.transient = !!p.transient; } }
           else if (name === 'capdenied') state.errMsg = state.errMsg || ('no ' + (p.need || 'capability') + ' — ' + (p.reason || ''));
           else if (name === 'agent.run.end' && !lead) { if (typeof p.usd === 'number' && isFinite(p.usd)) state.usd = Math.max(state.usd || 0, p.usd); }
-          else if (name === 'agent.run.end') { state.reason = p.reason; state.finishReason = p.finishReason || null; state.unpricedModel = p.unpricedModel || null; state.unpricedCapTokens = Number(p.unpricedCapTokens) || 0; state.subscriptionModel = p.subscriptionModel || null; state.subscriptionCapTokens = Number(p.subscriptionCapTokens) || 0; state.budgetScope = p.budgetScope || null; state.budgetCapUsd = (typeof p.budgetCapUsd === 'number' && isFinite(p.budgetCapUsd)) ? p.budgetCapUsd : null; state.budgetCapIsBalance = p.budgetCapIsBalance === true; state.budgetProjected = p.budgetProjected === true; if (typeof p.usd === 'number' && isFinite(p.usd)) state.usd = Math.max(state.usd || 0, p.usd); }
+          else if (name === 'agent.run.end') { state.reason = p.reason; state.finishReason = p.finishReason || null; state.unpricedModel = p.unpricedModel || null; state.unpricedCapTokens = Number(p.unpricedCapTokens) || 0; state.subscriptionModel = p.subscriptionModel || null; state.subscriptionCapTokens = Number(p.subscriptionCapTokens) || 0; state.budgetScope = p.budgetScope || null; state.budgetCapUsd = (typeof p.budgetCapUsd === 'number' && isFinite(p.budgetCapUsd)) ? p.budgetCapUsd : null; state.budgetCapIsBalance = p.budgetCapIsBalance === true; state.budgetProjected = p.budgetProjected === true; state.budgetPayer = (p.budgetPayer === 'managed' || p.budgetPayer === 'metered') ? p.budgetPayer : null; state.budgetProvider = p.budgetProvider ? String(p.budgetProvider) : ''; if (typeof p.usd === 'number' && isFinite(p.usd)) state.usd = Math.max(state.usd || 0, p.usd); }
         };
 
         // CONSENT SURFACE (per-chat, default OFF — see /approvals). With it off nothing changes: the run stays
@@ -2281,7 +2429,7 @@
         if (stageSaved) try {
           entryRan = await runOnce({
             key: usingCodex ? '' : sec.key, model: sec.model, provider, baseUrl: sec.baseUrl || sec.base_url || '', reasoningEffort, system, messages, agentId, isTask, wireSource: sec.wireSource || undefined,
-            emit: sink, signal: ac.signal, runId, lineId, trigger: 'event',
+            emit: sink, signal: ac.signal, runId, lineId, entryBrief, trigger: 'event',
             streamId: canonicalStreamId || undefined,
             handoffReads,
             // a second go of an interrupted run reuses that run's durable directive row instead of filing the words again
@@ -2325,6 +2473,10 @@
             deliveryOrigin: { channel: channel, chatId: String(chatId), threadId: (routes.get(String(chatId)) || {}).threadId || null }
           });
         } catch (e) {
+          // the update began to wait while this message was being prepared (a photo coming in), and refused its run: nothing has happened yet
+          const kept = !lineJob && !priorAttempt && !attemptTools && /^UPDATE_/.test(String((e && e.code) || '')) ? delivery.keepForUpdate(msg, inboxIds, true) : null;
+          // it waits like any other kept message now, so it leaves the live runs before its line goes: an E-STOP meanwhile takes it back and says so
+          if (kept) { withdrawn = true; if (inflight.get(chatId) === myRec) { inflight.delete(chatId); nextTurn.over(chatId); } await kept; return; }
           state.errMsg = state.errMsg || ('run failed: ' + ((e && e.message) || e));
         }
 
@@ -2402,7 +2554,7 @@
           } : null,
           // a REAL chat's line history for THIS dock: its earlier jobs only, never the agent's shared history (hopLineage); a one-job hub none
           history: bindChats ? hopLineage(chatId, lineId, chatHistory) : null,
-          redact: redact, onToolStep: noteToolStep,   // a hop's step is this message's step too
+          redact: redact, onToolStep: noteToolStep, onOutside: noteOutside,   // a hop's step is this message's step too
           onRun: (runId, h) => { myRec.runId = runId; myRec.agentId = h.agentId; myRec.startedAt = now ? now() : null; }   // E-STOP and the snapshot read the hop
         }) });
         jobFacts.line = line;
@@ -2430,7 +2582,8 @@
         if (lineJob) lineRunner.track(lineJob, lastRunId, entryRan);
         // Finished attempts leave the live map before reply delivery, as before. The outer
         // finally also covers preparation exits, always conditional on this exact owner.
-        if (inflight.get(chatId) === myRec) inflight.delete(chatId);
+        // What waited goes now, behind that reply in the chat's lane; a run stopped from elsewhere (the desk, a quit) takes it along.
+        if (inflight.get(chatId) === myRec) { inflight.delete(chatId); if (!endOf(myRec) && state && state.reason === 'cancelled') notSent(chatId, myRec); nextTurn.over(chatId); }
       }
 
       // persist the assistant turn only on a real, non-error reply; build the outgoing text.
@@ -2439,9 +2592,12 @@
         // user's message was NOT lost silently; they can simply resend. Any other error surfaces its own message.
         // a harness-authored stop (loop guard, loop breaker, unkept promise…) leads with what happened + what to do
         const explained = StopReason.explainStop ? StopReason.explainStop(state.errMsg) : null;
+        // a money or key refusal (out of credit, a rejected key) in the words COMMS uses, naming whose account (failureProvider)
+        const fe = (!explained && Friendly && Friendly.friendlyError) ? Friendly.friendlyError(state.errMsg, null, { code: (state.end && state.end.failureCode) || '', provider: (state.end && state.end.failureProvider) || '' }) : null;
+        const moneyOrKey = !!(fe && (fe.kind === 'billing' || fe.kind === 'auth') && fe.userMessage);
         reply = isSupersedeRaceRefusal(state.transient, state.errMsg)
           ? '⚠ Still busy finishing your last message — please send that again in a moment.'
-          : '⚠ ' + (explained ? explained.text : state.errMsg);
+          : '⚠ ' + (explained ? explained.text : moneyOrKey ? fe.userMessage : state.errMsg);
       } else if (!String(state.buf || '').trim() && (state.reason === 'empty' || !state.reason)) {
         // NOTHING came back. "(no reply)\n\n(stopped: empty)" read as a silent stop; say what happened and the way on.
         // the shared sentence (stop-reason.js) knows whether tools already ran — a file may be written even though the reply is empty
@@ -2534,7 +2690,7 @@
       } finally {
         // Every preparation/attempt/transport exit releases only its own stop owner. A late
         // read or older run's finally cannot erase a newer request's record.
-        if (inflight.get(chatId) === myRec) inflight.delete(chatId);
+        if (inflight.get(chatId) === myRec) { inflight.delete(chatId); nextTurn.over(chatId); }
         // Early refusals, superseded messages and throws all finish the same record. Reply transport cannot rewrite a
         // result already settled before sending. Wrappers adopt that result and never run a second status ladder.
         const result = settleJob();
@@ -2688,5 +2844,5 @@
     };
   }
 
-  return { makeChannelHub, DEFAULT_AGENT_PREFIX, dockSystem, joinReplyDelta, chunkText, chunkTextParts, endNote, parseCommand, parseUserCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, REPLY_QUOTE_MAX, COMMANDS, commandNeedsOwner, _internals: { TASK_SUFFIX, DEFAULT_PERSONA, NOTE_CMDS, parseCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, COMMANDS } };
+  return { makeChannelHub, DEFAULT_AGENT_PREFIX, dockSystem, joinReplyDelta, chunkText, chunkTextParts, endNote, parseCommand, startsNoRun, bareStop, parseUserCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, REPLY_QUOTE_MAX, COMMANDS, commandNeedsOwner, _internals: { TASK_SUFFIX, DEFAULT_PERSONA, NOTE_CMDS, parseCommand, matchAgent, fmtAgentLine, isSupersedeRaceRefusal, coerceChoice, menuCommands, helpText, replyPreamble, COMMANDS } };
 });

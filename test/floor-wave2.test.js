@@ -493,7 +493,7 @@ for (const crew of [null, 'nova']) {
   if (crew) { s.assignPropAgent(R.A1, crew); s.assignPropAgent(R.A2, crew); }
   const B = beltCard(s, 44, 7), labels = B.keys.map(k => k.label);
   A.eq(labels.length, 2, (crew ? 'two BAYs one agent crews' : 'two uncrewed BAYs') + ' merging: two REMOVE keys');
-  A.eq(new Set(labels).size, 2, '…that read differently (both said REMOVE ' + (crew ? 'NOVA ▸ …' : 'AN EMPTY BAY ▸ AN EMPTY BAY') + ') — ' + JSON.stringify(labels));
+  A.eq(new Set(labels).size, 2, '…that read differently (both said REMOVE ' + (crew ? 'NOVA ▸ …' : 'AN EMPTY WORKSTATION ▸ AN EMPTY WORKSTATION') + ') — ' + JSON.stringify(labels));
   A.eq(labels.slice().sort(), ['REMOVE BELT FROM ▴ NORTH', 'REMOVE BELT FROM ▾ SOUTH'], '…each by the side its belt joins the shared run from (A1 comes down from the north, A2 up from the south; the sentences above name the machines)');
   const north = B.keys.findIndex(k => /FROM ▴ NORTH/.test(k.label)), n1 = north >= 0 && R.s.links().find(l => l.id === B.ctx.connsAt(44, 7)[north].ids[0]);
   A.ok(!!n1 && n1.from.prop === R.A1, '…and FROM ▴ NORTH is A1\'s connection');
@@ -530,7 +530,7 @@ for (const crew of [null, 'nova']) {
   for (const [a, b] of [[[34, 4], [39, 4]], [[40, 4], [40, 6]], [[34, 10], [39, 10]], [[40, 10], [40, 8]], [[43, 4], [43, 6]], [[43, 10], [43, 8]], [[40, 7], [47, 7]]]) A.ok(s.placeBeltRun({ tx: a[0], ty: a[1] }, { tx: b[0], ty: b[1] }).ok, 'rig: hand-laid run');
   A.eq(s.links().filter(l => l.path.some(q => q.x === 45 && q.y === 7)).length, 4, 'rig: four BAYs share the run at 45,7');
   const labels = beltCard(s, 45, 7).keys.map(k => k.label);
-  A.eq(labels.slice().sort(), ['REMOVE BELT FROM ▴ NORTH · AN EMPTY BAY ▸ AN EMPTY BAY', 'REMOVE BELT FROM ▴ NORTH · NOVA ▸ AN EMPTY BAY', 'REMOVE BELT FROM ▾ SOUTH · AN EMPTY BAY ▸ AN EMPTY BAY', 'REMOVE BELT FROM ▾ SOUTH · NOVA ▸ AN EMPTY BAY'], 'four keys, four different words — ' + JSON.stringify(labels));
+  A.eq(labels.slice().sort(), ['REMOVE BELT FROM ▴ NORTH · AN EMPTY WORKSTATION ▸ AN EMPTY WORKSTATION', 'REMOVE BELT FROM ▴ NORTH · NOVA ▸ AN EMPTY WORKSTATION', 'REMOVE BELT FROM ▾ SOUTH · AN EMPTY WORKSTATION ▸ AN EMPTY WORKSTATION', 'REMOVE BELT FROM ▾ SOUTH · NOVA ▸ AN EMPTY WORKSTATION'], 'four keys, four different words — ' + JSON.stringify(labels));
 }
 
 /* ---------- build-17 c: REMOVE armed (touch) on a tile two connections share ---------- */

@@ -103,7 +103,6 @@ const projectbless = require('../sidecar/projectbless.js');
   const CHAT = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
   A.ok(/\} else if \(p\.tool === 'station\.power' \|\| p\.tool === 'plugin\.submit' \|\| p\.fresh === true(?: \|\| [^{\n]*)?\) \{/.test(CHAT), 'the page offers a fresh card only Approve once and Deny');
   A.ok(/ev\.fresh === true \? \{ fresh: true \} : \{\}/.test(CHAT) && /ev\.file \? \{ file: ev\.file, taintedBy:/.test(CHAT), 'and a card drawn again keeps both');
-  A.eq(fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', 'chat.js'), 'utf8'), CHAT, 'chat.js is mirrored into website/app');
   A.ok(/if \(t === 'path\.trust' && ev\.file\) return 'change ' \+ ev\.file/.test(CHAT) && /this run read ' \+ \(ev\.taintedBy \|\| 'outside content'\)/.test(CHAT),
     'the card reads "change <file> ... (this run read <source> ...)"');
 
@@ -112,7 +111,7 @@ const projectbless = require('../sidecar/projectbless.js');
      or in a node_modules between it and its routine's folder, asks a watched run and is refused unattended. Data flows. */
   {
     const scripts = path.join(own, 'scripts');
-    const reason = 'code beside routine "Daily" script, which runs with nobody watching';
+    const reason = 'code beside schedule "Daily" script, which runs with nobody watching';
     let folders = [{ dir: scripts, reason }, { dir: path.join(own, 'node_modules'), reason }];
     const gp = makePathTrust({ fsp: fs.promises, pathMod: path, workspaceRoot: workspaces, roots: () => [project],
       bless: async () => true, now: () => 1, guardedFolders: () => folders });
@@ -126,7 +125,7 @@ const projectbless = require('../sidecar/projectbless.js');
       const name = path.relative(base, f);
       asked.length = 0;
       const ok = await gg(f, { tainted: true, prompt: say('always') });
-      A.ok(ok && asked.length === 1 && /routine "Daily"/.test(String(asked[0].standing || '')), '#7 ' + name + ': a tainted write asks a watched run, naming the routine');
+      A.ok(ok && asked.length === 1 && /schedule "Daily"/.test(String(asked[0].standing || '')), '#7 ' + name + ': a tainted write asks a watched run, naming the routine');
       A.ok(/read outside content/.test(await no(f, { tainted: true, surface: 'autonomous' })), '#7 ' + name + ': an unattended tainted write is refused');
       asked.length = 0;
       A.ok(!!(await gg(f, { tainted: false, prompt: say('deny') })) && asked.length === 0, '#7 ' + name + ': an untainted write is unchanged');

@@ -2,10 +2,12 @@
    Routes: POST /api/update/prepare, POST /api/update/cancel, GET /api/update/status,
            POST /api/recovery/backup, GET /api/recovery/info. */
 'use strict';
+const { json: _defaultRespondJson } = require('../respond.js');
 
 const BROWSER_STORE_BODY_MAX = 96 << 20;
 
 function makeUpdateRecoveryRoutes(deps) {
+  const respondJson = (deps && deps.respondJson) || _defaultRespondJson;
   const { fs, path, os, platform, execPath, sidecarDir, workspaces, readBody, getUpdatePreparation, backupFile, stationRecovery } = deps;
 
   function browserStoreTooLarge(json, code) {
@@ -32,7 +34,7 @@ function makeUpdateRecoveryRoutes(deps) {
   }
 
   async function handleUpdatePrepare(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, BROWSER_STORE_BODY_MAX)) || {}; }
     catch (e) {
@@ -43,15 +45,17 @@ function makeUpdateRecoveryRoutes(deps) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { ok: false, code: 'UPDATE_PREPARE_BAD_BODY' });
     const browserStore = body.browserStore && typeof body.browserStore === 'object' && !Array.isArray(body.browserStore)
       ? body.browserStore : {};
+    // waitForRuns: live runs start a DRAIN (202, answered at once) instead of refusing; GET /api/update/status follows it
     const result = await getUpdatePreparation().prepare({
-      targetVersion: String(body.targetVersion || ''), force: body.force === true,
-      browserStore, timeoutMs: 8000
+      targetVersion: String(body.targetVersion || ''), force: body.force === true, waitForRuns: body.waitForRuns === true,
+      pageFinalize: body.pageFinalize === true, finalize: body.finalize === true, drainId: body.drainId,
+      browserStore: body.finalize === true ? body.browserStore : browserStore, timeoutMs: 8000
     });
-    return json(result.ok ? 200 : 409, result);
+    return json(result.ok ? (result.draining ? 202 : 200) : 409, result);
   }
 
   async function handleRecoveryBackup(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body;
     try { body = JSON.parse(await readBody(req, BROWSER_STORE_BODY_MAX)) || {}; }
     catch (e) {
@@ -71,9 +75,16 @@ function makeUpdateRecoveryRoutes(deps) {
     res.end(JSON.stringify(recoveryInfo()));
   }
 
-  function handleUpdateCancel(req, res) {
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(getUpdatePreparation().cancel()));
+  async function handleUpdateCancel(req, res) {
+    let body;
+    try { body = JSON.parse((await readBody(req, 1024)) || '{}'); }
+    catch (e) {
+      if (!res.headersSent) respondJson(res, 400, { ok: false, code: 'UPDATE_CANCEL_BAD_BODY' });
+      return;
+    }
+    // A previous window's delayed cancel must not thaw a newer preparation.
+    const result = getUpdatePreparation().cancel(body?.drainId);
+    return respondJson(res, result.ok ? 200 : 409, result);
   }
 
   function handleUpdateStatus(req, res) {

@@ -345,8 +345,8 @@ async function collect(provider, req) { const out = []; for await (const e of pr
     b = await ask('claude-fable-5', { reasoningEffort: 'none' });
     A.eq(b.thinking, { type: 'adaptive' }, "'none' on fable clamps up instead of sending a rejected disable");
 
-    // #32: saved OFF settings must not send an unsupported disable to Opus 5.5.
-    for (const model of ['claude-opus-5-5', 'claude-opus-5.5', 'claude-opus-5-5-20260922']) {
+    // #32: saved OFF settings must not send an unsupported disable to Opus 5.5. Opus 5.6 and Sonnet 5.6 take adaptive only.
+    for (const model of ['claude-opus-5-5', 'claude-opus-5.5', 'claude-opus-5-5-20260922', 'claude-opus-5-6', 'claude-opus-5.6', 'claude-sonnet-5-6', 'claude-sonnet-5.6']) {
       const p = makeAnthropicProvider({ fetch: async () => new Response(JSON.stringify({ data: [{ id: model, display_name: 'Claude Opus 5.5' }] })), key: 'k' });
       const catalog = await p.listModels();
       const row = catalog.find(m => m.id === model);

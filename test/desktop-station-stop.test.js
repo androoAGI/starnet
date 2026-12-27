@@ -14,13 +14,14 @@
    `--starnet-breakaway` mode, checked before anything else of the app starts). These are source locks, each sliced to
    the one Rust function it is about; the Rust tests prove the behaviour. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-const main = read('src-tauri/src/main.rs');
+const main = readTauriSource();
 const startup = read('src-tauri/src/sidecar_startup.rs');
 const job = read('src-tauri/src/process_job.rs');
 const cargo = read('src-tauri/Cargo.toml');
@@ -71,10 +72,21 @@ A.ok(/stop_station\(state, StopHow::Ask/.test(rustFn(main, 'stop_sidecar_gracefu
 A.ok(/stop_station\(st, StopHow::Ask, "restart"\)/.test(rustFn(main, 'starnet_restart_sidecar')), 'RESTART STATION SERVICE stops through the routine (graceful first)');
 A.ok(/let stopped_pid = stop_station\(st, StopHow::Ask, "fresh start"\)/.test(rustFn(main, 'starnet_start_fresh')), 'START FRESH stops through the routine and keeps the stopped pid for the claim check');
 A.ok(/stop_sidecar_gracefully\(st\)/.test(rustFn(main, 'starnet_erase_everything')), 'ERASE stops through the routine');
+// ---- a quit never cuts ERASE EVERYTHING short: nothing on the next launch would finish it ----
+const erase = rustFn(main, 'starnet_erase_everything');
+A.ok(/let _erasing = st\.erase_hold\.begin\(\);/.test(erase) && erase.indexOf('erase_hold.begin()') < erase.indexOf('stop_sidecar_gracefully(st)'),
+  'the erase holds the quit from before it stops the station until it returns');
+const quit = rustFn(main, 'drain_and_kill_sidecar');
+A.ok(/wait_for_erase\(state\);/.test(quit) && quit.indexOf('wait_for_erase(state)') < quit.indexOf('shutting_down.store(true'),
+  'every full quit (window close, tray Quit, an unrevealable instance) waits for a running erase before it shuts anything down');
+const close = rustFn(main, 'decide_close');
+A.ok(close.indexOf('wait_for_erase(st)') > close.indexOf('"close-to-tray preference"') && close.indexOf('wait_for_erase(st)') < close.indexOf('probe_lifecycle_armed('),
+  'a window close asks the station what is armed only once the erase is over');
+A.ok(/if wait_for_erase\(st\)[\s\S]*?is_visible\(\)[\s\S]*?stay_resident_or_quit\([\s\S]*?return;/.test(close), 'StarNet opened again while the erase finished stays open');
 const update = rustFn(main, 'starnet_update_check');
 A.ok(/on_before_exit\(move \|\| \{[\s\S]*?shutting_down\.store\(true[\s\S]*?stop_sidecar_gracefully\(state\.inner\(\)\)/.test(update), 'the updater stops the station through the routine before NSIS runs');
 A.ok(!/kill_sidecar\(\)/.test(update), 'and never with a bare kill');
-A.ok(/fn quit_was_accepted/.test(main) && /quit_was_accepted\(&buf\[\.\.n\]\)/.test(rustFn(main, 'post_sidecar_quit')), 'the ask only waits for a sidecar that accepted');
+A.ok(/fn quit_was_accepted/.test(main) && /quit_was_accepted\(&(?:buf\[\.\.n\]|response)\)/.test(rustFn(main, 'post_sidecar_quit')), 'the ask only waits for a sidecar that accepted');
 
 // ---- the sidecar knows its owner and the breakaway door ----
 const command = rustFn(main, 'sidecar_command');
@@ -87,10 +99,13 @@ A.ok(/CREATE_BREAKAWAY_FROM_JOB/.test(rustFn(job, 'breakaway_command')) && /raw_
   'the launcher breaks away, and still runs the program when an outer job refuses');
 
 // ---- every reaper skip is logged ----
-const reapWin = main.slice(main.indexOf('#[cfg(windows)]\nfn reap_orphan_sidecars'), main.indexOf('#[cfg(target_os = "macos")]\nfn mac_process_image_path'));
+const reapWinStart = main.search(/#\[cfg\(windows\)\]\s*(?:pub\(crate\)\s+)?fn reap_orphan_sidecars/);
+const reapMacImgStart = main.search(/#\[cfg\(target_os = "macos"\)\]\s*(?:pub\(crate\)\s+)?fn mac_process_image_path/);
+const reapWin = reapWinStart >= 0 && reapMacImgStart > reapWinStart ? main.slice(reapWinStart, reapMacImgStart) : '';
 A.ok(/sidecar_reap::kept_reason\(/.test(reapWin), 'Windows: every process the reap spares is logged with why');
 A.ok(/skipped orphan pid=\{pid\} — could not open it/.test(reapWin) && /skipped pid=\{pid\} — it no longer runs the bundled node/.test(reapWin), 'Windows: an orphan the reap could not end is logged');
-const reapMac = rustFn(main, 'reap_orphan_sidecars', main.indexOf('#[cfg(target_os = "macos")]\nfn reap_orphan_sidecars'));
+const reapMacStart = main.search(/#\[cfg\(target_os = "macos"\)\]\s*(?:pub\(crate\)\s+)?fn reap_orphan_sidecars/);
+const reapMac = reapMacStart >= 0 ? rustFn(main, 'reap_orphan_sidecars', reapMacStart) : '';
 A.ok(/sidecar_reap::kept_reason\(/.test(reapMac) && /skipped orphan pid=\{pid\}/.test(reapMac), 'macOS: the same');
 // …and a candidate the LISTING could not inspect (open refused, image unreadable) is logged too, never dropped silently
 const reapLib = read('src-tauri/src/sidecar_reap.rs');

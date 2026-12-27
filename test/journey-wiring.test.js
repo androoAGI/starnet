@@ -34,13 +34,13 @@ A.ok(host.indexOf('station generation changed; reload before updating journey') 
 A.ok(/define\('journey',[\s\S]*path:\s*'\/api\/journey'/.test(spine), 'QuerySpine owns the canonical Journey GET resource');
 A.ok(/QuerySpine/.test(journeyStore) && !/fetch\(\s*'\/api\/journey'\s*,\s*\{\s*cache:\s*'no-store'/.test(journeyStore),
   'JourneyStore owns no private GET cache or poller outside QuerySpine');
-A.ok(/journey snapshot is unconfirmed/i.test(ui), 'cached journey proof is visibly labeled unconfirmed after a read failure');
+A.ok(/q-journey-stale">Showing the last saved progress while the station catches up/.test(ui), 'cached journey proof is visibly labeled unconfirmed after a read failure');
 // org pass 10-14 (P19): automation doors land in the right AUTOMATE tab
 {
   const tut = read('frontend/app/tutorial.js');
   A.ok(/fmAction\('workflows', 'OPEN WORKFLOWS'\)/.test(tut) && !/'OPEN AUTOMATION'/.test(tut), 'FIELD MANUAL › LINES ends on OPEN WORKFLOWS (the window that runs lines), not SCHEDULES');
-  A.ok(/<b>Routines = WHEN\.<\/b>/.test(tut), '…and keeps Routines = WHEN (DECISIONS.md, Andrew’s call #4)');
+  A.ok(/<b>Recipes = WHAT\.<\/b>/.test(tut) && /<b>Schedules = WHEN\.<\/b>/.test(tut), '…and keeps Recipes = WHAT, Schedules = WHEN (DECISIONS.md, Andrew’s call #4; on screen it is "schedule", never routine: Andrew 2026-12-10)');
   A.ok(/type <code>\/away<\/code> in COMMS/.test(ui) && /<b>Build while away<\/b>/.test(ui) && !/<code>\/build-away<\/code>/.test(ui), 'the AWAY WORK queue names /away (canonical) beside the quest’s Build while away');
-  A.ok(/<small>workflows, schedules, loops &amp; away&nbsp;work<\/small>/.test(index), 'the AUTOMATE dock subtitle names all four tabs on one line (away&nbsp;work never strands "work")');
+  A.ok(/id="bb-work"/.test(index) && !/id="bb-automate"|id="bb-mywork"/.test(index), 'the station has just one Work door');
 }
 A.report('journey-wiring.test');

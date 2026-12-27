@@ -221,7 +221,7 @@ const Tutorial = (() => {
       if (res.value === 'value') {
         // A concrete first task owns the handoff: do not overlay the connector pitch or a second coach.
         finishOrientation(true);
-        if (FirstValue.open() === false && hasChat()) Chat.localLine('open WORK › MY WORK › RECIPES to choose a useful first task. the optional tool tour is still in the field manual.');
+        if (FirstValue.open() === false && hasChat()) Chat.localLine('open WORK › TASK LIBRARY to choose a useful first task. the optional tool tour is still in the field manual.');
         return;
       }
       if (res.skip) return finishOrientation();
@@ -267,10 +267,10 @@ const Tutorial = (() => {
     const caps = equipmentInScope();
     const purposes = { cabinet: 'FILES — read and write files', dish: 'WEB — search and browse', workbench: 'TERMINAL — run commands and checks', notebook: 'MEMORY — save and retrieve notes', studio: 'MEDIA — create and analyze images' };
     const placed = Object.keys(purposes).filter(c => caps && caps.includes(c));
-    const summary = caps === null ? 'i couldn’t read the equipment in my area. check BUILD › CONNECT › ABILITIES for current access.'
+    const summary = caps === null ? 'i couldn’t read the equipment in my area. check CONNECT › ABILITIES for current access.'
       : placed.length === 5 ? 'all five essentials are already placed in my area.'
       : placed.length ? 'here’s the equipment currently in my area. this station has been customized; you can start with what’s here.'
-      : 'there’s no essential equipment in my area. you can still chat with me; BUILD › CONNECT › ABILITIES shows current access.';
+      : 'there’s no essential equipment in my area. you can still chat with me; CONNECT › ABILITIES shows current access.';
     Dialogue.open({ name: agentName, tour: true });
     if (Dialogue.setStage) Dialogue.setStage('QUICK TOUR · 1 OF 2', 'Your equipment');
     Dialogue.node({
@@ -283,7 +283,7 @@ const Tutorial = (() => {
     const caps = equipmentInScope();
     if (Dialogue.setStage) Dialogue.setStage('QUICK TOUR · 2 OF 2', 'Start with a task');
     Dialogue.node({
-      lines: [seg('Ask for work in COMMS. Review the reply and files.\nBUILD › BUILD MODE: pick a prop, click a clear tile. Press Esc to cancel. Click a placed prop to select it, then drag it to move it.\nPresets build a whole station, and the work ones come with a line ready to staff. To chain agents step by step, open WORK › AUTOMATE › WORKFLOWS: belts carry the job from one agent to the next.', 64, 0)],
+      lines: [seg('Ask for work in COMMS. Review the reply and files.\nChoose BUILD to enter BUILD MODE. Pick a prop, click a clear tile. Press Esc to cancel. Click a placed prop to select it, then drag it to move it.\nPresets build a whole station, and the work ones come with a line ready to staff. To chain agents step by step, open WORK › NEW WORKFLOW. Pick an agent for each step, then run once or save.', 64, 0)],
       options: [
         ...(resumeFirstTask ? [{ label: '▸ CONTINUE MY FIRST TASK', value: 'handoff', yield: true }]   // the tour's way out when a first task is waiting (Dialogue.yieldTour)
           : typeof FirstValue !== 'undefined' ? [{ label: '▸ CHOOSE MY FIRST TASK', value: 'value' }] : []),
@@ -319,7 +319,7 @@ const Tutorial = (() => {
 
   /* ---- THE KIT-OUT: a guided, GLOW-DRIVEN placement loop. One self-rescheduling tick (kitTick) is the whole
      goal system: each pass it reads the live UI and lights exactly the single next control along the real path —
-     BUILD dock ▸ BUILD MODE ▸ ⚇ PROP ▸ the right CATEGORY tab ▸ the exact gear tile — naming each with the
+     BUILD ▸ ⚇ PROP ▸ the right CATEGORY tab ▸ the exact gear tile — naming each with the
      REAL catalog label. A category switch, a placement, or closing BUILD MODE all advance it cleanly: no stale copy,
      no covered buttons, no freeze. resolveKit() pins the labels/categories to the live catalog so they can't drift. */
   const q = sel => document.querySelector(sel);
@@ -358,12 +358,9 @@ const Tutorial = (() => {
   }
   function nextKit() { return kitNeeded ? KIT.find(k => kitNeeded.has(k.grant)) : null; }
 
-  // OUTSIDE BUILD MODE: light the REAL path into the builder — the BUILD dock, then BUILD MODE once that dock opens.
+  // BUILD opens the builder directly.
   function kitGuideToRefit() {
-    const station = q('#bb-build');
-    const menuOpen = !!(station && station.getClientRects().length);   // BUILD MODE is only visible once its dock is open
-    if (menuOpen) kitFocus(station, 'now hit ⌂ BUILD MODE — that opens BUILD MODE, where you build my floor.', 'to-refit-station', { scrim: true, zone: 'bottom' });
-    else kitFocus(q('.bb-group[data-group="build"] .bb-grp'), 'open the ⚒ BUILD dock down in the bar, then ⌂ BUILD MODE — that’s where you kit me out.', 'to-refit-grp', { scrim: true, zone: 'bottom' });
+    kitFocus(q('#bb-build'), 'choose BUILD to place my gear.', 'to-refit-station', { scrim: true, zone: 'bottom' });
   }
 
   // INSIDE BUILD MODE: compute the single next sub-step and glow exactly that control, named with the REAL label + tab.
@@ -728,8 +725,8 @@ const Tutorial = (() => {
   function beatWork() {
     if (!active) return;
     say([
-      seg('three doors you’ll actually use, all in the bottom bar. ☑ MY WORK holds TASKS — planned work you track — what i finished, and RECIPES, ready-made work to launch.', 42, 360),
-      seg('  ∞ AUTOMATE puts any job on a schedule or down a line of agents. and ⇄ CONNECT gives me tools — and its CHANNELS put me in your pocket, on telegram or slack like anyone else.', 42, 0)
+      seg('open WORK in a room to see what you’ve saved. choose NEW WORKFLOW, pick an agent and describe the first step. add another step if you need one.', 42, 360),
+      seg('  RUN ONCE tries it. SAVE keeps the steps. choose REPEAT to set a schedule, and RESULTS to read what came back. CONNECT gives me tools and chat channels.', 42, 0)
     ], beatHandoff);
   }
   function beatHandoff() {
@@ -747,7 +744,7 @@ const Tutorial = (() => {
       const classicClose = () => {
         if (!active) return;
         // (the WORK-dock orientation lives in beatWork() just before this — don't repeat it here.)
-        say([seg('you’ve already kitted me out and seen me work. your next moves stay pinned under ⚑ QUESTS in the ▤ WORK dock — recruit a specialist, lay a belt, bind a portal. go on. i’m yours to point.', 44, 0)],
+        say([seg('you’ve already kitted me out and seen me work. find your next moves in CREW › QUESTS — recruit a specialist, lay a belt, bind a portal. go on. i’m yours to point.', 44, 0)],
           () => Chat.choices([{ label: '▸ START COMMANDING', value: 'done' }], () => finishUp(false)));
       };
       const offered = (cleanRunId && typeof PitchStore !== 'undefined' && PitchStore.offerAtHandoff)
@@ -806,7 +803,7 @@ const Tutorial = (() => {
     const ids = connectOffers(goalTexts());
     const items = ids.map(id => ({ label: '⧉ ' + (CONNECT_LABEL[id] || id), value: id }))
       .concat([{ label: 'Show me how to connect platforms', value: 'guide' }, { label: 'not now', value: 'skip', skip: true, quiet: true }]);
-    say([seg('want to connect an app you already use? choose one below, or open the connection guide. you can find apps in BUILD › CONNECT › ABILITIES › APPS, and messaging platforms in BUILD › CONNECT › CHANNELS.', 44, 0)], () => {
+    say([seg('choose a service below or open the connection guide. find services in CONNECT › ABILITIES › SERVICES and chat platforms in CONNECT › CHANNELS.', 44, 0)], () => {
       const row = Chat.choices(items, item => {
         if (!item || item.skip) return done();
         if (item.value === 'guide') { showPlatformConnections(); return; }
@@ -957,8 +954,8 @@ const Tutorial = (() => {
      first time it's placed — one line, at the moment of need, in the agent's voice. Each has its own
      seen-key so the whole chain gets taught exactly once, piece by piece, never as a wall of text. */
   const WF_COACH = {
-    intake: 'that’s the INBOX — outside work (a DM, a routine) physically arrives here. belt it toward a BAY and you’ll watch the job ride in.',
-    bay: 'a BAY is one agent’s personal dock — jobs land there, and every finished result ships out from it. it works with no belts at all; click it to pick whose dock it is.',
+    intake: 'work arrives at the INBOX. drag it onto a WORKSTATION to connect them and watch the job ride in.',
+    bay: 'a WORKSTATION handles one step. click it to pick the agent and describe the task. one agent can use several workstations and keep one home desk.',
     outbox: 'the OUTBOX is the loading dock — every job we actually FINISH ships a crate here onto the pallet. drag it onto another line’s INBOX to SEND its work on, or hit ▶ TEST to watch the whole loop once.',
     filter: 'a FILTER sorts UNOWNED work by what it is — code down one lane, research down another. work that already belongs to someone rides straight home past it. click it to set the lanes.',
     splitter: 'a SPLITTER spreads unowned work across its lanes — several agents working the same stream in parallel. it needs at least two out-going lanes.',
@@ -991,7 +988,7 @@ const Tutorial = (() => {
     tickBrief('build');
     watchConnectors(1);
     showCoach('connector', '#refit-palette',
-      'that’s a connector portal. connect the service in BUILD › CONNECT › ABILITIES › APPS first; placing a portal does not sign you in. the connection guide is in SYSTEM › FIELD MANUAL › CONNECT PLATFORMS.');
+      'that’s a connector. connect the service in CONNECT › ABILITIES › SERVICES first; placing it does not sign you in. the connection guide is in SYSTEM › FIELD MANUAL › CONNECT PLATFORMS.');
   }
   function onLevelUp() {
     tickBrief('level');
@@ -1010,8 +1007,8 @@ const Tutorial = (() => {
     { k: 'build',     label: 'Place a piece of gear in BUILD MODE' },
     { k: 'belt',      label: 'Lay a conveyor belt' },
     // Keep old portal-placement progress stored, but never reinterpret it as a verified account connection.
-    { k: 'platform',  label: 'Connect a work app (BUILD › CONNECT › ABILITIES)' },
-    { k: 'channel',   label: 'Connect a messaging channel (BUILD › CONNECT › CHANNELS)' },
+    { k: 'platform',  label: 'Connect a work app (CONNECT › ABILITIES › SERVICES)' },
+    { k: 'channel',   label: 'Connect a messaging channel (CONNECT › CHANNELS)' },
     { k: 'level',     label: 'Grow a crew member to Level 2' }
   ];
   const briefDone = k => !!state.brief[k];
@@ -1067,7 +1064,7 @@ const Tutorial = (() => {
     x.onclick = dismissBrief;
     head.appendChild(title); head.appendChild(count); head.appendChild(x);
     const list = document.createElement('ul'); list.className = 'tut-brief-list'; list.setAttribute('aria-live', 'off');   // suppress full-list re-read on each tick (the count carries the delta)
-    const foot = document.createElement('div'); foot.className = 'tut-brief-foot'; foot.textContent = 'reopen any time — § FIELD MANUAL in the ▣ SYSTEM dock';
+    const foot = document.createElement('div'); foot.className = 'tut-brief-foot'; foot.textContent = 'reopen any time from SYSTEM › FIELD MANUAL';
     briefEl.appendChild(head); briefEl.appendChild(list); briefEl.appendChild(foot);
     document.body.appendChild(briefEl);
     placeBrief();
@@ -1154,12 +1151,12 @@ const Tutorial = (() => {
   function platformGuideHTML(kind) {
     const apps = kind === 'apps';
     return '<details class="platform-guide" data-platform-guide="' + kind + '"' + (guidedPlatform === kind ? ' open' : '') + '>'
-      + '<summary>' + (apps ? 'Connect a work app — step by step' : 'Chat from another platform — step by step') + '</summary>'
-      + '<p class="fm-note">Find this again: <b>BUILD › CONNECT › ' + (apps ? 'ABILITIES › APPS' : 'CHANNELS') + '</b>.</p>'
-      + '<ol><li>' + (apps ? 'Use Search abilities above to find your app. Its card shows the setup it needs.' : 'Choose your platform in the list. Its setup guide explains where to get the details it needs.') + '</li>'
+      + '<summary>' + (apps ? 'Connect a service step by step' : 'Chat from another platform — step by step') + '</summary>'
+      + '<p class="fm-note">Find this again: <b>CONNECT › ' + (apps ? 'ABILITIES › SERVICES' : 'CHANNELS') + '</b>.</p>'
+      + '<ol><li>' + (apps ? 'Search for a service by name. Its card shows the setup it needs.' : 'Choose your platform in the list. Its setup guide explains where to get the details it needs.') + '</li>'
       + '<li>' + (apps ? 'Use the card’s action. SIGN IN opens account authorization; API key asks for a key from that service. Follow any setup instructions and review the access requested.' : 'Follow that platform’s setup instructions, then use its CONNECT action. Complete pairing if the platform asks for it.') + '</li>'
       + '<li>' + (apps ? 'Check the status beside the service. A saved key is not a tested connection. If setup fails, read the message there before retrying.' : 'Check the platform’s status, then send your agent a message there. Seeing the reply is your end-to-end check.') + '</li></ol>'
-      + (apps ? '<p class="fm-note">Once connected, return to COMMS and ask for a small read, such as listing your next calendar events. Check the actual reply. You do not need to place a portal to sign in.</p>' : '')
+      + (apps ? '<p class="fm-note">Once connected, return to COMMS and ask for a small read, such as listing your newest emails. Check the actual reply. You do not need to place a portal to sign in.</p>' : '')
       + '<button class="bb xs" type="button" data-platform-back>BACK TO CONNECTION GUIDE</button></details>';
   }
   function wirePlatformGuide(body) {
@@ -1171,15 +1168,15 @@ const Tutorial = (() => {
     });
   }
   const FM_TABS = ['FIRST MISSION', 'CONNECT PLATFORMS', 'CONTROLS', 'CREW', 'GEAR', 'LINES', 'PROGRESS', 'HELP'];
-  // STATION SYSTEMS: on a growing dock some paths a chapter names are not buttons yet — say where every one of them is.
+  // STATION SYSTEMS: keep the progress link available as systems come online.
   // ONE note, printed in every chapter that names a staged system (FIRST MISSION, CREW, LINES, HELP — org P10).
-  const stagedNote = () => ((typeof Systems !== 'undefined' && Systems.staged && Systems.staged()) ? '<p class="fm-note">Your dock adds buttons as you use the station. Any place named here that is not in your dock yet opens from <b>WORK › QUESTS › PROGRESS</b>, which lists every station system.</p>' : '');
+  const stagedNote = () => ((typeof Systems !== 'undefined' && Systems.staged && Systems.staged()) ? '<p class="fm-note">Find every station system in <b>CREW › QUESTS › PROGRESS</b>.</p>' : '');
   function fmContent(tab) {
     if (tab === 'CONNECT PLATFORMS') {
-      return '<p class="fm-lead">Bring the apps you already use into your station. What would you like to connect?</p>'
+      return '<p class="fm-lead">What would you like to connect?</p>'
         + '<div class="fm-map">'
-        + fmEntry('WORK APPS', 'Let your agent work with your apps', 'Use your mail, calendar, documents and other services from COMMS. Browse the current catalog to see what is available.<br><b>BUILD › CONNECT › ABILITIES › APPS</b><div class="fm-actions"><button type="button" class="fm-action" data-platform-start="apps">SHOW ME WHERE TO CONNECT APPS ↗</button></div>')
-        + fmEntry('MESSAGING', 'Talk to your agent from another platform', 'Connect a messaging platform so you can chat with your agent there. Each platform has its own setup guide.<br><b>BUILD › CONNECT › CHANNELS</b><div class="fm-actions"><button type="button" class="fm-action" data-platform-start="messaging">SHOW ME WHERE TO CONNECT MESSAGING ↗</button></div>')
+        + fmEntry('SERVICES', 'Give your agent access to a service', 'Use your mail, documents, code and other services from COMMS. Browse the current catalog to see what is available.<br><b>CONNECT › ABILITIES › SERVICES</b><div class="fm-actions"><button type="button" class="fm-action" data-platform-start="apps">OPEN SERVICES ↗</button></div>')
+        + fmEntry('CHANNELS', 'Chat from another platform', 'Connect a messaging platform so you can chat with your agent there. Each platform has its own setup guide.<br><b>CONNECT › CHANNELS</b><div class="fm-actions"><button type="button" class="fm-action" data-platform-start="messaging">OPEN CHANNELS ↗</button></div>')
         + '</div><p class="fm-note">For example, using Slack as a work tool and chatting with your agent from Slack are different connections. Choose the path for what you want to do.</p>'
         + '<p class="fm-note">You can connect one now or return whenever you need it: <b>SYSTEM › FIELD MANUAL › CONNECT PLATFORMS</b>. Connecting accounts is optional.</p>'
         + fmAction('comms', 'I’LL CONNECT LATER');
@@ -1190,9 +1187,9 @@ const Tutorial = (() => {
         + fmEntry('01', 'Choose your objective', 'Open <b>COMMS</b>, the chat panel, and pick the agent on the line. Say what you want, give the material to work from, and describe the finished result.')
         + fmMission('Turn rough notes into a plan', '<b>“Turn these notes into a checklist for tomorrow. Put the most important task first. Keep it under ten items: [paste your notes].”</b> Replace the bracketed text with your notes, then send. This first job needs no connector or production line.')
         + fmEntry('02', 'Stay on the channel', 'Watch the reply and tool activity in COMMS. If the agent needs context, answer in the conversation. If an approval appears, read the proposed action and choose whether to allow it. Movement around the station accompanies activity; the run details tell you what actually happened.')
-        + fmEntry('03', 'Inspect the payoff', 'Read the checklist and ask for a revision if it misses the mark. For jobs that create files or apps, use <b>WORK › MY WORK › DELIVERABLES</b> and <b>OPEN</b> the result. A finished run is your cue to inspect the work.')
-        + '<div class="fm-actions">' + fmAction('comms', 'GO TO COMMS') + fmAction('deliverables', 'OPEN DELIVERABLES') + '</div>'
-        + '<p class="fm-note">Need an idea? <b>WORK › MY WORK › RECIPES</b> has ready-made jobs. Every chapter is available now; read in any order. The quick tour below is optional.</p>'
+        + fmEntry('03', 'Inspect the payoff', 'Read the checklist and ask for a revision if it misses the mark. For jobs that create files or apps, use <b>WORK › RESULTS › FILES &amp; REVIEWS</b> and <b>OPEN</b> the result. A finished run is your cue to inspect the work.')
+        + '<div class="fm-actions">' + fmAction('comms', 'GO TO COMMS') + fmAction('deliverables', 'OPEN FILES &amp; REVIEWS') + '</div>'
+        + '<p class="fm-note">Need an idea? <b>WORK › TASK LIBRARY</b> has ready-made jobs. Every chapter is available now; read in any order. The quick tour below is optional.</p>'
         + stagedNote();
     }
     if (tab === 'CONTROLS') {
@@ -1208,15 +1205,21 @@ const Tutorial = (() => {
       const anywhere = [['F11', 'Full screen on / off'], ['Ctrl + Shift + H', 'HUD mode on / off'], ['Ctrl + = / Ctrl + -', 'Text size up / down'], ['Ctrl + 0', 'Text size back to AUTO']];
       const onFocus = [['Esc', 'In a window: close it. In a text field the first Esc only leaves the field, so a draft is never lost.'], ['Esc', 'In COMMS: stops the running turn. On a focused approval card: Deny. On a focused question card: answers “use your judgment”.'], ['Shift + F10', 'On a focused row: a session or project row opens its actions; a crew row opens the agent’s dossier.']];
       const keyRows = rows => rows.map(([key, label]) => '<div><dt>' + key.split(' / ').map(k => '<kbd>' + k + '</kbd>').join(' ') + '</dt><dd>' + label + '</dd></div>').join('');
-      return '<p class="fm-lead">Your control deck: chat to give orders, the bottom menus to manage the station, BUILD MODE to build.</p>'
+      return '<p class="fm-lead">Start in COMMS or use the shortcuts below. The gear beside the bell opens System.</p>'
         + fmEntry('CHAT', 'Send a command', '<kbd>Enter</kbd> sends. <kbd>Shift + Enter</kbd> adds a line. Type <kbd>/</kbd> to browse slash commands. Use the agent picker in COMMS to choose who receives your message.')
-        + '<div class="fm-map fm-dock"><div><b>CREW</b><span>Agents, recruitment, your Commander dossier.</span></div><div><b>WORK</b><span>Tasks, deliverables, recipes, automation, quests.</span></div><div><b>BUILD</b><span>Refit the station, manage abilities, connect channels.</span></div><div><b>APPS</b><span>The apps your crew built for you. The APPS button shows up with your first one; until then NEW APP is under BUILD.</span></div><div><b>SYSTEM</b><span>This manual, settings, updates, notifications.</span></div></div>'
+        + '<div class="fm-map fm-dock">'
+        + '<div><b>CREW</b><span>Inspect agents, recruit a teammate, edit your profile in You or open Quests.</span></div>'
+        + '<div><b>WORK</b><span>Start a workflow, schedule a job or review results.</span></div>'
+        + '<div><b>BUILD</b><span>Choose Build beside Cinema to edit rooms and equipment. When the station is tucked away, Build moves to the bottom bar.</span></div>'
+        + '<div><b>CONNECT</b><span>Give agents tools and services in Abilities or set up messaging in Channels.</span></div>'
+        + '<div><b>APPS</b><span>Describe your first app here. Then open an app or choose + NEW APP.</span></div>'
+        + '<div><b>SYSTEM</b><span>Change settings, check for updates or open the Field Manual.</span></div></div>'
         + '<h3 class="fm-subhead">ANYWHERE</h3><p class="fm-note">The first four keys work from any screen. <kbd>Esc</kbd> and <kbd>Shift + F10</kbd> act on what has focus, so read their rows before you press them in COMMS.</p>'
         + '<dl class="fm-keys">' + keyRows(anywhere) + '</dl><dl class="fm-keys fm-keys-wide">' + keyRows(onFocus) + '</dl>'
-        + '<h3 class="fm-subhead">BUILD › BUILD MODE</h3><p class="fm-note">These keys work while BUILD MODE is open and you are not typing in a field. In the <b>Conveyors</b> tab, <kbd>1</kbd>–<kbd>8</kbd> pick a conveyor piece from its hotbar instead (BAY, INBOX, OUTBOX, SPLITTER, MERGER, JOINER, FILTER, LOOP); <kbd>0</kbd> and <kbd>9</kbd> work in every tab.</p>'
+        + '<h3 class="fm-subhead">BUILD MODE</h3><p class="fm-note">These keys work while BUILD MODE is open and you are not typing in a field. In the <b>Conveyors</b> tab, <kbd>1</kbd>–<kbd>8</kbd> pick a conveyor piece from its hotbar instead (WORKSTATION, INBOX, OUTBOX, SPLITTER, MERGER, JOINER, FILTER, LOOP); <kbd>0</kbd> and <kbd>9</kbd> work in every tab.</p>'
         + '<dl class="fm-keys">' + keyRows(keys) + '</dl>'
         + fmEntry(null, 'Camera &amp; editing', '<kbd>Space + drag</kbd> pans; the scroll wheel zooms. <kbd>F</kbd> fits the station. <kbd>R</kbd> rotates supported props; <kbd>Shift + R</kbd> rotates back; <kbd>M</kbd> mirrors. <kbd>Ctrl / ⌘ + Z</kbd> undoes; add <kbd>Shift</kbd> to redo. <kbd>Esc</kbd> backs out of the current card, placement, or tool before leaving BUILD MODE.')
-        + fmEntry(null, 'Select &amp; move', 'Click a piece to select it, then drag it onto open floor to move it; a selection of several moves together, one undo, its belts re-laid. Drag a machine onto another machine to belt them, selected or not; a machine that is not selected, dragged onto open floor, lays a belt there and asks what goes on its end. <kbd>Shift + drag</kbd> moves any piece. Click a room to select it, then drag inside it to move it with everything on it (<kbd>Shift + drag</kbd> over a belt in it works too); drag its gold edge handles to resize it. The arrow keys nudge the selection a tile (<kbd>Shift</kbd>: five).')
+        + fmEntry(null, 'Select &amp; move', 'Click a piece to select it, or drag any piece to move it, its belts re-laid; a selection of several moves together, one undo. To belt machines, press <kbd>B</kbd> (BELT) and drag from one to the next: the belt finds its own way, wherever the two stand, and let go on open floor it asks what goes on its end. A machine let go right on top of another one belts the two as well (<kbd>Shift + drag</kbd> only ever moves). Click a room to select it, then drag inside it to move it with everything on it (<kbd>Shift + drag</kbd> over a belt in it works too); drag its gold edge handles to resize it. The arrow keys nudge the selection a tile (<kbd>Shift</kbd>: five).')
         + fmEntry(null, 'Select, copy &amp; paste', 'Drag a box across empty floor to select everything it touches, belts included; <kbd>Shift</kbd> adds. Double-click a conveyor piece to select its whole line. <kbd>Ctrl + C</kbd> copies the selection with its belts, settings, names, instructions and crew, <kbd>Ctrl + X</kbd> cuts it, and <kbd>Ctrl + V</kbd> picks the copy up again: it follows your pointer, green where it fits and red where it does not, <kbd>R</kbd> turns it, and a click places it (a pasted INBOX starts a new line). <kbd>Ctrl + D</kbd> duplicates the selection beside itself; <kbd>Del</kbd> removes it.')
         + fmEntry(null, 'The hand', 'Hold a junction and click a belt to insert it. <kbd>Q</kbd> picks up a copy of the piece under the pointer; hold <kbd>Alt</kbd> to inspect line settings and SEND TO arcs. A whole line’s selection card offers COPY LINE and DELETE LINE. <kbd>R</kbd> flips a dragged belt’s corner or turns the paste ghost.')
         + fmMission('Make room for an idea', 'Open BUILD MODE, open the <b>Rooms</b> tab (or press <kbd>1</kbd> from any tab but Conveyors) and drag out a room. Open the <b>Props</b> tab, choose a prop, then click the floor to place it. Use Undo to reverse an edit.')
@@ -1225,9 +1228,9 @@ const Tutorial = (() => {
     if (tab === 'CREW') {
       return '<p class="fm-lead">Give each crew member a clear role. Pick the right agent for the job, then keep its conversation together.</p>'
         + fmEntry('ROSTER', 'Recruit &amp; configure', '<b>CREW › RECRUIT</b> adds an agent. In <b>CREW › AGENTS</b>, inspect its identity, model, abilities, and configuration. The model belongs to the agent, so changing it affects that agent across its chats.')
-        + fmEntry('COMMS', 'Direct messages &amp; group work', 'Choose an agent in COMMS for a direct conversation. Use <b>Add agents</b> to bring crew into a group conversation. Use <b>Sessions</b> to return to an earlier conversation and its run history.')
-        + fmEntry('WORK', 'Know where a job lives', '<b>TASKS</b> holds planned board work. Chats, routines, and while-away runs live as <b>Sessions in COMMS</b>; not every conversation becomes a board task. <b>DELIVERABLES</b> is where you find produced outputs.')
-        + fmEntry('VOICE', 'Talk to your crew', 'Use the microphone in COMMS to speak, or the hands-free control for a live conversation. <b>SYSTEM › SETTINGS › LOOK &amp; SOUND</b> configures voice and microphone options, including different voices for individual agents.')
+        + fmEntry('COMMS', 'Direct messages &amp; group work', 'Choose an agent in COMMS for a direct conversation. <b>Add agents</b> makes a group. Its lead replies, unless you type <b>@name</b> or change <b>Who replies?</b>. For an earlier chat, click its agent in <b>CREW</b> or use Search.')
+        + fmEntry('WORK', 'Know where a job lives', '<b>TASKS</b> holds planned board work. Chats, scheduled runs and while-away runs are listed under their agent in <b>CREW</b> and open in COMMS; not every conversation becomes a board task. Find finished files in <b>WORK › RESULTS › FILES &amp; REVIEWS</b>.')
+        + fmEntry('VOICE', 'Talk to your crew', 'Use the microphone in COMMS to speak, or the hands-free control for a live conversation. <b>SYSTEM › SETTINGS › LOOK &amp; SOUND</b> configures voice options, including different voices for individual agents.')
         + '<p class="fm-note">Every crew member you recruit is a real, separate agent with its own identity, workspace, memory, and sessions. Specialists own their desk; other equipment is shared through the station’s overseer.</p>'
         + stagedNote()
         + '<div class="fm-actions">' + fmAction('agents', 'INSPECT CREW') + fmAction('tasks', 'OPEN TASKS') + '</div>';
@@ -1238,49 +1241,51 @@ const Tutorial = (() => {
         ['war_intelcab', 'CABINET', 'File tools: read and write within the agent’s configured reach. Includes safes, vaults, racks, and shelves.'],
         ['comms_dish', 'DISH', 'Web search and page access. Uplinks and beacons provide the same capability.'],
         ['gigs_servercart', 'SERVER', 'Persistent notebook and reusable skill procedures. Relay stacks and cores also provide memory.'],
-        ['connector_portal', 'CONNECTOR PORTAL', 'Tools from a bound connector. Connect the service in ABILITIES and check its status; placing a portal alone does not sign you in.'],
+        ['connector_portal', 'CONNECTOR', 'Tools from a connected service. Connect the service in ABILITIES and check its status; placing the piece alone does not sign you in.'],
         ['workbench', 'WORKBENCH', 'Run terminal commands and verification tools under the agent’s configured permissions and reach.'],
-        ['studio', 'MEDIA STUDIO', 'Image generation and image analysis. Available providers and their configuration determine which operations can run.'],
+        ['studio', 'MEDIA STUDIO', 'Create and read images, record voice clips and build DaVinci Resolve timelines. What runs depends on your providers.'],
         ['jukebox', 'JUKEBOX', 'Spotify search and playback controls. Requires Spotify to be connected in ABILITIES.']
       ];
       return '<p class="fm-lead">Equipment gives the station abilities. Inspect a prop’s capability label before you place it.</p>'
         + '<div class="fm-gear-grid">' + gear.map(([prop, title, text]) => fmEntry(typeof WorldModel !== 'undefined' ? WorldModel.grantLabelForProp(prop) : null, title, text)).join('') + '</div>'
-        + fmEntry('DECOR', 'Make the station yours', 'Plants, rugs, and other decoration shape the atmosphere. They do not grant tools. Workflow machines such as bays and splitters have their own job: see LINES.')
-        + fmEntry('ACCESS', 'Equipment &amp; permission are separate', 'A prop grants a CAPABILITY — what an agent can attempt, not blanket consent. Profiles, shared equipment, and Full Power can also supply abilities. Check the agent’s actual tool readout in <b>AGENTS</b> and the settings in <b>ABILITIES</b>. Settings &gt; Permissions decides whether an action asks or runs without another prompt.')
-        + fmEntry('ASK / FULL POWER', 'Choose how much control to hand over', 'In restricted modes, local file reads and private notebook saves do not prompt. Other actions may ask unless already approved or FULL ACCESS is on. ASK and narrower reach modes retain their restrictions. <b>FULL POWER is host-wide</b>: protected files, arbitrary commands, visible apps, and screen/input control are in scope. It does not supply missing credentials, disconnected services, or OS privileges.')
+        + fmEntry('DECOR', 'Make the station yours', 'Plants, rugs, and other decoration shape the atmosphere. They do not grant tools. Workflow machines such as workstations and splitters have their own job: see LINES.')
+        + fmEntry('ACCESS', 'Equipment &amp; permission are separate', 'A prop grants a CAPABILITY — what an agent can attempt, not blanket consent. Profiles, shared equipment, and Full Access can also supply abilities. Check the agent’s actual tool readout in <b>AGENTS</b> and the settings in <b>ABILITIES</b>. Settings &gt; Permissions decides whether an action asks or runs without another prompt.')
+        + fmEntry('FULL ACCESS', 'Choose how much control to hand over', '<b>SETTINGS › PERMISSIONS › CREW ACCESS</b> sets everyone at once. In restricted modes, local file reads and private notebook saves do not prompt. Other actions may ask unless already approved or FULL ACCESS is on. CHECK WITH ME and narrower reach modes retain their restrictions. <b>FULL ACCESS is host-wide</b>: protected files, arbitrary commands, visible apps, and screen/input control are in scope. It does not supply missing credentials, disconnected services, or OS privileges.')
         + fmAction('connectors', 'OPEN ABILITIES');
     }
     if (tab === 'LINES') {
       const R = refitNames(), e = fmEsc;
       const junctions = R.machines.filter(m => m.junction);
       return '<p class="fm-lead">Turn repeatable work into a production line. You can still give ordinary jobs in COMMS without building belts.</p>'
-        + '<div class="fm-route"><span>INBOX<small>work arrives</small></span><i aria-hidden="true">→</i><span>BAY<small>agent + instructions</small></span><i aria-hidden="true">→</i><span>OUTBOX<small>output leaves</small></span></div>'
-        + fmEntry('01', 'Place the stations', 'In BUILD MODE, open <b>' + e(R.tab) + ' › ' + e(R.machinesShelf) + '</b> and place an INBOX, BAY, and OUTBOX. Click the BAY: the <b>Workflow panel</b> docks beside the floor — assign an agent and define its step. Each assigned agent needs its own workstation. If one is missing, the panel says which BAY needs a workstation; click that line to go to it.')
-        + fmEntry('02', 'Connect the route', '<b>Drag from one machine onto the next</b>: the belt follows your pointer and lays itself (<kbd>R</kbd> flips its corner) — selected or not, so the BAY you just crewed belts the same way. A selected piece dragged onto open floor moves instead. Connect INBOX → BAY, then BAY → OUTBOX. Drag the middle of a belt to branch it; let go on empty floor to pick what goes there; right-click removes a piece or a belt. (' + e(R.belt) + ' still connects by two clicks.) Inspect the route and fix any flagged breaks.')
-        + fmEntry('03', 'Give the line a source', 'Click the INBOX: its Workflow panel answers <b>What starts this line?</b> — add a schedule there, or a message on a connected channel (<b>BUILD › CONNECT › CHANNELS</b> connects the platforms; <b>WORK › AUTOMATE</b> manages routines and loops). A line can run when you send it a job; a schedule, folder, webhook, or SEND TO from another line can start it automatically.')
+        + '<div class="fm-route"><span>INBOX<small>work arrives</small></span><i aria-hidden="true">→</i><span>WORKSTATION<small>agent + instructions</small></span><i aria-hidden="true">→</i><span>OUTBOX<small>output leaves</small></span></div>'
+        + fmEntry('WORK', 'Give the team a job', 'In <b>WORK</b> or <b>BUILD MODE › WORKFLOWS</b>, put this week’s tickets in <b>Inbox</b>. Give each step lasting <b>Instructions</b>, such as “Group tickets by issue and keep the ticket numbers.” You can require Inbox text before a manual run. Check the destination under <b>When done</b>.')
+        + fmEntry('OUTPUT', 'Fix a step', 'Choose <b>Output</b> and expand <b>View received data</b> to check the handoff. On supported models, choose <b>Improve</b>, explain the problem, then try <b>Draft instructions</b> and <b>Test</b>. Compare replies before saving. Text tests use model quota and have no tools or delivery. For actual files or an Antigravity assignment, use <b>Run</b>.')
+        + fmEntry('01', 'Place the stations', 'In BUILD MODE, open <b>' + e(R.tab) + ' › ' + e(R.machinesShelf) + '</b> and place an INBOX, WORKSTATION and OUTBOX. Click the WORKSTATION to open the <b>Workflow panel</b>. Choose an agent and describe the step. Each agent needs one home desk and can use several workstations.')
+        + fmEntry('02', 'Connect the route', 'Press <b>' + e(R.belt) + '</b> (<kbd>B</kbd>), then <b>drag from one machine to the next</b>: the belt lays itself (<kbd>R</kbd> flips its corner). Connect INBOX → WORKSTATION, then WORKSTATION → OUTBOX. Press ' + e(R.belt) + ' again to move pieces: a piece you drag takes its belts with it, and dropped on another machine it is belted to it. Drag the middle of a belt to branch it. Right-click removes a piece or a belt. Inspect the route and fix any flagged breaks.')
+        + fmEntry('03', 'Give the line a source', 'Click the INBOX. In its Workflow panel, <b>Send a job</b> runs the line once. <b>Or start it automatically</b> adds a schedule, a channel message, a new Gmail email, a folder or a webhook (<b>CONNECT › CHANNELS</b> connects the platforms; <b>WORK › AUTOMATIONS</b> manages schedules and goals). SEND TO from another line can start it too.')
         + fmEntry('04', 'Hand work to another line', 'Drag a line’s <b>OUTBOX</b> onto another line’s <b>INBOX</b>, or pick a line under <b>SEND TO</b> in the OUTBOX’s Workflow panel. Each job that finishes cleanly starts a separate job on that line, with its own crew and budget; one that can’t go is marked <b>NOT sent on</b>, with the reason. A circle is refused. Pick <b>NOWHERE</b> to stop sending. Copying a line leaves its external SEND TO and project folder behind; set them on the copy if needed.')
         + fmEntry('TEST', 'Rehearse, then test for real', '<b>' + e(R.preview) + '</b> in the BUILD MODE top bar (or in any line’s Workflow panel) opens one TEST with three modes. <b>WATCH IT</b> is free: a crate rides the route and no agent runs. <b>STEP THROUGH</b> runs the real agents one step at a time and pauses at every hand-off so you can read or edit what moves on; nothing is delivered. <b>SEND A REAL JOB</b> runs it end to end and the result lands in the OUTBOX.')
-        + fmEntry('BRANCHES', 'Add steps when you need them', junctions.map(m => '<b>' + e(m.label) + '</b>: ' + e(m.purpose) + '.').join(' ') + ' Assign agents to bays, not to belt tiles.')
-        + fmMission('Start with a layout', 'In BUILD MODE, press <kbd>' + e(R.lineKey) + '</kbd> or open <b>' + e(R.tab) + ' › ' + e(R.lines) + '</b>: ' + (typeof R.lineCount === 'number' ? R.lineCount + ' ' : '') + 'ready-made layouts. Stamp one, then inspect its bays and feed before running your job.')
-        + '<p class="fm-note"><b>Recipes = WHAT.</b> A job to launch. <b>Skills = HOW.</b> Reusable instructions. <b>Routines = WHEN.</b> Scheduled work. <b>Loops = UNTIL.</b> Repeated work with a stopping condition.</p>'
+        + fmEntry('BRANCHES', 'Add steps when you need them', junctions.map(m => '<b>' + e(m.label) + '</b>: ' + e(m.purpose) + '.').join(' ') + ' Assign agents at workstations.')
+        + fmMission('Start with a layout', 'In BUILD MODE, press <kbd>' + e(R.lineKey) + '</kbd> or open <b>' + e(R.tab) + ' › ' + e(R.lines) + '</b>: ' + (typeof R.lineCount === 'number' ? R.lineCount + ' ' : '') + 'ready-made layouts. Stamp one, then inspect its workstations and feed before running your job.')
+        + '<p class="fm-note"><b>Recipes = WHAT.</b> A job to launch. <b>Skills = HOW.</b> Reusable instructions. <b>Schedules = WHEN.</b> Work that runs at its times. <b>Goals = UNTIL.</b> Work repeated until it is done.</p>'
         + stagedNote()
         + fmAction('workflows', 'OPEN WORKFLOWS');
     }
     if (tab === 'PROGRESS') {
       return '<p class="fm-lead">The campaign is your real life. Set a goal, take useful steps, and record what changed.</p>'
-        + fmEntry('YOU', 'Commander progress', 'Open <b>WORK › QUESTS</b> to reach the QUEST LOG. Define a life goal and what success means. Record completed actions and metrics as you go. Confirm the outcome when it actually happens: finishing the plan alone does not complete the goal.')
+        + fmEntry('YOU', 'Commander progress', 'Open <b>CREW › QUESTS</b> to reach the QUEST LOG. Define a life goal and what success means. Record completed actions and metrics as you go. Confirm the outcome when it actually happens: finishing the plan alone does not complete the goal.')
         + fmMission('Name a finish line you can recognize', '<b>Goal:</b> play a song for a friend. <b>Success:</b> play the whole song without stopping. <b>First step:</b> practise the chorus. Record the practice now; confirm the goal after the performance.')
-        + fmEntry('CREW', 'Agent experience', 'Positive feedback on agent work grows that agent’s XP. Your Commander journey and the crew’s track record are separate. Neither level locks capabilities behind a grind.')
+        + fmEntry('CREW', 'Agent experience', 'A thumbs-up on agent work grows that agent’s XP. Your Commander journey and the crew’s track record are separate. Neither level locks capabilities behind a grind.')
         + fmEntry('NEXT STEP', 'Keep the plan useful', 'Use the QUEST LOG to report progress, extend a plan, or defer a suggestion that does not fit. The station can suggest a next action; you decide whether it belongs in your life.')
         + fmAction('quests', 'OPEN QUEST LOG');
     }
     return '<p class="fm-lead">When the station stalls, follow the evidence. Start with the message beside the job.</p>'
       + fmEntry('NO REPLY', 'Check the connection', 'Open <b>SYSTEM › SETTINGS › AI &amp; MODELS</b> and check the selected provider’s sign-in or key. Check the agent’s model in COMMS. Read the error before retrying; a missing connection needs fixing first.')
-      + fmEntry('WAITING', 'Look for a decision', 'Return to the job’s COMMS session: <b>NEEDS YOU</b> at the top of SESSIONS lists every job waiting on you (also <b>NOTIFICATIONS › NEEDS YOU</b>). Answer a context question or approve or deny the pending action. An unanswered question is not a running tool.')
-      + fmEntry('MISSING TOOL', 'Check ability &amp; reach', 'Inspect the agent in <b>CREW › AGENTS</b>. In <b>BUILD › CONNECT › ABILITIES</b>, check toolsets and connector status. Equipment, permissions, service sign-in, and operating-system access each affect what can run.')
-      + fmEntry('COLD LINE', 'Inspect feed, bay, and route', 'In BUILD MODE, check the inbox feed, bay assignment, assigned agent workstation, and belt connections. A sample crate moving does not establish that a real job ran.')
-      + fmEntry('WHERE IS IT?', 'Find the session or output', 'Return to <b>COMMS › Sessions</b> for the conversation. Open <b>WORK › MY WORK › DELIVERABLES</b> for generated files and apps. Check <b>TASKS</b> if it was planned board work.')
-      + fmEntry('STOP', 'Interrupt work', 'Use the stop control in COMMS for the current run. Stopping a run does not undo actions it already completed; inspect the result before starting again.')
+      + fmEntry('WAITING', 'Look for a decision', 'Look under the agent in <b>CREW</b>. Choose <b>ALL ROOMS</b> to see everyone. The top-right bell lists all requests in <b>NOTIFICATIONS › NEEDS YOU</b>. Open a request to answer a question or approve or deny an action.')
+      + fmEntry('MISSING TOOL', 'Check ability &amp; reach', 'Inspect the agent in <b>CREW › AGENTS</b>. In <b>CONNECT › ABILITIES</b>, check its tools and whether each service is connected. Equipment, permissions, service sign-in, and operating-system access each affect what can run.')
+      + fmEntry('COLD LINE', 'Check the source, agent and belts', 'In BUILD MODE, check the INBOX source, the agent assigned to each step, each agent’s home desk and the belts. Moving sample crates only test the route.')
+      + fmEntry('WHERE IS IT?', 'Find the session or output', 'Click the agent in <b>CREW</b> for the conversation, or use Search above the crew. Open <b>WORK › RESULTS › FILES &amp; REVIEWS</b> for generated files and apps. Check <b>TASKS</b> if it was planned board work.')
+      + fmEntry('STOP', 'Interrupt work', 'Use the stop control in COMMS for the current run. <b>Pause Automation (E-STOP)</b> in the tray icon’s menu stops all work at once. Neither undoes what was already done, so check the result before you start again.')
       + stagedNote()
       + '<div class="fm-actions">' + fmAction('settings', 'OPEN SETTINGS') + fmAction('comms', 'RETURN TO COMMS') + '</div>';
   }

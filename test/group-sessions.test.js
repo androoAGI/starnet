@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { makeGroupSessions } = require('../sidecar/group-sessions.js');
+const { makeGroupSessions, askedBefore } = require('../sidecar/group-sessions.js');
+const { readSidecarSource } = require('./helpers/source.js');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'group-unit-'));
 let sequence = 0, execute, api;
 const seen = [];
@@ -30,6 +31,44 @@ async function waitFor(fn) { for (let n = 0; n < 100; n++) { if (await fn()) ret
     await assert.rejects(api.send(g.id, { key: 'bad', text: '@Missing do it' }), /Unknown/);
     await api.send(g.id, { key: 'quote', text: 'Discuss `@Missing`' }); await api.idle(g.id);
     assert.equal(seen.at(-1).t.agentId, 'agent');
+    // an agent with no computer: the station knows why and says it, in the words every other run uses. It said only "failed: error"
+    execute = async o => { o.emit('capdenied', { agentId: 'agent', need: 'compute', reason: 'no compute capability in room' }); o.emit('agent.run.end', { runId: o.runId, reason: 'error' }); return { reason: 'error', messages: [] }; };
+    await api.send(g.id, { key: 'nodesk', text: 'hello' }); await api.idle(g.id);
+    const refused = (await api.get(g.id)).turns.at(-1);
+    assert.deepEqual([refused.state, refused.reason], ['failed', 'no compute — no compute capability in room']);
+    assert.match(JSON.stringify(require('../frontend/app/friendlyerror.js').friendlyError(refused.reason)), /WORKSTATION/, 'the page turns that into what to do');
+    execute = async () => finish('Hello');
+    // A pick is bound to one occurrence and one live agent, even if its handle also
+    // matches another person's name. Ordinary typed names still use longest match.
+    {
+      const regular = deps.roster;
+      let crew = [regular()[0], { id: 'scout', name: 'SCOUT' }, { id: 'scout-2', name: 'SCOUT 2' },
+        { id: 'copy', name: 'COPY' }, { id: 'copy-2', name: 'COPY' }];
+      deps.roster = () => crew;
+      const chat = await api.create({ members: crew.map(a => a.id) });
+      const scout = [{ at: 0, handle: 'scout', agentId: 'scout' }];
+      const copy = [{ at: 0, handle: 'copy', agentId: 'copy' }];
+      const send = async (key, text, picked) => {
+        const before = seen.length;
+        await api.send(chat.id, { key, text, picked }); await api.idle(chat.id);
+        return seen.slice(before).map(o => o.t.agentId);
+      };
+      assert.deepEqual(await send('selected', '@scout 2 more ideas', scout), ['scout']);
+      assert.deepEqual(await send('typed', '@scout 2 more ideas'), ['scout-2']);
+      assert.deepEqual(await send('mixed', '@scout 2 ideas and @scout 2 too', scout), ['scout', 'scout-2']);
+      assert.deepEqual(await send('everyone', '@all hello'), chat.members);
+      assert.deepEqual(await send('chosen', '@copy help', copy), ['copy']);
+      const state = await api.get(chat.id);
+      await api.configure(chat.id, { revision: state.revision, members: chat.members.filter(id => id !== 'copy') });
+      const runs = seen.length;
+      await assert.rejects(send('removed', '@copy help', copy), /no longer in this chat/);
+      await assert.rejects(send('outside', '@copy help'), /not in this chat/);
+      crew = crew.filter(a => a.id !== 'copy');
+      await assert.rejects(send('gone', '@copy help', copy), /no longer in this chat/);
+      assert.equal(seen.length, runs, 'no new message to the other COPY');
+      assert.deepEqual(await send('chosen', '@copy help', copy), [], 'an already accepted send remains idempotent');
+      deps.roster = regular;
+    }
     state = await api.get(g.id);
     await assert.rejects(api.configure(g.id, { revision: 0, members: ['agent'] }), /changed/);
     const rev = state.revision;
@@ -57,6 +96,19 @@ async function waitFor(fn) { for (let n = 0; n < 100; n++) { if (await fn()) ret
     await api.send(g.id, { key: 'publish', text: '@engineer share' }); await api.idle(g.id);
     state = await api.get(g.id); assert.equal(state.artifacts.length, 1); assert.equal(state.artifacts[0].content, undefined);
     assert.equal((await api.file(g.id, state.artifacts[0].id)).content, 'aGVsbG8=');
+    // A plain "yes" is read beside the question it answers, so the agent that asked keeps its tools.
+    {
+      const asks = { agent: 'Here is what I found.', research: 'Shall I draft it?', engineer: 'All done.' };
+      execute = async o => finish(asks[o.t.agentId]);
+      const yes = await api.create({ members: ['agent', 'research', 'engineer'] }), prior = async (key, text) => { await api.send(yes.id, { key, text }); await api.idle(yes.id); return askedBefore(seen.at(-1).g, seen.at(-1).t); };
+      assert.equal(await prior('y0', 'Hello'), '', 'nothing was asked before the first message');
+      await prior('y1', '@Researcher look at the notes'); await prior('y2', '@Engineer and you?');
+      assert.equal(await prior('y3', '@Researcher yes'), 'All done.', 'it said nothing since you last wrote: the last word there is what you answer');
+      assert.equal(await prior('y4', '@Researcher yes'), 'Shall I draft it?', 'its own question');
+      const { isTaskDirective } = require('../frontend/app/classify.js');
+      assert.equal(isTaskDirective('yes', { priorAgentTurn: askedBefore(seen.at(-1).g, seen.at(-1).t) }), true);
+      assert.match(readSidecarSource(), /isTaskDirective\(g\.messages\.find\(m => m\.id === t\.origin\)\?\.content \|\| '', \{ priorAgentTurn: require\('\.\/group-sessions\.js'\)\.askedBefore\(g, t\) \}\)/, 'the station asks with it');
+    }
     // Independent participants share a cutoff, excluding newly generated peer answers.
     execute = async o => finish('NEW_OPINION_' + o.t.agentId);
     const independentStart = seen.length;

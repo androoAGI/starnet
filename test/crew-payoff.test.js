@@ -9,6 +9,7 @@ const A = require('./_assert.js');
 const CrewProgress = require('../frontend/app/crewprogress.js');
 const RoomPresets = require('../frontend/app/roompresets.js');
 const Xp = require('../frontend/app/xp.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 global.Xp = Xp;
 const { XpStore } = require('../frontend/app/xpstore.js');
 
@@ -23,7 +24,7 @@ const { XpStore } = require('../frontend/app/xpstore.js');
      v0.15.5 card: the level is the muted tag beside the name, and this script only keeps its number current. */
   {
     const css = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'css', 'crew-glass.css'), 'utf8');
-    const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
+    const ui = readFrontendFile('frontend/app/stationui.js');
     A.ok(!/crew-xp-(?:bar-row|lv|strip|track|fill|meta|sat)|crew-lv\b/.test(cpSrc + css), 'no XP bar, no level row and no status-line level: none of those parts is made or styled');
     A.ok(!/has-xp(?!-delta)/.test(cpSrc + css), 'nothing hides the level tag beside the name any more');
     A.ok(!/crew-portrait/.test(cpSrc), 'nothing of the level is made in the portrait');

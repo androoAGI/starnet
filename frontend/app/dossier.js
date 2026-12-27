@@ -35,6 +35,8 @@
     { key: 'schedule',        label: 'Schedule & cadence', lead: 'Schedule & cadence (timezone, work hours, when work should land)' }
   ];
   const DIM_KEYS = DIMS.map(d => d.key);
+  // A station needs a purpose even when the person hasn't chosen a goal.
+  const EXPLORING = 'Help me try small tasks and discover what is useful as we go.';
   // which onboarding doc seeds which dimension (the Commander already authored these at the awakening).
   const DOC_SEEDS = [
     { doc: 'context', dim: 'identity' },         // context.md = about the Commander & their world
@@ -184,6 +186,15 @@
     const pristine = seeds.filter(b => (b.updatedAt || 0) === (b.createdAt || 0));
     return pristine.length === 1 ? pristine[0] : null;
   }
+  const linkedPlan = (plans, seed) => plans?.some(g => g.sourceBeliefId === seed.id);
+  // When a resumed interview accepts the mission, promote only the doc's
+  // untouched copy. A goal plan or pin can already refer to that id.
+  function purposeSeedId(dossier, answer, plans) {
+    if (!dossier?.seededFrom?.purpose) return null;
+    const seed = untouchedSeed(dossier, 'goals', dossier.seedText?.purpose);
+    if (!seed || (seed.text !== clip(answer) && linkedPlan(plans, seed))) return null;
+    return seed.id;
+  }
   function seedFromDocs(dossier, docs, now, opts) {
     if (!dossier) return dossier;
     docs = docs || {};
@@ -192,6 +203,9 @@
     if (!dossier.seedText || typeof dossier.seedText !== 'object') dossier.seedText = {};
     for (const s of DOC_SEEDS) {
       const text = String(docs[s.doc] == null ? '' : docs[s.doc]).trim();
+      // Leave the slot open for a real mission. Copying this placeholder into
+      // goals would trigger a milestone proposal over the first task's answer.
+      if (s.doc === 'purpose' && text === EXPLORING) continue;
       if (dossier.seededFrom[s.doc]) {
         /* A DOC EDIT REACHES ITS SEED (memory-truth lane, 2026-10-11). The seed used to be copied ONCE: edit
            operating-manual.md later and every prompt carried BOTH "STANDING ORDERS: <new manual>" and the dossier's
@@ -204,7 +218,13 @@
         const was = typeof dossier.seedText[s.doc] === 'string' ? dossier.seedText[s.doc] : undefined;
         if (was === clipped) continue;
         const seed = untouchedSeed(dossier, s.dim, was);
-        if (seed && seed.text !== clipped) upsert(dossier, s.dim, { id: seed.id, text: clipped }, now);
+        if (seed && seed.text !== clipped) {
+          // Keep a confirmed plan attached to its original mission. A typed
+          // answer already exists here. A chip still needs its own doc seed.
+          if (s.doc === 'purpose' && linkedPlan(opts.plans, seed)) {
+            if (!dossier.dims.goals.some(b => b.text === clipped)) upsert(dossier, 'goals', { text:clipped, source:'onboarding', weight:'seed' }, now);
+          } else upsert(dossier, s.dim, { id:seed.id, text:clipped }, now);
+        }
         if (seed || was !== undefined) dossier.seedText[s.doc] = clipped;
         continue;
       }
@@ -353,5 +373,5 @@
     return d;
   }
 
-  return { fresh, hydrate, upsert, forget, setPinned, beliefs, seedFromDocs, composeBlock, provenance, purgeRuns, derived, runIdsOf, summary, weightOf, DIMS, DIM_KEYS, WEIGHTS, BLOCK_CHARS, TEXT_CHARS };
+  return { fresh, hydrate, upsert, forget, setPinned, beliefs, seedFromDocs, purposeSeedId, composeBlock, provenance, purgeRuns, derived, runIdsOf, summary, weightOf, EXPLORING, DIMS, DIM_KEYS, WEIGHTS, BLOCK_CHARS, TEXT_CHARS };
 });

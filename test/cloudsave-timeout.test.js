@@ -50,5 +50,33 @@ const source = fs.readFileSync(path.join(__dirname, '../frontend/app/cloudsave.j
     const doc={schema:'starnet.save',version:5,updatedAt:1,agent:{id:'agent'}};
     context.fetch=async()=>({ok:true,json:async()=>({save:doc})});assert.deepEqual(await client.pull(),doc);assert.equal(client.pullOutcome(),'save','same client can retry successfully');
   }
-  console.log('cloudsave timeout: stalled headers/body, abort, late acknowledgement and retry PASS');
+  // A station that answers slower than the first try is read by a later, longer one, and a reload of the tab keeps that patience.
+  {
+    const store = new Map(), waits = [];
+    const page = station => {
+      const timers = new Map(); let seq = 0, now = 0;
+      const context = { console, module: { exports: {} }, require, AbortController,
+        sessionStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
+        setTimeout(fn, delay) { const id = ++seq; timers.set(id, { fn, delay }); return id; }, clearTimeout(id) { timers.delete(id); },
+        fetch: (url, opts) => new Promise((resolve, reject) => {
+          const [id, t] = [...timers.entries()].at(-1); waits.push(t.delay);
+          if (station.answersIn <= t.delay) return resolve({ ok: true, json: async () => ({ save: station.save }) });
+          opts.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }); timers.delete(id); t.fn();
+        }) };
+      vm.runInNewContext(source, context);
+      return context.module.exports;
+    };
+    const save = { schema: 'starnet.save', version: 5, updatedAt: 1, agent: { id: 'agent' } };
+    const slow = { answersIn: 7000, save };
+    let client = page(slow), got = null, tries = 0;
+    while (!got && tries < 10) { got = await client.pull(); tries++; }
+    assert.deepEqual(got, save, 'a station that needs 7 s to answer opens');
+    assert.deepEqual(waits, [2500, 5000, 10000], 'each read that ran out of time gives the next one longer');
+    client = page(slow);
+    assert.deepEqual(await client.pull(), save, 'the reload after a good retry reads it at once');
+    client = page({ answersIn: Infinity, save });
+    for (let i = 0; i < 4; i++) assert.equal(await client.pull(), null, 'a station that never answers still proves nothing');
+    assert.equal(Math.max(...waits), 20000, 'and the wait never grows past 20 s');
+  }
+  console.log('cloudsave timeout: stalled headers/body, abort, late acknowledgement, retry and a slow station PASS');
 })().catch(error => { console.error(error); process.exitCode = 1; });

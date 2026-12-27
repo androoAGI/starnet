@@ -57,7 +57,7 @@ const tutorialSrc = read('tutorial.js');
   for (const stale of ['WORKSTATIONS &amp; WORKFLOWS', 'LAYOUTS (', '<b>PREVIEW</b>', '<b>Done</b>'])
     A.ok(guide.indexOf(stale) < 0, 'the REFIT guide no longer names "' + stale + '"');
   A.ok(/\$\{G\.lineCount\} ready-made layouts/.test(guide) && /\$\{esc\(G\.preview\)\}/.test(guide) && /\$\{esc\(G\.tab\)\}/.test(guide), 'the guide\'s tab, button and count are interpolated from guideNames()');
-  A.ok(/STEP TEST/.test(guide) && /Workflow panel/.test(guide), 'the guide explains testing with the docked Workflow panel\'s STEP TEST');
+  A.ok(/WATCH IT/.test(guide) && /STEP THROUGH/.test(guide) && /SEND A REAL JOB/.test(guide) && !/STEP TEST|runs no AI job/.test(guide), 'the guide names what TEST really offers, and that two of the three run the agents (12-25)');
   const gn = build.slice(build.indexOf('function guideNames()'), build.indexOf('function showGuide()'));
   A.ok(/BUILD_GROUPS\.find\(g => g\[0\] === 'workflow'\)/.test(gn) && /TOOLS\.find/.test(gn) && /blueprints\(\)\.length/.test(gn) && /workflowMachines\(\)/.test(gn), 'guideNames reads BUILD_GROUPS, TOOLS, the blueprint catalog and the machine shelf');
   A.ok(/id="refit-test"[^>]*>\$\{esc\(PREVIEW_LABEL\)\}</.test(build), 'the top-bar preview button is labelled from the same PREVIEW_LABEL the guide quotes');
@@ -136,7 +136,7 @@ const tutorialSrc = read('tutorial.js');
   A.ok(labels.length >= 14, 'VAL_LABEL parsed (' + labels.length + ')');
   for (const [code, text] of labels) A.ok(text.length <= 42, code + ' floor label fits a room (' + text.length + ' chars): ' + text);
   A.ok(/BAY_NOT_FED: 'NOT FED — BELT INTO IT'/.test(vl), 'NOT FED is the short form on the floor');
-  A.ok(/BAY_NOT_FED: 'Not fed — no belt brings work into this BAY\. Run a belt INTO it/.test(vw) && /THROUGH the junction’s tile, not past its corner/.test(vw), '…the full sentence (junction rule included) lives in VAL_WHY');
+  A.ok(/BAY_NOT_FED: 'No belt brings work into this workstation\. Press BELT \(B\) and drag from the machine before it to this workstation/.test(vw) && /THROUGH the junction’s tile, not past its corner/.test(vw), '…the full sentence (junction rule included) lives in VAL_WHY');
   A.ok(/function placedFindingsHTML\(placed\)/.test(build) && /assign \+= placedFindingsHTML\(placed\);/.test(build), 'the hover card carries the full sentence for every finding on that machine');
 
   // a machine moved away from its belts: the ghost and the drop both say the belts stay

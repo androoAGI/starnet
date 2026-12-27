@@ -11,6 +11,8 @@
 // 3. Chrome folds the right-hand side of every NON-SUBJECT :has() rule (`X:has(Y) Z`) into one
 //    invalidation set it applies from <body> whenever a DOM tick might change a body:has() answer.
 //    A bare type there (`> span`) means "every span in the page" — every COMMS reply is spans.
+//    A compound that only says what it is NOT (`> :not(#stage)`, `*`) means every element: one such rule in 0.17's
+//    onboarding.css and one nested in comms-layout.css made every window open 50ms slower (12-22: 76ms with them, 20 without).
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -49,10 +51,58 @@ function stripArgs(s) {
   return out;
 }
 
-const offenders = { styleArg: [], bareType: [] };
+// Every selector as the browser sees it: a nested rule (`& > .x`, `:has()` on its parent) is written out in full.
+function selectorsOf(css) {
+  const out = [];
+  (function walk(i, end, parents) {
+    let start = i;
+    while (i < end) {
+      const c = css[i];
+      if (c === '"' || c === "'") { const j = css.indexOf(c, i + 1); i = j < 0 ? end : j + 1; continue; }
+      if (c === '(') { i = closeParen(css, i) + 1; continue; }
+      if (c === ';') { start = ++i; continue; }
+      if (c !== '{') { i++; continue; }
+      let j = i, d = 0;
+      for (; j < end; j++) {
+        if (css[j] === '"' || css[j] === "'") { const q = css.indexOf(css[j], j + 1); if (q < 0) { j = end; break; } j = q; continue; }
+        if (css[j] === '{') d++; else if (css[j] === '}' && --d === 0) break;
+      }
+      const prelude = css.slice(start, i).trim();
+      if (/^@(media|supports|layer|container|scope)\b/.test(prelude)) walk(i + 1, j, parents);
+      else if (prelude && !prelude.startsWith('@')) {
+        const own = splitTop(prelude);
+        const full = parents ? parents.flatMap(p => own.map(o => (o.includes('&') ? o.replace(/&/g, () => p) : p + ' ' + o))) : own;
+        out.push(...full);
+        walk(i + 1, j, full);
+      }
+      i = start = j + 1;
+    }
+  })(0, css.length, null);
+  return out;
+}
+// true when a compound after the last :has() names nothing it IS: no type, class, id or attribute, only `*` or what it is not
+function anyElement(rest) {
+  const parts = []; let d = 0, cur = '';
+  for (const c of rest) {
+    if (c === '(' || c === '[') d++; else if (c === ')' || c === ']') d--;
+    if (!d && /[\s>+~]/.test(c)) { if (cur) parts.push(cur); cur = ''; } else cur += c;
+  }
+  if (cur) parts.push(cur);
+  // a pseudo-element alone (`#x ::before`) and :is()/:where() lists name something; a lone :not()/state does not
+  return parts.some(p => !/^[.#\[a-zA-Z]/.test(p) && !/:(?:is|where)\(/.test(p) && !/[.#\[]/.test(stripArgs(p)));
+}
+
+const offenders = { styleArg: [], bareType: [], anyElement: [] };
 let hasRules = 0;
 for (const f of files) {
   const css = fs.readFileSync(path.join(cssDir, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const sel of new Set(selectorsOf(css))) {
+    const last = sel.lastIndexOf(':has(');
+    if (last < 0) continue;
+    let j = closeParen(sel, last + 4) + 1;
+    while (j < sel.length && !/[\s>+~]/.test(sel[j])) { if (sel[j] === '(') j = closeParen(sel, j); j++; }
+    if (anyElement(sel.slice(j))) offenders.anyElement.push(f + ': ' + sel.replace(/\s+/g, ' ').slice(-160));
+  }
   // selector preludes: text before each '{' back to the previous '}' / ';' / '{'
   const re = /([^{};]+)\{/g; let m;
   while ((m = re.exec(css))) {
@@ -81,6 +131,9 @@ for (const f of files) {
 A.ok(hasRules > 20, 'the scan found the :has() rules (' + hasRules + ')');
 A.eq(offenders.styleArg, [], 'no :has() argument reads [style] — key it on a class instead');
 A.eq(offenders.bareType, [], 'no non-subject :has() rule ends in a bare type selector — give the target a class');
+A.eq(offenders.anyElement, [], 'no non-subject :has() rule ends in "any element" (`*`, `:not(…)` alone) — key it on a class instead of :has()');
+A.ok(anyElement(' > :not(#stage)') && anyElement(' > *') && anyElement(' .a > :not(.b, .c)') && !anyElement(' > .x:not(.y)') && !anyElement(' #a::before') && !anyElement(' > :is(.a, .b)')
+  && selectorsOf('.a:has(.b) { @media (x) { & > :not(.c) { top: 0 } } }').includes('.a:has(.b) > :not(.c)'), 'the scan knows that shape, nested too');
 
 const app = fs.readFileSync(path.join(cssDir, 'app.css'), 'utf8');
 for (const v of ['--chat-w', '--crew-w']) {

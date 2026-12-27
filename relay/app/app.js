@@ -31,7 +31,7 @@
 
   const S = {
     rec: null, client: null, linkState: 'connecting', lastOkAt: 0, latency: null,
-    status: null, approvals: [], threads: [], files: [], routines: [],
+    status: null, approvals: [], threads: [], threadsState: 'loading', files: [], routines: [],
     tab: 'station', page: null, thread: null, file: null, target: null, query: '',
     live: new Map(),            // runId -> { streamId, agentId, text, steps:[], ended }
     stepOf: new Map(),
@@ -40,7 +40,7 @@
     portraits: new Map(), portraitBusy: false,      // skin -> image URL (null = none)
     scroll: {}, seen: new Set(), retryMs: 1000, retryTimer: null, arrivedAt: new Map(),
     pics: new Map(),             // agentId|path -> { url, error, busy }: a picture in a conversation, fetched once from the station
-    staged: [], sending: false   // pictures picked for the next message: { blob, name, mime, url }; a send in flight (Enter never sends twice)
+    sending: null               // draft with a send in flight (Enter never sends twice)
   };
   const LIVE_VIEW_MS = 15000;   // a picture younger than this is "live"
   /* the pictures kept in memory: the newest PIC_KEEP. An older one is let go (its blob URL revoked) and fetched again if it is
@@ -74,6 +74,18 @@
 
   /* ---------- helpers ---------- */
   const TARGET_KEY = 'starnet.remote.target';
+  /* COLOUR (Andrew 12-09: "a setting to change the theme in settings of the remote"). The desk's six phosphor themes, the same
+     names and the same palettes (frontend/css/style.css body.theme-*, copied into app.css). Kept on this phone only: the station
+     does not send its own theme. Approve stays green and deny red in every theme; only the phosphor and its gold change. */
+  const THEMES = [['amber', '#030201'], ['green', '#010503'], ['blue', '#010305'], ['purple', '#040208'], ['red', '#080201'], ['white', '#030403']];
+  const THEME_KEY = 'starnet.remote.theme';
+  function themeNow() { let t = ''; try { t = localStorage.getItem(THEME_KEY) || ''; } catch (_) {} return THEMES.some(x => x[0] === t) ? t : 'amber'; }
+  function applyTheme(t) {
+    for (const [n] of THEMES) document.body.classList.toggle('theme-' + n, n === t && n !== 'amber');
+    const meta = document.querySelector('meta[name="theme-color"]'), row = THEMES.find(x => x[0] === t);
+    if (meta && row) meta.setAttribute('content', row[1]);
+  }
+  applyTheme(themeNow());
   function setTarget(id) { S.target = id; try { localStorage.setItem(TARGET_KEY, id); } catch (_) {} }
   function ago(ms) {
     const s = Math.max(0, Math.round(ms / 1000));
@@ -114,7 +126,7 @@
     [/^recall/, 'recalling', 'looking back at a conversation'],
     [/^(notebook|memory)/, 'noting', 'saving a note'],
     [/^station\./, 'building', 'working on the station'],
-    [/^routine\./, 'planning', 'setting up a routine'],
+    [/^routine\./, 'planning', 'setting up a schedule'],
     [/^brief\.ask/, 'asking', 'asking you something'],
     [/^(task|quest|brief)\./, 'planning', 'planning the work'],
     [/^skill\./, 'reading', 'reading a skill'],
@@ -276,7 +288,7 @@
     if (S.linkState === 'open') { lamp.classList.add('ok'); label.textContent = 'LINKED'; }
     else if (S.linkState === 'offline') { lamp.classList.add('down'); label.textContent = 'OFFLINE' + (S.lastOkAt ? ' · ' + ago(Date.now() - S.lastOkAt).toUpperCase() : ''); }
     else if (S.linkState === 'removed') { lamp.classList.add('down'); label.textContent = 'NOT PAIRED'; }
-    else { lamp.classList.add('busy'); label.textContent = 'CONNECTING'; }
+    else { lamp.classList.add('busy'); label.textContent = S.waiting ? 'WAITING' : 'CONNECTING'; }
   }
 
   /* ---------- connection ---------- */
@@ -289,16 +301,19 @@
     c.onEvent(onEvent);
     c.onStatus((s, detail) => {
       if (c !== S.client) return;
-      if (s === 'open') { S.linkState = 'open'; S.retryMs = 1000; }
+      if (s === 'open') { S.linkState = 'open'; S.waiting = false; S.retryMs = 1000; resetClock(); }
       else if (s === 'closed') {
         const code = detail && detail.code;
+        S.waiting = /waiting for approval/.test((detail && detail.reason) || '');   // a new phone: the computer has not approved it yet
+        if (S.waiting) S.retryMs = 3000;
         S.linkState = code === 4401 ? 'removed' : (code === 4404 ? 'offline' : (S.lastOkAt ? 'offline' : 'connecting'));
         S.latency = null;
         if (S.linkState !== 'removed') scheduleReconnect();
       } else if (S.linkState !== 'offline' && S.linkState !== 'removed') S.linkState = 'connecting';   // a retry never un-says "offline"
+      if (s === 'open') { S.lastOkAt = Date.now(); refreshAll(); }
       paintLamp(); render(true);
     });
-    c.open().then(() => { S.lastOkAt = Date.now(); refreshAll(); }).catch(() => {});
+    c.open().catch(() => {});
   }
   function scheduleReconnect() {
     clearTimeout(S.retryTimer);
@@ -328,9 +343,22 @@
     } catch (_) {}
   }
   async function refreshApprovals() { try { const r = await call('approvals'); if (r.ok) { S.approvals = r.data; for (const a of S.approvals) if (!S.arrivedAt.has(a.promptId)) S.arrivedAt.set(a.promptId, Date.now()); } } catch (_) {} }
-  async function refreshThreads() { try { const r = await call('threads', { limit: 300 }); if (r.ok) S.threads = r.data; } catch (_) {} }
+  async function refreshThreads() {
+    const client = S.client, read = S.threadsRead = {};
+    let reply;
+    try { reply = await call('threads', { limit: 300 }); } catch (_) { reply = null; }
+    if (S.client !== client) return [];
+    const rows = reply && reply.ok && Array.isArray(reply.data) ? reply.data : null;
+    if (S.threadsRead === read) {
+      if (rows) S.threads = rows;
+      S.threadsState = rows ? 'ready' : 'failed';
+    }
+    // A notification may still need its own lookup while a newer list request is pending.
+    return rows || [];
+  }
   async function refreshRoutines() { try { const r = await call('routines'); if (r.ok) S.routines = r.data; } catch (_) {} }
   async function refreshAll() {
+    refreshThread();
     refreshView();   // needs nothing else: start the picture first, it is the biggest thing on the screen
     await Promise.all([refreshStatus(), refreshApprovals()]);
     if (!S.target) { try { S.target = localStorage.getItem(TARGET_KEY) || null; } catch (_) {} }
@@ -373,12 +401,13 @@
       statusSoonish();
       // the run's own tone (review 9.3): a refused or otherwise unfinished run's message in the warn tone, a stop's in the plain one — only a failure red
       if (e.error) { const tone = endLook(e).tone; toast(agentName(e.agentId) + ': ' + e.error, tone === 'bad' ? true : tone === 'stop' || tone === 'ok' ? false : 'warn'); }
-      if (showing) openThread(S.thread.streamId, S.thread.agentId, true);
+      if (showing) refreshThread();
       refreshThreads().then(() => render(true));
       if (S.tab === 'sessions') activitySoonish();
       return;
     }
-    if (e.type === 'view.crew') { if (S.view) { S.crewPaused = !!e.paused; applyCrew(e.bodies, e.at); paintHero(); } return; }
+    // crew positions arrive about five times a second: the label over the picture changes only when the desk's window is hidden or shown again
+    if (e.type === 'view.crew') { if (S.view) { const was = S.crewPaused; S.crewPaused = !!e.paused; applyCrew(e.bodies, e.at); if (was !== S.crewPaused) paintHero(); } return; }
     if (e.type === 'station' && e.name === 'agent.tool_call' && e.payload && e.payload.runId && e.payload.name) {
       S.stepOf.set(String(e.payload.runId), String(e.payload.name));
       if (S.stepOf.size > 200) S.stepOf.delete(S.stepOf.keys().next().value);
@@ -396,6 +425,7 @@
      places, a few times a second, and each one glides to its next position between updates, so they move smoothly.
      A still with the crew baked in (an older desk page) gets nothing drawn on top of it. */
   const scene = { base: null, crew: new Map(), tracks: new Map(), raf: 0, last: 0 };
+  const CREW_BEAT = 200;   // how often the desk sends where the crew are while anyone moves (frontend/app/remoteview.js CREW_MS)
   const TRACK_FPS = { walk: 10, type: 6, talk: 6, drink: 4 };   // tracks the phone animates on its own between updates
   const trackKey = (key) => String(key || '').replace('.blink.', '.rot.');   // a blink is too short to sample: show the pose
   function track(key) {
@@ -420,9 +450,39 @@
      How far behind adapts to the link: on the live relay the points also came in BURSTS (0.8-1 s of nothing, then
      three or four at once, every few seconds, from the internet path — a local relay showed none), so the delay
      follows how late points actually run (95th percentile + a margin): about 0.2 s on a clean link, up to 0.8 s on a
-     choppy one, rising at once and settling back slowly. Replayed on recorded live-relay points: lurches while
-     walking fell from 14-19 per walk to 1. */
-  const clockMap = { offs: [], late: [], playout: 240 };
+     choppy one. Replayed on recorded live-relay points: lurches while walking fell from 14-19 per walk to 1.
+     The delay moves GRADUALLY (easePlayout): it used to rise in one step, which threw the picture back in time, so after
+     a burst a walker jumped backwards and walked the same stretch again. Now a rise plays the crew at 0.8x until the delay is
+     reached (half speed showed as slow motion; 12-10 bench: half-speed frames 124 -> 70), and a fall at 1.1x (1.25x when far
+     behind): always forwards, never a jump. */
+  const clockMap = { offs: [], late: [], playout: 240, want: 240, at: 0, rt: -Infinity };
+  /* HOW FAR BEHIND AT MOST. Waiting for a walker's next point (below) holds the drawn moment, so a link that went quiet
+     mid-walk (a stall, a hidden desk, the phone locked) would hold it forever and every agent would freeze, then crawl back
+     at 1.1x for as long as the stall lasted (review 12-10). The drawn moment is never more than PLAYOUT_MAX behind: past
+     that the walker simply stands where it was last seen until news comes. */
+  const PLAYOUT_MAX = 1200;
+  /* A fresh start for the clock: the phone coming back to the front (an iPhone's clock stops while it is locked, the
+     station's does not) or a new link. Each agent keeps only where it was last seen, so nothing waits on old points. */
+  function resetClock() {
+    Object.assign(clockMap, { offs: [], late: [], playout: 240, want: 240, at: 0, rt: -Infinity });
+    for (const c of scene.crew.values()) if (c.samples.length > 1) c.samples = [c.samples[c.samples.length - 1]];
+  }
+  function easePlayout(now) {
+    const m = clockMap, dt = now - m.at;
+    m.at = now;
+    if (!(dt > 0)) return;
+    if (dt > 250) m.playout = m.want;   // nothing was being drawn: no motion to keep smooth
+    else { const d = m.want - m.playout; m.playout += d > 0 ? Math.min(d, dt * 0.2) : Math.max(d, -dt * (d < -300 ? 0.25 : 0.1)); }
+    // a walker whose newest point is mid-walk: wait there for the rest instead of running past it (the late points
+    // would otherwise land behind the moment being drawn, and the walker would skip ahead); the delay then eases back
+    let wait = Infinity;
+    for (const c of scene.crew.values()) {
+      const s = c.samples, n = s.length;
+      if (n > 1 && isWalk(s[n - 1].key) && (s[n - 1].x !== s[n - 2].x || s[n - 1].y !== s[n - 2].y)) wait = Math.min(wait, s[n - 1].t);
+    }
+    const rt = Math.max(m.rt, now - PLAYOUT_MAX, Math.min(now - m.playout, wait));   // and the moment being drawn never goes back in time
+    m.playout = now - rt; m.rt = rt;
+  }
   function phoneTimeOf(at) {
     const arrival = performance.now();
     if (!(at > 0)) return arrival;
@@ -431,48 +491,64 @@
     const off = Math.min.apply(null, m.offs);
     m.late.push(arrival - at - off); if (m.late.length > 40) m.late.shift();
     const l = m.late.slice().sort((a, b) => a - b), want = Math.max(160, Math.min(800, (l[Math.floor((l.length - 1) * 0.95)] || 0) + 80));
-    m.playout = want > m.playout ? want : m.playout + (want - m.playout) * 0.05;
+    m.want = want;
     return at + off;
   }
+  /* WHERE AND HOW a crew member is drawn at phone time `now`: a little in the past (clockMap.playout), between the two real
+     samples around that moment, wearing the drawing the desk showed at that SAME moment (walk, sit, a facing). The newest
+     drawing used to show at once while the body was still being played toward it, so an agent stopped walking and slid
+     the last stretch. A stretch that moves wears whichever end of it is a walking drawing; one that stands never does. */
+  const isWalk = (key) => String(key || '').split('.')[1] === 'walk';
   function rectAt(c, now) {
     const s = c.samples, rt = now - clockMap.playout;
     if (rt <= s[0].t) return s[0];
     for (let i = 1; i < s.length; i++) {
       if (s[i].t >= rt) {
-        const a = s[i - 1], b = s[i], f = (rt - a.t) / Math.max(1, b.t - a.t);
-        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, w: b.w, h: b.h };
+        const a = s[i - 1], b = s[i], f = (rt - a.t) / Math.max(1, b.t - a.t), moves = a.x !== b.x || a.y !== b.y;
+        const p = moves ? (isWalk(a.key) || !isWalk(b.key) ? a : b) : (isWalk(a.key) ? b : a);
+        return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, w: b.w, h: b.h, key: p.key, idx: p.idx };
       }
     }
     return s[s.length - 1];
   }
-  // still between two points it has not reached yet?
-  const gliding = (c, now) => { const s = c.samples, n = s.length; return n > 1 && now - clockMap.playout < s[n - 1].t && (s[n - 1].x !== s[n - 2].x || s[n - 1].y !== s[n - 2].y); };
+  // still on the way somewhere (the place being drawn is not yet the newest place the station reported)?
+  function gliding(c, now) {
+    const s = c.samples, last = s[s.length - 1];
+    if (s.length < 2 || now - clockMap.playout >= last.t) return false;
+    const r = rectAt(c, now);
+    return r.x !== last.x || r.y !== last.y;
+  }
   function applyCrew(list, at) {
     const now = performance.now(), seen = new Set(), t = phoneTimeOf(at);
     for (const b of list || []) {
       if (!b || !b.agentId || !b.key) continue;
       seen.add(b.agentId);
-      const to = { t, x: b.x, y: b.y, w: b.w, h: b.h };
+      const to = { t, x: b.x, y: b.y, w: b.w, h: b.h, key: b.key, idx: b.idx };
       let c = scene.crew.get(b.agentId);
-      if (!c) { c = { samples: [to], key: b.key, keyAt: now, idx0: b.idx, idx: b.idx }; scene.crew.set(b.agentId, c); }
+      if (!c) { c = { samples: [to], key: b.key, drawKey: '', drawAt: now, idx0: 0, img: null }; scene.crew.set(b.agentId, c); }
       else {
         const last = c.samples[c.samples.length - 1];
         // a jump across the station (a room change, a reconnect) is a cut, not a glide
         if (t <= last.t || Math.hypot(to.x - last.x, to.y - last.y) > Math.max(6, to.h) * 4) c.samples = [to];
-        else { c.samples.push(to); while (c.samples.length > 2 && c.samples[1].t < now - clockMap.playout - 1500) c.samples.shift(); }
+        else {
+          /* The desk sends where the crew are every CREW_BEAT ms, but stays quiet while nobody moves (one reminder every
+             2 s). So after a quiet spell the last point can be 2 s old, and a walk drawn from it crept for 2 s. The quiet
+             itself says they stood there until the beat before this one: keep them standing until then. */
+          if (t - last.t > CREW_BEAT * 2 && (to.x !== last.x || to.y !== last.y)) c.samples.push(Object.assign({}, last, { t: t - CREW_BEAT }));
+          c.samples.push(to); while (c.samples.length > 2 && c.samples[1].t < now - clockMap.playout - 1500) c.samples.shift(); }
       }
-      if (c.key !== b.key) { c.key = b.key; c.keyAt = now; c.idx0 = b.idx; }
-      c.idx = b.idx;
-      track(c.key);
+      c.key = b.key;
+      track(b.key);   // fetched as it arrives, so it is usually here by the time playback reaches it
     }
     for (const id of [...scene.crew.keys()]) if (!seen.has(id)) scene.crew.delete(id);
     kick();
   }
-  function frameOf(c, t, now) {
+  // the drawing for state r: an animated track runs on this phone's clock from when it started showing; a still one is the desk's frame
+  function frameOf(c, t, now, r) {
     const n = t.frames.length;
     if (n < 2) return t.frames[0];
-    const fps = TRACK_FPS[String(c.key).split('.')[1]];
-    const i = fps ? c.idx0 + Math.floor((now - c.keyAt) / (1000 / fps)) : c.idx;
+    const fps = TRACK_FPS[String(r.key).split('.')[1]];
+    const i = fps ? c.idx0 + Math.floor((now - c.drawAt) / (1000 / fps)) : r.idx;
     return t.frames[((i % n) + n) % n];
   }
   // one picture onto one canvas: k = picture px -> CSS px, (ox, oy) = where the picture's corner sits, in CSS px
@@ -490,8 +566,11 @@
     const now = performance.now();
     const list = [...scene.crew.values()].map(c => [c, rectAt(c, now)]).sort((a, b) => (a[1].y + a[1].h) - (b[1].y + b[1].h));
     for (const [c, r] of list) {
-      const t = scene.tracks.get(trackKey(c.key));
-      if (t && t.frames && t.frames.length) g.drawImage(frameOf(c, t, now), r.x, r.y, r.w, r.h);
+      if (r.key !== c.drawKey) { c.drawKey = r.key; c.drawAt = now; c.idx0 = r.idx || 0; }
+      const t = scene.tracks.get(trackKey(r.key));
+      let img = t && t.frames && t.frames.length ? frameOf(c, t, now, r) : null;
+      if (img) c.img = img; else img = c.img;   // a drawing still on its way: keep the last one shown, never draw them gone
+      if (img) g.drawImage(img, r.x, r.y, r.w, r.h);
     }
   }
   /* FRAMING. A small station fits the card whole. A big one (a picture spanning far more floor than a phone card
@@ -519,35 +598,42 @@
   }
   function heroCrop() {
     const t = cropTarget(), c = scene.crop;
-    if (!c || !bigStation()) { scene.crop = t; return t; }
-    const e = 0.08, d = Math.abs(t.x - c.x) + Math.abs(t.y - c.y) + Math.abs(t.w - c.w);
+    if (!c || !bigStation()) { scene.crop = t; scene.cropAt = 0; return t; }
+    // the same glide whatever the display's frame rate: 8% of the way every 33 ms, as it always moved
+    const now = performance.now(), dt = Math.min(100, Math.max(0, now - (scene.cropAt || now))); scene.cropAt = now;
+    const e = 1 - Math.pow(0.92, dt / 33.3), d = Math.abs(t.x - c.x) + Math.abs(t.y - c.y) + Math.abs(t.w - c.w);
     scene.cropMoving = d > 0.5;
+    if (!scene.cropMoving) scene.cropAt = 0;   // at rest: the next glide starts from its first frame, not from a stale clock
     if (scene.cropMoving) scene.crop = { x: c.x + (t.x - c.x) * e, y: c.y + (t.y - c.y) * e, w: c.w + (t.w - c.w) * e, h: c.h + (t.h - c.h) * e };
     return scene.crop;
   }
   // is anything on the picture moving? (a glide in progress, a walking/typing crew member, a drifting frame, a finger)
   function animating(now) {
-    if (scene.cropMoving || viewer.pts.size) return 33;
+    if (scene.cropMoving || viewer.pts.size) return 16;   // a finger on the picture or the frame gliding: every display frame
     let need = 0;
     for (const c of scene.crew.values()) {
       if (gliding(c, now)) return 16;   // someone is crossing the room: every display frame
-      const fps = TRACK_FPS[String(c.key).split('.')[1]];
+      const fps = TRACK_FPS[String(c.drawKey || c.key).split('.')[1]];
       if (fps) need = Math.max(need, fps);
+      if (now - clockMap.playout < c.samples[c.samples.length - 1].t) need = Math.max(need, 10);   // a pose change still to play
     }
     return need ? Math.max(33, Math.round(1000 / need)) : 0;
   }
   function loop(ts) {
     scene.raf = 0;
+    easePlayout(performance.now());
     const viewOn = !$('viewer').hidden && S.view && scene.base;
     const heroOn = !viewOn && S.view && scene.base && hero.root.isConnected && !hero.frame.hidden;
     if (!viewOn && !heroOn) return;
     const every = animating(performance.now());
-    if (document.visibilityState === 'visible' && (scene.dirty || ts - scene.last >= (every || 33))) {
-      scene.last = ts; scene.dirty = false;
+    // a body that was moving on the last frame and has now stopped is drawn at once: the step that lands it is never skipped.
+    // (2 ms of slack: a 60 Hz display's frames are not all a whole 16 ms apart)
+    if (document.visibilityState === 'visible' && (scene.dirty || (scene.moving && every !== 16) || ts - scene.last >= (every || 33) - 2)) {
+      scene.last = ts; scene.dirty = false; scene.moving = every === 16;
       if (viewOn) { viewerClamp(); paintCanvas(viewer.cv, window.innerWidth, window.innerHeight, viewer.k, viewer.x, viewer.y); }
       else { const c = heroCrop(), w = hero.frame.clientWidth, k = w / c.w; paintCanvas(hero.cv, w, hero.frame.clientHeight, k, -c.x * k, -c.y * k); }
     }
-    if (every || scene.dirty) scene.raf = requestAnimationFrame(loop);   // nothing moving: stop until something changes
+    if (every || scene.dirty || scene.moving) scene.raf = requestAnimationFrame(loop);   // nothing moving: stop until something changes
   }
   function kick() { scene.dirty = true; if (!scene.raf) scene.raf = requestAnimationFrame(loop); }
 
@@ -574,6 +660,8 @@
       if (S.viewNone && S.deskOpen) { hero.eb.textContent = 'ALMOST THERE'; hero.es.textContent = 'StarNet is open on your computer but has not drawn your station yet. Bring its window to the front for a moment.'; }
       else if (S.viewNone) { hero.eb.textContent = 'NO PICTURE YET'; hero.es.textContent = 'Open StarNet on your computer and your station appears here.'; }
       else if (S.linkState === 'open') { hero.eb.textContent = 'LOADING YOUR STATION'; hero.es.textContent = ''; }
+      else if (S.waiting) { hero.eb.textContent = 'APPROVE THIS PHONE'; hero.es.textContent = 'On your computer, open SETTINGS › REMOTE in StarNet and approve it' + (S.rec.station.fingerprint ? '. Its code is ' + S.rec.station.fingerprint : '') + '.'; }
+      else if (S.linkState === 'connecting' && !S.lastOkAt) { hero.eb.textContent = 'CONNECTING'; hero.es.textContent = ''; }
       else { hero.eb.textContent = 'STATION OFFLINE'; hero.es.textContent = 'The picture appears when your station is reachable.'; }
       return;
     }
@@ -801,9 +889,15 @@
   async function openFromPush(url) {
     const m = /^#thread=([A-Za-z0-9_-]{1,64})$/.exec(String(url || ''));
     if (m) {
-      let t = S.threads.find(x => x.streamId === m[1]);
-      if (!t) { await refreshThreads(); t = S.threads.find(x => x.streamId === m[1]); }
-      const agentId = (t && t.agentId) || (((S.activity && S.activity.done) || []).find(r => r.streamId === m[1]) || {}).agentId || S.target;
+      const matches = x => x.streamId === m[1];
+      let t = S.threads.find(matches);
+      if (!t) {
+        const rows = await refreshThreads();
+        t = S.threads.find(matches) || rows.find(matches);
+      }
+      const activity = S.activity || {};
+      const agentId = (t && t.agentId) || ((activity.live || []).find(matches) || (activity.done || []).find(matches) || {}).agentId;
+      if (!agentId) { setTab('sessions'); toast('Could not find this session.', true); return; }
       openThread(m[1], agentId); return;
     }
     if (url === '#needs') { closeViewer(); setTab('station'); }
@@ -837,7 +931,7 @@
     $('back').hidden = !pushed; $('gear').hidden = pushed; $('tabs').hidden = pushed || S.linkState === 'removed';
     const openRow = S.thread && S.threads.find(x => x.streamId === S.thread.streamId);
     const bw = $('bar-well'); bw.hidden = !S.thread; if (S.thread) bw.replaceChildren(well(S.thread.agentId, 'sm'));
-    const firstSaid = S.thread && (S.thread.turns || []).find(t => t.role === 'user');
+    const firstSaid = S.thread && (S.thread.turns || []).find(t => t.role === 'user' && !t.station && !t.from);
     $('bar-title').textContent = S.thread ? ((openRow && (plain(openRow.title) || plain(openRow.preview))) || (firstSaid && plain(firstSaid.content).slice(0, 80)) || agentName(S.thread.agentId)) : S.file ? (S.file.name || 'FILE') : S.page === 'settings' ? 'SETTINGS'
       : S.tab === 'sessions' ? 'SESSIONS' :  ((S.status && S.status.station) || 'STATION');
     const sub = $('bar-sub'); sub.hidden = !S.thread;
@@ -847,12 +941,14 @@
     const to = $('compose-to'); to.replaceChildren(document.createTextNode('TO '), el('b', null, target ? agentName(target) : '—'));
     if (!S.thread && agents().length > 1) to.appendChild(icon('caret'));
     to.disabled = !!S.thread || agents().length < 2;
-    $('compose-text').placeholder = S.thread ? 'Reply…' : target ? 'Give ' + agentName(target) + ' a task…' : 'Give your crew a task…';
-    $('compose-send').disabled = S.linkState !== 'open' || !target;
-    $('compose-attach').disabled = S.linkState !== 'open' || !target;
+    $('compose-text').placeholder = S.thread ? 'Reply…' : 'New task…';
+    selectDraft($('compose').hidden ? null : target, S.thread ? S.thread.streamId : undefined);
     v.dataset.key = key;
     if (picSeen) picSeen.disconnect();   // the old nodes go; the new view's pictures observe themselves again
-    v.replaceChildren();
+    /* The station picture stays in place while the station screen redraws (every 10 s and on most news): taking its canvas
+       out and putting it back makes a phone rebuild the canvas's layer each time. */
+    if (key === 'station' && prevKey === 'station' && S.linkState !== 'removed' && hero.root.parentNode === v) { for (const n of [...v.childNodes]) if (n !== hero.root) n.remove(); }
+    else v.replaceChildren();
     if (S.linkState === 'removed') v.appendChild(removedCard());
     else if (S.file) renderFile(v);
     else if (S.thread) renderThread(v);
@@ -874,9 +970,9 @@
   function removedCard() {
     const box = el('div', 'ask');
     box.appendChild(el('div', 'who', 'This phone was removed'));
-    box.appendChild(el('div', 'what', 'The station no longer knows this phone. Pair it again from SETTINGS → DEVICES on your desktop.'));
+    box.appendChild(el('div', 'what', 'The station no longer knows this phone. Pair it again from SETTINGS › REMOTE on your desktop.'));
     const b = el('button', 'btn', 'Pair again'); b.type = 'button';
-    b.onclick = async () => { await RemoteStore.forget(); location.reload(); };
+    b.onclick = async () => { await RemoteStore.forget(); forgetDrafts(); location.reload(); };
     const row = el('div', 'btns'); row.appendChild(b); box.appendChild(row);
     return box;
   }
@@ -913,8 +1009,8 @@
     if (/^(shell|terminal)\./.test(t)) return { line: who + ' wants to run a command on your PC', detail: tail(cut(o.command || o.cmd || o.input || o.data, 800)) || cut(raw, 600) };
     if (/notebook|memory/.test(t)) return { line: who + ' wants to save a note to its memory', detail: tail(cut(o.content || o.text || o.body, 600)) };
     if (/summon/.test(t)) return { line: who + ' wants to add a new agent to the crew', detail: tail(listOf(o)) };
-    if (/^routine\.create$/.test(t)) return { line: who + ' wants to schedule a routine' + (o.name ? ' "' + o.name + '"' : '') + (o.schedule ? ', ' + o.schedule : ''), detail: tail(cut(o.prompt || o.task || o.instructions, 600)) };
-    if (/^routine\.manage$/.test(t)) return { line: who + ' wants to ' + (o.action || 'change') + ' the routine' + (o.id ? ' "' + o.id + '"' : ''), detail: '' };
+    if (/^routine\.create$/.test(t)) return { line: who + ' wants to set up a schedule' + (o.name ? ' "' + o.name + '"' : '') + (o.schedule ? ', ' + o.schedule : ''), detail: tail(cut(o.prompt || o.task || o.instructions, 600)) };
+    if (/^routine\.manage$/.test(t)) return { line: who + ' wants to ' + (o.action || 'change') + ' the schedule' + (o.id ? ' "' + o.id + '"' : ''), detail: '' };
     if (/^station\.build$/.test(t)) return { line: who + ' wants to build on your station. One UNDO in Build mode takes it back.', detail: cut(raw, 900) };
     if (/^station\.make\.prop$/.test(t)) return { line: who + ' wants to make a new prop: ' + (raw.split('\n')[0] || 'a new prop'), detail: '' };
     if (/^web\.(request|fetch)$|^http/.test(t)) return { line: who + ' wants to reach ' + (str(o.url) || 'a website'), detail: tail(listOf(o, ['url'])) };
@@ -1031,10 +1127,22 @@
     return box;
   }
 
+  // Preserve the last good list on a failed refresh. Only a successful empty reply means no sessions.
+  function sessionsNote(section) {
+    if (S.linkState !== 'open') {
+      if (!S.threads.length) section.appendChild(el('div', 'empty', 'Waiting for the station…'));
+    } else if (S.threadsState === 'failed') {
+      section.appendChild(el('div', 'err-line', (S.threads.length ? 'Could not refresh sessions. Showing the last list.' : 'Could not load sessions.') + ' Tap Sessions to retry.'));
+    } else if (!S.threads.length) {
+      section.appendChild(el('div', 'empty', S.threadsState === 'ready' ? 'No sessions yet. Write a task below to start one.' : 'Loading sessions…'));
+    }
+  }
   function renderStation(v) {
-    staleNote(v);
+    const kept = hero.root.parentNode === v, pre = document.createDocumentFragment();
+    staleNote(pre);
+    v.insertBefore(pre, kept ? hero.root : null);
     paintHero();
-    v.appendChild(hero.root);
+    if (!kept) v.appendChild(hero.root);
     if (S.approvals.length) {
       const s = section('Needs you · ' + S.approvals.length, true);
       for (const a of S.approvals) s.appendChild(askCard(a));
@@ -1070,8 +1178,8 @@
     v.appendChild(cs);
     // the station shows only where you left off; every session lives on the SESSIONS tab
     const ss = section('Latest', false, S.threads.length > 1 ? { text: 'ALL ' + S.threads.length + ' ›', go: () => setTab('sessions') } : null);
-    if (!S.threads.length) ss.appendChild(el('div', 'empty', S.linkState === 'open' ? 'No sessions yet. Write a task below to start one.' : 'Waiting for the station…'));
-    else { const l = el('div', 'list'); l.appendChild(sessionRow(S.threads[0], lastRunByStream().get(S.threads[0].streamId))); ss.appendChild(l); }
+    sessionsNote(ss);
+    if (S.threads.length) { const l = el('div', 'list'); l.appendChild(sessionRow(S.threads[0], lastRunByStream().get(S.threads[0].streamId))); ss.appendChild(l); }
     v.appendChild(ss);
     if (S.push.on === false && pushSupport() !== 'no' && !nudgeDismissed()) v.appendChild(pushCard(true));
   }
@@ -1096,43 +1204,68 @@
       const needle = S.query.trim().toLowerCase();
       const rows = needle ? S.threads.filter(t => [t.title, t.preview, agentName(t.agentId)].join(' ').toLowerCase().indexOf(needle) >= 0) : S.threads;
       l.replaceChildren();
-      if (!rows.length) l.appendChild(el('div', 'empty', needle ? 'Nothing matches that.' : S.linkState === 'open' ? 'No sessions yet. Write a task below to start one.' : 'Waiting for the station…'));
+      if (!rows.length && needle && S.threads.length) l.appendChild(el('div', 'empty', 'Nothing matches that.'));
       for (const t of rows) l.appendChild(sessionRow(t, lr.get(t.streamId)));
     };
     q.addEventListener('input', () => { S.query = q.value; fill(); });
     const all = section('All sessions' + (S.threads.length ? ' · ' + S.threads.length : ''));
+    sessionsNote(all);
     if (S.threads.length > 6 || S.query) all.appendChild(q);
     fill();
     all.appendChild(l); v.appendChild(all);
   }
 
-  async function openThread(streamId, agentId, keepScroll) {
-    const same = S.thread && S.thread.streamId === streamId;
-    S.thread = { streamId, agentId, turns: same ? S.thread.turns : null };
-    S.file = null; S.page = null; S.target = agentId;
-    const v = $('view'), atEnd = v.scrollHeight - v.scrollTop - v.clientHeight < 80;
+  function openThread(streamId, agentId) {
+    if (!S.thread || S.thread.streamId !== streamId || S.thread.agentId !== agentId) {
+      S.thread = { streamId, agentId, turns: null };
+    }
+    S.file = null; S.page = null;
     render();
-    // a refresh keeps every page already loaded (it re-reads as many turns as are on screen, at least the newest 80)
-    const want = Math.max(80, (same && S.thread.turns && S.thread.turns.length) || 0);
+    return refreshThread(true);
+  }
+
+  // A reconnect may have missed run.ended. Read the open conversation as well as the list,
+  // without navigating, resetting the reader's place, or letting a slower read win.
+  async function refreshThread(opening = false) {
+    const t = S.thread;
+    if (!t) return;
+    const client = S.client, read = t.read = {};
+    const current = () => S.thread === t && t.read === read && S.client === client;
+    const want = Math.max(80, (t.turns || []).length);
     try {
-      const r = await call('thread', { streamId, limit: Math.min(200, want), page: true });
-      if (r.ok && S.thread && S.thread.streamId === streamId) {
-        const d = r.data;
-        if (Array.isArray(d)) { S.thread.turns = d; S.thread.earlier = 0; }   // an older station answers with the bare list
-        else { S.thread.turns = d.turns || []; S.thread.earlier = Number(d.earlier) || 0; S.thread.beforeRowId = d.beforeRowId; }
+      const r = await call('thread', { streamId: t.streamId, limit: Math.min(200, want), page: true });
+      if (!current()) return;
+      if (!r.ok) throw new Error(r.error);
+      const d = Array.isArray(r.data) ? { turns: r.data } : r.data;
+      if (!d || !Array.isArray(d.turns)) throw new Error('Missing conversation');
+      // A station can cap a page by bytes or turn count. Keep earlier pages only at a proven overlap.
+      const overlap = t.turns && d.earlier && d.beforeRowId
+        ? t.turns.findIndex(row => row.streamId === t.streamId && row.rowId === d.beforeRowId) : -1;
+      if (overlap > 0 && overlap <= d.earlier) {
+        t.turns = t.turns.slice(0, overlap).concat(d.turns);
+        t.earlier = d.earlier - overlap;
+      } else {
+        t.turns = d.turns; t.earlier = Number(d.earlier) || 0; t.beforeRowId = d.beforeRowId;
       }
-    } catch (e) { toast(e.message, true); }
-    render();
-    if (!keepScroll || atEnd) v.scrollTop = v.scrollHeight;
+      t.retry = false;
+    } catch (_) {
+      if (!current()) return;
+      t.retry = true;
+    }
+    t.read = null;
+    const v = $('view'), atEnd = v.scrollHeight - v.scrollTop - v.clientHeight < 80;
+    render(!opening);
+    if (opening || atEnd) v.scrollTop = v.scrollHeight;
   }
 
   // the older part of a long conversation, a page at a time, above what is on screen
   async function loadEarlier(btn) {
     const t = S.thread; if (!t || !t.turns) return;
+    const turns = t.turns;
     btn.disabled = true; btn.textContent = 'Loading…';
     try {
       const r = await call('thread', { streamId: t.streamId, limit: 80, before: t.turns.length, beforeRowId: t.beforeRowId, page: true });
-      if (r.ok && S.thread === t && r.data && Array.isArray(r.data.turns)) {
+      if (r.ok && S.thread === t && t.turns === turns && r.data && Array.isArray(r.data.turns)) {
         const v = $('view'), fromBottom = v.scrollHeight - v.scrollTop;
         t.turns = r.data.turns.concat(t.turns); t.earlier = Number(r.data.earlier) || 0; t.beforeRowId = r.data.beforeRowId;
         render(); v.scrollTop = v.scrollHeight - fromBottom;   // keep the reader where they were
@@ -1149,12 +1282,14 @@
       b.onclick = () => loadEarlier(b);
       log.appendChild(b);
     }
-    if (!turns) log.appendChild(el('div', 'empty', 'Loading…'));
-    else {
+    if (S.thread.retry) log.appendChild(el('div', 'note-line', 'Could not refresh this conversation. Retrying…'));
+    if (!turns && !S.thread.retry) log.appendChild(el('div', 'empty', 'Loading…'));
+    if (turns) {
       const hasPics = (t) => Array.isArray(t.attachments) && t.attachments.length > 0;
-      const shown = turns.filter(t => (t.role === 'user' || t.role === 'assistant') ? ((t.content && t.content !== 'null') || hasPics(t)) : !!(t.deliverable && t.deliverable.path));
+      const shown = turns.filter(t => (t.role === 'user' || t.role === 'assistant') ? ((t.content && t.content !== 'null') || hasPics(t)) : !!(t.deliverable && t.deliverable.path) || (t.line === 'ended' && !!t.content));
+      if (!shown.length && !S.thread.retry && !streamLive(S.thread.streamId)) log.appendChild(el('div', 'empty', 'No messages here yet.'));   // a chat holding only the desk's own notes opened as a blank screen
       let lastProse = -1;
-      shown.forEach((t, i) => { if (!t.deliverable) lastProse = i; });
+      shown.forEach((t, i) => { if (!t.deliverable && t.line !== 'ended') lastProse = i; });
       shown.forEach((t, i) => {
         const who = t.agentId || S.thread.agentId;
         if (t.deliverable) {   // a file a run wrote: the picture itself, or a chip that opens the file
@@ -1162,8 +1297,9 @@
           m.appendChild(deliverableNode(t.deliverable, who));
           log.appendChild(m); return;
         }
+        if (t.line === 'ended') { log.appendChild(el('div', 'note-line', t.content)); return; }   // how a run ended: the station's line, never the agent's words
         const m = el('div', 'msg ' + (t.role === 'user' ? 'user' : 'agent'));
-        m.appendChild(el('span', 'who', t.role === 'user' ? 'YOU' : agentName(who).toUpperCase()));
+        m.appendChild(el('span', 'who', t.station ? (t.line && t.line !== 'step' ? 'STATION' : 'WORKFLOW') : t.from ? agentName(t.from).toUpperCase() + ' · BRIEF' : t.role === 'user' ? 'YOU' : agentName(who).toUpperCase()));
         if (hasPics(t)) {   // the pictures sent with this turn (from the phone or the desk), kept in the agent's workspace
           const box = el('div', 'files');
           for (const a of t.attachments) box.appendChild(fileNode(S.thread.agentId, a.path, a.name, a.kind === 'image'));
@@ -1176,10 +1312,10 @@
         const box = el('div', 'qcard');
         box.appendChild(el('div', 'q', q.question));
         // only the newest question can still be answered (anything later means it was answered already)
-        const open = i === lastProse && !streamLive(S.thread.streamId) && S.linkState === 'open';
+        const open = i === lastProse && !S.thread.retry && !S.thread.read && !streamLive(S.thread.streamId) && S.linkState === 'open';
         if (q.options.length) {
           const row = el('div', 'btns');
-          for (const o of q.options) { const b = el('button', 'btn' + (open ? '' : ' quiet'), o); b.type = 'button'; b.disabled = !open; if (open) b.onclick = () => { $('compose-text').value = o; send(); }; row.appendChild(b); }
+          for (const o of q.options) { const b = el('button', 'btn' + (open ? '' : ' quiet'), o); b.type = 'button'; b.disabled = !open; if (open) b.onclick = () => { if (S.thread && S.thread.turns === turns && !S.thread.read && !S.thread.retry) send(o); }; row.appendChild(b); }
           box.appendChild(row);
         }
         if (open) box.appendChild(el('div', 'note-line', q.options.length ? 'Tap an answer, or type your own below.' : 'Type your answer below.'));
@@ -1223,7 +1359,7 @@
   async function refreshActivity() { try { const r = await call('activity', { limit: 30 }); if (r.ok) S.activity = r.data; } catch (_) {} }
   let activityTimer = null;
   function activitySoonish() { clearTimeout(activityTimer); activityTimer = setTimeout(() => refreshActivity().then(() => render(true)), 500); }
-  const SOURCE = { remote: 'from your phone', interactive: 'at the desk', cron: 'routine', channel: 'from a channel', host: 'autonomy', overseer: 'review' };
+  const SOURCE = { remote: 'from your phone', interactive: 'at the desk', cron: 'schedule', channel: 'from a channel', host: 'autonomy', overseer: 'review' };
   const stepLine = (name) => doing(name).phrase;
   function activityRow(w, live) {
     const box = el('div', 'act' + (live ? ' live' : ''));
@@ -1364,14 +1500,15 @@
   function renderSettings(v) {
     const ns = section('Notifications'); ns.appendChild(pushCard(false)); v.appendChild(ns);
     if (S.routines.length) {
-      const rs = section('Routines'), l = el('div', 'list');
+      const rs = section('Schedules'), l = el('div', 'list');
       for (const j of S.routines) {
         const row = el('div', 'row');
         // `held`: the station's scheduling is OFF or E-STOPped — no routine fires, so no live dot and no cadence for it
-        row.appendChild(el('i', 'dot' + (j.inFlight ? ' work' : (j.enabled && !j.held) ? ' ok' : '')));
+        row.appendChild(el('i', 'dot' + (j.inFlight ? ' work' : (j.enabled && !j.held && !j.waits) ? ' ok' : '')));
         const t = el('span', 't');
         t.appendChild(el('b', null, j.name || j.prompt || j.id));
-        const when = j.held === 'halted' ? 'not running — E-STOP is on' : j.held === 'off' ? 'not running — scheduling is off' : j.held === 'degraded' ? 'not running — scheduler storage needs recovery' : j.enabled ? (j.schedule || 'scheduled') : 'paused';
+        // `done`: a one-time schedule that is over ('completed', 'stopped', 'failed'): it cannot be resumed (an older station does not send it)
+        const when = j.done ? j.done : j.held === 'halted' ? 'not running — E-STOP is on' : j.held === 'off' ? 'not running — scheduling is off' : j.held === 'degraded' ? 'not running — scheduler storage needs recovery' : j.enabled ? (j.waits || j.schedule || 'scheduled') : 'paused';
         t.appendChild(el('span', null, when + (j.agentId ? ' · ' + agentName(j.agentId) : '')));
         row.appendChild(t);
         const b = el('button', 'btn', j.enabled ? 'Pause' : 'Resume'); b.type = 'button';
@@ -1380,11 +1517,20 @@
           try { const res = await call('routine', { jobId: j.id, enabled: !j.enabled }); if (!res.ok) toast(res.error, true); else toast(res.data.enabled ? 'Resumed' : 'Paused'); } catch (e) { toast(e.message, true); }
           await refreshRoutines(); render();
         };
-        row.appendChild(b);
+        if (!j.done) row.appendChild(b);
         l.appendChild(row);
       }
       rs.appendChild(l); v.appendChild(rs);
     }
+    const cs = section('Colour'), keys = el('div', 'themes'), cur = themeNow();
+    for (const [n] of THEMES) {
+      const k = el('button', 'btn theme-key' + (n === cur ? ' on' : '')); k.type = 'button';
+      k.setAttribute('aria-pressed', n === cur ? 'true' : 'false');
+      k.appendChild(el('i', 'sw sw-' + n)); k.appendChild(el('span', null, n));
+      k.onclick = () => { try { localStorage.setItem(THEME_KEY, n); } catch (_) {} applyTheme(n); render(true); };
+      keys.appendChild(k);
+    }
+    cs.appendChild(keys); v.appendChild(cs);
     const s = section('This phone'), card = el('div', 'glass pad');
     const r = S.rec && S.rec.station;
     const lines = [
@@ -1392,6 +1538,7 @@
       ['Phone name', (r && r.name) || '—'],
       ['Phone code', (r && r.fingerprint) || '—'],
       ['Relay', (r && r.relay) || '—'],
+      ['App version', S.appBuild || '—'],
       ['Link', S.linkState === 'open' ? 'linked' + (S.latency != null ? ', ' + S.latency + ' ms' : '') : S.linkState]
     ];
     const kvs = el('div');
@@ -1406,7 +1553,7 @@
     b.onclick = async () => {
       if (!armed) { armed = true; b.textContent = 'Tap again to forget'; setTimeout(() => { armed = false; b.textContent = 'Forget station'; }, 4000); return; }
       try { S.client && S.client.close(); } catch (_) {}
-      await RemoteStore.forget(); location.replace(location.pathname);
+      await RemoteStore.forget(); forgetDrafts(); location.replace(location.pathname);
     };
     const row = el('div', 'btns'); row.appendChild(b); fs.appendChild(row); v.appendChild(fs);
   }
@@ -1458,30 +1605,33 @@
     if (!blob || !blob.size) throw new Error('this phone could not read that picture');
     return { blob, mime: 'image/jpeg' };
   }
-  async function addPictures(files) {
+  async function addPictures(files, draft = activeDraft) {
+    if (!draft) return;
     for (const f of Array.from(files || [])) {
-      if (S.staged.length >= PIC_MAX) { toast('At most ' + PIC_MAX + ' pictures in one message', true); break; }
+      if (draft.pics.length >= PIC_MAX) { toast('At most ' + PIC_MAX + ' pictures in one message', true); break; }
       if (!/^image\//.test(String(f.type || '')) && !/\.(png|jpe?g|gif|webp|heic|heif)$/i.test(f.name || '')) { toast((f.name || 'That file') + ' is not a picture', true); continue; }
       try {
         const out = await shrinkPicture(f);
-        if (S.staged.length >= PIC_MAX) { toast('At most ' + PIC_MAX + ' pictures in one message', true); break; }   // a paste may have filled it meanwhile
+        if (draft.pics.length >= PIC_MAX) { toast('At most ' + PIC_MAX + ' pictures in one message', true); break; }   // a paste may have filled it meanwhile
         const base = String(f.name || 'photo').replace(/\.[^.]*$/, '') || 'photo';
-        S.staged.push({ blob: out.blob, mime: out.mime, name: base + (out.mime === 'image/jpeg' ? '.jpg' : '.' + out.mime.split('/')[1]), url: URL.createObjectURL(out.blob) });
+        draft.pics.push({ blob: out.blob, mime: out.mime, name: base + (out.mime === 'image/jpeg' ? '.jpg' : '.' + out.mime.split('/')[1]), url: URL.createObjectURL(out.blob) });
       } catch (e) { toast(e.message, true); }
     }
-    paintStaged();
+    paintStaged(draft);
   }
-  function paintStaged(note) {
+  function paintStaged(draft, note) {
+    if (draft !== activeDraft) return;
     const box = $('compose-pics');
     box.replaceChildren();
-    S.staged.forEach((p, i) => {
+    box.hidden = !draft || !draft.pics.length;
+    if (box.hidden) return;
+    draft.pics.forEach((p, i) => {
       const d = el('div', 'staged');
       const img = el('img'); img.src = p.url; img.alt = p.name; d.appendChild(img);
-      if (!note) { const x = el('button'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + p.name); x.appendChild(icon('close')); x.onclick = () => { URL.revokeObjectURL(p.url); S.staged.splice(i, 1); paintStaged(); }; d.appendChild(x); }
+      if (S.sending !== draft) { const x = el('button'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + p.name); x.appendChild(icon('close')); x.onclick = () => { URL.revokeObjectURL(p.url); draft.pics.splice(i, 1); paintStaged(draft); }; d.appendChild(x); }
       box.appendChild(d);
     });
     if (note) box.appendChild(el('span', 'note', note));
-    box.hidden = !S.staged.length;
   }
   async function uploadPicture(agentId, p, onProgress) {
     const bytes = new Uint8Array(await p.blob.arrayBuffer());
@@ -1502,32 +1652,130 @@
     return ref.path;
   }
 
-  async function send() {
-    const ta = $('compose-text'); const text = ta.value.trim();
-    const agentId = S.thread ? S.thread.agentId : S.target;
-    const pics = S.staged.slice();
-    if ((!text && !pics.length) || !agentId || S.sending) return;
-    S.sending = true;
-    $('compose-send').disabled = true; $('compose-attach').disabled = true;
+  // A new task and each conversation have independent drafts, even with the same agent.
+  // Keep only text in this tab's storage. A photo stays in memory until sent or removed.
+  const COMPOSE_PREFIX = 'starnet-remote-compose:';
+  const messageDrafts = new Map();
+  let activeDraft = null, pickerDraft = null;
+  function selectDraft(agentId, streamId) {
+    const key = agentId ? COMPOSE_PREFIX + JSON.stringify([S.rec.station.deviceId, agentId, streamId]) : null;
+    if (key && !messageDrafts.has(key)) {
+      let text = '';
+      try { text = sessionStorage.getItem(key) || ''; } catch (_) {}
+      messageDrafts.set(key, { key, agentId, streamId, text, revision: 0, pics: [] });
+    }
+    const draft = messageDrafts.get(key) || null;
+    if (activeDraft !== draft) {
+      activeDraft = draft;
+      $('compose-text').value = draft ? draft.text : '';
+      sizeDraft();
+      paintStaged(draft);
+    }
+    updateSendControls();
+  }
+  function updateSendControls() {
+    $('compose-text').disabled = !activeDraft;
+    const disabled = !activeDraft || !!S.sending || S.linkState !== 'open';
+    $('compose-send').disabled = disabled;
+    $('compose-attach').disabled = disabled;
+  }
+  function saveText(draft, text) {
+    draft.text = text;
+    draft.revision++;
+    try { if (text) sessionStorage.setItem(draft.key, text); else sessionStorage.removeItem(draft.key); } catch (_) {}
+  }
+  function forgetDrafts() {
+    for (const draft of messageDrafts.values()) for (const p of draft.pics) URL.revokeObjectURL(p.url);
+    messageDrafts.clear();
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const key = sessionStorage.key(i);
+        if (key.startsWith(COMPOSE_PREFIX) || key === 'starnet-remote-compose') sessionStorage.removeItem(key);
+      }
+    } catch (_) {}
+  }
+
+  async function send(answer) {
+    // Capture the address before uploading. Navigation and new edits must not redirect or erase this send.
+    const draft = activeDraft;
+    if (!draft || S.sending || S.linkState !== 'open') return;
+    const { agentId, streamId, revision } = draft;
+    const quick = answer !== undefined;
+    const text = (quick ? answer : draft.text).trim();
+    const pics = quick ? [] : draft.pics.slice();
+    if (!text && !pics.length) return;
+    S.sending = draft;
+    updateSendControls();
     try {
       const paths = [];
       for (let i = 0; i < pics.length; i++) {
         const label = pics.length === 1 ? 'Sending picture' : 'Sending picture ' + (i + 1) + ' of ' + pics.length;
-        paintStaged(label + '…');
-        paths.push(await uploadPicture(agentId, pics[i], (pct) => paintStaged(label + ' · ' + pct + '%')));
+        paintStaged(draft, label + '…');
+        paths.push(await uploadPicture(agentId, pics[i], (pct) => paintStaged(draft, label + ' · ' + pct + '%')));
       }
-      const r = await call('send', Object.assign({ agentId, text, streamId: S.thread ? S.thread.streamId : undefined }, paths.length ? { attachments: paths } : {}));
+      const r = await call('send', Object.assign({ agentId, text, streamId }, paths.length ? { attachments: paths } : {}));
       if (!r.ok) { toast(r.error, true); return; }
-      ta.value = ''; autosize();
+      const edited = draft.revision !== revision;
+      if (!quick && !edited) {
+        saveText(draft, '');
+        if (activeDraft === draft) { $('compose-text').value = ''; sizeDraft(); }
+      }
       for (const p of pics) URL.revokeObjectURL(p.url);
-      S.staged = S.staged.filter(p => pics.indexOf(p) < 0);   // a picture added while this one was sending waits for the next message
+      draft.pics = draft.pics.filter(p => !pics.includes(p));
       S.live.set(r.data.runId, S.live.get(r.data.runId) || { streamId: r.data.streamId, agentId, text: '', steps: [], ended: null, seenAt: Date.now() });
-      await openThread(r.data.streamId, agentId);
-      refreshThreads();   // so the new session is in the list when you go back
+      if (activeDraft === draft && (streamId || (!edited && !draft.pics.length))) await openThread(r.data.streamId, agentId);
+      refreshThreads().then(() => render(true));
     } catch (e) { toast(e.message, true); }
-    finally { S.sending = false; $('compose-send').disabled = S.linkState !== 'open'; $('compose-attach').disabled = S.linkState !== 'open'; paintStaged(); }
+    finally { S.sending = null; updateSendControls(); paintStaged(draft); }
   }
-  function autosize() { const ta = $('compose-text'); ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; }
+  // Safari can pan and shrink just the visual viewport when a keyboard opens. Leave pinch zoom alone.
+  function fitPhone() {
+    const screen = window.visualViewport, view = $('view'), ta = $('compose-text');
+    if (screen) {
+      const fit = () => {
+        if (screen.scale !== 1 || !screen.height) return;
+        document.body.style.setProperty('--screen-height', Math.floor(screen.height) + 'px');
+        document.body.style.setProperty('--screen-top', Math.round(screen.offsetTop) + 'px');
+      };
+      screen.addEventListener('resize', fit);
+      screen.addEventListener('scroll', fit);
+      fit();
+    }
+    if (typeof ResizeObserver === 'undefined') return;
+
+    // Remember whether the reader was at the end BEFORE a keyboard, photo or longer draft took space.
+    let follow = true, width = 0;
+    view.addEventListener('scroll', () => {
+      follow = view.dataset.key !== 'thread' || view.scrollHeight - view.scrollTop - view.clientHeight < 4;
+    }, { passive: true });
+    const observer = new ResizeObserver(() => {
+      if (ta.clientWidth !== width) {
+        width = ta.clientWidth;
+        // Measuring a restored draft can change both observed heights. Do that on the next frame.
+        if (width && ta.value) requestAnimationFrame(() => {
+          if (!ta.clientWidth) return;
+          sizeDraft();
+          if (document.activeElement === ta && ta.selectionEnd === ta.value.length) ta.scrollTop = ta.scrollHeight;
+        });
+      }
+      if (view.dataset.key === 'thread' && follow) view.scrollTop = view.scrollHeight;
+      const field = document.activeElement;
+      if (field !== ta && field && /^(INPUT|TEXTAREA)$/.test(field.tagName)) field.scrollIntoView({ block: 'nearest' });
+    });
+    observer.observe(view);
+    observer.observe($('setup'));
+    observer.observe(ta);
+  }
+
+  function sizeDraft() {
+    const ta = $('compose-text');
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(140, ta.scrollHeight) + 'px';
+  }
+  function autosize() {
+    sizeDraft();
+    if (activeDraft) saveText(activeDraft, $('compose-text').value);
+  }
 
   /* ---------- pairing ---------- */
   const DECK = ['bar', 'view', 'tabs'];
@@ -1574,7 +1822,7 @@
   function friendlyPairError(e) {
     const m = String((e && e.message) || e || '');
     if (/expired|already used/i.test(m)) return 'That pairing link was already used or ran out. On your desktop press PAIR A PHONE again and use the new one.';
-    if (/already paired/i.test(m)) return 'This phone is already paired. If it lost its pairing, remove it on the desktop (SETTINGS → DEVICES) and pair again.';
+    if (/already paired/i.test(m)) return 'This phone is already paired. If it lost its pairing, remove it on the desktop (SETTINGS › REMOTE) and pair again.';
     return m || 'Pairing did not work. Press PAIR A PHONE on your desktop for a fresh link.';
   }
   async function pasteAndPair() {
@@ -1621,7 +1869,15 @@
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.type === 'open') openFromPush(e.data.url); });
     setInterval(ping, 20000);
     setInterval(() => { if (document.visibilityState !== 'visible') return; for (const n of document.querySelectorAll('[data-since]')) n.textContent = clock(Date.now() - Number(n.dataset.since)); }, 1000);
-    setInterval(() => { if (looking()) refreshStatus().then(() => { if (S.tab === 'sessions' && !S.thread && !S.file && !S.page) return refreshActivity(); }).then(() => { render(true); ensurePortraits(); }); paintLamp(); }, 10000);
+    setInterval(() => {
+      if (looking()) {
+        if (S.thread && S.thread.retry && !S.thread.read) refreshThread();
+        refreshStatus().then(() => {
+          if (S.tab === 'sessions' && !S.thread && !S.file && !S.page) return refreshActivity();
+        }).then(() => { render(true); ensurePortraits(); });
+      }
+      paintLamp();
+    }, 10000);
     // the station picture: asked for only while it is on screen, which is also what keeps the desk drawing it
     setInterval(() => {
       const onScreen = !$('viewer').hidden || (S.tab === 'station' && !S.thread && !S.file && !S.page);
@@ -1634,10 +1890,14 @@
   $('setup-go').onclick = () => { const v = $('setup-link').value.trim(); const m = PAIR_RE.exec(v); if (!m) { toast('Paste the whole pairing link from the desktop', true); return; } pairAndStart(m[1]); };
   $('setup-paste').onclick = pasteAndPair;
   $('setup-retry').onclick = () => location.replace(location.pathname);
-  $('compose-send').onclick = send;
+  $('compose-send').onclick = () => send();
   $('compose-attach').appendChild(icon('picture'));
-  $('compose-attach').onclick = () => $('compose-file').click();
-  $('compose-file').onchange = () => { const f = $('compose-file').files; addPictures(f).then(() => { $('compose-file').value = ''; }); };
+  $('compose-attach').onclick = () => { pickerDraft = activeDraft; $('compose-file').click(); };
+  $('compose-file').onchange = () => {
+    const input = $('compose-file');
+    addPictures(input.files, pickerDraft || activeDraft);
+    input.value = ''; pickerDraft = null;
+  };
   // a picture pasted into the message box (a desktop browser, or a phone keyboard that pastes images) is attached too
   $('compose-text').addEventListener('paste', (e) => {
     const cd = e.clipboardData, f = cd && cd.files;
@@ -1647,6 +1907,7 @@
   });
   $('compose-to').onclick = openSheet;
   $('sheet-scrim').onclick = closeSheet;
+  fitPhone();
   $('compose-text').addEventListener('input', autosize);
   $('compose-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && window.matchMedia('(pointer: fine)').matches) { e.preventDefault(); send(); } });
   $('back').onclick = () => {
@@ -1662,6 +1923,7 @@
      fresh one at once (no back-off: the person is looking right now). Same when the phone gets signal back. */
   async function resume() {
     if (!S.rec || document.visibilityState !== 'visible') return;
+    resetClock();
     if (S.linkState !== 'open') { if (S.linkState !== 'removed') connect(); return; }
     const c = S.client;
     try { await c.call('ping', {}, 2500); if (c === S.client) { S.lastOkAt = Date.now(); refreshAll(); } }
@@ -1671,7 +1933,37 @@
   window.addEventListener('pageshow', (e) => { if (e.persisted) resume(); });
   window.addEventListener('online', () => { if (S.rec && S.linkState !== 'open' && S.linkState !== 'removed') { S.retryMs = 1000; connect(); } });
 
-  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  /* A NEW VERSION ON THE OPEN THAT FINDS IT. The app runs from the phone's own copy (sw.js), and a home-screen app
+     on a phone is mostly RESUMED, not reloaded, so the browser's own update check (on a fresh page load only) could
+     leave a paired phone on an old app for days. So: look for a new version every time the app comes to the front
+     (at most once a minute). When a new version takes over, sw.js reloads this window into it; if this browser
+     cannot do that from the worker, the page reloads itself a moment later. Never on the first install (nothing
+     older was running). Nobody re-pairs: the pairing lives in the phone's storage, which an update does not touch,
+     and a half-written message survives the reload (the message box is kept for this tab as it is typed). */
+  if ('serviceWorker' in navigator && window.isSecureContext) {
+    const sw = navigator.serviceWorker;
+    let ranOlder = !!sw.controller, lastCheck = 0;
+    sw.addEventListener('controllerchange', () => {
+      if (!ranOlder) { ranOlder = true; return; }
+      setTimeout(() => location.reload(), 1500);   // the worker's own reload normally lands first and this never runs
+    });
+    sw.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      const check = () => {
+        if (document.visibilityState !== 'visible' || Date.now() - lastCheck < 60000) return;
+        lastCheck = Date.now(); reg.update().catch(() => {});
+      };
+      document.addEventListener('visibilitychange', check);
+      window.addEventListener('pageshow', (e) => { if (e.persisted) check(); });
+      window.addEventListener('online', check);
+    }).catch(() => {});
+    // which app this page is, read from the copy that served it (shown in SETTINGS › This phone)
+    sw.ready.then(() => {
+      if (!sw.controller) return;
+      const ch = new MessageChannel();
+      ch.port1.onmessage = (e) => { if (e.data && e.data.build) { S.appBuild = String(e.data.build); if (S.page === 'settings') render(true); } };
+      sw.controller.postMessage({ type: 'build' }, [ch.port2]);
+    }).catch(() => {});
+  }
   if (!window.isSecureContext || !(window.crypto && crypto.subtle)) {
     showSetup(false);
     $('setup-howto').replaceChildren(el('p', 'err-line', 'This page must be opened over HTTPS. Open the pairing link your desktop shows.'));

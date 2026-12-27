@@ -28,7 +28,7 @@ const { tmpdir } = require('node:os');
 const path = require('node:path');
 
 (async () => {
-  const { findChrome, connectCDP, evalJS, collectDiagnostics, sleep } = await import('../scripts/lib/cdp.mjs');
+  const { HOME_ONLY, findChrome, connectCDP, evalJS, collectDiagnostics, sleep } = await import('../scripts/lib/cdp.mjs');
   const { materializeSeedWorkspace, bootSeededSidecar, waitUp, waitDevReady } = await import('../scripts/lib/seed.mjs');
   let chromePath = null;
   try { chromePath = findChrome(); } catch (_) { chromePath = null; }
@@ -78,7 +78,7 @@ const path = require('node:path');
   const SHOTS = process.env.COMMS_OWNER_SHOTS || '';
   materializeSeedWorkspace(workspace, 'test/model');
   const sidecar = bootSeededSidecar({ port: appPort, scratchDir: workspace, model: 'test/model', key: 'sk-or-v1-fake', env: Object.assign({ SKYNET_OPENROUTER_BASE: mockBase, STARNET_PORT: String(appPort) }, iso) });
-  const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
+  const chrome = spawn(chromePath, ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
     '--remote-debugging-port=' + cdpPort, '--window-size=1440,900', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
 
   const DRAFT = 'Sort my inbox into three piles';
@@ -118,6 +118,29 @@ const path = require('node:path');
   };
   const offerUp = `(() => { const p = document.querySelector('.fnv-dialogue.show'); return !!p && /FIRST TASK/.test((document.querySelector('.fnv-stage') || {}).textContent || ''); })()`;
 
+  // The folded Crew rail keeps quiet history off screen. Reveal the same agent's
+  // tray first and require a visible, hittable row before sending a real click.
+  const reveal = async (cdp,id) => {
+    const read = `(() => {
+      const id=${JSON.stringify(id)}, aid=Workstreams.get(id)?.agentId || 'agent';
+      const row=Array.from(document.querySelectorAll('#crew .crew-row')).find(el=>el.dataset.agentId===aid);
+      const li=Array.from(document.querySelectorAll('#workstreams .ws-row')).find(el=>el.dataset.id===id);
+      const history=li && li.getBoundingClientRect().height>0;
+      const target=history?li:row;
+      if (!target || (!history && row.getAttribute('aria-expanded')==='true')) return null;
+      target.scrollIntoView({block:'nearest'});
+      const r=target.getBoundingClientRect(), x=r.left+Math.min(r.width/2,120),y=r.top+r.height/2;
+      return r.width>0 && r.height>0 && target.contains(document.elementFromPoint(x,y)) ? {id,x,y,history:!!history}:null;
+    })()`;
+    const first=await until(cdp,read,24,100);
+    if(!first) return null;
+    if(first.history) return first;
+    await click(cdp,first.x,first.y);
+    await sleep(450);
+    check('opening Crew history leaves the first task on offer',!!(await evalJS(cdp,offerUp)));
+    return until(cdp,'(() => {const c='+read+';return c?.history?c:null;})()',24,100);
+  };
+
   let cdp = null;
   try {
     check('isolated seeded sidecar starts', await waitUp(base + '/'), base);
@@ -148,7 +171,7 @@ const path = require('node:path');
     const made = await evalJS(cdp, `(() => { const w = Workstreams.create('Continue Scrap Yard Crew Development', { activate: false }); if (App.refreshRail) App.refreshRail(); return w ? w.id : null; })()`);
     check('a second session exists in the rail', !!made, String(made));
     await sleep(400);
-    const row = await evalJS(cdp, `(() => { const li = document.querySelector('.ws-row[data-id=${JSON.stringify(String(made))}]'); if (!li) return null; li.scrollIntoView({ block: 'center' }); const r = li.getBoundingClientRect(); return { x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`);
+    const row = await reveal(cdp,made);
     check('its rail row is on screen', !!row, JSON.stringify(row));
     if (row) { await click(cdp, row.x, row.y); await sleep(700); }
     box = await evalJS(cdp, BOX);
@@ -167,12 +190,11 @@ const path = require('node:path');
     check('select: ↑ in the empty message box brings the draft back', recalled === DRAFT, JSON.stringify(recalled));
 
     /* ---- 2b. picks that land on the conversation already on screen ---- */
-    const activeRow = `(() => { const id = Workstreams.activeId(); const li = document.querySelector('.ws-row[data-id=' + JSON.stringify(String(id)) + ']'); if (!li) return null; li.scrollIntoView({ block: 'center' }); const r = li.getBoundingClientRect(); return { id, x: r.left + Math.min(r.width / 2, 120), y: r.top + r.height / 2 }; })()`;
     const newKey = `(() => { const b = document.getElementById('ws-new'); if (!b) return null; const r = b.getBoundingClientRect(); if (!(r.width > 0)) return null; return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
     check('2b reload: the station is back', await reloadStation(cdp));
     check('2b reload: the pending first task is re-offered', !!(await until(cdp, offerUp, 40)));
     await sleep(500);
-    const own = await evalJS(cdp, activeRow);
+    const own = await reveal(cdp,await evalJS(cdp,'Workstreams.activeId()'));
     check('2b: the session on screen has its rail row', !!own, JSON.stringify(own));
     if (own) { await click(cdp, own.x, own.y); await sleep(700); }
     box = await evalJS(cdp, BOX);
@@ -208,7 +230,8 @@ const path = require('node:path');
     box = await evalJS(cdp, BOX);
     check('send: the hand-off stepped aside for the Commander’s own turn', !box.panel, JSON.stringify(box));
     check('send: a task sent from COMMS completes the hand-off (handoffPending false)', box.pending === false, JSON.stringify(box));
-    for (let i = 0; i < 60 && mock.turns.length === turnsBefore; i++) await sleep(250);
+    // wait for the TASK's own turn: the quest-master refresh can reach the mock first on a slow box (12-11 gate race)
+    for (let i = 0; i < 80 && !mock.turns.slice(turnsBefore).some(t => t.indexOf('three oldest emails') >= 0); i++) await sleep(250);
     check('send: the task reached the model (a real run)', mock.turns.slice(turnsBefore).some(t => t.indexOf('three oldest emails') >= 0), JSON.stringify(mock.turns.slice(-3).map(t => t.slice(0, 120))));
     for (let i = 0; i < 80 && await evalJS(cdp, 'Chat.isBusy && Chat.isBusy()'); i++) await sleep(250);
     check('reload 2: the station is back', await reloadStation(cdp));
@@ -217,15 +240,21 @@ const path = require('node:path');
     check('reload 2: the completed hand-off is never offered over COMMS again', !box.panel && box.hitIsBox, JSON.stringify(box));
 
     /* ---- 4. gh#117: CREW › RECRUIT opens a bay that RECRUITS ---- */
-    await evalJS(cdp, `(() => { document.getElementById('bb-recruit').click(); return true; })()`);
+    await evalJS(cdp, `(() => {
+      document.getElementById('bb-crew').click();
+      const tab = document.querySelector('.term:not(.term-closing) [data-fam-tab="recruit"]');
+      if (!tab) throw new Error('Crew did not offer Recruit');
+      tab.click();
+      return true;
+    })()`);
     // measured where it opens, BEFORE any scroll: a key below the fold must fail here (review 10-27), not be scrolled into view
     const bay = await until(cdp, `(() => { const w = document.querySelector('.term.mkt-window'); const b = w && w.querySelector('.mkt-cta-main'); if (!w || !b) return null;
       const r = b.getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return { title: ((w.querySelector('.term-title') || {}).textContent || '').trim(), cta: b.textContent.replace(/\\s+/g, ' ').trim(), onScreen: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= 0 && r.right <= innerWidth + 1,
+      return { title: ((w.querySelector('.term-title') || {}).textContent || '').trim(), recruit: !!w.querySelector('[data-fam-tab="recruit"][aria-selected="true"]'), cta: b.textContent.replace(/\\s+/g, ' ').trim(), onScreen: r.width > 0 && r.top >= 0 && r.bottom <= innerHeight + 1 && r.left >= 0 && r.right <= innerWidth + 1,
         clickable: !!hit && (hit === b || b.contains(hit)), intent: (typeof Marketplace !== 'undefined' && Marketplace.currentIntent) ? Marketplace.currentIntent() : null,
         second: ((w.querySelector('.mkt-deploy-cur') || {}).textContent || '').trim() }; })()`, 40);
     await shot(cdp, '4-recruit-bay');
-    check('gh#117: CREW › RECRUIT opens the RECRUITMENT BAY', !!bay && /RECRUITMENT BAY/.test(bay.title), JSON.stringify(bay));
+    check('gh#117: CREW › RECRUIT opens the RECRUITMENT BAY', !!bay && bay.title === 'CREW' && bay.recruit, JSON.stringify(bay));
     check('gh#117: its intent is recruit', !!bay && bay.intent === 'recruit', JSON.stringify(bay));
     check('gh#117: its main key RECRUITS a new agent', !!bay && /^⏼ RECRUIT\b/.test(bay.cta), JSON.stringify(bay));
     check('gh#117: and that key is on screen and clickable where the bay opens (no scroll)', !!bay && bay.onScreen && bay.clickable, JSON.stringify(bay));
@@ -233,7 +262,7 @@ const path = require('node:path');
     await sleep(600);
     await evalJS(cdp, `(() => { App.openRecipes(); return true; })()`);   // WORK › MY WORK › RECIPES (stationui FAMILIES)
     const work = await until(cdp, `(() => { const w = document.querySelector('.term.mkt-window'); return w ? { title: ((w.querySelector('.term-title') || {}).textContent || '').trim(), intent: (typeof Marketplace !== 'undefined' && Marketplace.currentIntent) ? Marketplace.currentIntent() : null } : null; })()`, 40);
-    check('MY WORK’s door opens the same window as MY WORK (recipes intent)', !!work && /MY WORK/.test(work.title) && work.intent === 'recipes', JSON.stringify(work));
+    check('Templates opens the task library (recipes intent)', !!work && /TASK LIBRARY/.test(work.title) && work.intent === 'recipes', JSON.stringify(work));
 
     const errs = (diagnostics.exceptions || []).filter(e => !/favicon|ERR_ABORTED|net::ERR/i.test(String(e)));
     check('no uncaught page exceptions', errs.length === 0, errs.slice(0, 3).join(' | '));

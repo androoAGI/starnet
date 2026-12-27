@@ -1,7 +1,7 @@
 /* node test/routing.triggers.test.js — LINE TRIGGERS, the pure core + the runner + the folder watcher (headless).
 
    Locks: the durable record normalizes (unknown kinds/ids dropped, no secret in the public view), input validation
-   (email refused honestly — there is no mail connector), the webhook secret (sha256 at rest, constant-time match,
+   (mail requires a specific account), the webhook secret (sha256 at rest, constant-time match,
    wrong/empty keys refused), the per-trigger RATE LIMIT (a burst can't buy more than maxPerHour; the window is on
    the durable record so a new runner — a restart — keeps it), the bounded queue + one fire in flight, the folder
    watcher's settle/debounce, temp-name ignores and name+mtime+size DEDUPE, the arming BASELINE (files already in
@@ -23,7 +23,7 @@ const { makeFolderWatcher, makeFolderPolicy } = require('../sidecar/routing/trig
   const good = T.normalizeTrigger({ id: 'trg_abc123def456', lineId: 'p12', kind: 'webhook', secretHash: 'a'.repeat(64), config: { task: 'sum it' }, maxPerHour: 9999 });
   A.ok(good && good.kind === 'webhook', 'a well-formed webhook record normalizes');
   A.eq(good.maxPerHour, T.MAX_PER_HOUR_CEILING, 'maxPerHour is clamped to the ceiling');
-  A.eq(T.normalizeTrigger({ id: 'trg_abc123def456', lineId: 'p12', kind: 'email' }), null, 'an email kind is not a record (not built)');
+  A.eq(T.normalizeTrigger({ id: 'trg_abc123def456', lineId: 'p12', kind: 'email' }), null, 'an email trigger must pin a mailbox');
   A.eq(T.normalizeTrigger({ id: 'nope', lineId: 'p12', kind: 'folder' }), null, 'a bad id is dropped');
   A.eq(T.normalizeTrigger({ id: 'trg_abc123def456', lineId: 'p 12!', kind: 'folder' }), null, 'a bad lineId is dropped');
   const pv = T.publicView(good, 1000);
@@ -33,8 +33,8 @@ const { makeFolderWatcher, makeFolderPolicy } = require('../sidecar/routing/trig
   A.eq(all.triggers.length, 1, 'normalizeAll de-duplicates and drops junk');
 
   /* ---- 2. validation ---- */
-  A.ok(!T.validateInput({ kind: 'email', lineId: 'p1' }).ok, 'email is refused');
-  A.ok(/no mail connector/.test(T.validateInput({ kind: 'email', lineId: 'p1' }).error), 'with the honest reason');
+  A.ok(!T.validateInput({ kind: 'email', lineId: 'p1' }).ok, 'mail without an account is refused');
+  A.ok(/connected Gmail/.test(T.validateInput({ kind: 'email', lineId: 'p1' }).error), 'with the honest reason');
   A.ok(!T.validateInput({ kind: 'folder', lineId: 'p1', config: {} }).ok, 'a folder needs a path');
   A.ok(T.validateInput({ kind: 'webhook', lineId: 'p1' }).ok, 'a webhook needs only its line');
   A.ok(!T.validateInput({ kind: 'webhook', lineId: 'p1', maxPerHour: 0 }).ok, 'maxPerHour 0 is refused');
@@ -266,6 +266,32 @@ const { makeFolderWatcher, makeFolderPolicy } = require('../sidecar/routing/trig
     A.eq(hubCalls.length, callsBeforePair + 1, 'the one in flight finished; the one waiting never reached the hub');
     const dropped = RH.view(hh.trigger.id).lastError || '';
     A.ok(dropped.indexOf('1 waiting item was dropped before running: ' + HELD) === 0, 'it was dropped with the hold\'s words on the record: ' + dropped);
+  }
+
+  /* THE STATION IS CLOSING (deps.closing, 2026-12-10): a quit is no E-STOP, so halted() stays false, yet nothing new may start in
+     the shutdown window: the fire in flight is being stopped, and the item waiting behind it would start a run the exit kills a
+     moment later with its spend unbooked. It is refused / dropped with words that say so, and never reaches the hub. */
+  {
+    let closing = false;
+    const RC = mk({ closing: () => closing });
+    const cc = RC.create({ kind: 'webhook', lineId: 'L1', name: 'closing', maxPerHour: 100 }, { secretHash: T.hashSecret('c') });
+    hubMode = 'ok';
+    const before = hubCalls.length;
+    const pair = [RC.enqueue(cc.trigger.id, { text: 'in flight at the quit' }), RC.enqueue(cc.trigger.id, { text: 'waiting at the quit' })];
+    A.ok(pair.every(x => x.ok), 'two items are admitted while the station is open');
+    closing = true;
+    await new Promise(r => setTimeout(r, 60));
+    A.eq(hubCalls.length, before + 1, 'the one in flight ran; the one waiting never reached the hub once the station was closing');
+    A.eq(RC.view(cc.trigger.id).lastError || null, null, 'the drop is NOT saved as the trigger\'s standing error: it would still read "last error" after the next start');
+    A.ok(/^StarNet was closing/.test(RC.preflight(RC.get(cc.trigger.id))) && !/E-STOP|fault/.test(RC.preflight(RC.get(cc.trigger.id))), 'the reason names the station closing, neither an E-STOP nor a fault');
+    const late = RC.enqueue(cc.trigger.id, { text: 'a webhook that arrives during the quit' });
+    A.ok(!late.ok && late.code === 'refused' && /StarNet was closing/.test(late.error), 'a fire that arrives while closing is refused the same way: ' + JSON.stringify(late));
+    A.ok(!RC.canAccept(cc.trigger.id).ok, 'and a folder poll leaves its file where it is, to fire at the next start');
+    A.eq(hubCalls.length, before + 1, 'nothing more reached the hub');
+    A.eq(RC.view(cc.trigger.id).lastError || null, null, 'and the refused fire left no standing error either');
+    closing = false;
+    A.ok(RC.enqueue(cc.trigger.id, { text: 'after it is open again' }).ok, '(the same runner, open again, admits work: the gate is the flag alone)');
+    await new Promise(r => setTimeout(r, 30));
   }
 
   /* ---- 9. folder trigger end to end through the runner + restart no-refire ---- */

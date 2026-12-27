@@ -9,6 +9,7 @@
   'use strict';
   // every request body goes out through the one serializer that never sends half an emoji (wire-json.js)
   const wireJson = (typeof require === 'function') ? require('./wire-json.js').wireJson : (v) => JSON.stringify(v);
+  const { createSseParser, parseSseDataJson } = (typeof require === 'function') ? require('../http/sse-stream.js') : {};
 
   const normalizeFinish = provider.normalizeFinish;
   const { note: failNote } = (typeof require === 'function') ? require('../failopen.js') : { note: function (tag, e) { console.warn('[failopen] ' + tag + ':', (e && e.message) || e); } };
@@ -98,6 +99,7 @@
     'claude-fable-5-1', 'claude-fable-5.1', 'claude-mythos-5-1', 'claude-mythos-5.1',
     'claude-fable-5-2', 'claude-fable-5.2', 'claude-mythos-5-2', 'claude-mythos-5.2',
     'claude-opus-5-5', 'claude-opus-5.5', 'claude-sonnet-5-5', 'claude-sonnet-5.5',
+    'claude-opus-5-6', 'claude-opus-5.6', 'claude-sonnet-5-6', 'claude-sonnet-5.6',
     'claude-haiku-5-5', 'claude-haiku-5.5'
   ];
   const BINDING_BETA = 'thinking-binding-controls-2026-08-01';
@@ -1006,8 +1008,6 @@
         catch (e2) { if (isAbort(e2, req.signal)) return; throw e2; }
       }
       const reader = timeouts.idleGuardedReader(res.body.getReader(), { signal: req.signal, url: res.url || baseUrl });
-      const dec = new TextDecoder();
-      let buf = '';
       const toolIndexOf = new Map();
       // In-flight thinking blocks, keyed by the wire's block index. A thinking block streams as
       // content_block_start -> thinking_delta* -> signature_delta -> content_block_stop, and only the
@@ -1030,14 +1030,15 @@
       let droppedThinking = 0;
       let unbound = null;
 
-      function parseLine(line) {
-        const t = line.replace(/\r$/, '').trim();
-        if (!t || t.charAt(0) === ':' || t.indexOf('event:') === 0) return null;
-        if (t.indexOf('data:') !== 0) return null;
-        const data = t.slice(5).trim();
-        if (data === '[DONE]') return { done: true };
-        try { return { json: JSON.parse(data) }; } catch (_) { return null; }
-      }
+      const pending = [];
+      const sseParser = createSseParser({
+        mode: 'line',
+        onData(data) {
+          const p = parseSseDataJson(data);
+          if (p.done) pending.push({ done: true });
+          else if (p.ok && p.value) pending.push({ json: p.value });
+        }
+      });
       // additive fields on the terminal event; absent when nothing was dropped (byte-identical otherwise)
       function withDrops(ev) {
         if (droppedThinking > 0) ev.thinkingDropped = droppedThinking;
@@ -1153,23 +1154,19 @@
         while (!sawSentinel) {
           const { value, done } = await reader.read();
           if (done) break;
-          buf += dec.decode(value, { stream: true });
-          let nl;
-          while ((nl = buf.indexOf('\n')) >= 0) {
-            const line = buf.slice(0, nl);
-            buf = buf.slice(nl + 1);
-            const p = parseLine(line);
-            if (!p) continue;
+          sseParser.push(value);
+          while (pending.length) {
+            const p = pending.shift();
             if (p.done) { sawSentinel = true; break; }
             yield* emitFrom(p.json);
           }
         }
         if (!sawSentinel) {
-          buf += dec.decode();
-          if (buf.trim()) {
-            const p = parseLine(buf);
-            if (p && p.done) sawSentinel = true;
-            else if (p && p.json) yield* emitFrom(p.json);
+          sseParser.flush();
+          while (pending.length) {
+            const p = pending.shift();
+            if (p.done) { sawSentinel = true; break; }
+            yield* emitFrom(p.json);
           }
         }
         // STREAM-END TRUTH (truthful-telemetry law): always emit exactly ONE terminal event, and say honestly

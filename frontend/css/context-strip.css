@@ -1,0 +1,66 @@
+/* A compact extension of the COMMS glass, independent of transcript scroll. */
+#cf-context {
+  --cf-bright:var(--vx-core,var(--ph-bright));
+  --cf-dim:var(--text);
+  --cf-edge:rgba(var(--ph-rgb),.26);
+  --cf-bg:var(--vx-well,var(--panel));
+  --cf-surface:var(--vx-cap,var(--panel));
+  --cf-action:var(--vx-cap-on,var(--ph));
+  --cf-shadow:var(--vx-cap-shadow,none);
+  --cf-action-ink:var(--vx-ink,var(--ink,#090a0a));
+  font:18px/1.1 'VT323',monospace; color:var(--cf-bright); letter-spacing:normal;
+}
+#screen-game #cf-context {
+  flex:0 0 auto; margin:4px 11px; border-radius:9px; padding:6px 9px;
+  background:linear-gradient(110deg,rgba(var(--ph-rgb),.075),transparent),var(--cf-bg);
+  border:1px solid var(--cf-edge); max-height:min(26vh,192px);overflow:auto;
+  scrollbar-width:thin; overflow-wrap:anywhere;
+}
+#screen-game #cf-context.cf-alert {border-color:var(--ph);}
+#screen-game #cf-context[hidden], #cf-context [hidden] {display:none!important;}
+#cf-context button {
+  display:block;flex:none; margin:0; font:inherit; letter-spacing:inherit; text-align:left;
+  color:inherit; text-transform:none; appearance:none; cursor:pointer; border-radius:6px;
+  padding:4px 7px; border:1px solid transparent; background:transparent; box-shadow:none;
+}
+#cf-context button:is(:hover,:focus-visible) {
+  color:var(--cf-bright); background:rgba(var(--ph-rgb),.12); border-color:var(--ph);
+}
+#cf-context .cf-brief, #cf-context .cf-files, #cf-context .cf-open {
+  display:flex; align-items:center; gap:5px; min-width:0; max-width:100%;
+}
+#cf-context [data-action=goal] {
+  display:flex; align-items:center; flex:1; gap:9px; min-width:0; min-height:28px;
+  padding:4px 9px; white-space:normal; overflow-wrap:anywhere;
+}
+#cf-context .cf-summary {flex:1; min-width:0;}
+#cf-context:not(.cf-full) .cf-summary {white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+#cf-context .cf-count {flex:none; font-size:.92em; color:var(--deck-screen,var(--cf-bright)); white-space:nowrap;}
+#cf-context [data-action=goal]::after {
+  content:''; flex:none; width:6px; height:6px; margin:0 2px;
+  border-right:1.5px solid; border-bottom:1.5px solid; transform:translateY(-2px) rotate(45deg);
+}
+#cf-context [data-action=goal][aria-expanded=true]::after {transform:translateY(2px) rotate(225deg);}
+#cf-context .cf-open {flex:none; min-width:0; padding:3px 4px; white-space:normal;}
+#cf-context .cf-open span {min-width:0;flex:1;overflow-wrap:anywhere;}
+#cf-context .cf-open img {width:68px; height:36px; object-fit:contain; border-radius:4px; background:rgba(0,0,0,.26);}
+#cf-context b, #cf-context .cf-check {color:var(--ph);font-weight:normal;}
+#cf-context .cf-brief b {text-transform:uppercase; margin-right:6px;font-size:.9em;}
+#cf-context .cf-open b {white-space:nowrap;}
+#cf-context .cf-original, #cf-context .cf-check {padding:3px 5px;}
+#cf-context .cf-files {flex-direction:column;align-items:stretch;}
+#cf-context button.cf-review {
+  background:var(--cf-action);color:var(--cf-action-ink);box-shadow:var(--vx-cap-on-shadow);text-shadow:none;
+}
+#cf-context button.cf-review:hover {filter:brightness(1.14);}
+@media (max-height:750px) {
+  #screen-game #cf-context {padding:4px 6px;font-size:17px;}
+}
+
+/* The transcript loads a second, lazy copy of a delivered image. Reserve its
+   frame too, so a late decode doesn't push the last reply below the input. */
+#chat-log .deliverable-thumb {
+  box-sizing:border-box; width:min(170px,100%); height:clamp(76px,12vh,114px);
+  background:var(--vx-lcd,rgba(0,0,0,.26));
+}
+#chat-log .deliverable-thumb img {width:100%; height:100%; object-fit:scale-down;}

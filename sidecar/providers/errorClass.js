@@ -122,7 +122,8 @@
     return err.body || err.error || (err.response && (err.response.data || err.response.body)) || null;
   }
   function extractCode(body, err) {
-    const e = body && (body.error || body);
+    // xAI sends a flat envelope { code: 'resource-exhausted', error: '...' } where body.error is a string, not an object.
+    const e = body && (body.error && typeof body.error === 'object' ? body.error : body);
     /* Providers name the machine-readable error in different fields (2026-09-22): OpenAI a string `code` (plus
        `type`), Anthropic ONLY `type` ('overloaded_error', 'rate_limit_error'), Gemini a numeric `code` beside the
        canonical `status` string ('RESOURCE_EXHAUSTED'). A string code wins; else the typed name; else the status.
@@ -142,9 +143,10 @@
        what the UI routes on (frontend friendlyerror.js: /(grok|kimi).*http 40[13]/ -> the RECONNECT door), and
        the adapter already redacted what it quoted. */
     if (err && err.ownMessage && err.message) return String(err.message);
-    const e = body && (body.error || body);
+    const e = body && (body.error && typeof body.error === 'object' ? body.error : body);
     const parts = [];
-    if (e && e.message) parts.push(String(e.message));
+    if (body && typeof body.error === 'string' && body.error) parts.push(body.error);
+    else if (e && e.message) parts.push(String(e.message));
     if (e && e.metadata && e.metadata.raw) parts.push(String(e.metadata.raw));   // OpenRouter wraps the upstream error here
     if (!parts.length && err && err.message) parts.push(String(err.message));
     return parts.join(' — ') || (err ? String(err) : 'unknown error');
@@ -529,6 +531,14 @@
      above reads as a per-minute limit — so it is named outright, ahead of the veto (sweep/providers 2026-10-20). */
   const DAILY_FREE_CAP_RE = /free-models-per-day/;
   function isQuotaExhausted(low) { return DAILY_FREE_CAP_RE.test(low) || (QUOTA_EXHAUSTED_RE.test(low) && !SHORT_WINDOW_RE.test(low)); }
+  /* A ZERO RATE-LIMIT CEILING (2026-12-10 user report: Grok OAuth on grok-4.20-0309-non-reasoning answered HTTP 429
+     "Requests per Minute (actual/limit): 0/0. Your rate limit tier…"; Gemini free-tier zero quota answers "limit: 0").
+     Waiting can never clear a ceiling of 0: as `rate_limit` it burned the full ~106 s retry ladder and told the user to
+     wait a few seconds. Classified as `model_not_found` (retryable:false, shouldFallback:true, model-dock door).
+     Mirrored in frontend/app/friendlyerror.js — keep the two in step. */
+  // Require a provider rate or model quota metric. A bare "limit: 0" can be a spending or input limit.
+  const TERMINAL_BILLING_RE = /insufficient[_ ]?quota|exceeded your current quota|out of credit|add credits|payment required/;
+  const ZERO_RATE_LIMIT_RE = /(?:(?:\b(?:requests?|tokens?) per (?:minute|second|hour|day)|\brate[- ]?limit(?:ed)?)\s*\(actual\/limit\)\s*:\s*\d+\s*\/|\brate[- ]?limit(?:\s+(?:is|of)|\s*[:=])|\bquota exceeded for (?:quota )?metric:\s*[\w./-]+,\s*limit\s*[:=])\s*0(?!\.\d|\w)/;
 
   function pickReason(status, code, low, err, ctx) {
     // the one-shot guard proved the small model's reply unusable (it wraps a provider error it saw as its cause): its own verdict
@@ -575,6 +585,7 @@
     if (status) {
       // a 403 the UPSTREAM gave for this region (OpenAI behind OpenRouter: unsupported_country_region_territory) is the
       // model being unavailable here — the key is fine, and another model/provider may answer (shouldFallback)
+      if (status === 403 && code === 'chat_completions_not_available') return 'format_error';
       if (status === 403 && REGION_REFUSAL_RE.test(low)) return 'model_not_found';
       // an upstream provider's 403 (namesUpstream): a safety wording was content_policy_blocked above; anything else is
       // this model unavailable for this request — no resend, a configured fallback may answer, no credential rotation
@@ -584,13 +595,15 @@
       if (status === 404) return 'model_not_found';
       if (status === 408) return 'timeout';
       if (status === 429) {
-        /* A 429 can carry a TERMINAL body, and neither of these clears by waiting: a spent subscription
-           allowance, or an account with no money left — OpenAI answers `insufficient_quota` with 429, not 402,
-           so the plain status read burned every retry slot against a wallet that needs topping up. */
+        /* A 429 can carry a TERMINAL body, and none of these clear by waiting: a zero ceiling for this model on
+           this account/tier (e.g. xAI `actual/limit: 0/0`, Gemini `limit: 0`), a spent subscription allowance,
+           or an account with no money left — OpenAI answers `insufficient_quota` with 429, not 402,
+           so the plain status read burned every retry slot against a refusal waiting never fixes. */
         const c429 = String(code || '').toLowerCase();
         if (isQuotaExhausted(low) || /usage_limit_reached|quota_exhausted|plan_limit/.test(c429)) return 'quota_exhausted';
-        if (/insufficient[_ ]?quota|exceeded your current quota|out of credit|add credits|payment required/.test(low)
-          || /insufficient[_ ]?quota/.test(c429)) return 'billing';
+        if (TERMINAL_BILLING_RE.test(low)
+          || /insufficient[_ ]?quota|insufficient_credit|billing|payment/.test(c429)) return 'billing';
+        if (ZERO_RATE_LIMIT_RE.test(low)) return 'model_not_found';
         return 'rate_limit';
       }
       if (status === 500) return 'server_error';
@@ -613,10 +626,13 @@
       if (/usage_limit_reached|quota_exhausted|plan_limit/.test(c)) return 'quota_exhausted';
       if (/insufficient_quota|insufficient_credit|billing|payment/.test(c)) return 'billing';
       if (/rate_limit/.test(c) || c === 'too_many_inflight') return 'rate_limit';
-      // Gemini's canonical status for BOTH a per-minute limit and a spent daily allowance: the message decides
-      // which. (Its prose — 'Resource has been exhausted (e.g. check quota).' — used to fall to the bare /quota/
-      // billing pattern below and fail a mid-stream rate limit as an empty wallet.)
-      if (c === 'resource_exhausted') return isQuotaExhausted(low) ? 'quota_exhausted' : 'rate_limit';
+      // Gemini's canonical status (and xAI's hyphenated `resource-exhausted`) for BOTH a per-minute limit, a spent
+      // daily allowance, and a zero ceiling: the message decides which. (Gemini's prose — 'Resource has been exhausted
+      // (e.g. check quota).' — used to fall to the bare /quota/ billing pattern below and fail a rate limit as an empty wallet.)
+      if (c === 'resource_exhausted' || c === 'resource-exhausted') {
+        if (ZERO_RATE_LIMIT_RE.test(low)) return TERMINAL_BILLING_RE.test(low) ? 'billing' : 'model_not_found';
+        return isQuotaExhausted(low) ? 'quota_exhausted' : 'rate_limit';
+      }
       if (/overloaded/.test(c)) return 'overloaded';   // Anthropic's typed 'overloaded_error' (arrives mid-stream too)
       if (/model_not_found|unknown_model|no_endpoints/.test(c)) return 'model_not_found';
       if (/content_policy|moderation/.test(c)) return 'content_policy_blocked';
@@ -624,6 +640,7 @@
     }
     // 4. message patterns
     if (OVERFLOW_RE.test(low)) return 'context_overflow';
+    if (ZERO_RATE_LIMIT_RE.test(low)) return TERMINAL_BILLING_RE.test(low) ? 'billing' : 'model_not_found';
     if (isQuotaExhausted(low)) return 'quota_exhausted';
     if (/insufficient|not enough credit|out of credit|quota|payment required|add credits/.test(low)) return 'billing';
     if (/rate limit|too many requests/.test(low)) return 'rate_limit';

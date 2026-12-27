@@ -61,11 +61,20 @@ const CrewOrder = (() => {
     return changed;
   }
   function move(id, step, hooks) {
-    const ids = hooks.ids(), at = ids.indexOf(id), to = at + step;
+    const ids = hooks.ids(), at = ids.indexOf(id), away = offScreen();
+    let to = at + step; while (away.has(ids[to])) to += step;   // past the agents of other rooms, which nobody sees
     if (at < 0 || to < 0 || to >= ids.length) return false;
     ids.splice(at, 1); ids.splice(to, 0, id);
     return commit(null, hooks, ids, id);
   }
+  // the agents another room or a search keeps out of the list
+  function offScreen() {
+    const ul = typeof document !== 'undefined' && document.getElementById('crew');
+    return new Set(ul ? [...ul.querySelectorAll('.crew-row')].filter(unlisted).map(r => r.dataset.agentId) : []);
+  }
+  // among the cards of the wide panel a chat that matches lists its agent, and an agent with nothing to show is left out (crewrail.js)
+  const has = (r, c) => !!r.classList && r.classList.contains(c);
+  const unlisted = r => has(r, 'cf-out') || (r.hidden && !has(r, 'cf-hit'));
   function scroller(ul) {
     for (let el = ul; el && el !== document.body; el = el.parentElement) {
       const oy = getComputedStyle(el).overflowY;
@@ -88,10 +97,12 @@ const CrewOrder = (() => {
       const b = d.scroller.getBoundingClientRect();
       if (y < b.top + 24) d.scroller.scrollTop -= 8; else if (y > b.bottom - 24) d.scroller.scrollTop += 8;
     }
-    const rows = [...d.ul.querySelectorAll('.crew-row')].filter(r => r !== d.li && !r.hidden);
+    const rows = [...d.ul.querySelectorAll('.crew-row')].filter(r => r !== d.li && !unlisted(r));
     let before = null;
     for (const r of rows) { const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) { before = r; break; } }
-    if (before ? d.li.nextElementSibling !== before : d.ul.lastElementChild !== d.li) d.ul.insertBefore(d.li, before);
+    // below the last one in sight, never behind the agents of other rooms at the very end
+    const place = before || (rows.length ? rows[rows.length - 1].nextElementSibling : null);
+    if (place !== d.li && d.li.nextElementSibling !== place) d.ul.insertBefore(d.li, place);
   }
   function start() {
     const d = drag; if (!d || d.started) return;
@@ -127,7 +138,7 @@ const CrewOrder = (() => {
     ul.addEventListener('pointerdown', ev => {
       if (drag || ev.button !== 0 || hooks.busy()) return;
       const li = ev.target.closest && ev.target.closest('.crew-row');
-      if (!li || !ul.contains(li)) return;
+      if (!li || !ul.contains(li) || ev.target.closest('button')) return;
       const fromGrip = !!ev.target.closest('.crew-grip'), touch = ev.pointerType === 'touch';
       drag = { ul, li, hooks, x0: ev.clientX, y0: ev.clientY, fromGrip, armed: fromGrip || !touch, started: false, timer: 0, scroller: null };
       if (fromGrip) ev.preventDefault();   // no text selection, no focus jump: the grip only ever drags
@@ -142,6 +153,7 @@ const CrewOrder = (() => {
     ul.addEventListener('contextmenu', ev => { if (drag && drag.started) ev.preventDefault(); }, true);
   }
 
-  return { GRIP, reorder, laySaved, move, wire };
+  // The drawer handles clicks in capture phase before the list sees them.
+  return { GRIP, reorder, laySaved, move, wire, justDragged: () => Date.now() - endedAt < 400 };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = CrewOrder;

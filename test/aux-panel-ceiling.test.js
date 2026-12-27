@@ -6,8 +6,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const ui = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
+const ui = readFrontendFile('frontend/app/stationui.js');
 const at = ui.indexOf('function loadReflectionConfig()');
 A.ok(at >= 0, 'loadReflectionConfig found');
 const src = ui.slice(at, ui.indexOf('\n  }\n', at) + 4);
@@ -33,7 +34,7 @@ const CFG = { reflectEnabled: true, reflectCooldownMs: 180000, auxTokenCeiling: 
     A.eq(els['#mc-reflect-state'].textContent, 'ON', 'under the ceiling REFLECTION reads ON');
     A.eq(els['#mc-aux-tokens-blocked'].style.display, 'none', 'and no stopped line shows');
     A.eq(els['#mc-aux-tokens'].value, '200000', 'the ceiling is shown');
-    A.ok(/No background tokens used/.test(els['#mc-aux-tokens-used'].textContent), 'nothing used says so');
+    A.ok(/Learning used no tokens of a sign-in plan/.test(els['#mc-aux-tokens-used'].textContent), 'nothing used says so');
   }
   {
     const { els } = await panel(Object.assign({}, CFG, { auxTokenBlocked: ['claude-cli'], auxTokenRoutes: [{ provider: 'claude-cli', label: 'CLAUDE CLI', used: 250000, blocked: true }, { provider: 'codex', label: 'CODEX', used: 10, blocked: false }] }));
@@ -104,7 +105,7 @@ const CFG = { reflectEnabled: true, reflectCooldownMs: 180000, auxTokenCeiling: 
       els['#mc-reflect-save'].fire('click');
       await new Promise(r => setImmediate(r));
       A.eq(posts.length, 0, 'refused without a post: ' + JSON.stringify(bad));
-      A.ok(/token ceiling/.test(els['#mc-reflect-msg'].textContent), 'and it says why');
+      A.ok(/token limit: a whole number/.test(els['#mc-reflect-msg'].textContent), 'and it says why');
     }
     posts.length = 0;
     els['#mc-aux-tokens'].value = '0';
@@ -117,14 +118,14 @@ const CFG = { reflectEnabled: true, reflectCooldownMs: 180000, auxTokenCeiling: 
     const m = ui.match(/id="mc-aux-tokens-note">([^<]*)</);
     A.ok(m, 'the note is in the panel');
     const note = m[1];
-    A.ok(/not queued/.test(note), 'it does not promise skipped passes wait');
-    A.ok(!/\bwait\b/.test(note), 'the word that overclaimed is gone');
-    A.ok(/Local models have no ceiling/.test(note), 'local routes are named');
-    A.ok(/stops on that route/.test(note) && !/that sign-in/.test(note), 'the key is the route, not the account');
-    A.ok(/several accounts on one route share it/.test(note) && /earlier subscription usage still counts/.test(note), 'and what that means is stated');
-    A.ok(/reviews from rating a run and REFRESH QUESTS/.test(note), 'the Commander-triggered bypasses are named');
-    A.ok(/your own runs, one-off actions you press, and planning runs the app starts for you/.test(note), 'what is neither stopped nor counted is named, the internal planning runs included');
-    A.ok(/counts as 0/.test(note) && /can go over/.test(note), 'the soft edges are named');
+    // the claim in plain words since 12-24 (the crew list: 150 words about routes and passes that nobody could act on)
+    A.ok(note.split(/\s+/).length < 90, 'it can be read');
+    A.ok(/what it skips is not made up later/.test(note) && !/\bwait\b/.test(note), 'it does not promise skipped passes wait');
+    A.ok(/Local models have no limit/.test(note), 'local routes are named');
+    A.ok(/Accounts on one service share the count/.test(note) && !/that sign-in/.test(note), 'the key is the route, not the account');
+    A.ok(/Reviews of a job you rated and REFRESH QUESTS count but do not stop/.test(note), 'the Commander-triggered bypasses are named');
+    A.ok(/Your own jobs neither count nor stop/.test(note), 'what is neither stopped nor counted is named');
+    A.ok(/can go a little over/.test(note), 'the soft edge is named');
   }
   A.report('aux-panel-ceiling.test');
 })().catch(e => { console.log('FAIL: aux-panel-ceiling.test threw - ' + ((e && e.stack) || e)); process.exit(1); });

@@ -159,7 +159,7 @@ const count = (r, who) => r.hops.filter(h => h === who).length;
     const r = await walk(Array(20).fill(reply), loopFloor(5));
     A.eq(count(r, 'drafter'), 0, what + ': held at once — not one paid pass, not five');
     A.ok(r.res.hold && r.res.hold.reason === 'missing_verdict' && r.res.hold.pass === 0 && r.res.hold.gateId === '12,4', what + ': out.hold says why, where and on which pass: ' + JSON.stringify(r.res.hold));
-    A.ok(typeof r.res.blocked === 'string' && r.res.blocked === r.res.stopped && /gave no usable VERDICT line, so the work is held there — not sent on, not shipped/.test(r.res.stopped), what + ': stopped as a hold, in words: ' + r.res.stopped);
+    A.ok(typeof r.res.blocked === 'string' && r.res.blocked === r.res.stopped && /did not say yes or no\. Look at the work and decide/.test(r.res.stopped), what + ': stopped as a hold, in words: ' + r.res.stopped);
     A.ok(r.outputs.length === 0 && r.shipped.length === 0 && !r.res.unapproved && !r.res.loopExhausted, what + ': nothing reaches the OUTBOX, no SEND TO, never "went on unapproved"');
     A.eq(LineFire.lineFacts(r.res).blocked, r.res.blocked, what + ': the routine record keeps the blocked fact');
   }
@@ -192,7 +192,7 @@ const count = (r, who) => r.hops.filter(h => h === who).length;
   // 7. the step-through test ends at the same gate, and a FILTER cannot carry it past there either
   for (const [what, floor, tag, said, words] of [['at the gate', loopFloor(), 'general', 'stop\nVERDICT: blocked', /VERDICT: blocked, so the work is held/],
     ['past a FILTER', filterFloor(), 'code', 'stop\nVERDICT: blocked', /VERDICT: blocked, so the work is held/],
-    ['at the gate, no verdict', loopFloor(), 'general', 'looks fine to me', /gave no usable VERDICT line, so the work is held/]]) {
+    ['at the gate, no verdict', loopFloor(), 'general', 'looks fine to me', /did not say yes or no\. Look at the work and decide/]]) {
     const plan = P.compileRoutingPlan(floor), router = makeRouter();
     A.ok(router.setPlan(plan).ok, 'fixture: the step-through floor deploys');
     const calls = [];
@@ -227,6 +227,6 @@ const count = (r, who) => r.hops.filter(h => h === who).length;
   const asked = []; heldByBrief((...a) => { asked.push(a); return null; }, 'r', 'L', 'dock7', 'blocked');
   A.eq(asked[0], ['r', 'L', 'dock7'], 'heldByBrief: asks about the bay that ran, as the brief did');
   A.ok(/VERDICT: blocked stops the job here, and so does a reply with no VERDICT line: the work is held for a person/.test(read('frontend/app/build.js')) && !/no verdict = round again/.test(read('frontend/app/build.js')), 'the gate\'s help text says what the runner does');
-  A.eq(Verdict.heldWhy('1,1', 'missing_verdict'), 'the reviewer at the gate 1,1 gave no usable VERDICT line, so the work is held there — not sent on, not shipped', 'heldWhy: the missing-verdict hold has its own sentence');
+  A.eq(Verdict.heldWhy('1,1', 'missing_verdict'), 'the reviewer did not say yes or no. Look at the work and decide', 'heldWhy: the missing-verdict hold has its own sentence');
   A.report('verdict.blocked.test');
 })().catch(e => { console.error(e); process.exit(1); });

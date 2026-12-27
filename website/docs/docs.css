@@ -1,5 +1,5 @@
 /* StarNet phosphor typography and production menu-glass, with a clear reading layout. */
-@import url('../styles.css?v=20260913-brand-nav');
+@import url('../styles.css?v=20261210-dash');
 html:has(body.docs-page){scroll-behavior:auto}
 .docs-page{
   --bg:#0a0806;--amber:#ffaa33;--amber-b:#ffe4b4;--amber-d:#bb915c;
@@ -139,13 +139,8 @@ h2:hover .h-anchor,h3:hover .h-anchor,.h-anchor:focus{opacity:1}
 @media(max-width:980px){.docs-shell{grid-template-columns:220px minmax(0,1fr);gap:24px;padding:32px 24px 64px}.learning-path,.keys,.topic-grid{grid-template-columns:1fr}.start-step,.topic{grid-row:auto;grid-template-rows:auto}.start-step{gap:8px}.topic-head{padding:24px}.doc-cards,.help-grid{grid-template-columns:1fr}}
 @media(max-width:760px){.docs-shell{display:block;padding:24px 20px 56px}.docs-side{position:static;max-height:none;overflow:visible;padding:12px;margin:0 0 24px}.side-home{display:none}.side-search{margin-bottom:12px}.search-key{display:none}#docs-search{font-size:22px}.side-toggle{display:block;width:100%;text-align:left;padding:12px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;font:19px 'VT323',monospace;cursor:pointer}.docs-enhanced .side-nav{display:none}.docs-enhanced .docs-side.open .side-nav{display:block}.side-nav{margin-top:12px}.ss-results{max-height:48vh}.crumbs{margin-bottom:24px}.section-label{flex-wrap:wrap;gap:8px}.learning-path,.help-grid,.doc-cards,.keys{grid-template-columns:1fr}.pg{padding:16px}}
 
-/* The website chrome follows the same station material as the documentation. */
-.docs-page .topbar{padding-inline:max(40px,calc((100% - 1380px)/2 + 40px));background:var(--menu-glass),rgba(10,8,6,.86);box-shadow:var(--glass-rim);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-.docs-page .topnav a,.docs-page .topbar-right{color:var(--ink-d)}
+/* The site's top bar is the chrome bar in styles.css (dashboard hardware). */
 .docs-page .topnav a{white-space:nowrap}
-.docs-page .topbar-right a{color:var(--ink-d)}
-.docs-page .topbar-right .nav-download{color:var(--amber-b);background:var(--menu-glass);border-color:rgba(var(--ph-rgb),.3);border-radius:8px;box-shadow:var(--glass-rim)}
-.docs-page .topnav a.on,.docs-page .topnav a:hover{color:var(--amber-b);text-shadow:0 0 12px rgba(var(--ph-rgb),.12)}
 .docs-page .footer-line{font:18px/1.5 'VT323',monospace;color:var(--ink-d)}
 .docs-page .footer-links a{font:16px/1.4 'VT323',monospace;color:var(--amber-d);letter-spacing:.5px}
 .docs-page .footer-fine{font:15px/1.5 'VT323',monospace;color:var(--amber-d)}
@@ -154,5 +149,172 @@ h2:hover .h-anchor,h3:hover .h-anchor,.h-anchor:focus{opacity:1}
 @media(min-width:1280px){.docs-main h1{font-size:56px}}
 @media(max-width:980px){.docs-main h1{font-size:42px}}
 @media(max-width:760px){.docs-main h1{font-size:38px}}
-@media(max-width:980px){.docs-page .topbar{padding-inline:24px}}
-@media(max-width:760px){.docs-page .topbar{padding-inline:20px}.docs-page .topnav{gap:16px}.doc-intro,.start-step,.doc-card,.help-card,.guide-row{padding:20px}.topic-head{padding:20px;grid-template-columns:20px minmax(0,1fr)}.topic-links{padding:8px 20px 12px}}
+@media(max-width:760px){.doc-intro,.start-step,.doc-card,.help-card,.guide-row{padding:20px}.topic-head{padding:20px;grid-template-columns:20px minmax(0,1fr)}.topic-links{padding:8px 20px 12px}}
+
+/* ============ dashboard look (2026-12-10) ============
+   The docs wear the station DASHBOARD look the way the account portal does (Andrew 12-10: "make the docs more like
+   how you did the starnet portal"): a gunmetal chassis, the navigation as a rail of keys in its own metal-rimmed
+   screen, the page as a second screen, chrome title tabs with an amber lamp for the sections, amber-tinted cards,
+   recessed wells for code and fields. No bottom bar: the footer is plain lines on the chassis.
+   The tokens and the chrome top bar come from styles.css ("dashboard hardware"). This block only restyles:
+   markup, scripts and words are unchanged and everything above still supplies the layout. */
+/* the chassis is painted by the body; clearing the root lets it reach the whole canvas (no dark strip above the bar) */
+html:has(body.docs-page){ background:none; }
+.docs-page{
+  --amber:var(--ph); --amber-b:var(--hi); --amber-d:#c0935a; --ink:#f2d6ad; --ink-d:#d6ba92;
+  --hair:rgba(var(--ph-rgb),.2); --line:rgba(var(--ph-rgb),.26); --panel:rgba(var(--ph-rgb),.07); --bg:#0b0a08;
+  /* the two names every docs card was written against now mean "a card on the screen" */
+  --menu-glass:var(--card); --glass-rim:var(--card-sh);
+  --screen:radial-gradient(150% 60% at 15% -20%,rgba(255,255,255,.07) 0,rgba(255,255,255,.02) 50%,rgba(0,0,0,0) 50.5%) 0 0/100% 420px no-repeat padding-box,
+    radial-gradient(120% 60% at 50% 0%,rgba(var(--ph-rgb),.045),rgba(0,0,0,0) 70%) 0 0/100% 620px no-repeat padding-box,
+    linear-gradient(#0b0a08,#050404) padding-box, var(--rim) border-box;
+  color:var(--ink); text-shadow:var(--soft);
+  background:radial-gradient(52% 260px at 22% 0,rgba(255,255,255,.28),rgba(255,255,255,0) 70%) no-repeat,
+    linear-gradient(#6d7682,#3a414a 36%,rgba(31,36,42,0)) 0 0/100% 560px no-repeat,
+    var(--grain), var(--chassis);
+}
+.docs-page .crt-scan, .docs-page .crt-vignette, .docs-page .read-progress{ display:none; }
+
+/* ---- two screens set into the chassis: the rail of keys and the page ---- */
+.docs-shell{ max-width:1400px; grid-template-columns:256px minmax(0,1fr); gap:20px; padding:22px 14px 44px; }
+.docs-side, .docs-main{ border:6px solid transparent; border-radius:16px; background:var(--screen); box-shadow:var(--screen-sh); }
+.docs-side{ top:84px; max-height:calc(100dvh - 100px); padding:12px; -webkit-backdrop-filter:none; backdrop-filter:none; scrollbar-color:rgba(var(--ph-rgb),.4) transparent; }
+.docs-main{ max-width:940px; padding:26px 30px 30px; }
+.docs-overview .docs-main{ max-width:none; }
+.docs-main > :last-child{ margin-bottom:0; }
+
+/* ---- the rail: search in a well, every destination a key, the page you are on the amber one ---- */
+.side-home{ display:none; }
+.side-search{ margin-bottom:12px; }
+#docs-search{ border:0; border-radius:8px; padding:10px 34px 10px 12px; color:var(--ph-b); background:var(--well); box-shadow:var(--well-sh); }
+#docs-search:focus{ outline:0; box-shadow:var(--well-sh), 0 0 0 1px var(--ph); }
+#docs-search::placeholder{ color:rgba(238,200,143,.5); }
+.search-key{ top:11px; right:10px; border:0; border-radius:5px; padding:0 8px; font-style:normal; color:var(--ph-d); text-shadow:none; background:rgba(var(--ph-rgb),.1); }
+.ss-results{ border:0; border-radius:10px; background:linear-gradient(#0a0702,#181408); box-shadow:var(--well-sh), 0 8px 18px rgba(0,0,0,.6); }
+.ss-hit{ border-bottom-color:var(--hair); }
+.side-quick{ gap:6px; margin-bottom:14px; }
+.side-quick a{ display:flex; align-items:center; min-height:40px; padding:0 12px; border:0; border-radius:8px; font-size:17px; line-height:1.1; letter-spacing:.6px;
+  text-transform:uppercase; color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+.side-quick a:hover{ color:#fff; background:var(--dark-key); filter:brightness(1.16); }
+.side-quick a.active{ color:var(--on-ph); text-shadow:none; filter:none; border:0; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+.side-label{ margin:0 8px 4px; font-size:15px; letter-spacing:2px; color:var(--ph-d); }
+.side-group{ margin:0; border-top:1px solid var(--hair); }
+.side-label + .side-group{ border-top:0; }
+.side-title{ min-height:40px; padding:0 8px; border-radius:6px; font-size:18px; letter-spacing:.4px; color:var(--ink); }
+.side-title:hover, .side-group[open] > .side-title{ color:var(--hi); }
+.side-title::after{ color:var(--ph-d); font-size:22px; }
+.side-group > a{ margin:2px 0 2px 8px; padding:6px 10px; border-left:0; border-radius:6px; font-size:17px; color:var(--ink-d); }
+.side-group > a:last-of-type{ margin-bottom:10px; }
+.side-group > a:hover{ color:var(--hi); background:rgba(var(--ph-rgb),.08); }
+.side-group > a.active{ color:var(--on-ph); text-shadow:none; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+
+/* ---- the page ---- */
+.crumbs{ margin-bottom:18px; color:var(--ph-d); }
+.crumbs a, .crumbs .sep{ color:var(--ph-d); }
+.crumbs a:hover{ color:var(--hi); }
+.doc-kind{ color:var(--ph); letter-spacing:2px; }
+.docs-page .docs-main h1{ margin:0 0 14px; font-size:46px; line-height:1; letter-spacing:3px; text-transform:uppercase; color:var(--title); text-shadow:var(--lit); }
+.docs-main .doc-sub{ color:var(--ph-b); }
+/* a section's head: the window's chrome title tab, its amber lamp */
+.docs-page .docs-main h2{ position:relative; display:flex; align-items:center; gap:10px; width:fit-content; max-width:100%; min-height:30px; margin:36px 0 14px; padding:3px 18px 3px 32px;
+  border-radius:15px 7px 7px 15px; font-size:18px; line-height:1.1; letter-spacing:2.5px; text-transform:uppercase; color:#061008; text-shadow:0 1px 0 rgba(255,255,255,.55);
+  background:var(--cap); box-shadow:var(--cap-sh); }
+.docs-page .docs-main h2::before{ content:''; position:absolute; left:11px; top:50%; width:12px; height:12px; margin-top:-6px; border-radius:50%; background:var(--lamp); box-shadow:var(--lamp-sh); }
+.docs-page .docs-main h2 code{ font:inherit; color:inherit; background:none; border:0; box-shadow:none; padding:0; }
+.docs-page .docs-main h2 .h-anchor{ margin-left:0; color:rgba(6,16,8,.6); }
+.docs-page .docs-main h2 .h-num{ border-radius:5px; padding:1px 7px; font-size:15px; color:var(--hi); text-shadow:none; background:#12161a; box-shadow:inset 0 0 0 1px #000; }
+.docs-page .section-label h2, .docs-page .guide-section h2{ margin-top:0; margin-bottom:0; }
+.docs-page .guide-section h2{ margin-bottom:14px; }
+.docs-main h3{ color:var(--title); text-shadow:var(--lit); letter-spacing:.6px; }
+.docs-main h4{ color:var(--hi); }
+.docs-main b, .docs-main strong{ color:var(--hi); }
+.docs-main a{ color:var(--hi); }
+.docs-main a:hover{ color:#fff; }
+
+/* code sits in wells, and speaks the station's own face */
+.docs-main code{ border:0; border-radius:5px; padding:1px 7px; font:18px/1.35 'VT323',monospace; letter-spacing:.3px; color:var(--ph-b); background:rgba(var(--ph-rgb),.11); }
+.docs-main pre{ border:0; border-radius:10px; padding:16px 18px; background:var(--well); box-shadow:var(--well-sh); }
+.docs-main pre code{ font-size:18px; line-height:1.5; box-shadow:none; }
+.pre-wrap pre{ padding-top:16px; padding-right:96px; }
+.pre-copy{ right:9px; top:9px; border:0; border-radius:6px; padding:3px 11px; letter-spacing:1px; text-transform:uppercase; color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+.pre-copy:hover{ color:#fff; filter:brightness(1.16); }
+.pre-copy.ok{ color:var(--on-ph); text-shadow:none; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+.docs-main kbd{ display:inline-block; border:0; border-radius:5px; padding:1px 8px; font:16px/1.4 'VT323',monospace; letter-spacing:.5px; color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+
+/* tables: a card with hairline rows */
+.table-wrap{ border:0; border-radius:10px; background:var(--card); box-shadow:var(--card-sh); }
+.docs-main th, .docs-main td{ border:0; border-bottom:1px solid var(--hair); padding:11px 14px; line-height:1.45; }
+.docs-main tr:last-child > td{ border-bottom:0; }
+.docs-main th{ font-size:16px; letter-spacing:1.5px; text-transform:uppercase; color:var(--ph-d); background:none; }
+.docs-main td{ color:var(--ink-d); }
+
+/* ---- cards on the screen ---- */
+.doc-intro, .start-step, .topic, .guide-list, .doc-card, .help-card, .pg, .callout, .help-contact a{ border:0; border-radius:10px; -webkit-backdrop-filter:none; backdrop-filter:none; }
+.doc-intro{ margin-bottom:28px; padding:22px 24px; }
+.docs-main .eyebrow{ color:var(--ph); letter-spacing:3px; margin-bottom:10px; }
+.section-label > span, .section-label > a{ color:var(--ph-d); }
+.start-step:first-child, .start-step:hover, .doc-card:hover, .help-card:hover, .pg:hover, .help-contact a:hover{ box-shadow:var(--card-on-sh); }
+.start-step:hover{ background-color:transparent; }
+.step-number{ color:var(--ph); letter-spacing:2px; }
+.start-step strong, .dc-title, .hc-title, .pg-t, .guide-row strong{ color:var(--title); }
+/* what a step card does is said on a key: the first one is the one to press */
+.start-step > b{ display:inline-flex; align-items:center; justify-self:start; align-self:flex-start; min-height:34px; margin-top:6px; padding:4px 14px; border-radius:8px; font-size:17px; letter-spacing:1px;
+  text-transform:uppercase; color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+.start-step:first-child > b{ color:var(--on-ph); text-shadow:none; background:var(--amber-key); box-shadow:var(--amber-key-sh); }
+.topic-number{ color:var(--ph); }
+.topic-links{ border-top-color:var(--hair); }
+.topic-links a{ border-bottom-color:var(--hair); }
+.topic-links small{ font-size:15px; letter-spacing:1.5px; text-transform:uppercase; color:var(--ph-d); }
+.topic-links a:hover > span{ text-decoration:none; color:#fff; }
+.guide-row{ border-bottom-color:var(--hair); }
+.guide-row:hover{ background:rgba(var(--ph-rgb),.08); }
+.callout{ box-shadow:var(--card-sh), inset 3px 0 0 var(--ph); }
+.support-strip{ border-color:var(--hair); }
+.doc-pager{ border-top-color:var(--hair); }
+.pg-k{ color:var(--ph-d); letter-spacing:1.5px; }
+.dc-kicker, .hc-glyph{ color:var(--ph); }
+.docs-main .docs-version-note{ color:var(--amber-d); }
+/* questions are wells; the open one is ringed */
+.faq details{ border:0; border-radius:10px; background:var(--well); box-shadow:var(--well-sh); }
+.faq details[open]{ box-shadow:var(--well-sh), 0 0 0 1px var(--ph); }
+.faq summary{ color:var(--hi); }
+.keyrow{ border-bottom-color:var(--hair); }
+.gloss dt{ color:var(--title); }
+.gloss dd{ border-left-color:var(--line); }
+
+/* ---- on this page: a small third screen ---- */
+@media (min-width:1280px){
+  .docs-shell.has-toc{ grid-template-columns:256px minmax(0,1fr) 204px; gap:20px; }
+  .docs-toc{ top:84px; max-height:calc(100dvh - 100px); padding:12px 12px 14px; border:4px solid transparent; border-radius:14px; background:var(--screen); box-shadow:var(--screen-sh); }
+  .toc-title{ margin:0 2px 10px; font-size:15px; letter-spacing:2px; text-transform:uppercase; color:var(--ph-d); }
+  .docs-toc ol{ border-left-color:var(--hair); }
+  .docs-toc a{ color:var(--ink-d); }
+  .docs-toc a:hover{ color:var(--hi); }
+  .docs-toc a.on{ color:var(--hi); border-left-color:var(--ph); text-shadow:var(--lit); }
+}
+
+/* ---- the footer: no bar. Plain lines on the chassis under the screens ---- */
+.docs-page .footer{ margin-top:0; padding:10px 20px 34px; border-top:0; text-shadow:none; }
+.docs-page .footer-line{ color:#aab3bd; }
+.docs-page .footer-links a, .docs-page .footer-fine a{ color:#cfd6dd; }
+.docs-page .footer-links a:hover, .docs-page .footer-fine a:hover{ color:#fff; }
+.docs-page .footer-fine{ color:#98a1ab; }
+
+/* ---- narrower screens ---- */
+@media (min-width:1280px){ .docs-page .docs-main h1{ font-size:50px; } }
+@media (max-width:980px){
+  .docs-shell{ grid-template-columns:236px minmax(0,1fr); gap:14px; padding:18px 10px 36px; }
+  .docs-main{ padding:22px 22px 26px; }
+  .docs-page .docs-main h1{ font-size:40px; letter-spacing:2px; }
+}
+@media (max-width:760px){
+  .docs-shell{ padding:14px 8px 30px; }
+  .docs-side, .docs-main{ border-width:4px; border-radius:14px; }
+  .docs-side{ margin-bottom:14px; padding:10px; }
+  .docs-main{ padding:18px 14px 20px; }
+  .side-toggle{ display:flex; align-items:center; min-height:40px; border:0; border-radius:8px; padding:0 12px; font-size:18px; letter-spacing:1px; text-transform:uppercase;
+    color:var(--hi); text-shadow:var(--keylit); background:var(--dark-key); box-shadow:var(--dark-key-sh); }
+  .docs-page .docs-main h1{ font-size:34px; letter-spacing:2px; }
+  .docs-page .docs-main h2{ margin-top:30px; padding-right:14px; letter-spacing:1.5px; }
+  .docs-page .footer{ padding-bottom:30px; }
+}

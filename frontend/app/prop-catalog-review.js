@@ -89,10 +89,12 @@
     });
     ctx.fillText('WORKSTATION + CHAIR     CREW     CRATE / SCALE REFERENCES', (3 - geo.origin.tx) * 12, (room.anchorY + 4 - geo.origin.ty) * 12); ctx.restore();
     const status = PropRemaster.status(), loaded = new Set(status.views), mounts = rendered.filter(p => p.mount === 'surface').map(p => ({ id: p.id, ...PropSprites.surfacePlacement(p) }));
-    const missing = selected.entries.filter(v => !loaded.has(v.id + ':' + v.artFace));
+    const available = v => v.image === null ? DisplayProp.is(v.id)
+      : loaded.has((PropSprites.spec(v.id)?.artId || v.id) + ':' + v.artFace);
+    const missing = selected.entries.filter(v => !available(v));
     const runtimeDrift = selected.entries.filter(v => !PropSprites.facings(v.id).includes(v.r) || JSON.stringify(PropSprites.footprintAt(v.id, v.r)) !== JSON.stringify(v.footprint));
     if (!room.violations.length && !missing.length && !runtimeDrift.length) selected.entries.forEach(v => visited.add(v.key));
-    const present = data.views.filter(v => loaded.has(v.id + ':' + v.artFace));
+    const present = data.views.filter(available);
     $('coverage').textContent = 'Catalog: ' + data.catalogTypes + ' types / ' + data.supportedViews + ' native directions. Available art: ' + present.length + '/' + data.supportedViews +
       '. Loader failures: ' + status.failures.length + '. Rendered this visit: ' + visited.size + ' directions / ' + new Set([...visited].map(k => k.split(':')[0])).size + ' types. Filter: ' + selected.matching.length + ' directions.';
     const failures = mounts.filter(m => !m.authored);

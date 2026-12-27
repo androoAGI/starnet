@@ -37,7 +37,7 @@ A.ok(/station\.roomSpots\(W, H, 'hab'\)/.test(mr) && /station\.addRoom\(\{ kind:
 }
 A.ok(/lineType = bp\.id; selectTool\('line'\)/.test(mr) && /UNDO removes the room/.test(mr), 'then arms the line over it and says how to take it back');
 // (phase E: a red ghost of a line that fits LAID OUT invites that click instead — never CLICK TO STAMP)
-A.ok(/\(ok \? ' — CLICK TO PLACE' : g\.laid \? ' — CLICK TO LAY IT OUT HERE' : ''\)/.test(build), 'a red line ghost never says CLICK TO PLACE');
+A.ok(/\(ok \? ' — CLICK TO PLACE' : g\.laid \? \(hoverPropId \? ' — CLICK CLEAR FLOOR TO LAY IT OUT' : ' — CLICK TO LAY IT OUT'\) : ''\)/.test(build), 'a red line ghost never says CLICK TO PLACE');
 // the real model agrees: a room that touches the starter room is accepted and the blueprint then fits
 {
   const s = WM.create(), z = s.rooms()[0].rects[0];
@@ -75,7 +75,7 @@ A.eq(on.schedules, ['every day at 9:00 AM'], 'scheduling ON: it starts the line'
 A.eq(on.offSchedules, [], '…and is not listed as off');
 const said = W.sentenceText(W.howItRuns(f, { triggers: off, nameOf: a => String(a).toUpperCase() }));
 // (the station.layout audit, 2026-09-28, folded this into ONE "paused starts" sentence — the fact it must carry is unchanged)
-A.ok(/^Nothing starts it right now \(its routine "news" \(every day at 9:00 AM\) is saved but the scheduler is off\)/.test(said), 'the sentence says it is scheduled but the scheduler is OFF (' + said.slice(0, 110) + ')');
+A.ok(/^Nothing starts it right now \(its schedule "news" \(every day at 9:00 AM\) is saved but the scheduler is off\)/.test(said), 'the sentence says it is scheduled but the scheduler is OFF (' + said.slice(0, 110) + ')');
 A.ok(!/no schedule/.test(said), '…never "no schedule"');
 A.ok(/'SCHEDULE · OFF'/.test(panel) && /scheduling is off' : 'no trigger yet(: it runs when you send it a job)?'/.test(panel), 'the INBOX node says SCHEDULE · OFF');
 A.ok(/id="trg-arm">▶ TURN SCHEDULING ON/.test(panel) && /api\('\/api\/cron\/arm', 'POST', \{ enabled: true \}\)/.test(panel), 'the panel carries the switch, on the same route AUTOMATION uses');

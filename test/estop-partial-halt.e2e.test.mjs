@@ -17,7 +17,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, waitUp, waitDevReady } from '../scripts/lib/seed.mjs';
 const require = createRequire(import.meta.url);
 const { bootToken } = require('./_httpToken.js');
@@ -91,7 +91,7 @@ const appPort = await freePort(), cdpPort = await freePort();
 const base = 'http://127.0.0.1:' + appPort;
 materializeSeedWorkspace(workspace, 'test/model');
 const sidecar = bootSeededSidecar({ port: appPort, scratchDir: workspace, model: 'test/model', key: 'sk-or-v1-fake', env: Object.assign({ SKYNET_OPENROUTER_BASE: mock.base, SKYNET_CRON_TICK_MS: '300' }, iso) });
-const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
+const chrome = spawn(chromePath, ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
   '--remote-debugging-port=' + cdpPort, '--window-size=1440,900', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
 
 // the ROUTINES window's scheduling line, as the Commander reads it
@@ -115,9 +115,28 @@ try {
 
   // ---- the customer's state: routines on, an E-STOP, then ROUTINES › TURN SCHEDULING ON ----
   await api(base, token, 'POST', '/api/cron/arm', { enabled: true });
+  // Hold the widget's real pre-pause response until Routines opens. A fresh
+  // read must not join this older poll, even when the poll succeeds.
+  const pending = await evalJS(cdp, `new Promise((resolve, reject) => {
+    const read = (path, options) => Harness.api.get(path, options);
+    QuerySpine._setGetForTest(async (path, options) => {
+      if (path !== '/api/cron') return read(path, options);
+      QuerySpine._setGetForTest(read);
+      const before = await read(path, options);
+      await new Promise(release => {
+        window.finishOldCron = release;
+        resolve(before.enabled && !before.halted && QuerySpine.state('cron').pending);
+      });
+      return before;
+    });
+    window.oldCron = QuerySpine.invalidate('cron', { refresh: true });
+    window.oldCron.catch(reject);
+  })`);
+  check('the earlier read is in flight with scheduling on', pending);
   const stop = await api(base, token, 'POST', '/api/halt', {});   // the route the tray's Pause Automation and a tray Quit post
   check('setup: the E-STOP halts all four parts', JSON.stringify(parts(stop.json && stop.json.state)) === JSON.stringify({ cron: true, nightshift: true, loops: true, overseer: true }), JSON.stringify(stop.json && stop.json.state));
   await evalJS(cdp, `(() => { StationUI.openTerm('routines'); return true; })()`);
+  await evalJS(cdp, `(async () => { window.finishOldCron(); await window.oldCron; return true; })()`);
   const stopped = await waitGate(g => /SCHEDULING IS STOPPED/.test(g.banner || ''));
   check('ROUTINES: the window says SCHEDULING IS STOPPED (E-STOP) with ▶ TURN SCHEDULING ON', !!stopped && /SCHEDULING IS STOPPED/.test(stopped.banner) && stopped.arm === '1', JSON.stringify(stopped));
   await evalJS(cdp, `(() => { document.getElementById('rt-arm').click(); return true; })()`);
@@ -126,6 +145,18 @@ try {
   halt = (await api(base, token, 'GET', '/api/halt')).json;
   check('the customer\'s state: routines armed and not halted, while the station still reads halted', cron && cron.enabled === true && cron.halted === false && halt && halt.halted === true && halt.subsystems.cron.halted === false,
     JSON.stringify({ cron: cron && { enabled: cron.enabled, halted: cron.halted }, halt: parts(halt), halted: halt && halt.halted }));
+  check('the halt snapshot distinguishes a partial automation pause', halt && halt.automationHalt === 'partial');
+  const recoveryShows = async (label, tip) => {
+    await evalJS(cdp, "window.dispatchEvent(new Event('focus')); true");
+    for (let i = 0; i < 40; i++) {
+      const view = await evalJS(cdp, "(() => { const b = document.getElementById('automation-resume'); return b && !b.hidden && { text: b.textContent, tip: b.getAttribute('data-tip') }; })()");
+      if (view && view.text === label && tip.test(view.tip)) return true;
+      await sleep(250);
+    }
+    return false;
+  };
+  check('top bar distinguishes a partial stop and names routines outside the pause',
+    await recoveryShows('RESUME PAUSED (2/3)', /not paused by E-STOP: routines/i));
   const t0 = cron && cron.health && cron.health.lastTickAt || 0;
   await sleep(900);
   const ticking = (await api(base, token, 'GET', '/api/cron')).json;
@@ -153,6 +184,8 @@ try {
   for (let i = 0; i < 40; i++) { after = (await api(base, token, 'GET', '/api/halt')).json; if (after && after.subsystems && after.subsystems.cron.halted === true) break; await sleep(250); }
   check('server: the E-STOP stood routines down again (cron, night shift and loops all halted)', !!after && after.subsystems.cron.halted === true && after.subsystems.nightshift.halted === true && after.subsystems.loops.halted === true, JSON.stringify(parts(after)));
   const cronAfter = (await api(base, token, 'GET', '/api/cron')).json;
+  check('snapshot and top bar return to a full automation stop', after && after.automationHalt === 'full' &&
+    await recoveryShows('RESUME AUTOMATION', /routines, autonomy, loops/));
   check('server: /api/cron reports halted, with the Commander\'s arm intent kept', cronAfter && cronAfter.halted === true && cronAfter.enabled === true, JSON.stringify(cronAfter && { enabled: cronAfter.enabled, halted: cronAfter.halted }));
   const t1 = cronAfter && cronAfter.health && cronAfter.health.lastTickAt || 0;
   await sleep(900);

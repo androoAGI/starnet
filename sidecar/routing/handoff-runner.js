@@ -61,6 +61,7 @@ function makeHandoffRunner(deps) {
   if (typeof d.makeHub !== 'function') throw new Error('handoff-runner: makeHub is required');
   const warn = typeof d.warn === 'function' ? d.warn : function () {};
   const emit = typeof d.emit === 'function' ? d.emit : function () {};
+  const noDesk = typeof d.noDesk === 'function' ? d.noDesk : function () { return null; };   // the target line's step without a desk, in words (line-desks.js), or null
   const bumpQueue = typeof d.bumpQueue === 'function' ? d.bumpQueue : function () { return 0; };
   const halted = typeof d.halted === 'function' ? d.halted : function () { return false; };
   /* faulted() -> the halt is the station's OWN process-fault containment, not the Commander's E-STOP (wave 2 review,
@@ -127,6 +128,8 @@ function makeHandoffRunner(deps) {
     if (!plan) return 'no work line is armed';
     if (!lineRec(plan, toLine)) return 'the line it sends to is no longer on the floor — set its SEND TO again';
     if (!crewedDocksOnLine(plan, toLine).length) return say(plan, toLine) + ' routes work to no crewed dock — assign an agent to its first step';
+    const bare = noDesk(toLine);
+    if (bare) return 'on ' + say(plan, toLine) + ' ' + bare + ' — add the desk in Build Mode';
     let cap = null;
     try { cap = dayCap(toLine); } catch (e) { cap = null; warn('[handoff] day-cap read failed: ' + ((e && e.message) || e)); }
     if (cap && typeof cap.cap === 'number' && cap.cap > 0 && (cap.spent || 0) >= cap.cap) {
@@ -316,6 +319,9 @@ function makeHandoffRunner(deps) {
       try { files = mergeFiles(files, (await d.handoffFiles(x.agentId, list, { projectRoot: x.projectRoot || '' }) || []).map(f => f.abs)); }
       catch (e) { warn('[handoff] produced files unavailable: ' + ((e && e.message) || e)); }
     }
+    // the look-ups above took time and nothing of this job could be stopped meanwhile: the gates once more (an E-STOP, the cap)
+    const late = preflight(plan, item.toLine, detail);
+    if (late) return refuse(item, late, detail.code);
     const input = Pipeline.handoffInput({ fromName: item.fromName, original: item.original, output: item.output, files, unapproved: item.unapproved });
 
     const startedAt = now(), streamId = newStream();
@@ -394,7 +400,10 @@ function makeHandoffRunner(deps) {
     return { lines, refused: refused.slice().reverse() };
   }
 
-  return { onShipped, haltAll, inflights, status, _internals: { dispatch, live, lineage, MAX_PENDING, MAX_DEPTH } };
+  // hand-offs under way, from the moment one leaves the line before it until its own job is over (an update waits for them)
+  function firing() { let n = 0; for (const s of live.values()) if (s.busy) n++; return n; }
+
+  return { onShipped, haltAll, inflights, status, firing, _internals: { dispatch, live, lineage, MAX_PENDING, MAX_DEPTH } };
 }
 
 module.exports = { makeHandoffRunner, MAX_PENDING, MAX_DEPTH };

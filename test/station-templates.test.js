@@ -3,7 +3,8 @@ const assert=require('node:assert/strict');
 const M=require('../frontend/app/worldmodel.js');
 const legacySprites=require('../frontend/app/propsprites.js');
 const remasterContext={module:{exports:{}},IndustrialTextures:{enabled:()=>true,ready:{then:fn=>fn()}}};
-require('node:vm').runInNewContext(require('node:fs').readFileSync(require.resolve('../frontend/app/propsprites.js'),'utf8'),remasterContext);
+const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+require('node:vm').runInNewContext(readPropSpritesSource(),remasterContext);
 const T=require('../frontend/app/stationtemplates.js');
 const approved=require('./fixtures/station-default-approved.json');
 assert.equal(T.catalog.length,7); // five work presets (each with a ready line) and two look-only presets
@@ -54,7 +55,7 @@ for(const P of [legacySprites,remasterContext.module.exports])for(const item of 
     if(guide.roles.length>1) {
       const nodesk=T.example(many.serialize(),M,pipeline,WL);
       assert.equal(nodesk.ready,false,item.id+': agents without their own workstation are not ready');
-      assert.match(nodesk.issue,/needs a workstation/);
+      assert.match(nodesk.issue,/needs a desk/);
     }
     guide.roles.forEach((r,i)=>assert.equal(many.ensureWorkstation(item.id+i).ok,true));
     const staffed=T.example(many.serialize(),M,pipeline,WL);
@@ -158,11 +159,11 @@ for(const c of T.catalog.filter(c=>c.group==='work')) assert.ok(c.pitch&&c.pitch
   assert.match(build,/if \(ri && ri\.name\) spec\.agentName = ri\.name;/,'summonForRole names a borrowed-class recruit for its step');
   assert.match(build,/inboxBtn\.onclick = \(\) => \{ closeP\(\); try \{ rebake\(\); openFlowCard\(e\.inboxId\); \}/,'the guide\'s Inbox button opens that Inbox in the Workflow panel');
   assert.match(onb,/c\.purposeLabel \? ' — ' \+ c\.purposeLabel/,'the station question labels each choice with its purpose');
-  assert.match(ob,/WORK › AUTOMATE › WORKFLOWS walks you through who works each step/,'the pick\'s closing line points at WORKFLOWS');
+  assert.match(ob,/open WORK and pick the WORKFLOW to assign each step/,'the pick\'s closing line points at WORKFLOWS');
   assert.match(build,/querySelector\('\.refit-firstrun, \.refit-preset-example, \.refit-station-builds'\)\)\) fireFirstRide\(\)/,'the first ride never narrates over the presets dialog or the setup guide (one voice)');
   // (org wire AUTO-P17-1) the guide's doc quotes the keys the card really wears — a key renamed in build.js renames them in the doc too
   const guideDoc=fs.readFileSync(path.join(__dirname,'..','docs','station-creative-example.md'),'utf8');
-  assert.ok(build.includes("sr?.view?.ok?'↻ SEND IT AGAIN':'▶ SEND A REAL JOB')")&&guideDoc.includes('the run button reads ▶ SEND A REAL JOB (↻ SEND IT AGAIN')&&!guideDoc.includes('costs a run'),'the doc quotes the run key as the card says it, with no "· costs a run" suffix the card dropped');
+  assert.ok(build.includes("sr?.view?.ok?'↻ RUN AGAIN':'▶ SEND A REAL JOB')")&&guideDoc.includes('the run button reads ▶ SEND A REAL JOB (↻ RUN AGAIN')&&!guideDoc.includes('costs a run'),'the doc quotes the run key as the card says it, with no "· costs a run" suffix the card dropped');
   assert.ok(build.includes("'>GIVE '+esc(String(agentLabelFor(firstAid)).toUpperCase())+' EVERY STEP</button>")&&guideDoc.includes('A GIVE <NAME> EVERY STEP button')&&!/DOES EVERY STEP/.test(guideDoc),'the doc quotes GIVE <NAME> EVERY STEP, the key the card wears');
 }
 console.log('station-templates: seven layouts (five work presets with a ready line each, two looks), classic/remastered catalogs, approved home, one-agent and per-agent staffing, purpose-chip recommendations, belt-order steps, loop gates, the setup path, clear entrances, prop access, ownership, undo/redo and persistence PASS');

@@ -226,7 +226,7 @@ async function seam() {
     A.eq([badJson.status, await badJson.text()], [400, '{"error":"bad json"}'], 'bad JSON keeps its status and its body');
     A.ok(has(CODES, badCode) && CODES[badCode] === 400, 'and is named by a 400 row of the table: ' + badCode);
     const noRoutine = await ask('/api/cron/run', keyed({ 'Content-Type': 'application/json' }), { method: 'POST', body: JSON.stringify({ id: 'no-such-routine' }) });
-    A.eq([noRoutine.status, noRoutine.headers.get(CODE), await noRoutine.text()], [404, 'not_found', '{"error":"no such routine"}'], 'a route\'s own JSON 404 is named, its body untouched');
+    A.eq([noRoutine.status, noRoutine.headers.get(CODE), await noRoutine.text()], [404, 'not_found', '{"error":"no such schedule"}'], 'a route\'s own JSON 404 is named, its body untouched');
     // a seam that answers before the API gate is stamped too: the stamp is the request handler's first statement
     const hook = await rawRequest(port, 'POST', '/api/hooks/trg_nosuchtrigger01', { Host: 'abc.trycloudflare.com', 'Content-Type': 'application/json' }, '{}');
     A.eq([hook.status, hook.headers[CODE], hook.body], [401, 'refused', '{"ok":false,"error":"unauthorized"}'], 'the trigger webhook\'s 401 (an unlisted 4xx) is named refused, its body untouched');

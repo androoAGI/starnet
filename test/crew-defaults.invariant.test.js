@@ -136,7 +136,7 @@ if (CD) {
   const all = decomment(readSidecarSource());
   A.eq((all.match(/CrewDefaults\.mode\(/g) || []).length, 1, 'B: the sidecar calls CrewDefaults.mode once');
   A.ok(/CrewDefaults\.mode\(ENV\('CREW_DEFAULTS'\)\)/.test(sidecarFunctionSource('crewDefaultsMode')), 'B: …in crewDefaultsMode, on the value ENV(\'CREW_DEFAULTS\') read');
-  for (const fn of ['crewEffort', 'handleAgentModel', 'handleProviders']) {
+  for (const fn of ['crewEffort', 'applyAgentModel', 'handleProviders']) {
     A.ok(decomment(sidecarTopLevelFunction(fn)).indexOf('crewDefaultsMode()') >= 0, 'B: ' + fn + ' asks crewDefaultsMode() for the switch');
   }
   // the crew rule's line is the run's line WORK: runOnceCore's capLine, the one rule its line budget cap and its stage team read. A
@@ -184,6 +184,18 @@ function appSection(o) {
     ['claude-sonnet-5-5', 'claude-haiku-4-5-20251001', 'claude-opus-5-5'], 'C: on: a balanced summon preselects the family mid-tier, a fast one the small model, a reasoning one keeps the copy');
   A.eq([summon({ mode: 'off' }, balanced).model, summon({ mode: 'off' }, fast).model], ['claude-opus-5-5', 'claude-opus-5-5'], 'C: off: the copy, exactly as before');
   A.eq(summon({ mode: 'lean', tierPins: { balanced: 'my-own-model' } }, balanced).model, 'my-own-model', 'C: a SETTINGS tier pin still wins');
+  // 12-08: a tier pin carries its provider, so a recruit pinned to another provider's model runs on THAT provider
+  const via = { balanced: { model: 'openai/gpt-6-astra', provider: 'openrouter' } };
+  const crossPin = summon({ mode: 'off', tierPins: { balanced: 'openai/gpt-6-astra', via } }, balanced);
+  A.eq([crossPin.model, crossPin.provider], ['openai/gpt-6-astra', 'openrouter'], 'C: a tier pin from another provider moves the recruit onto that provider');
+  const stalePin = summon({ mode: 'off', tierPins: { balanced: 'my-own-model', via } }, balanced);
+  A.eq([stalePin.model, stalePin.provider], ['my-own-model', 'anthropic'], 'C: a provider recorded for a different model (an older build re-pinned the tier) is ignored');
+  const devPin = summon({ mode: 'off', tierPins: { balanced: { model: 'openai/gpt-6-astra', provider: 'openrouter' } } }, balanced);
+  A.eq([devPin.model, devPin.provider], ['openai/gpt-6-astra', 'openrouter'], 'C: a { model, provider } pin from a 12-08 dev build still applies');
+  const oldPin = summon({ mode: 'off', tierPins: { balanced: 'my-own-model' } }, balanced);
+  A.eq([oldPin.model, oldPin.provider], ['my-own-model', 'anthropic'], 'C: an older bare-string pin keeps the copied provider, as before');
+  const cardWins = summon({ mode: 'off', tierPins: { balanced: 'openai/gpt-6-astra', via } }, balanced, { model: 'claude-opus-5-5', provider: 'anthropic', effort: '' });
+  A.eq([cardWins.model, cardWins.provider], ['claude-opus-5-5', 'anthropic'], 'C: a model picked on the card still beats the tier pin, provider included');
   A.eq(summon({ mode: 'lean' }, balanced, { model: 'claude-opus-5-5', provider: 'anthropic', effort: '' }).model, 'claude-opus-5-5', 'C: a model picked on the card wins');
   A.eq(summon({ mode: 'lean', base: { model: 'openai/gpt-6-astra', provider: 'openrouter' } }, balanced).model, 'openai/gpt-6-astra', 'C: an unknown family keeps today\'s choice');
   A.eq(summon({ mode: 'lean', catalogs: {} }, balanced).model, 'claude-opus-5-5', 'C: no catalog from the provider (never this page\'s offline seed): today\'s choice');

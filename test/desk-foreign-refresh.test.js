@@ -53,13 +53,13 @@ const chatSrc = (tree) => fs.readFileSync(path.join(ROOT, tree, 'chat.js'), 'utf
   }
 
   // ---- 2. chat.js refreshFromStation, lifted by name and driven on a virtual clock ------------------------------------------------
-  for (const tree of ['frontend/app', 'website/app/app']) {
+  for (const tree of ['frontend/app']) {
     if (!fs.existsSync(path.join(ROOT, tree, 'chat.js'))) continue;
     const chat = chatSrc(tree);
     const consts = /\n  const FOREIGN_REFRESH_MS = [^\n]+\n  const foreignRefresh = new Map\(\);[^\n]*\n/.exec(chat);
     A.ok(!!consts, tree + ': the refresh timings and its per-session table are in chat.js');
     if (!consts) continue;
-    const src = consts[0] + ['function refreshFromStation(', 'function foreignRefreshBlocked(', 'function foreignRefreshNow(', 'function holdReader('].map(h => A.fnBody(chat, h)).join('\n')
+    const src = consts[0] + ['function refreshFromStation(', 'function deskChips(', 'function foreignRefreshBlocked(', 'function foreignRefreshNow(', 'function holdReader('].map(h => A.fnBody(chat, h)).join('\n')
       + '\nthis.api = { refreshFromStation, holdReader, FOREIGN_REFRESH_MS, FOREIGN_RETRY_MS, FOREIGN_WAIT_MS };';
 
     // a virtual clock
@@ -84,7 +84,7 @@ const chatSrc = (tree) => fs.readFileSync(path.join(ROOT, tree, 'chat.js'), 'utf
     const ctx = {
       Date: { now: () => now }, setTimeout: setT, clearTimeout: clearT, Promise,
       log, stick: false, historyPinPending: 0, historyPinSeq: 7, interview: null, activeTurnin: null, activeChoiceRows: new Set(),
-      taskQuestionLive: () => false, steady: { drop() {} }, document: { activeElement: input },
+      taskQuestionLive: () => false, restoreTaskQuestion: async () => {}, steady: { drop() {} }, document: { activeElement: input },
       Channels: { isBusy: () => busy }, Workstreams: { get: (id) => (id === ws.id ? ws : null) }, isActiveWs: (w) => active && w === ws,
       noteContinuity() {}, hideNewPill: () => pills.push('hide'), showNewPill: (n) => pills.push(n ? 'new' : 'latest'), refollow() {},
       // what reconcileServerHistory's paint does with a quiet read: hold, clear (a layout read while short), redraw taller, release
@@ -146,6 +146,11 @@ const chatSrc = (tree) => fs.readFileSync(path.join(ROOT, tree, 'chat.js'), 'utf
       clear(); advance(R.FOREIGN_RETRY_MS);
       A.eq(loads.length, 1, tree + ': then reads, once');
     }
+
+    // the step a deskless agent owes is no question: it is put back after the read (test/second-window-reply.test.js)
+    loads.length = 0; ctx.activeChoiceRows.add({ classList: { contains: c => c === 'comms-desk-prompt' } });
+    R.refreshFromStation(ws); advance(R.FOREIGN_REFRESH_MS); ctx.activeChoiceRows.clear();
+    A.eq(loads.length, 1, tree + ': PLACE ITS DESK does not hold the reply back');
 
     // gives up after its bound (the next open merges it)
     loads.length = 0; busy = true;

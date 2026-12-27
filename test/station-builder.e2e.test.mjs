@@ -17,7 +17,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, waitUp, waitDevReady } from '../scripts/lib/seed.mjs';
 const require = createRequire(import.meta.url);
 const { bootToken } = require('./_httpToken.js');
@@ -110,7 +110,7 @@ const appPort = await freePort(), cdpPort = await freePort();
 const base = 'http://127.0.0.1:' + appPort;
 materializeSeedWorkspace(workspace, 'test/model');
 const sidecar = bootSeededSidecar({ port: appPort, scratchDir: workspace, model: 'test/model', key: 'sk-or-v1-fake', env: Object.assign({ SKYNET_OPENROUTER_BASE: mock.base }, iso) });
-const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
+const chrome = spawn(chromePath, ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
   '--remote-debugging-port=' + cdpPort, '--window-size=1440,900', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
 
 let cdp = null;
@@ -215,7 +215,7 @@ try {
   const runH = await leadRun(base, token, 'test the SHIP IT line once more');
   const th = mock.results[nRes2] || '';
   let HJ = null; try { HJ = JSON.parse(th.split('\n')[0]); } catch (_) { HJ = null; }
-  check('a reviewer with no VERDICT line holds the work: station_test_line says it is held for a person, never delivered', runH.status === 200 && !!HJ && HJ.status !== 'delivered' && HJ.outcome === 'blocked' && /no usable VERDICT line/.test((HJ.stop && HJ.stop.why) || '') && /saved for a person to decide/.test(th), th.slice(0, 300));
+  check('a reviewer with no VERDICT line holds the work: station_test_line says it is held for a person, never delivered', runH.status === 200 && !!HJ && HJ.status !== 'delivered' && HJ.outcome === 'blocked' && /did not say yes or no/.test((HJ.stop && HJ.stop.why) || '') && /saved for a person to decide/.test(th), th.slice(0, 300));
   check('and nothing was bought after the gate: the two stages ran once each, no review pass was repeated', (mock.lineSteps || 0) - steps1 === 2, String((mock.lineSteps || 0) - steps1));
   const heldList = await fetch(base + '/api/line-jobs', { headers: { 'X-StarNet-Token': token, Origin: base } }).then(r => r.json()).catch(() => null);
   const heldJob = ((heldList && heldList.jobs) || []).find(j => j.name === 'SHIP IT' && j.status === 'held');

@@ -45,6 +45,8 @@
      deliverablePathProblem(p)        why a path cannot be a deliverable's exact path ('' when it can)
      deliverableRootProblem(r)        why a root cannot be a deliverable's project folder ('' = none, or an absolute host folder)
      artifactIdOf(kind, path)         the live deliverable event's id rule ('img_' for an image, else 'file_', + sanitized path)
+     optedOut(text)                   the Commander's "do not remember this", for the whole message: it is saved as no memory and quoted into
+                                      no other run's prompt (its own chat keeps it)
      sameDeliverable(a, b)            two page records ({ title, runId, root? }) are one file: the same run and the same exact path (or an
                                       absolute title that is the other record's root + relative title) */
 'use strict';
@@ -341,6 +343,26 @@
     }
     return true;
   }
+  // A run is titled with what it was sent. A later workflow step and an older group reply were sent the station's own framing, so a list of
+  // runs names the work instead; so does an older run that was named after the picture a tool gave it. The Commander's words stay as they are, but the store keeps only the first 120 characters (runstore.js
+  // TITLE_MAX): words that long end at a whole word with a "…". A run without any keeps the start of its id.
+  function runName(row) {
+    const r = row || {}, t = String(r.title || ''), step = /^PIPELINE HANDOFF — you are stage (\d+) of a work line/.exec(t);
+    return step ? 'Workflow step ' + step[1] : t.startsWith('Shared conversation context (') ? 'Group chat reply' : t.startsWith('[BEGIN EXTERNAL ') ? 'Looked at a picture' : t.length >= 120 ? t.replace(/\s+\S*$/, '') + '…' : t || String(r.runId || 'run').slice(0, 12);
+  }
+  // The same framing in a card that has room for the work: which step it is and what the workflow was asked. Any other words come back as they are.
+  function jobWords(text) {
+    const raw = String(text == null ? '' : text), step = /^PIPELINE HANDOFF — you are stage (\d+) of a work line on this station\.\s*/.exec(raw);
+    if (!step) return raw;
+    const asked = /^The original request was:\s*([\s\S]*?)(?=\s*(?:\n\n|The upstream stage \(|$))/.exec(raw.slice(step[0].length));
+    const from = asked && asked[1] ? jobWords(asked[1]) : '';
+    return 'Workflow step ' + step[1] + (from && !/^PIPELINE HANDOFF/.test(from) ? ': ' + from : '');
+  }
+  // the goal a goal-loop step works toward, or null: the station sends each step under the user's role, and nobody typed it
+  function goalOf(row) {
+    if (!row || row.role !== 'user' || row.from || !GoalLoop || typeof GoalLoop.continuationGoal !== 'function') return null;
+    return GoalLoop.continuationGoal(row.typed != null ? row.typed : row.content);
+  }
   function legacyKind(row, ctx) {
     const r = row || {}, c = ctx || {}, run = runOf(r, c), text = typeof r.content === 'string' ? r.content : '';
     if (r.dispatchState === 'internal' || (run && run.internal === true) || legacyPrompt(r)
@@ -361,7 +383,7 @@
     if (r.dispatchState === 'final') return (typeof c.isFinalDeliveryRow === 'function' ? c.isFinalDeliveryRow(r) : isFinalDeliveryRow(r, c.hash, run && run.dispatchDelivery))
       ? { kind: 'turn', cell: 'dispatch-final', speaker: 'assistant', legacy }
       : { kind: 'station', cell: 'dispatch-unaccepted', speaker: 'station', legacy };
-    if (r.dispatchState === 'pending' || r.dispatchState === 'internal' || r.dispatchState === 'interrupted' || r.dispatchState === 'page-closed')
+    if (r.dispatchState === 'pending' || r.dispatchState === 'internal' || r.dispatchState === 'interrupted' || r.dispatchState === 'page-closed' || r.dispatchState === 'away-ended')
       return { kind: 'station', cell: 'dispatch-unaccepted', speaker: 'station', legacy };
     if (r.foreign || r.steerEcho || r.truncated || r.error || r.stopped || (r.sys && !isKind(r.kind)))
       return { kind: 'local', cell: 'local', speaker: 'station', legacy };
@@ -405,11 +427,17 @@
     return false;
   }
 
+  // An order to forget holds learning back for a long stretch of the chat, and in doubt a message is one. Only two things never are, however
+  // the message goes on: what the person's own head has lost ("I don't remember its name") and a program's memory ("no memory leaks").
+  const OPT_OUT = /\b(?:do not|don't|never)\s+(?:(?:automatically|ever)\s+)?(?:save|store|remember|retain|memorize)\b|\b(?:no|without)\s+(?:persistent\s+)?memor(?:y|ies)\b/i;
+  const NO_ORDER = /\bi\s+(?:(?:still|really|honestly|just|also|actually)\s+)?(?:do not|don't|never)\s+(?:(?:even|ever|really|quite)\s+)?remember\b|\b(?:no|without)\s+memory\s+(?:errors?|limits?|leaks?)\b/gi;
+  function optedOut(text) { return OPT_OUT.test(String(text == null ? '' : text).replace(/[‘’ʼ]/g, "'").replace(NO_ORDER, ' ')); }
+
   return {
     TURN_ID_RE, isTurnId, runTurnId, phoneTurnId, ownMint, mintTurnId,
     QUOTES_MAX, SATURATED, quoteStamp, quotesForgotten, quoteEntriesOf, stationTime, clientTurnTime,
     KINDS, isKind, SYSTEM_KINDS, tag, tagOf, ofRun, messageKind,
     mediaKindOf, DELIVERABLE_MEDIA, DELIVERABLE_PATH_MAX, DELIVERABLE_ROOT_MAX, deliverablePathProblem, deliverableRootProblem, deliverableFields, artifactIdOf, sameDeliverable,
-    VIEWS, MATRIX, legacyPrompt, legacyKind, classify, replayable, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
+    VIEWS, MATRIX, legacyPrompt, legacyKind, goalOf, runName, jobWords, classify, replayable, optedOut, foreignTools, isFinalDeliveryRow, LEGACY_FINAL_CONTENT_MAX
   };
 });

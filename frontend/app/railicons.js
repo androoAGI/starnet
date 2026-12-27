@@ -6,6 +6,8 @@
 'use strict';
 const RailIcons = (() => {
   const P = {
+    folder:   '<path d="M1.5 5V4a1 1 0 0 1 1-1H6l1.7 1.8h5.8a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1V5ZM1.5 7h13"/>',
+    pin:      '<path d="M9.5 1.8l4.7 4.7-1.9.4-3.2 3.2-.3 2.8-5.7-5.7 2.8-.3 3.2-3.2zM6 10l-4.2 4.2"/>',
     person:   '<circle cx="8" cy="5.2" r="2.6"/><path d="M3 14c.5-3 2.6-4.6 5-4.6s4.5 1.6 5 4.6"/>',
     star:     '<path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/>',
     record:   '<rect x="2.5" y="2" width="11" height="12" rx="1.5"/><path d="M5 5.5h6M5 8h6M5 10.5h3.5"/>',
@@ -20,7 +22,7 @@ const RailIcons = (() => {
     shield:   '<path d="M8 1.8l5 2v4c0 3.1-2.1 5.4-5 6.4-2.9-1-5-3.3-5-6.4v-4z"/>',
     coin:     '<circle cx="8" cy="8" r="5.8"/><path d="M9.8 5.8c-.4-.7-1.1-1-1.8-1-1 0-1.8.6-1.8 1.4 0 1.9 3.6 1 3.6 3 0 .8-.8 1.4-1.8 1.4-.8 0-1.5-.4-1.9-1M8 3.8v1M8 11.2v1"/>',
     sun:      '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
-    bell:     '<path d="M4 11V7.3a4 4 0 0 1 8 0V11l1.2 1.2H2.8z"/><path d="M6.5 13.6a1.6 1.6 0 0 0 3 0"/>',
+    bell:     '<path d="M4 10V6.3a4 4 0 0 1 8 0V10l1.2 1.2H2.8z"/><path d="M6.5 12.6a1.6 1.6 0 0 0 3 0"/>',
     phone:    '<rect x="4.5" y="1.6" width="7" height="12.8" rx="1.5"/><path d="M7 12h2"/>',
     globe:    '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.7 2.6 3.8 2.6 6S9.8 12.3 8 14M8 2C6.2 3.7 5.4 5.8 5.4 8s.8 4.3 2.6 6"/>',
     target:   '<circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="8" r=".6"/>',
@@ -28,6 +30,9 @@ const RailIcons = (() => {
     doc:      '<path d="M4 1.8h5.5L12.5 5v9.2H4z"/><path d="M9.5 1.8V5h3M6 8h4.5M6 10.5h4.5"/>',
     link:     '<path d="M6.8 9.2a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8"/><path d="M9.2 6.8a2.8 2.8 0 0 0-4 0l-2 2a2.8 2.8 0 0 0 4 4l.8-.8"/>',
     cube:     '<path d="M8 1.8l5.5 3v6.4L8 14.2l-5.5-3V4.8z"/><path d="M2.5 4.8L8 7.8l5.5-3M8 7.8v6.4"/>',
+    crown:    '<path d="M1.4 4.2 5 6.6 8 2l3 4.6 3.6-2.4-1.7 6.6H3.1Z" fill="currentColor" stroke-width=".8"/><path d="M3.6 13.2h8.8" stroke-width="1.6"/>',
+    pencil:   '<path d="m2 14 1-4 8-8 3 3-8 8-4 1ZM9 4l3 3"/>',
+    sessions: '<rect x="1.25" y="5.25" width="10.5" height="8.5" rx="1.25"/><path d="M1.5 8h10M4.25 2.25h9.25a1.25 1.25 0 0 1 1.25 1.25v7.25"/>',
     monitor:  '<rect x="1.8" y="2.5" width="12.4" height="8.5" rx="1.2"/><path d="M5.5 14h5M8 11v3"/>',
     key:      '<circle cx="5" cy="10.8" r="2.8"/><path d="M7 8.8l6-6M10.8 5l1.6 1.6M12.4 3.4l1.2 1.2"/>',
     plug:     '<path d="M6 2v3.2M10 2v3.2M4 5.2h8v2.3a4 4 0 0 1-8 0zM8 11.5V14"/>',
@@ -40,6 +45,7 @@ const RailIcons = (() => {
     moon:     '<path d="M12.8 9.6A5.6 5.6 0 0 1 6.4 3.2a5.6 5.6 0 1 0 6.4 6.4z"/>',
     search:   '<circle cx="7" cy="7" r="4.4"/><path d="M10.3 10.3l3.4 3.4"/>',
     bag:      '<path d="M3 5.5h10l-.9 8.5H3.9z"/><path d="M5.8 5.5V4.4a2.2 2.2 0 0 1 4.4 0v1.1"/>',
+    terminal: '<path d="M2 3h12v10H2zM4.5 6l2 2-2 2M8 10h3.5"/>',
     puzzle:   '<path d="M2.5 5.2h3.1a1.6 1.6 0 1 1 3.2 0h3.1v3.1a1.6 1.6 0 1 1 0 3.2v2.7h-9.4z"/>'
   };
   // first match wins — specific words before generic ones

@@ -46,6 +46,7 @@ async function wake({ had, status, j, text }) {
   A.ok(!/previous key/.test(fresh401), 'a fresh install never hears about a previous key: ' + fresh401);
   A.ok(/rejected this key/.test(fresh401) && /nothing was saved/.test(fresh401), 'the rejection says what happened and that nothing was saved: ' + fresh401);
 
+  A.ok(/copied all of it/.test(fresh401) && /new key/.test(fresh401), 'and what to do about it (stnew-2): ' + fresh401);
   const freshDown = await wake({ had: false, status: 200, j: { error: 'fetch failed (ECONNREFUSED)' } });
   A.ok(/couldn.t reach the AI provider/i.test(freshDown) && /internet connection/i.test(freshDown), 'an unreachable provider reads in plain words: ' + freshDown);
   A.ok(/ECONNREFUSED/.test(freshDown), 'the raw cause is kept for support: ' + freshDown);

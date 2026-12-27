@@ -5,12 +5,13 @@
  * and optional setup switches must wrap instead of disappearing behind a bezel. */
 
 const fs = require('node:fs');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const path = require('node:path');
 const vm = require('node:vm');
 const A = require('./_assert.js');
 
 const root = path.resolve(__dirname, '..');
-const appCss = fs.readFileSync(path.join(root, 'frontend', 'css', 'app.css'), 'utf8');
+const appCss = readAppCss();
 const topCss = fs.readFileSync(path.join(root, 'frontend', 'css', 'topbar.css'), 'utf8');
 const navSrc = fs.readFileSync(path.join(root, 'frontend', 'app', 'navdock.js'), 'utf8');
 
@@ -112,7 +113,7 @@ function runClamp(baseLeft, width, zoom) {
   };
   const bar = { querySelectorAll: () => [group], querySelector: () => null, contains: () => false };
   const document = {
-    activeElement: null,
+    activeElement: null, querySelectorAll() { return []; },
     getElementById(id) { return id === 'bottombar' ? bar : null; },
     addEventListener() {}
   };
@@ -143,6 +144,36 @@ A.ok(Math.abs(r.left - 8) < 0.01 && r.right <= 312,
 r = runClamp(127, 304, 1);
 A.ok(Math.abs(r.left - 8) < 0.01 && Math.abs(r.right - 312) < 0.01,
   'counter-zoomed (1:1) dock clamps to the same 8px viewport edges');
+
+// No direct button may fall through to Work. Run the shared handler from navdock.js
+// with all six buttons and the actual markup order, including an empty Apps library.
+{
+  const html = fs.readFileSync(path.join(root, 'frontend', 'index.html'), 'utf8');
+  const keys = [...html.matchAll(/<div class="bb-group" data-group="([a-z]+)">\s*<button class="bb-grp" id="bb-\1"([^>]*)>/g)];
+  A.eq(keys.map(m => m[1]), ['crew', 'work', 'build', 'connect', 'apps', 'system'], 'six stable groups, each with a direct visible key');
+  const opened = [];
+  let current = '';
+  const groups = keys.map(([, key, attrs]) => {
+    const button = { blur() {}, addEventListener(type, fn) { if (type === 'click') this.click = fn; } };
+    const group = { button, dataset: { group: key }, classList: { contains() { return false; }, remove() {}, toggle() {} },
+      querySelector: s => s === '.bb-grp' ? button : null, querySelectorAll: () => [], addEventListener() {} };
+    if (['crew', 'system', 'connect'].includes(key)) A.ok(attrs.includes('data-family="' + key + '"'), key + ' opens its tab group');
+    if (key === 'apps') A.ok(attrs.includes('data-term="apps"'), 'Apps targets the complete list');
+    return group;
+  });
+  const bar = {
+    querySelectorAll: () => groups,
+    querySelector: selector => groups.find(g => selector === '.bb-group[data-group="' + g.dataset.group + '"]') || null
+  };
+  const document = { getElementById: id => id === 'bottombar' ? bar : null, querySelectorAll: () => [], addEventListener() {} };
+  vm.runInNewContext(navSrc, { document, window: { addEventListener() {} }, MutationObserver: class { observe() {} },
+    WorkflowsWindow: { openHome() { opened.push(current); } } });
+  for (const g of groups) {
+    current = g.dataset.group;
+    g.button.click({ stopPropagation() {}, detail: 1 });
+  }
+  A.eq(opened, ['work'], 'only Work opens the room workflows, exactly once');
+}
 
 // Short landscape: fixed controls fit before the grid's own overflow fallback is needed.
 has(/@media \(max-width: 860px\) and \(max-height: 680px\)[\s\S]*overflow-y:\s*auto[\s\S]*grid-template-rows:\s*42px minmax\(72px, 1fr\) minmax\(160px, 1fr\) minmax\(38px, auto\)[\s\S]*padding:\s*4px[\s\S]*gap:\s*3px/s,

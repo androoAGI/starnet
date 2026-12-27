@@ -2,7 +2,7 @@
    unattended surface says ONE sentence when it has no credential (#89).
 
    Reported (Linux, 0.13.1): OpenRouter chat works, but a scheduled routine says 'provider "openrouter" has no usable
-   credential' / 'connect a OpenRouter API key to run this scheduled routine'. Root cause: in the browser build the
+   credential' / 'connect a OpenRouter API key to run this schedule'. Root cause: in the browser build the
    key lives only in the page's localStorage and rides each /api/run body; a run with no page attached resolves its
    key on the station, which never had it. Locks (pure — the live proof is test/routine-keys.e2e.test.js):
      · the store normalizes the page's config, adopts a change ONLY after persist() proves it (a failed save — and a
@@ -134,6 +134,25 @@ A.ok(!EC.normalizeInput({ key: 'x'.repeat(5000) }).ok, 'an absurd key is refused
   A.eq(store.put('mistral', { key: '' }, { boot: true, ifRev: m1 }).stale, true, 'a pending REMOVE never deletes a key saved after it');
   A.eq(store.get('mistral').key, 'sk-m-2', 'the newer key stays');
 }
+/* ---------- the changes of ONE browser count in the order they were made, not the order they arrive ---------- */
+{
+  let revs = 0, disk = null;
+  const make = () => EC.makeEngineKeys({ load: () => disk && JSON.parse(disk), persist: e => { disk = JSON.stringify(e); return true; }, verify: e => disk === JSON.stringify(e), newRev: () => 'o' + (++revs) });
+  const store = make(), at = (n, by) => ({ order: { by: by || 'browser00000001a', n } });
+  A.eq(store.put('groq', { key: 'k3' }, at(3)).applied, true, 'the newest change arrives first');
+  A.eq(store.put('groq', { key: 'k2' }, at(2)), { ok: true, changed: false, applied: false, superseded: true, n: 3 }, 'an older one after it is not written, and the answer names the count it lost to');
+  A.eq([store.get('groq').key, JSON.parse(disk).providers.groq.key], ['k3', 'k3'], 'the newest stays, in memory and on disk');
+  A.eq(make().put('groq', { key: '' }, at(2)).superseded, true, 'nor after a restart');
+  A.eq(store.put('groq', { key: '' }, at(4)).changed, true, 'a later REMOVE applies');
+  A.eq(store.put('groq', { key: 'k3' }, at(3)).superseded, true, 'and an older save never undoes it');
+  A.eq(store.put('groq', { key: 'k5' }, Object.assign({ boot: true, ifRev: 'gone' }, at(5))).changed, true, 'the change its closing page could not send is made good at boot');
+  A.eq(store.put('groq', { key: 'other' }, Object.assign({ boot: true, ifRev: 'gone' }, at(9, 'browser00000002b'))).stale, true, 'another browser\'s boot still never replaces it');
+  A.eq(store.put('groq', { key: 'other' }, at(1, 'browser00000002b')).changed, true, 'another browser\'s explicit save does, whatever its own count says');
+  A.eq(store.put('groq', { key: 'k6' }, Object.assign({ boot: true, ifRev: 'gone' }, at(6))).stale, true, 'and then the first browser\'s boot is the stale one');
+  A.eq(store.put('groq', { key: 'typed in the terminal' }).changed, true, 'a save with no number (the terminal) applies as before');
+  A.eq(store.put('groq', { key: 'k7' }, { order: { by: 'x y', n: 'no' } }).changed, true, 'a number that is none is ignored, never an error');
+  A.eq(make().get('groq'), { key: 'k7' }, 'and a restart reads the file back');
+}
 {
   const loaded = EC.makeEngineKeys({ load: () => ({ version: 1, providers: { openrouter: { key: KEY }, groq: { key: 'gsk-x', rev: 'abc123' }, xai: { rev: 'd1', removed: true }, custom: { baseUrl: 'javascript:alert(1)' }, 'bad id': { key: 'x' }, anthropic: 'nope' } }) });
   A.eq(loaded.get('openrouter'), { key: KEY }, 'a saved record loads at boot');
@@ -149,15 +168,15 @@ A.ok(EC.normalizeInput({ key: KEY, baseUrl: 'https://proxy.example/v1' }).ok, 'a
 
 /* ---------- credentialError: ONE sentence, real ways out ---------- */
 {
-  const key = EC.credentialError({ id: 'openrouter', label: 'OpenRouter', kind: 'key', env: 'OPENROUTER_API_KEY', what: 'this scheduled routine' });
-  A.eq(key, 'no OpenRouter API key is saved on this station for this scheduled routine — connect or re-save it under SETTINGS → AI & MODELS, or set OPENROUTER_API_KEY in the environment that starts StarNet', 'the key sentence');
+  const key = EC.credentialError({ id: 'openrouter', label: 'OpenRouter', kind: 'key', env: 'OPENROUTER_API_KEY', what: 'this schedule' });
+  A.eq(key, 'no OpenRouter API key is saved on this station for this schedule — connect or re-save it under SETTINGS → AI & MODELS, or set OPENROUTER_API_KEY in the environment that starts StarNet', 'the key sentence');
   A.ok(!/connect an? .+? api key\b/i.test(key), 'not the interactive "connect a X API key" shape the chat error ladder maps to "no key connected yet"');
   A.ok(/base URL/.test(EC.credentialError({ label: 'Custom', kind: 'baseUrl', baseUrlEnv: 'CUSTOM_OPENAI_BASE_URL' })) && /CUSTOM_OPENAI_BASE_URL/.test(EC.credentialError({ label: 'Custom', kind: 'baseUrl', baseUrlEnv: 'CUSTOM_OPENAI_BASE_URL' })), 'an endpoint provider names its base URL and env var');
   A.ok(/ChatGPT is not signed in/.test(EC.credentialError({ kind: 'codex' })), 'ChatGPT names the sign-in');
   A.ok(/not linked to a StarNet account/.test(EC.credentialError({ kind: 'starnet' })), 'managed credits name the link');
   for (const kind of ['key', 'baseUrl', 'codex', 'oauth', 'starnet', 'unpaired', 'other']) A.ok(EC.credentialError({ label: 'X', kind }).indexOf('SETTINGS → AI & MODELS') >= 0, kind + ' names the real settings page');
   // (credential-store lane, S7, decision 5) an env key with no endpoint: never "no base URL is saved" beside one that is
-  const P3C = { id: 'custom', label: 'CUSTOM', kind: 'unpaired', env: 'CUSTOM_OPENAI_KEY', baseUrlEnv: 'CUSTOM_OPENAI_BASE_URL', what: 'this routine', keylessUrl: true };
+  const P3C = { id: 'custom', label: 'CUSTOM', kind: 'unpaired', env: 'CUSTOM_OPENAI_KEY', baseUrlEnv: 'CUSTOM_OPENAI_BASE_URL', what: 'this schedule', keylessUrl: true };
   A.eq(EC.credentialError(P3C), 'CUSTOM_OPENAI_KEY is set in the environment that starts StarNet, but no CUSTOM base URL goes with it: the URL saved under SETTINGS → AI & MODELS was saved without a key, and an environment key is never sent to a URL saved in the page. Save the key next to that URL in Settings, or set CUSTOM_OPENAI_BASE_URL.',
     'P3c: the sentence names the env key as the half with no endpoint, why the saved URL is not its to use, and both exits (decision 5, word for word)');
   A.eq(EC.credentialError(Object.assign({}, P3C, { keylessUrl: false })), 'CUSTOM_OPENAI_KEY is set in the environment that starts StarNet, but no CUSTOM base URL goes with it: set CUSTOM_OPENAI_BASE_URL, or save the key next to the URL under SETTINGS → AI & MODELS',
@@ -177,7 +196,7 @@ A.ok(NR.bindingPhrase('no-provider').indexOf(EC.UNATTENDED_REMEDY) >= 0, 'nightr
   const job = cronStore.makeJob({ id: 'j1', prompt: 'do j1', agentId: 'agent', schedule: cron.parseSchedule('every 1m', T0) }, { id: 'j1', now: T0 });
   let store = [job];
   const events = [];
-  const SENTENCE = 'no OpenRouter API key is saved on this station for this scheduled routine — test';
+  const SENTENCE = 'no OpenRouter API key is saved on this station for this schedule — test';
   const driver = makeCronDriver({
     getJobs: () => store, setJobs: j => { store = j; return true; },
     runOnce: () => Promise.resolve(), emit: (n, p) => events.push({ n, p }), newId: () => 'r1', newAbort: () => new AbortController(), now: () => now,
@@ -434,21 +453,21 @@ A.ok(NR.bindingPhrase('no-provider').indexOf(EC.UNATTENDED_REMEDY) >= 0, 'nightr
   A.ok(!/TOKEN_EXEMPT[^\n]*engine-key/.test(fs.readFileSync(path.join(__dirname, '..', 'sidecar', 'apiauth.js'), 'utf8')), 'and it is NOT token-exempt');
   const h = body('handleEngineKeySet');
   A.ok(!/\.key\b[^\n]*json\(200/.test(h) && /engineKeyPresence\(id\)/.test(h), 'the answer is presence only');
-  A.ok(/\{ boot: body\.boot === true, ifRev: typeof body\.ifRev === 'string' \? body\.ifRev : '' \}/.test(h), 'a page boot hand-over is marked, with the revision that page last saw');
-  A.ok(/r\.held \? 'the station could not delete its copy of this ' \+ label \+ ' connection \(its log has the reason\) — routines and other unattended runs will KEEP using it until a retry succeeds'/.test(h), 'a failed REMOVE says the station keeps using its copy (never "chat still works")');
-  A.ok(/if \(r\.stale\) return json\(200, Object\.assign\(\{ ok: true, provider: id, applied: false, stale: true, changed: false \}, engineKeyPresence\(id\)\)\);/.test(h), 'a stale boot hand-over is answered without the current revision');
+  A.ok(/\{ boot: body\.boot === true, ifRev: typeof body\.ifRev === 'string' \? body\.ifRev : '', order: body\.order \}/.test(h), 'a page boot hand-over is marked, with the revision that page last saw');
+  A.ok(/r\.held \? 'the station could not delete its copy of this ' \+ label \+ ' connection \(its log has the reason\) — schedules and other unattended runs will KEEP using it until a retry succeeds'/.test(h), 'a failed REMOVE says the station keeps using its copy (never "chat still works")');
+  A.ok(/if \(r\.stale \|\| r\.superseded\) return json\(200, Object\.assign\(\{ ok: true, provider: id, applied: false, changed: false \}, r\.stale \? \{ stale: true \} : \{ superseded: true, n: r\.n \}, engineKeyPresence\(id\)\)\);/.test(h), 'a stale or superseded hand-over is answered without the current revision');
   A.ok(/verify: \(envelope\) => bothCopiesHold\(ENGINE_KEYS_FILE, envelope\)/.test(src) && /\[file, file \+ '\.bak'\]\.every/.test(body('bothCopiesHold')), 'an unchanged push re-checks both copies on disk');
-  A.ok(/credentialError: \(provider\) => engineCredentialError\(provider, 'this scheduled routine'\)/.test(src), 'the scheduled fire says the shared sentence');
-  A.ok(/return engineCredentialError\(provider, what \|\| 'this routine'\);/.test(body('cronCredentialError')), 'Run Now / quest refresh say the shared sentence');
+  A.ok(/credentialError: \(provider\) => engineCredentialError\(provider, 'this schedule'\)/.test(src), 'the scheduled fire says the shared sentence');
+  A.ok(/return engineCredentialError\(provider, what \|\| 'this schedule'\);/.test(body('cronCredentialError')), 'Run Now / quest refresh say the shared sentence');
   // (S7) index.js's own sentence, executed over a real station: what the store says is missing, and the variable the key is really in
   {
     const G = require('./helpers/credential-store-sandbox.js');
-    const said = sc => G.wiredImpl()(Object.assign({ pushes: [] }, sc)).refusal('custom', 'this routine');
+    const said = sc => G.wiredImpl()(Object.assign({ pushes: [] }, sc)).refusal('custom', 'this schedule');
     const keyless = { custom: { baseUrl: 'http://page-llm/v1', rev: 'r1' } };
     A.ok(/^CUSTOM_OPENAI_KEY is set in the environment/.test(said({ env: { CUSTOM_OPENAI_KEY: 'k' }, page: keyless })) && /was saved without a key/.test(said({ env: { CUSTOM_OPENAI_KEY: 'k' }, page: keyless })), 'P3c: the unpaired sentence, naming the keyless URL');
     A.ok(/^OPENAI_COMPATIBLE_KEY is set in the environment/.test(said({ env: { OPENAI_COMPATIBLE_KEY: 'k' } })) && !/saved without a key/.test(said({ env: { OPENAI_COMPATIBLE_KEY: 'k' } })), 'an env key with no URL anywhere: it names the variable the key is in, not the first of the provider\'s names');
     A.ok(/^STARNET_CUSTOM_OPENAI_KEY is set in the environment/.test(said({ env: { STARNET_CUSTOM_OPENAI_KEY: 'k' } })), '...the branded spelling too');
-    A.eq(said({ env: {} }), 'no CUSTOM base URL is saved on this station for this routine — set it under SETTINGS → AI & MODELS, or set CUSTOM_OPENAI_BASE_URL in the environment that starts StarNet', 'no key at all: the sentence it always was: that is what is missing');
+    A.eq(said({ env: {} }), 'no CUSTOM base URL is saved on this station for this schedule — set it under SETTINGS → AI & MODELS, or set CUSTOM_OPENAI_BASE_URL in the environment that starts StarNet', 'no key at all: the sentence it always was: that is what is missing');
     A.eq(said({ env: {}, page: { custom: { key: 'k', rev: 'r1' } } }), said({ env: {} }), 'a page key with no URL: the same, and saving the URL beside it pairs them');
     A.eq(said({ env: {}, kept: { on: true }, pushes: [['custom', { key: 'k' }]] }), said({ env: {} }), 'the desktop keychain\'s key with no endpoint: the same (#137): a URL saved in Settings is the keychain\'s own, and rides it');
   }

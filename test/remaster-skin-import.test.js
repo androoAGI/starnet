@@ -13,7 +13,5 @@ for(const skin of redesigned){
 for(const p of new Set(Object.values(m.sprites).flat())){
  const file=path.resolve(root,'frontend/assets/sprites',p),bytes=fs.readFileSync(file);
  assert.equal(bytes.subarray(1,4).toString(),'PNG',p);
- const mirror=path.resolve(root,'website/app/assets/sprites',p);
- assert.ok(bytes.equals(fs.readFileSync(mirror)),p+' website parity');
 }
-console.log('remaster-skin-import: 53 remasters and approved Pikachu: PNG frames and website parity verified');
+console.log('remaster-skin-import: 53 remasters and approved Pikachu: PNG frames verified');

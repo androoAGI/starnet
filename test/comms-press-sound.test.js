@@ -115,7 +115,12 @@ function loadSfx(now) {
     A.eq(!!(notes[0] && notes[0].opts && notes[0].opts.silent), silent, (silent ? 'the user’s own ' + reason + ' pick is a silent receipt' : 'a ' + reason + ' change keeps its bell'));
   }
   const st = read('frontend/app/stationui.js');
-  A.ok(/toast\(String\(text \|\| ''\), cls \|\| '', \(opts && opts\.silent\) \? false : pref\.sound, tOpts\)/.test(st), 'StationUI.notify honours silent by toasting without the sound');
+  const heard = [];
+  const receipts = { NOTIF_KIND_OF:{}, notifyPrefOf:()=>({show:true,sound:true}), toast:(...args)=>heard.push(args.slice(0,3)) };
+  vm.runInNewContext(A.fnBody(st, 'function notify(text, cls, category, opts)'), receipts);
+  receipts.notify('Model changed', '', '', {silent:true});
+  receipts.notify('Catalog unavailable', 'warn', '');
+  A.eq(heard, [['Model changed','',false],['Catalog unavailable','warn',true]], 'user picks stay silent, catalog alerts keep their sound');
 }
 
 // ---- D. the speaker key and the browser globe: the COMMS cue, once ----
@@ -124,7 +129,7 @@ function loadSfx(now) {
   const fn = voice.slice(voice.indexOf('  function toggleSpeakReplies() {'), voice.indexOf('  function setSpeakReplies('));
   A.ok(fn.length > 0 && /\(SFX\.press \|\| SFX\.click\)\(\)/.test(fn) && !/SFX\.click\(\)/.test(fn), 'the COMMS speaker key plays press(), not the Click_02 tick');
   const ob = read('frontend/app/outputbrowser.js');
-  const quiet = ob.slice(ob.indexOf('  function quietDoorEcho() {'), ob.indexOf('  function restoreIfMinimized()'));
+  const quiet = ob.slice(ob.indexOf('  function quietDoorEcho() {'), ob.indexOf('  function resumeIfSuspended()'));
   A.ok(quiet.length > 0, 'outputbrowser has the door-echo guard');
   // execute the guard: a rise within a second of a press that really sounded open() is re-gated; otherwise untouched
   if (quiet.length > 0) {

@@ -26,6 +26,8 @@
 
    makeRunTable({ now, note }) -> table
      admit(meta, owner?) -> run  owner may supply { stop, signal } for pre-core host work; its callback stays with this lease.
+                              { askedAt } (the table's clock) is when the run was asked for: a stopAll between then and this admission
+                              found nothing here to stop, so its callback is called at once and the run ends as a stopped one.
                               meta as metaOf() builds it. Idempotent per runId and refcounted: admitting a runId that is already
                               live JOINS its entry (the first admit's facts stand; a later admit only fills what was left blank,
                               and a flag either admit knows is kept), and every admit owes exactly one run.release(). A meta with
@@ -51,7 +53,8 @@
      live()                   the rows a live view may list: every entry admitted with a caller run id, except an output-only
                               repair (the /v1 caller's own repair of its run, a second call under that call). internal (the
                               desk's self-talk) and delegated (a worker whose stop its manager owns) ride as flags for the
-                              reader to apply, exactly as the snapshot rows carry internal today.
+                              reader to apply, exactly as the snapshot rows carry internal today. lineId names the work line a
+                              run belongs to, when it belongs to one.
      missing(ids)             the given run ids the table does not hold, deduplicated in first-seen order (falsy ids skipped)
    STOPS (S3):
      stopOwners(cause)       invokes only admission-owned host callbacks, counting each owned entry once even if already
@@ -101,6 +104,8 @@
                               anything else 'event'. delegated = a parent run or its own steer (the subagent manager owns that
                               stop), the test runOnceTracked used for stop handles. */
 'use strict';
+
+const { holdOf, thrownWords } = require('./routing/saved-hold.js');   // a held floor says its own sentence, and so does a working folder that is gone
 
 const STATES = Object.freeze({ QUEUED: 'queued', RUNNING: 'running' });
 const TRIGGER_SOURCES = Object.freeze({ schedule: 'cron', manual: 'cron', nightshift: 'nightshift', loop: 'loop' });
@@ -160,7 +165,7 @@ function thrownReceipt(emit, ids, err, started, usd) {
   const id = { agentId: ids.agentId, runId: ids.runId };
   if (!started) emit('agent.run.start', Object.assign({}, id, { trigger: text(ids.trigger) || 'directive', model: text(ids.model) }));
   const said = err ? text((err && err.message) || err) : 'the run stopped without reporting how it ended';
-  emit('agent.run.error', Object.assign({}, id, { message: 'sidecar failure: ' + said, transient: false, failureCode: NO_TERMINAL }));
+  emit('agent.run.error', Object.assign({}, id, { message: err && (holdOf(err) || err.plain === true) ? thrownWords(err) : 'sidecar failure: ' + said, transient: false, failureCode: NO_TERMINAL }));
   emit('agent.run.end', Object.assign({}, id, { reason: 'error', turns: 0, usd: amount(usd) }));
 }
 
@@ -170,6 +175,7 @@ function makeRunTable(opts) {
   const note = typeof o.note === 'function' ? o.note : () => {};
   const entries = new Set();        // every live entry, anonymous ones included (size() counts these)
   const byRunId = new Map();        // caller runId -> entry
+  let stoppedAllAt = -Infinity;     // when stopAll last ran
 
   function terminal(entry) {
     entry.started = false; entry.ended = false;   // this run's one start and one end have passed
@@ -242,6 +248,8 @@ function makeRunTable(opts) {
     if (blocksGroup) entry.groupRefs++;
     const registration = owner && typeof owner.stop === 'function' ? { stop: owner.stop, signal: owner.signal || null } : null;
     if (registration) entry.owners.add(registration);
+    // a stop from the future is a clock set back since, and says nothing about this run
+    if (registration && Number.isFinite(owner.askedAt) && owner.askedAt <= stoppedAllAt && stoppedAllAt <= now()) stopEntry(entry, 'on-its-way');
     let released = false, joined = false;
     return {
       entry: entry,
@@ -284,6 +292,7 @@ function makeRunTable(opts) {
       if (e.outputOnly) continue;
       const row = { runId: e.runId, agentId: e.agentId, source: e.source, startedAt: e.startedAt, state: e.state };
       if (e.streamId) row.streamId = e.streamId;
+      if (e.lineId) row.lineId = e.lineId;
       if (e.internal) row.internal = true;
       if (e.delegated) row.delegated = true;
       rows.push(row);
@@ -347,6 +356,7 @@ function makeRunTable(opts) {
   }
   function stopAll(cause) {
     let fresh = 0;
+    stoppedAllAt = now();
     for (const e of Array.from(entries)) {
       // Count a run once even when its host callback and joined core controller both receive the stop.
       // An already-aborted run or a stop that entirely throws adds no fresh count.

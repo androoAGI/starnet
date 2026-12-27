@@ -14,10 +14,11 @@
    markLineShipped / noteLineShipped (source slices in a vm) against a real WorldModel station. */
 'use strict';
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const WM = require('../frontend/app/worldmodel.js'), P = require('../frontend/app/pipeline.js'), LE = require('../frontend/app/lineedit.js');
-const world = fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8');
-const build = fs.readFileSync(path.join(__dirname, '../frontend/app/build.js'), 'utf8');
+const world = readFrontendFile('frontend/app/world.js');
+const build = readFrontendFile('frontend/app/build.js');
 const slice = (src, from, to) => { const a = src.indexOf(from), b = src.indexOf(to, a + 1); A.ok(a >= 0 && b > a, 'source slice ' + from.trim().slice(0, 40)); return src.slice(a, b); };
 const settle = () => new Promise(r => setImmediate(r));
 
@@ -150,7 +151,7 @@ const section1 = (async () => {
   const mk = (store) => {
     const ctx = vm.createContext({ opts: { getStation: () => s }, station: null, running: false, renderFinCard: () => {}, Pipeline: P,
       stationKeyOf: () => 'test', localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } } });
-    vm.runInContext(slice(build, '  const FIN_KEY = st =>', '  /* SAMPLE-JOB seam detection') + slice(build, '  /* FIRST SHIP BOOKKEEPING', '  /* ---------- AIRLOCK door-state picker')
+    vm.runInContext(slice(build, '  const FIN_KEY = st =>', '  /* SAMPLE-JOB seam detection') + slice(build, '  /* FIRST SHIP BOOKKEEPING', '  /* ---------- THE ROOM CARD')
       + '; globalThis.shipped = noteLineShipped; globalThis.mark = markLineShipped; globalThis.spent = lineShipSpent; globalThis.reg = () => finRead(opts.getStation());', ctx);
     return ctx;
   };

@@ -162,7 +162,7 @@
     if (!host || typeof document === 'undefined') return;
     const wrap = el('div', 'set-reset-browser');
     wrap.appendChild(el('h4', 'ms-h', 'RESET STATION BROWSER'));
-    wrap.appendChild(el('p', 'set-about', 'Pages will not load, or agents report the browser is stuck? This closes the station browser, ends any copy an earlier StarNet session left running, and clears its stale locks. It never touches your own Chrome. Saved sign-ins are kept.'));
+    wrap.appendChild(el('p', 'set-about', 'Closes stuck station browsers and clears stale locks. Your Chrome and saved sign-ins stay intact.'));
     const row = el('div', 'set-save');
     const btn = el('button', 'bb sm', 'RESET STATION BROWSER'); btn.type = 'button'; btn.id = 'set-reset-browser';
     row.appendChild(btn); wrap.appendChild(row);
@@ -187,11 +187,11 @@
     const wrap = el('div', 'set-erase');
     wrap.appendChild(el('h4', 'ms-h', 'ERASE EVERYTHING'));
     const about = el('p', 'set-about');
-    about.innerHTML = 'Deletes everything StarNet keeps on this computer and starts over at first run: your station, agents, chats, memory, routines and settings, saved browser sign-ins, files agents saved inside StarNet, logs, the voice-model download, StarNet\'s saved keys and tokens in the system keychain, and this window\'s stored data. <b>This cannot be undone.</b> Export a backup first if you might want it.';
+    about.innerHTML = 'Deletes everything StarNet keeps on this computer and starts over at first run: your station, agents, chats, memory, schedules and settings, saved browser sign-ins, files agents saved inside StarNet, logs, the voice-model download, StarNet\'s saved keys and tokens in the system keychain, and this window\'s stored data. <b>This cannot be undone.</b> Export a backup first if you might want it.';
     wrap.appendChild(about);
     wrap.appendChild(el('p', 'set-about dim', 'Not touched: project folders you let agents work in, files exported to "StarNet deliverables", your Downloads folder, your StarNet account and its credits (this computer is unlinked from it), and the StarNet app itself (uninstall it separately).'));
     if (!core) {
-      wrap.appendChild(el('p', 'set-about dim', 'ERASE EVERYTHING runs in the StarNet desktop app. Running StarNet from source? Stop it, then delete the workspaces folder it was started with (the repo\'s workspaces/ folder, or the path in SKYNET_WORKSPACES).'));
+      wrap.appendChild(el('p', 'set-about dim', 'ERASE EVERYTHING runs in the StarNet desktop app. Running StarNet from source? Stop it, then delete the workspaces folder it was started with (the repo\'s workspaces/ folder, or the path in STARNET_WORKSPACES).'));
       host.appendChild(wrap);
       return;
     }

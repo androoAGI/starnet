@@ -52,7 +52,7 @@ const USAGE = [
   '  starnet -p -                         read the prompt from stdin',
   '  starnet status                       is a station reachable? version, workspace, providers (names only)',
   '  starnet doctor                       the station\'s static diagnostics report (no live probes)',
-  '  starnet init                         create the default workspace + one full-power agent for headless runs (no run;',
+  '  starnet init                         create the default workspace + one agent with Full Access for headless runs (no run;',
   '                                       `starnet` then gives it the awakening the first time you open it)',
   '  starnet ls                           every agent: status, what it is doing now, open asks',
   '  starnet approve [agent] [--session]  allow the oldest open ask (of that agent); deny [agent] refuses it',
@@ -60,7 +60,7 @@ const USAGE = [
   '  starnet flow                         list workflows; flow run <name> "<text>" sends one job and waits',
   '',
   'StarNet app closed? starnet starts its station in the background: the app\'s keys, no window (the tray shows it runs).',
-  '  When the last starnet session ends it closes again, unless routines are armed or StarNet is set to stay in the tray',
+  '  When the last starnet session ends it closes again, unless schedules are on or StarNet is set to stay in the tray',
   '  (the same as closing its window). Opening StarNet while it runs shows that same station (on macOS: its',
   '  menu-bar icon\'s Open StarNet — a Dock click does not bring that window back yet).',
   '',
@@ -471,6 +471,9 @@ function makeRunTracker() {
         break;
       case 'provider.fallback':
         actions.push({ kind: 'note', line: '· provider fallback: ' + JSON.stringify(p).slice(0, 200) });
+        break;
+      case 'agent.compact':   // an outside agent started afresh without the older messages: its sentence for the person
+        if (p.reason === 'new_session' && p.note) actions.push({ kind: 'note', line: '· ' + String(p.note) });
         break;
       case 'agent.run.end':
         // a delegated worker's end rides this stream under ITS runId (orchestration.js FORWARD): it never ends the lead's run

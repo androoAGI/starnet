@@ -130,10 +130,10 @@ const STORES = [
   ['threads-store.js', 'entry', 'notebook-memory'],
   // ---- kept on purpose, with the reason ----
   ['CRON_FILE', 'exempt', 'cron-jobs', 'Q4: routines the Commander created are kept - a routine is the Commander\'s own configuration, not a memory of a session'],
-  ['CRON_ARMED_FILE', 'exempt', '', 'the arm switch of those routines (a flag and a time)'],
-  ['CRON_HALT_FILE', 'exempt', '', 'the halt switch of those routines (a flag and a time)'],
+  ['armedSwitch', 'exempt', '', 'the arm switch of those routines (a flag and a time)'],
+  ['cronHaltSwitch', 'exempt', '', 'the halt switch of those routines (a flag and a time)'],
   ['LOOPS_FILE', 'exempt', '', 'Q4: loops the Commander created are kept, like routines - configuration, not a memory'],
-  ['LOOPS_HALT_FILE', 'exempt', '', 'the halt switch of those loops (a flag and a time)'],
+  ['loopsHaltSwitch', 'exempt', '', 'the halt switch of those loops (a flag and a time)'],
   ['TURN_IDENTITY_FILE', 'exempt', 'turn-identity-mode', 'turn-identity surface modes only (a mode name per surface)'],
   ['memory:declined', 'exempt', 'declined', 'Q5: the Commander\'s own reject list - plain strings kept on disk and in host dedup so a rejected proposal is never made again; from the first non-adopted delete reflect gets them as dedupOnly, so none reaches a prompt (commit 15)'],
   ['memory:todo', 'exempt', '', 'the agent\'s in-session task plan (todo tool): no source is recorded on its items and it is replaced on every plan write; a known gap, noted for a follow-up - it can only be cleared wholesale'],
@@ -148,7 +148,7 @@ const STORES = [
   ['PROJECTS_FILE', 'exempt', '', 'the project registry (folders the Commander blessed)'],
   ['GOALS_FILE', 'exempt', '', 'the Commander\'s own active goal, in the Commander\'s words'],
   ['NIGHTFOCUS_STATE_FILE', 'exempt', '', 'the night focus steer the Commander chose and its settings'],
-  ['NIGHTSHIFT_STATE_FILE', 'exempt', '', 'whether the night shift is enabled and its cadence'],
+  ['nightshiftKept', 'exempt', '', 'the halt switch of the night shift and its cadence (a day, a count and two times)'],
   ['NIGHTSHIFT_LEARN_FILE', 'exempt', '', 'per-archetype up and down verdict tallies (counts only, no text)'],
   ['NIGHTSHIFT_STUCK_FILE', 'exempt', '', 'the futile-beat marker: a hash of what the last duplicate beat read and the ids of the build it waits on (no session text)'],
   ['UNATTENDED_RESUME_FILE', 'exempt', '', 'when the Commander last re-armed unattended work past the daily rail: one timestamp (no session text)'],
@@ -175,6 +175,7 @@ const STORES = [
   ['lineShipmentStore', 'exempt', '', 'work-line shipment receipts (ids and states, no title)'],
   ['triggerStore', 'exempt', '', 'trigger runner configuration the Commander made'],
   ['triggerSeenStore', 'exempt', '', 'trigger runner dedup state (hashes of items already seen)'],
+  ['mailStore', 'exempt', '', 'mailbox progress per workflow rule (revision hash, UID validity and next UID only)'],
   ['widgetStore', 'exempt', '', 'widgets placed on the desk: delivered artifacts, kept like delivered workspace files (Q4)'],
   ['appDataStore', 'exempt', '', 'data an installed app keeps for itself, not derived from a session'],
   ['pluginDataStore', 'exempt', '', 'data an installed plugin keeps for itself, not derived from a session'],
@@ -183,7 +184,10 @@ const STORES = [
   ['journey-store.js', 'exempt', '', 'the Commander\'s verified progression: outcomes the Commander or a harness contract confirmed, kept as earned'],
   ['request-reservations.js', 'exempt', '', 'API request ids and hashes (24 hour receipts)'],
   ['workflow-takeover.js', 'exempt', '', 'offer decisions keyed by workflow fingerprint (state and time)'],
-  ['session-tombstones.js', 'exempt', '', 'the ledger of deletes itself: ids and times only - it IS the record the purge reads']
+  ['session-tombstones.js', 'exempt', '', 'the ledger of deletes itself: ids and times only - it IS the record the purge reads'],
+  ['procledger.js', 'exempt', '', 'spawned OS child PID receipts (pid, creation time, redacted cmd), no session text'],
+  ['liveprices.js', 'exempt', '', 'regenerable models.dev pricing cache (provider model rates only, no session text)'],
+  ['sub-usage.js', 'exempt', '', 'provider subscription rate-limit windows (utilization and reset times only, no session text)']
 ];
 // stores no pattern above can see, with the entry or exemption that covers them
 const UNKEYED_ENTRIES = {
@@ -370,7 +374,7 @@ function wireForgetRegistry(registry, deps) {
       return removed;
     }
   });
-  const jobSource = x => ({ runIds: [x && x.runId, x && x.builtRunId, x && x.buildingRunId], quotes: x && x.quotes, quotesAt: x && x.quotesAt, quotesSaturatedAt: x && x.quotesSaturatedAt, at: num(x && (x.ts || x.at)) });
+  const jobSource = x => ({ runIds: [x && x.runId, x && x.builtRunId, x && x.buildingRunId, x && x.cutRunId], quotes: x && x.quotes, quotesAt: x && x.quotesAt, quotesSaturatedAt: x && x.quotesSaturatedAt, at: num(x && (x.ts || x.at)) });
   entry({
     name: 'workshop-backlog',
     sourceOf: jobSource,

@@ -84,8 +84,8 @@ const STOP_EXPLAINERS = [
     text: () => 'The agent said it saved (or would remember) something, but nothing was written to memory — it will not remember this next time. Ask it again to save it.' },
   { kind: 'output_limit', re: /hit the model's output limit while writing a large (\S+) call/i,
     text: m => 'The reply hit the model’s output limit while writing a large ' + m[1] + ' call, so it never ran and nothing from it was saved. Ask for it in smaller parts (for example "write it section by section"), or switch to a model with a larger output limit.' },
-  { kind: 'checkpoint_failed', re: /run checkpoint failed/i,
-    text: () => 'StarNet couldn’t save this run’s progress to disk, so it stopped rather than risk losing work. Check free disk space, then try again.' },
+  { kind: 'checkpoint_failed', re: /(?:run checkpoint failed|recovery journal could not be persisted)(?:[\s\S]*?\b(EPERM|EACCES|EROFS)\b)?/i,
+    text: m => 'StarNet couldn’t save this run’s progress to disk, so it stopped rather than risk losing work. ' + (m[1] ? 'Its folder refused the write. Check its permissions, then try again.' : 'Check free disk space, then try again.') },
   { kind: 'hook_blocked', re: /blocked by your hook(?: `([^`]*)`)?: ?(.*)$/i,
     text: m => 'Your hook' + (m[1] ? ' `' + m[1] + '`' : '') + ' blocked this run' + (m[2] ? ': ' + m[2].replace(/\.\s*$/, '') : '') + '. Change or turn off that hook to let it run.' },
   { kind: 'context_overflow', re: /context still too large after compacting/i,
@@ -107,7 +107,7 @@ function incompleteRunMessage(reason, extra) {
   const x = extra || {};
   const r = String(reason == null ? '' : reason).trim();
   // a routine's Task Brief question has nobody to answer it: it did not finish, and "a clean finish" would hide why
-  const asked = r === 'clarifying' ? 'it asked a question instead of finishing, and a routine has nobody to answer it — put the answer in its instructions, or ask it in COMMS' : '';
+  const asked = r === 'clarifying' ? 'it asked a question instead of finishing, and a schedule has nobody to answer it — put the answer in its instructions, or ask it in COMMS' : '';
   const plain = asked || stopSentence(r || '', Object.assign({}, x, { unattended: true })) || 'it ended without a clean finish';
   // the bracket names the OUTCOME when the reason alone hides it: a provider-cut 'done' is cut_short (frontend/app/runoutcome.js)
   const cut = r === 'done' && (x.finishReason === 'length' || x.finishReason === 'content_filter');

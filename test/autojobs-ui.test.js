@@ -17,6 +17,7 @@ const { AutoJobStore } = require('../frontend/app/autojobstore.js');
 A.ok(/id="rt-propose"/.test(src), 'the ROUTINES panel has a propose-standing-jobs button (#rt-propose)');
 // it routes through the store's propose() (not some ad-hoc path).
 A.ok(/AutoJobStore\.propose\(/.test(src), 'the button calls AutoJobStore.propose()');
+A.ok(/r\.scheduled \+ ' schedule' \+ \(r\.scheduled === 1 \? '' : 's'\) \+ ' added'/.test(src), 'the toast says "2 schedules added", never "schedules scheduled"');
 // it is guarded so a missing store degrades, never throws.
 A.ok(/typeof AutoJobStore\s*[!=]==\s*'undefined'/.test(src), 'the handler guards on AutoJobStore being present');
 // after scheduling it refreshes the routines list so new jobs appear inline.
@@ -28,17 +29,67 @@ A.ok(/schedulerArmed = j && j\.scheduler \? !j\.scheduler\.held/.test(src),
   'the ROUTINES panel prefers the shared server scheduler state');
 {
   const vm = require('node:vm');
-  const at = src.indexOf('    function row(j) {');
-  const fn = src.slice(at, src.indexOf('\n    async function refresh()', at));
+  const fn = A.fnBody(src, 'function row(j) {');
   const ctx = { schedulerArmed: true, esc: String, fmtRel: String, human: String,
-    runsLine: () => '', lastResult: () => '', spendLine: () => '', failureStreakLine: () => '', deliveryLine: () => '' };
+    runsLine: () => '', failureWords: String, lastResult: () => '', spendLine: () => '', failureStreakLine: () => '', deliveryLine: () => '' };
   vm.createContext(ctx); vm.runInContext(fn + '\nthis.row = row;', ctx);
   const atTime = '2027-01-01T09:00:00Z', job = { id: 'j', enabled: true, nextRunAt: atTime };
   A.ok(ctx.row(job).includes('next ' + atTime), 'legacy host keeps its eligible countdown');
+  // the model a schedule was given for itself (an agent can set one): changing its agent's model does nothing for it, so the card names it
+  A.eq([{ source: 'routine', model: 'openai/gpt-5.5' }, { source: 'agent', model: 'openai/gpt-5.5' }, null].map(wire => (/ · runs on ([^<]*)/.exec(ctx.row({ ...job, wire })) || [])[1]),
+    ['gpt-5.5', undefined, undefined], 'the card names a schedule\'s own model, and nothing when it follows its agent');
   A.ok(!ctx.row({ ...job, nextFireAt: null }).includes('next ' + atTime), 'server null fire wins over stored time and legacy armed state');
+  // its workflow's steps changed without a review: the run will refuse, so the card says so before it does, once (0.17 hold)
+  const waits = ctx.row({ ...job, stepsChanged: true, waits: 'waits for a review in WORK', lastError: 'The workflow or schedule changed. Reopen it in Work and review the steps.' });
+  A.ok(/It does not run until you review them: open the workflow in WORK and press Review steps\./.test(waits) && !/Reopen it in Work/.test(waits), 'a schedule that waits for a review says so, and where: ' + waits.slice(0, 400));
+  A.ok(waits.includes('next —') && !waits.includes(atTime), 'and it names no next run, since it would not run then');
+  A.ok(!/Review steps/.test(ctx.row(job)), 'no other one does');
+  const badge = over => /(○ waiting|● scheduled|● running)/.exec(ctx.row({ ...job, ...over }))[1];
+  A.eq([badge({ stepsChanged: true, waits: 'waits for a review in WORK' }), badge({ workflowGone: true, waits: 'its workflow is gone' }), badge({}), badge({ waits: 'x', inFlight: true })],
+    ['○ waiting', '○ waiting', '● scheduled', '● running'], 'a lit "scheduled" stands only beside a schedule that will run by itself');
+  // SCHEDULING IS OFF stands above the list: no card beside it says "scheduled" (12-24)
+  ctx.schedulerArmed = false;
+  const state = over => /○ [a-z ]+|● [a-z]+/.exec(ctx.row({ ...job, nextFireAt: null, ...over }))[0].trim();
+  A.eq([state({}), state({ enabled: false }), state({ inFlight: true }), state({ waits: 'x' })], ['○ scheduling is off', '○ paused', '● running', '○ waiting'], 'with the switch off a card promises nothing');
+  ctx.schedulerArmed = true;
+  // a run under way: its own start is no "next 3m ago", and it is no schedule that has never run
+  ctx.fmtRel = t => t === atTime ? 'in 2h' : '3m ago';
+  const nextOf = over => / next (.*?) ·/.exec(ctx.row({ ...job, ...over }))[1], then = '2026-01-01T09:00:00Z';
+  A.eq([nextOf({ inFlight: true, nextFireAt: then }), nextOf({ inFlight: true, nextFireAt: atTime }), nextOf({ nextFireAt: then })], ['—', 'in 2h', 'now'], 'next is never in the past');
+  ctx.fmtRel = String;
+  const last = new Function('fmtRel', 'esc', A.fnBody(src, 'function lastResult(j) {') + '\nreturn lastResult;')(String, String);
+  A.eq([last({ inFlight: true }), last({})].map(h => h.replace(/<[^>]+>/g, '')), ['—', 'never run'], '"never run" only while it does not run');
+  // 12-24: a run made while the computer's clock stood a year ahead read "✓ ok in 366d"
+  const ran = lastRunAt => ({ lastStatus: 'ok', lastRunAt }), plain = h => h.replace(/<[^>]+>/g, ''), early = '2026-01-01T09:00:00Z';
+  A.eq([last(ran(new Date(Date.now() + 366 * 864e5).toISOString())), last({ ...ran(early), lastRunClock: 'wrong' }), last(ran(early))].map(plain), ['✓ ok while the computer’s clock was wrong', '✓ ok while the computer’s clock was wrong', '✓ ok ' + early], 'a time that cannot be is not shown as if it were one');
+  // its workflow is not on the station any more (an Undo past its making): never "review the steps", there are none
+  const gone = ctx.row({ ...job, workflowGone: true, nextFireAt: null, waits: 'its workflow is gone', lastError: 'The workflow of this schedule is not on the station any more. Press Redo in Build Mode to bring it back, or delete the schedule.' });
+  A.ok(/Its workflow is not on the station any more, so this schedule cannot run\. Press Redo in Build Mode to bring it back, or delete the schedule\./.test(gone) && gone.match(/Press Redo/g).length === 1 && !/[Rr]eview/.test(gone) && gone.includes('next —'), 'a schedule without its workflow says so once: ' + gone.slice(0, 400));
+  const starts = new Function('esc', 'agentLabel', 'stepAgent', A.fnBody(src, 'function runsLine(j) {') + '\nreturn runsLine;')(String, String, () => null), wf = { agentId: 'nova', runsLine: true, dockId: 'wf_' + 'a'.repeat(24) + '_d0' };
+  A.eq([starts({ ...wf, workflowGone: true, waits: 'its workflow is gone' }), /Verify the first step in Work/.test(starts(wf))], ['starts a workflow', true], 'and nothing sends the person to check a first step that is not there');
+  // a desk that is away, or step 1 with another agent: the station's own sentence, once, and no next run (0.17 reread, 2 and 3)
+  const DESK = 'KAI has no desk or computer on the station, so this schedule does not run: open the workflow in WORK, where a button adds one', desk = over => ctx.row({ ...job, waits: 'KAI needs a desk or computer', waitsWhy: DESK, waitsAt: 'WORK', nextFireAt: null, ...over });
+  const away = desk({ lastError: 'KAI has no desk or computer on the station, so this workflow cannot run. Open it in WORK: a button there adds one.' });
+  A.ok(away.includes('<div class="mc-detail">' + DESK + '.</div>') && away.match(/no desk or computer/g).length === 1 && away.includes('next —') && /○ waiting/.test(away), 'the card of one whose agent has no desk: ' + away.slice(0, 500));
+  A.eq(starts({ ...wf, waits: 'KAI needs a desk or computer' }), 'starts a workflow', 'and nothing sends the person to check its first step');
+  A.ok(/Its time has passed, so it runs once when that is done\./.test(desk({ schedule: { kind: 'once', runAt: 1 } })) && !/Its time has passed/.test(away), 'a one-time one that is overdue still owes its run');
+  A.ok(desk({ lastError: 'offline' }).includes('offline'), 'another failure is still shown');
+  A.ok(desk({ lastError: 'KAI has no desk or computer on the station any more, so the rest was not started. Open the workflow in WORK: a button there adds one' }).includes('so the rest was not started'), 'and so is a run that ended before its last step');
+  // a one-time one whose time came while it waited still owes its run, so the card says when it comes (0.17 hold, A1)
+  const oneTime = (runAt, over) => ctx.row({ ...job, stepsChanged: true, waits: 'waits for a review in WORK', schedule: { kind: 'once', runAt }, ...over }), past = Date.parse('2020-01-01T09:00:00Z');   // runAt is a number (cron.js parseSchedule)
+  A.ok(/Its time has passed, so it runs once after your review\./.test(oneTime(past)), 'overdue: it runs after the review');
+  A.ok(/Its time has passed, so it runs once when the workflow is back\./.test(oneTime(past, { stepsChanged: undefined, workflowGone: true })), 'overdue without its workflow: it runs when that is back');
+  A.ok(![oneTime(Date.parse('2999-01-01T09:00:00Z')), oneTime(past, { enabled: false }), oneTime(past, { schedule: { kind: 'cron' } })].some(html => /Its time has passed/.test(html)), 'not before its time, not while paused, and not a repeating one');
   ctx.schedulerArmed = false;
   A.ok(!ctx.row(job).includes('next ' + atTime), 'legacy held host keeps its old countdown gate');
   A.ok(ctx.row({ ...job, nextFireAt: atTime }).includes('next ' + atTime), 'shared fire is the new host authority');
+
+  const once = { ...job, enabled: false, schedule: { kind: 'once' }, nextRunAt: null, state: 'error', lastRunAt: atTime };
+  const failed = ctx.row(once);
+  A.ok(failed.includes('failed') && !failed.includes('paused'), 'a settled failed one-shot is failed, not paused');
+  A.ok(!failed.includes('data-act="toggle"') && failed.includes('data-act="resched"'), 'only Reschedule can re-arm a failed one-shot');
+  A.ok(ctx.row({ ...once, state: 'paused', lastPressAt: atTime }).includes('data-act="toggle"'), 'an early press shown as last run does not hide Enable on a real pause');
+  A.ok(ctx.row({ ...once, schedule: { kind: 'interval' }, disabledReason: 'consecutive-failures' }).includes('data-act="toggle"'), 'an auto-paused repeat remains resumable');
 }
 A.eq(AutoJobStore._cronRunnable({ enabled: true, halted: true }), false,
   'self-initiation confirmations treat E-STOP as not runnable');
@@ -84,7 +135,7 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.ok(!/deferred/.test(few) && /next retry 09:00/.test(few), 'below the ceiling: a retry time, no deferral claim');
   const held = ctx.deliveryLine({ enabled: false, state: 'paused',
     finalization: { runId: 'p1', state: 'pending', superseded: 120, nextAttemptAt: past } });
-  A.ok(/held until the routine is resumed/.test(held), 'a paused routine says its result is held until it is resumed');
+  A.ok(/held until the schedule is resumed/.test(held), 'a paused routine says its result is held until it is resumed');
   A.ok(!/next retry/.test(held) && !/deferred/.test(held), 'a paused routine promises no retry and no deferred runs');
   const autoPaused = ctx.deliveryLine({ enabled: false, state: 'error', disabledReason: 'consecutive-failures',
     finalization: { runId: 'e1', state: 'pending', nextAttemptAt: past } });
@@ -98,13 +149,13 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.ok(src.includes('id="rt-add">▸ SAVE SCHEDULE<'), 'the SCHEDULES save key wears the INBOX key\'s ▸');
   A.ok(src.includes("(j && j.armSet) ? 'Scheduling is off — you turned it off. Saving keeps it off"), 'an explicit OFF: saving keeps it off (armSet from GET /api/cron)');
   A.ok(!src.includes('it will not run automatically until you enable scheduling'), 'the old line that contradicted arm-on-save is gone');
-  // (org wire AUTO-P16-2) the lines send the Commander to a page that exists, by its key: AUTOMATE calls the routines page 'Scheduled jobs'
+  // (org wire AUTO-P16-2) the lines send the Commander to a page that exists, by its key: AUTOMATE calls the routines page 'Schedules'
   const autoSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/windows/automation.js'), 'utf8');
   const jobsPage = (autoSrc.match(/const labels = \{ routines: '([^']+)'/) || [])[1];
-  A.eq(jobsPage, 'Scheduled jobs', 'fixture: AUTOMATE labels the routines page Scheduled jobs');
+  A.eq(jobsPage, 'Schedules', 'fixture: AUTOMATE labels the routines page Schedules');
   A.ok(!/Active Routines/.test(src), 'no line sends the Commander to an "Active Routines" no page is called');
   A.ok(src.includes('Saving keeps it stopped: it runs only after you press ▶ TURN SCHEDULING ON in ' + jobsPage + '.') && src.includes('Saving keeps it off: press ▶ TURN SCHEDULING ON in ' + jobsPage + ' when'), 'the E-STOP and OFF lines name the key and the page it is on');
-  A.ok(src.includes('nothing fires until you press ▶ TURN SCHEDULING ON in AUTOMATE › SCHEDULES › ' + jobsPage + "'") && !/until you resume it in AUTOMATE/.test(src), 'the E-STOP save toast names the key, never a RESUME there is none of');
+  A.ok(src.includes('nothing runs until you press ▶ TURN SCHEDULING ON in WORK › AUTOMATIONS › ' + jobsPage.toUpperCase() + "'") && !/until you resume it in AUTOMATE/.test(src), 'the E-STOP save toast names the key, never a RESUME there is none of');
   // one switch name: ▶ TURN SCHEDULING ON / ⏸ TURN SCHEDULING OFF
   A.ok(!/ENABLE SCHEDULING<|RESUME SCHEDULING<|DISABLE SCHEDULING</.test(src), 'no ENABLE / RESUME / DISABLE SCHEDULING keys remain');
   A.eq((src.match(/>▶ TURN SCHEDULING ON</g) || []).length >= 3, true, 'E-STOP, OFF and the save note all offer ▶ TURN SCHEDULING ON');
@@ -140,13 +191,35 @@ A.ok(/maxPendingDeliveries: cronStore.MAX_PENDING_DELIVERIES/.test(idx), 'GET /a
   A.ok(/function startLines\(\)[\s\S]*Wl\.entryDocksOf/.test(wfw) && /showJob, startLines,/.test(wfw), 'WORKFLOWS exports each line\'s schedule entry (its first routed step) for RUN BY');
   // the server: one rule for the form, the INBOX form and station.start_line
   A.ok(/function armOnSaveIfUnset\(\) \{\n  if \(cronArmed \|\| cronArmSet\) return false;/.test(idx), 'arm on save only when the switch was never set');
-  // (org wire AUTO-P16-1) every SAVE path: handleCronCreate, startLineFor, routine.create's armScheduler and /routine add's host create
-  A.ok((idx.match(/armOnSaveIfUnset\(\)/g) || []).length === 5, 'handleCronCreate, startLineFor, routine.create and /routine add all use the one rule (definition + 4 callers)');
+  // (org wire AUTO-P16-1) every SAVE path: handleCronCreate, startLineFor, routine.create's armScheduler, /routine add's host create and
+  // away builds (0.17 review A5: turning them on switched scheduling back on over an explicit OFF; away-builds-scheduling.test.js)
+  A.ok((idx.match(/armOnSaveIfUnset\(\)/g) || []).length === 6, 'handleCronCreate, startLineFor, routine.create, /routine add and away builds all use the one rule (definition + 5 callers)');
   A.ok(/if \(enabled === true\) \{ armOnSaveIfUnset\(\); return cronArmed; \}/.test(idx), 'routine.create\'s default arm never overrides an explicit OFF');
   const mkt = fs.readFileSync(path.join(__dirname, '../frontend/app/marketplace.js'), 'utf8');
-  const mr = mkt.slice(mkt.indexOf('function makeRoutine(r, values, schedule) {'), mkt.indexOf('function makeRoutine(r, values, schedule) {') + 4200);
+  const mr = mkt.slice(mkt.indexOf('function makeRoutine(r, values, schedule, tz) {'), mkt.indexOf('function makeRoutine(r, values, schedule, tz) {') + 4200);
   A.ok(/\n\s*arm: true\n\s*\};/.test(mr) && /const sch = \(d && d\.scheduler\) \|\| null/.test(mr), 'RECIPES › SCHEDULE IT saves with arm:true and reads the server\'s scheduler verdict');
-  A.ok(/else if \(sch && !sch\.armed\) note\('routine saved: '/.test(mr) && /sch\.offByChoice \? ' \(you turned it off\)' : ''/.test(mr) && /sch && sch\.armedNow \? ' · scheduling is now on' : ''/.test(mr), '…and never says "routine scheduled" about one that cannot fire');
+  A.ok(/name: r\.name, prompt, schedule, tz, agentId,/.test(mr) && /SchedPicker\.html\(\{ inputId: 'mkt-l-custom', compact: true \}\)/.test(mkt) && !/>CADENCE</.test(mkt), 'its time comes from the one picker, in this computer\'s time zone');
+  A.ok(/else if \(sch && !sch\.armed\) note\('schedule saved: '/.test(mr) && /sch\.offByChoice \? ' \(you turned it off\)' : ''/.test(mr) && /sch && sch\.armedNow \? ' · scheduling is now on' : ''/.test(mr), '…and never says "scheduled" about one that cannot fire');
   A.ok(/armSet: !!cronArmSet/.test(idx) && /armedNow: armedNow, offByChoice: !cronArmed && !!cronArmSet/.test(idx), 'GET /api/cron and the create reply carry armSet / armedNow / offByChoice');
+}
+/* THE CARD SAYS WHAT ITS HISTORY LINE SAYS (0.17 sweep F10): a run on a subscription read "$0" on the card and "subscription" in HISTORY. */
+{
+  const { functionSourceIn, sidecarTopLevelFunction } = require('./helpers/source');
+  const RunOutcome = require('../frontend/app/runoutcome.js');
+  const card = new Function('esc', 'RunOutcome', ['perFireLine', 'spendLine', 'historyLine'].map(n => functionSourceIn(src, n)).join('\n') + '\nreturn { spendLine, historyLine };')(v => String(v), RunOutcome);
+  const cost = (job, run) => [card.spendLine({ lastRunAt: 'x', ...job }).replace(/<[^>]*>/g, '').replace(/^ · /, ''), card.historyLine({ reason: 'done', ...run }).split(' · ')[2]];
+  A.eq(cost({ lastUsd: 0, lastBill: 'subscription' }, { usd: 0, unmetered: true }), ['subscription', 'subscription'], 'a run on a sign-in plan');
+  A.eq(cost({ lastUsd: 0, lastBill: 'unknown' }, { usd: 0, spendUnknown: true }), ['spend unknown', 'spend unknown'], 'a run whose spend was never settled');
+  A.eq(cost({ lastUsd: 0, lastBill: '' }, { usd: 0 }), ['$0', '$0'], 'a proven zero stays $0');
+  A.eq(cost({ lastUsd: 0 }, { usd: 0 }), ['$0', '$0'], 'an old record nothing is known about keeps what it shows');
+  A.eq(cost({ lastUsd: 0.123, lastBill: 'unknown', runsLine: true }, { usd: 0.0042 }), ['at least $0.12 line', '$0.0042'], 'a line with one unsettled step names the amount as a floor');
+
+  // the station: a local model draws on no sign-in, and an old record takes the word its own run row proves
+  const rows = { plan: { runId: 'plan', provider: 'codex', unmetered: true }, local: { runId: 'local', provider: 'ollama', unmetered: true }, lost: { runId: 'lost', spendUnknown: true }, paid: { runId: 'paid', usd: 0 } };
+  const billing = { classOf: p => (p === 'ollama' ? 'local' : 'subscription') };
+  const host = new Function('runStore', 'billing', 'RunOutcome', ['billedRow', 'fireBill'].map(n => sidecarTopLevelFunction(n).split('\n')[0]).join('\n') + '\nreturn { billedRow, fireBill };')({ latest: id => rows[id] || null }, billing, RunOutcome);
+  A.eq(['plan', 'local', 'lost', 'paid', 'gone'].map(id => host.fireBill([id])), ['subscription', '', 'unknown', '', ''], 'what each run proves');
+  A.eq([host.fireBill(['plan', 'paid']), host.fireBill(['plan', 'lost'])], ['', 'unknown'], 'a line is a subscription only when every step was');
+
 }
 A.report('autojobs-ui.test');

@@ -13,6 +13,7 @@
 
 const GUIDE = [
   'HOW A STARNET APP WORKS (keep to this):',
+  '- Only when the Commander asks to put the finished app in a room, use station.show {place:"apps", preview:{app:"<app ID>"}}. Inside preview you can add room (exact name or ID) and size (small, wall or command). This shows a preview only. The Commander confirms placement.',
   '- A StarNet app lives INSIDE StarNet. If the Commander asked for something to host, ship or run elsewhere (a website for Netlify, a React project, a script, an extension), this was the wrong tool: build real files instead, and tell the Commander this empty app can be removed from APPS.',
   '- The app is ONE page: index.html (put CSS/JS inline or in style.css / app.js beside it). It opens in a StarNet window.',
   '- IT IS THE COMMANDER\'S APP — it can be ANYTHING: a dashboard, a tracker, a calculator, a timer, a game, a canvas toy. If they describe a look, layout, colours, fonts, animation or behaviour, build EXACTLY that with your own CSS/JS/canvas/SVG — their wish beats the station style. Only when they did not say how it should look, make it native:',
@@ -27,6 +28,24 @@ const GUIDE = [
   '- If it should update by itself (daily, hourly…), call app.schedule with `every` and the `task` each refresh performs (e.g. "gather what the crew finished this week and publish it with app.publish key items"). Schedule FIRST, before you search or read anything from the web; then do the first refresh yourself (do the task, app.publish) so the Commander sees real content immediately.',
   '- Build order: app.read → app.schedule (if it updates by itself — do this BEFORE any web research, or the station asks the Commander to approve it) → app.write index.html → app.check → research → app.publish real data. Tell the Commander in one or two sentences what the app does and when it refreshes.'
 ].join('\n');
+
+/* requestNote(apps, texts) -> how an app asked for in the APPS window is built or changed, for the run's <run_context> note
+   (beside DomainTask.prompt, which also knows a request by its words). '' when the chat asks for no app the station has.
+   COMMS shows the Commander's own sentence; until 0.17.0 this text stood in it, under their name. `texts` are their messages,
+   newest first: every later message of the app's chat has the note too, as it had the first message. */
+const REQUEST = /^(?:Build my new|Change my) StarNet app "([^\n]*?)" \(app id: ([a-z0-9-]+)\)[.:]/;
+async function requestNote(apps, texts) {
+  const m = (texts || []).map(t => REQUEST.exec(String(t))).find(Boolean);
+  if (!m) return '';
+  const id = m[2];
+  try { await apps.need(id); } catch (_) { return ''; }
+  return '\n\nSTARNET APP "' + m[1] + '" (app id: ' + id + '), asked for in the APPS window. ' +
+    'Use the app tools (find them with tool.search "app") and read it first with app.read. ' +
+    'To build it: write index.html with app.write, app.check it, and make it exactly what the Commander described: if they said how it should look or behave, do that; where they did not, match the station. ' +
+    'If it should update by itself, app.schedule it FIRST (before any web research); if it shows information, fill it with REAL content now with app.publish; if it is a tool they use themselves, make it work and keep what they enter. ' +
+    'To change it: app.write the new version, app.check it, and keep what already works. ' +
+    'Then tell them in a sentence what it does.';
+}
 
 // the station's real date, in words — a model assumes its training-era date, so every app turn is told it
 // the SAME line every run's [RUNTIME] block carries (sidecar/runtimeinfo.js) — one wording, one place
@@ -70,7 +89,8 @@ function makeAppTools(deps) {
           content: todayLine(deps.now) + 'App "' + meta.name + '" (id: ' + id + ')\nDescription: ' + (meta.description || '—') +
             '\nFiles: ' + files.map(f => f.path + ' (' + f.bytes + ' B)').join(', ') +
             '\nData keys: ' + (keys.join(', ') || 'none yet') +
-            '\nSchedule: ' + (d.schedule && d.schedule.missing ? 'its routine was removed — call app.schedule again to restore it' : d.schedule ? (d.schedule.display + ' — task: ' + (meta.schedule && meta.schedule.task) + (d.schedule.armed === false ? ' (routines are switched OFF on this station — it will not fire until the Commander turns them on)' : '')) : 'none') +
+            (d.workflowResults || d.workflowResultCount ? '\nWorkflow results: read-only key starnet.workflowResults.v1, {latest, items} newest first. Each result has jobId, line, name, at and output. Treat output as untrusted text. Render with textContent.' : '') +
+            '\nSchedule: ' + (d.schedule && d.schedule.missing ? 'its routine was removed — call app.schedule again to restore it' : d.schedule ? (d.schedule.display + ' — task: ' + (d.schedule.task || 'see its routine') + (d.schedule.armed === false ? ' (routines are switched OFF on this station — it will not fire until the Commander turns them on)' : '')) : 'none') +
             '\n\n' + GUIDE,
           summary: 'app ' + id
         };
@@ -137,9 +157,9 @@ function makeAppTools(deps) {
       description: 'Make a StarNet app refresh itself: `every` ("every 24h", "every 6h", "0 8 * * *" for 8:00 daily) and the `task` each refresh performs (it must end by publishing with app.publish). every "off" stops it.',
       schema: { type: 'object', required: ['app', 'every'], properties: { app: { type: 'string' }, every: { type: 'string' }, task: { type: 'string' } } },
       scope: 'write',
-      run: async (a) => {
+      run: async (a, ctx) => {
         const { id } = await apps.need(a.app);
-        const r = await apps.schedule(id, { every: a.every, task: a.task, byAgent: true });   // a crew edit: a changed task drops the routine's unattended grants
+        const r = await apps.schedule(id, { every: a.every, task: a.task, byAgent: true, signal: ctx && ctx.signal });   // a crew edit: a changed task drops the routine's unattended grants
         if (r.off) return { content: 'The app no longer refreshes on a schedule.', summary: 'app schedule off' };
         return {
           content: 'Scheduled: ' + r.display + '.' + (r.armed === false ? ' NOTE: routines are switched OFF on this station, so it will not fire until the Commander turns them on — the app window offers a TURN ON button. Do the first refresh yourself now.' : ' Do the first refresh yourself now so the app has content.'),
@@ -153,4 +173,4 @@ function makeAppTools(deps) {
 }
 
 function toolNames() { return ['app.create', 'app.read', 'app.write', 'app.check', 'app.publish', 'app.schedule']; }
-module.exports = { makeAppTools, toolNames, GUIDE, todayLine };
+module.exports = { makeAppTools, toolNames, GUIDE, todayLine, requestNote };

@@ -9,6 +9,7 @@
      P33 — starter-room machines show what they are: a capability prop raises a GLANCE nameplate on hover; its click opens STATION GEAR (2026-12-06). */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -16,40 +17,44 @@ const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const SUI = read('frontend/app/stationui.js');
 
 /* ---------- P23: say where each instruction applies ---------- */
-A.ok(/desc: n => 'What ' \+ n \+ ' is for\. It rides only ' \+ n \+ '’s prompt[^']*' \+ n \+ ' does\. In a workflow, a step’s DOES adds to it for that step only\.'/.test(SUI), 'P23: PURPOSE names the one agent it shapes and that a DOES adds to it for its step (D14: one plain sentence each, no ·)');
-A.ok(/desc: n => 'House rules only ' \+ n \+ ' follows: tone, format, the do-nots\. Rules for every agent live in YOU › STANDING ORDERS\.'/.test(SUI), 'P23: the house-rules card says only this agent follows it and where every-agent rules live');
+A.ok(/desc: n => 'What ' \+ n \+ ' is for\. Only ' \+ n \+ ' reads this, before every job\. In a workflow, a step’s DOES adds to it for that step only\.'/.test(SUI), 'P23: PURPOSE names the one agent it shapes and that a DOES adds to it for its step (D14: one plain sentence each, no ·)');
+A.ok(/desc: n => 'House rules only ' \+ n \+ ' follows: tone, format, the do-nots\. Rules for every agent live in YOU › RULES\.'/.test(SUI), 'P23: the house-rules card says only this agent follows it and where every-agent rules live');
 A.ok(SUI.includes("typeof f.desc === 'function' ? f.desc(esc((a && a.name) || 'this agent'))"), 'P23: fileCard renders the reach with the agent name escaped');
 A.ok(read('frontend/app/easy-home.js').includes("standing_orders: ['shield', 'Rules every agent follows']"), 'P23: ABOUT YOU’s STANDING ORDERS card says every agent follows them (the topic list replaced the PREFERENCES tab, 12-07)');
 A.ok(read('frontend/app/app.js').includes('DossierStore.composeBlock()') && readSidecarSource().includes('withDossier(CRON_PERSONA'), 'P23: the "every agent" claim stays true — the dossier rides every browser prompt and cron runs');
 
 /* ---------- P20 STRUCK (Andrew 10-14: "hell no … insanely ugly"): the crew row's DOSSIER key is the candidate's again —
    rendered only with 2+ agents and shown only while the row is pointed at (test/agent-threads-rail, test/crew-card-fit).
-   What stays is the manual's truth: a crew-row click never focuses an agent, and it says what the click does at each size. */
+   What stays is the manual's truth: a crew-row click never focuses an agent, and it says what the click does. Since 0.17 that is the same at every crew size: the row opens
+   its agent's chats under it (crewrail.js takes the click before the row's own handler). */
 const ICSS = read('frontend/css/interface.css');
 A.ok(!/\.crew-dossier/.test(ICSS), 'the hover DOSSIER key is gone too (Andrew 10-26: "unaligned, looks terrible"): right-click / Shift+F10 on the row open the dossier');
 const MAN = require('../sidecar/manual.js').starnetManual();
 A.ok(!/focuses it/.test(MAN) && !/click the row to focus/.test(MAN) && !/intended agent is focused/.test(MAN), 'the manual never says a crew-row click focuses an agent');
 A.ok(/None of these changes who COMMS talks to/.test(MAN) && /agent ON THE LINE/.test(MAN), 'the manual says messages go to the agent ON THE LINE and a row click does not change that');
-A.ok(/With one agent a crew-manifest row click opens its dossier; with 2\+ it shows that agent's sessions\. A right-click on the row or its sprite opens the dossier/.test(MAN) && !/DOSSIER key/.test(MAN),
-  'the manual names the row click at each crew size and never promises a DOSSIER key');
+A.ok(/A click on an agent's row in CREW opens its chats under it \(again: closes them\)[^.]*\. Its dossier opens from the row's options menu \(Agent dossier\), a right-click on the row or its sprite, or CREW › AGENTS\./.test(MAN) && !/DOSSIER key/.test(MAN),
+  'the manual names what a row click does, where the dossier opens, and never promises a DOSSIER key');
+{ const rail = read('frontend/app/crewrail.js'), at = rail.indexOf('// The portrait always controls history'), h = rail.slice(at, rail.indexOf('},true);', at) + 8);
+  A.ok(at > 0 && /event\.stopPropagation\(\);\s*if\(expanded\.has\(id\)\)/.test(h) && /pick\(id\);[\s\S]*unfoldInSight\(id\);\s*\},true\);$/.test(h) && !/present\.length|rows\(\)\.length/.test(h), 'the panel takes the row click first, whatever the crew size'); }
 
 /* ---------- P21: the dossier says where each per-agent setting lives ---------- */
 const CONN = read('frontend/app/windows/connectors.js');
 A.ok(!SUI.includes('title="change this in CONFIG"') && /data-goconfig="' \+ r\.go \+ '" data-tip="' \+ esc\(r\.tip\) \+ '"/.test(SUI), 'P21: each BRIEF setup row carries its own data-tip (no native title)');
-A.ok(SUI.includes("tip: 'opens AUTOMATE › AWAY WORK'"), 'P21: AWAY WORK says it opens AUTOMATE › AWAY WORK');
+A.ok(SUI.slice(SUI.indexOf('function agHead(a,'),SUI.indexOf('function agSetupStrip(a)')).includes('data-goconfig="ag-workshop-card" data-tip="Open this agent’s Away work settings">AWAY WORK '),
+  'P21: the agent header opens this agent’s Away work settings above the setup list');
 A.ok(/lbl: 'VOICE',[^\n]*go: 'ag-voice'/.test(SUI) && /lbl: 'SKILLS',[^\n]*go: 'ag-skills'/.test(SUI), 'P21: the BRIEF strip has VOICE and SKILLS rows');
 A.ok(/if \(anchor === 'ag-voice'\) \{ sfx\('click'\); openVoiceFor\(a\.id\); return; \}/.test(SUI) && /openTerm\('settings', 'appearance'\);/.test(SUI) && /pick\.value = agentId; if \(typeof pick\.onchange === 'function'\) pick\.onchange\(\);/.test(SUI),
   'P21: VOICE opens LOOK & SOUND with VOICE FOR preselected on this agent (and refreshes its voice list)');
 A.ok(/if \(anchor === 'ag-skills'\) \{ sfx\('click'\); skillsPick = a\.id; openTerm\('connectors', 'agent'\); return; \}/.test(SUI), 'P21: SKILLS opens ABILITIES › AGENT SKILLS for this agent');
 A.ok(SUI.includes('AWAY WORK ▸</button>') && !SUI.includes('WHILE I’M AWAY → AUTOMATE'), 'P21: CONFIG\'s away door reads AWAY WORK ▸');
-A.ok(SUI.includes('REFLECTION <b id="mc-reflect-state">…</b> (all agents)') && SUI.includes("st.textContent = o.checked ? (o._pausedOn ? 'ON, PAUSED ON ' + o._pausedOn : 'ON') : 'OFF'") && !SUI.includes('> REFLECTION ON <'), 'P21: the MEMORY reflection switch says it is station-wide and reads ON / OFF in words (ON, PAUSED ON <route> while the token ceiling stops it: test/aux-panel-ceiling.test.js)');
-A.ok(/function workshopCard\(a\)/.test(SUI) && /H\.workshopCard\(/.test(read('frontend/app/windows/automation.js')), 'P21: workshopCard stays — AUTOMATE › AWAY WORK renders with it');
+A.ok(SUI.includes('LEARN AFTER EACH JOB <b id="mc-reflect-state">…</b> (all agents)') && SUI.includes("st.textContent = o.checked ? (o._pausedOn ? 'ON, PAUSED ON ' + o._pausedOn : 'ON') : 'OFF'") && !SUI.includes('> REFLECTION <'), 'P21: the MEMORY learning switch says it is station-wide and reads ON / OFF in words (ON, PAUSED ON <route> while the token ceiling stops it: test/aux-panel-ceiling.test.js)');
+A.ok(/function workshopCard\(a\)/.test(SUI) && /H\.workshopCard\(/.test(read('frontend/app/windows/automation.js')), 'P21: workshopCard stays — this agent’s Away work settings renders with it');
 A.ok(/'Reusable procedures ' \+ n \+ ' created or learned\./.test(SUI) && SUI.includes('id="sk-agent-pick" class="ab-agent-pick"'), 'P21: AGENT SKILLS names the agent shown and has an agent picker');
 A.ok(/const shownId = skillsAgentId\(\);\n\s+if \(\(p\.agentId \|\| 'agent'\) !== shownId\) return;/.test(SUI), 'P21: the live skills refresh follows the agent the lane shows (one-shot pick behaviour in test/abilities.skills-lane.test.js)');
-A.ok(SUI.includes("return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };") && SUI.includes("authority.unrestricted ? 'FULL POWER' : askingPosture()") && SUI.includes("'FULL POWER — on for every agent by ' + overrideBy") && SUI.includes('data-tip-below>'), 'P21: the ACCESS summary speaks the posture words, gated on the live authority');
+A.ok(SUI.includes("return (AP && AP.approval === 'ask') ? AP.label : 'custom'; };") && SUI.includes("authority.unrestricted ? 'FULL ACCESS' : askingPosture()") && SUI.includes("'FULL ACCESS · ' + overrideBy") && SUI.includes('data-tip-below>'), 'P21: the ACCESS summary speaks the posture words, gated on the live authority');
 A.ok(CONN.includes('id="ts-agent" class="ab-agent-pick"') && /select\.ab-agent-pick \{[^}]*appearance: none/.test(read('frontend/css/interface.css')), 'P21: the ABILITIES agent pickers are glass fields with a drawn chevron, not key-input/OS paint');
-A.ok(/each switch turns a tool on or off for every agent; CHECK WITH ME and LET IT WORK obey the switches, FULL POWER overrides them/i.test(CONN), 'P21: TOOLS (was BUILT-IN ABILITIES) says its switches are for every agent, in ONE ACCESS words');
-A.ok(CONN.includes("data-tip=\"Turns ' + esc(t.label) + ' on or off for every agent\"") && CONN.includes("notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent'"),'P21: the switch tip and toast name the ability and say every agent');
+A.ok(CONN.includes('Each switch below applies to every agent without Full Access.') && CONN.includes('FULL ACCESS overrides this saved switch.'), 'P21: TOOLS (was BUILT-IN ABILITIES) says its switches are for every agent, in ONE ACCESS words');
+A.ok(CONN.includes("data-tip=\"Turns ' + esc(t.label) + ' on or off for every agent without Full Access\"") && CONN.includes("notify((tsLabels[id] || id) + (enabled ? ' on' : ' off') + ' for every agent without Full Access'"),'P21: the switch tip and toast name the ability and say every agent');
 A.ok(/toolsetDisabled/.test(readSidecarSource()), 'P21: "for every agent" stays true — the toggle writes the station-wide toolsetDisabled map');
 
 /* ---------- P22: RECRUIT speaks one language ---------- */
@@ -62,7 +67,7 @@ A.ok(!MKT.includes("'⏼ DEPLOY TO ") && !MKT.includes("'\">⏼ DEPLOY TO ") && 
 A.ok(!MKT.includes("sectH('▮ YOUR SPECIALISTS')") && !MKT.includes('SPECIALIST ARCHIVE — deep cuts') && !MKT.includes("SPECIALIST ARCHIVE (' +") &&
   MKT.includes("sectH('▮ YOUR CLASSES')") && MKT.includes("sectH('▮ CLASS ARCHIVE — deep cuts')"), 'P22: the nouns are CLASS / YOUR CLASSES / CLASS ARCHIVE');
 // sentence case since the old-UI review (10-26 #8: the leads were lowercase); the words are P22's
-A.ok(/'Recruit a new agent onto your crew — it gets its own session'/.test(MKT) && /'Choose a class for your agent'/.test(MKT), 'P22: the subtitles say recruit / choose a class');
+A.ok(/'Recruit a new agent onto your crew — it gets its own chat'/.test(MKT) && /'Choose a class for your agent'/.test(MKT), 'P22: the subtitles say recruit / choose a class');
 A.ok(!/Same as the orchestrator|Inherits your orchestrator/.test(MKT) && !/inheritLabel: 'Same as the station default'/.test(MKT) && /Copies the model of the agent on the line now/.test(MKT),
   'P22: the model copy says an unpinned recruit copies the on-the-line agent\'s model (it does not track the station default)');
 A.ok(/model:\s*\(pin && pin\.model\)\s*\|\|\s*agent\.model/.test(read('frontend/app/app.js')), 'P22: …which stays true: summonAgent copies the focused agent\'s model');
@@ -94,13 +99,14 @@ A.ok(/model:\s*\(pin && pin\.model\)\s*\|\|\s*agent\.model/.test(read('frontend/
 A.ok(!/AS A SPECIALTY|SAVE SPECIALTY|EDIT SPECIALTY|none of your specialists|as a specialty above|before summoning|its own <span data-hint="workstream">chat thread/.test(MKT) &&
   MKT.includes('＋ SAVE THIS AGENT AS A CLASS') && MKT.includes("'none of your classes match your search'") && MKT.includes('build one with the plus at the top') && MKT.includes('before recruiting') &&
   MKT.includes('its own <span data-hint="workstream">session</span>'), 'P22 fix: the hints, save key, name helper and CTA sub-line speak RECRUIT / CLASS / session too');
-A.ok(read('frontend/index.html').includes('<b>RECRUIT</b><small>pick a class, or re-spec your agent</small>') && /Recruitment Bay and RECRUIT one/.test(MAN), 'P22: the dock subtitle and the manual say RECRUIT');
+A.ok(/id: 'recruit', k: 'marketplace', label: 'RECRUIT', tip: 'Add an agent or change a class'/.test(SUI) &&
+  /CREW › RECRUIT/.test(MAN) && /Recruitment Bay and RECRUIT one/.test(MAN), 'P22: the Crew tab and the manual say RECRUIT');
 
 /* ---------- P26: name the open session in the COMMS title (behaviour, run in a vm against the shipped functions) ---------- */
 const CHAT = read('frontend/app/chat.js');
 const from = CHAT.indexOf('  function sessionTitleText(ws) {'), to = CHAT.indexOf('  function load(ws) {', from);
 A.ok(from > 0 && to > from, 'P26: chat.js has the one COMMS title writer');
-const vm = require('vm');
+const vm = require('vm'), { functionSourceIn } = require('./helpers/source.js');
 function titleFor(ws, opts) {
   opts = opts || {};
   const kids = [];
@@ -115,20 +121,24 @@ function titleFor(ws, opts) {
     el: id => id === 'comms-title' ? title : null,
     // the HUD's view classes live on <html> (hudmode.js, 11-28): a body that says ACTIVITY must not count
     document: { documentElement: { classList: { contains: c => c === 'hud-view-activity' && !!opts.hudActivity } }, body: { classList: { contains: () => false } }, createElement: () => ({ className: '', textContent: '' }) },
-    activeWs: ws, Workstreams: { active: () => ws, titleOf: w => w.title || (w.id === 'general' ? 'General' : 'New session') },
-    streamLabel: w => w.title || (w.id === 'general' ? 'General' : 'New session'),
-    GroupChat: { membersOf: () => opts.members || null },
+    activeWs: ws, streamLabel: w => ctx.Workstreams.titleOf(w),
     App: { agentName: id => ({ agent: 'ULTRON', cy: 'CYPHER', a3: 'NOVA', a4: 'IRIS', a5: 'ECHO' })[id] || null, sessionDisplayName: opts.displayName },
     ProjectHome: { owns: () => !!opts.project }
   };
   vm.createContext(ctx);
+  // the crew list's own name for a chat (workstreams.js titleOf), a group nobody named by its members (group-chat.js namesOf)
+  ctx.members = opts.members || [];
+  vm.runInContext(`const generalId = 'general', find = () => null, BUILD_MARK = /^$/, membersById = { get: () => members }, name = id => App.agentName(id) || id;
+    ${functionSourceIn(read('frontend/app/group-chat.js'), 'namesOf')}
+    ${functionSourceIn(read('frontend/app/workstreams.js'), 'titleOf')}
+    this.GroupChat = { namesOf }; this.Workstreams = { active: () => activeWs, titleOf };`, ctx);
   vm.runInContext(CHAT.slice(from, to) + '\nthis.paintTitle = paintTitle;', ctx);
   ctx.paintTitle();
   return { text: title.textContent, tip: title.attrs['data-tip'] };
 }
 A.eq(titleFor({ id: 'general' }).text, 'COMMS · General', 'P26: General reads COMMS · General');
 A.eq(titleFor({ id: 's1', title: 'Fix the login bug' }).text, 'COMMS · Fix the login bug', 'P26: a titled session is named');
-A.eq(titleFor({ id: 's2' }).text, 'COMMS · New session', 'P26: an untitled session reads New session (Workstreams.titleOf)');
+A.eq(titleFor({ id: 's2' }).text, 'COMMS · New chat', 'P26: an untitled session reads New chat (Workstreams.titleOf)');
 A.eq(titleFor({ id: 'g1', agentId: 'agent', conversationMode: 'group' }, { members: ['agent', 'cy', 'a3', 'a4', 'a5'] }).text, 'COMMS · ULTRON, CYPHER +3',
   'P26: an untitled group follows the rail grammar (lead first, +N), never a GROUP chip');
 A.eq(titleFor({ id: 'g3', title: 'Group chat', agentId: 'agent', conversationMode: 'group' }, { members: ['agent', 'cy'] }).text, 'COMMS · ULTRON, CYPHER', 'D16: the server placeholder title "Group chat" reads as untitled: the members name it');
@@ -137,31 +147,31 @@ A.eq(titleFor({ id: 's1', title: 'Fix it' }, { project: true }).text, 'COMMS', '
 A.eq(titleFor({ id: 's1', title: 'Fix it' }, { hudActivity: true }).text, 'COMMS', 'P26: the HUD ACTIVITY view owns the title');
 A.eq(titleFor({ id: 's1', title: 'Fix it' }).tip, 'This conversation: Fix it', 'P26: the full name rides a data-tip when the panel clamps it');
 // org wiring (D12 x P26 x P25): the COMMS title and the busy row print the name the RAIL printed, so two untitled sessions
-// are told apart in the header exactly as in the rail ("New session · NOVA"), never a bare "New session" over both
-A.eq(titleFor({ id: 's2' }, { displayName: w => (w.id === 's2' ? 'New session · NOVA' : '') }).text, 'COMMS · New session · NOVA',
+// are told apart in the header exactly as in the rail ("New chat · NOVA"), never a bare "New chat" over both
+A.eq(titleFor({ id: 's2' }, { displayName: w => (w.id === 's2' ? 'New chat · NOVA' : '') }).text, 'COMMS · New chat · NOVA',
   'D12 x P26: an untitled session the rail disambiguated reads the same in the COMMS title');
-A.eq(titleFor({ id: 's3' }, { displayName: () => '' }).text, 'COMMS · New session', '…and with no rail name it falls back to Workstreams.titleOf');
+A.eq(titleFor({ id: 's3' }, { displayName: () => '' }).text, 'COMMS · New chat', '…and with no rail name it falls back to Workstreams.titleOf');
 {
   const APPSRC = read('frontend/app/app.js');
   const body = A.fnBody(APPSRC, 'function sessionDisplayName(');
-  const names = new Map([['s1', { base: 'New session', shown: 'New session · NOVA' }], ['s2', { base: 'New session', shown: 'New session · NOVA 2' }]]);
-  const W = { titleOf: w => w.title || 'New session' };
+  const names = new Map([['s1', { base: 'New chat', shown: 'New chat · NOVA' }], ['s2', { base: 'New chat', shown: 'New chat · NOVA 2' }]]);
+  const W = { titleOf: w => w.title || 'New chat' };
   const display = new Function('Workstreams', 'railShownNames', body + '\nreturn sessionDisplayName;')(W, names);
-  A.eq([display({ id: 's1' }), display({ id: 's2' })], ['New session · NOVA', 'New session · NOVA 2'], 'D12 x P26: the shared name is the one the rail printed');
+  A.eq([display({ id: 's1' }), display({ id: 's2' })], ['New chat · NOVA', 'New chat · NOVA 2'], 'D12 x P26: the shared name is the one the rail printed');
   A.eq(display({ id: 's1', title: 'Ship it' }), 'Ship it', 'a session titled since the last rail pass never shows the stale printed name');
-  A.eq(display({ id: 's9' }), 'New session', 'a session the rail did not print (filtered out) reads its own title');
+  A.eq(display({ id: 's9' }), 'New chat', 'a session the rail did not print (filtered out) reads its own title');
   const rail = A.fnBody(APPSRC, 'function renderRail(');
   const fill = rail.indexOf('railShownNames = new Map(rows.map((w, i) => [w.id, { base: baseTitles[i], shown: titles[i] }]));');
   A.ok(fill > 0 && rail.indexOf('Chat.paintTitle();   // ORG P26') > fill, 'renderRail records this pass\'s names BEFORE it repaints the COMMS title');
   A.ok(/refreshRail: renderRail, sessionDisplayName,/.test(APPSRC), 'App exports the shared name');
   A.ok(/' IS BUSY IN ' \+ shownName\(peer\)\.toUpperCase\(\)/.test(CHAT), 'P25 x D12: the busy row names the session as the rail does');
 }
-A.ok(/activeWs = nextWs;\n    paintTitle\(\);/.test(CHAT) && /return \{ init, load, paintTitle,/.test(CHAT), 'P26: Chat.load paints the title and Chat exports the writer');
+A.ok(/activeWs = nextWs;[^\n]*\n    paintTitle\(\);/.test(CHAT) && /return \{ init, load, paintTitle,/.test(CHAT), 'P26: Chat.load paints the title and Chat exports the writer');
 A.ok(/if \(typeof Chat !== 'undefined' && Chat\.paintTitle\) Chat\.paintTitle\(\);   \/\/ ORG P26/.test(read('frontend/app/app.js')), 'P26: the rail repaint (rename / auto-title) repaints the title');
 const PH = read('frontend/app/project-home.js'), HUD = read('frontend/app/hudmode.js');
 A.ok(/owns: \(\) => !!root/.test(PH) && /if \(typeof Chat !== 'undefined' && Chat\.paintTitle\) Chat\.paintTitle\(\); else title\.textContent = 'COMMS';/.test(PH), 'P26: leaving a project home restores the session title');
 A.ok(/S\.titleWas = null;[\s\S]{0,400}Chat\.paintTitle\(\)/.test(HUD) && /if \(S\.titleWas == null\) S\.titleWas = S\.els\.title\.textContent;/.test(HUD), 'P26: the HUD keeps its titleWas save/restore and repaints the open session after');
-const APPCSS = read('frontend/css/app.css');
+const APPCSS = readAppCss();
 A.ok(/#chat-panel h3 #comms-title \{ flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/.test(APPCSS) && /#chat-panel h3 \.h3-right \{[^}]*flex: 0 0 auto;/.test(APPCSS),
   'P26: the title clamps to one line and a fault in #chat-status keeps its width first');
 const HTML = read('frontend/index.html');
@@ -225,6 +235,6 @@ const mouseup = (WORLD.match(/cv\.addEventListener\('mouseup', ev => \{[\s\S]*?\
 A.ok(mouseup && /const gp = onGear \? capPropAt\(wp\) : null;/.test(mouseup) && !/hoverCap/.test(mouseup), 'P33: the click reports the prop under the cursor to STATION GEAR, and only when wired');
 A.ok(mouseup.indexOf('const dk = onDesk') < mouseup.indexOf('const gp = onGear') && mouseup.indexOf('const gp = onGear') < mouseup.indexOf('unboundBayAt(wp)'), 'P33: an occupied desk wins the click before STATION GEAR; a bay keeps its own');
 
-A.ok(APP.includes("t + ' · ' + railAgentName(w)") && APP.includes('const title = titles[i];'), 'D12: two untitled sessions in the rail read "New session · MIRA" (and a number for the same agent), never two identical rows');
+A.ok(APP.includes("t + ' · ' + railAgentName(w)") && APP.includes('const title = titles[i];'), 'D12: two untitled sessions in the rail read "New chat · MIRA" (and a number for the same agent), never two identical rows');
 
 A.report();

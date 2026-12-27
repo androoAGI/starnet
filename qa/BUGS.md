@@ -4,11 +4,11 @@
 One tracked file per bug under `qa/bugs/`; this is only the index. File a new bug with
 `node scripts/qa/bugs.mjs --new --title "..." --surface <surface>`.
 
-**58** open (open+claimed) of 526 total — 0 P0 · 4 P1 · 54 P2
+**55** open (open+claimed) of 527 total — 0 P0 · 4 P1 · 51 P2
 
 Engineering status is separate from delivery and customer recovery. Legacy rows without origin are not a customer census.
 
-User/owner reports: **187** · source fixed: **141** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **181**.
+User/owner reports: **188** · source fixed: **142** · installer verified: **7** · customer confirmed: **1** · still reported failing: **5** · recovery unconfirmed: **182**.
 
 | Report | Family | Source | Installer | Customer |
 | --- | --- | --- | --- | --- |
@@ -37,6 +37,7 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | [Stored OpenAI API key silently outranks a live ChatGPT sign-in at Wake](bugs/f46a1875-stored-openai-api-key-silently-outranks-a-live-c.md) | genesis-provider-credential-selection | fixed | unverified | unconfirmed |
 | [Unlink failures silently hide account recovery controls](bugs/99a1517b-unlink-failures-silently-hide-account-recovery-c.md) | recovery-truth | fixed | unverified | unconfirmed |
 | [Wake mistakes DEV configuration for an OpenAI API credential](bugs/32f959e0-wake-mistakes-dev-configuration-for-an-openai-ap.md) | genesis-provider-credential-selection | fixed | unverified | unconfirmed |
+| [A finished ChatGPT image is lost when the folder's restore point is slow](bugs/a6c4226f-a-finished-chatgpt-image-is-lost-when-the-folder.md) | image-route | fixed | unverified | unconfirmed |
 | [Anthropic rejects a whole turn when one tool declares a root union](bugs/97ba8d0d-anthropic-root-tool-union.md) | tool-schema | fixed | unverified | unconfirmed |
 | [Valid BYOK wake is blocked by an empty managed wallet](bugs/2b6d70fb-byok-blocked-by-empty-managed-wallet.md) | execution-configuration | fixed | unverified | unconfirmed |
 | [Casual replies continue after the local output ceiling](bugs/2e6344fc-casual-replies-continue-after-the-local-output-c.md) | response-latency | fixed | unverified | unconfirmed |
@@ -284,6 +285,7 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P1 | fixed | onboarding | [Unlink failures silently hide account recovery controls](bugs/99a1517b-unlink-failures-silently-hide-account-recovery-c.md) | credits-unlink-recovery | 02332ee85 |
 | P1 | fixed | onboarding | [Unreadable station save is reported empty and its sole backup can be eclipsed](bugs/34c58f4f-unreadable-station-save-is-reported-empty-and-it.md) | reliability-audit-0919 | d9b6fba04 |
 | P1 | fixed | onboarding | [Wake mistakes DEV configuration for an OpenAI API credential](bugs/32f959e0-wake-mistakes-dev-configuration-for-an-openai-ap.md) | onboarding-conversation-0912 | 0250793ac |
+| P1 | fixed | providers | [A finished ChatGPT image is lost when the folder's restore point is slow](bugs/a6c4226f-a-finished-chatgpt-image-is-lost-when-the-folder.md) | agent/image-save-1222 | ab452ab52 |
 | P1 | fixed | providers | [A provider 403 that says Forbidden tells the Commander the station restarted](bugs/38da5ee4-a-provider-403-that-says-forbidden-tells-the-com.md) | sweep/providers | 613beeac9 |
 | P1 | fixed | providers | [An unpriced run is booked and shown as a proven zero-dollar metered run](bugs/237b40d3-an-unpriced-run-is-booked-and-shown-as-a-proven.md) | sweep/providers | 3c53fa524 |
 | P1 | fixed | providers | [Anthropic rejects a whole turn when one tool declares a root union](bugs/97ba8d0d-anthropic-root-tool-union.md) | providers | 9892af24fb60aea0357f059bc1bab38c220349a8 |
@@ -453,7 +455,6 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | open | autonomy | [Customer cannot explain idle behavior and unexpectedly high usage](bugs/acb47320-idle-usage-customer-unexplained.md) | reliability-followup | — |
 | P2 | open | autonomy | [On Intel Macs the agent browser exits before automation attaches, or times out headless](bugs/3a36036e-intel-mac-agent-browser-exits-or-times-out.md) | op10-register | — |
 | P2 | open | autonomy | [Repeated project verification reportedly consumes overnight budget](bugs/f8d479d9-repeated-project-verification-reportedly-consume.md) | agent/reliability-audit-0919 | — |
-| P2 | open | autonomy | [Routine list still shows unattended grants after an agent model change withholds them](bugs/dd1a4a68-routine-list-still-shows-unattended-grants-after.md) | op10-decisions-b1-b3 | — |
 | P2 | open | autonomy | [A scheduled or parallel run cannot use the signed-in browser](bugs/c563324c-scheduled-run-cannot-use-signed-in-browser.md) | op10-register | — |
 | P2 | open | channels | [A connector sign-in is lost after relaunching the app (Higgsfield, Windows)](bugs/a91987a1-connector-sign-in-lost-after-relaunch-windows.md) | op10-register | — |
 | P2 | open | channels | [A group COMMS chat says FAILED while a direct chat with the same agent works](bugs/96e37a67-group-comms-says-failed-direct-chat-works.md) | op10-register | — |
@@ -471,7 +472,6 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | open | providers | [A custom provider answers 503 on two Windows PCs while the same setup works on a Mac](bugs/b6c5a99c-custom-provider-503-on-windows-works-on-mac.md) | op10-register | — |
 | P2 | open | providers | [Funded account runs fail again after a credit-limit workaround](bugs/a5060cc3-funded-account-runs-fail-again-after-a-credit-li.md) | release-0135-prep | — |
 | P2 | open | providers | [Managed Sonnet request still returns an uncorrelated HTTP 400](bugs/fd9c4b4d-managed-sonnet-400-unresolved.md) | reliability-followup | — |
-| P2 | open | providers | [Model catalog lookups resolve a bare model id against another provider's catalog](bugs/f6744691-model-catalog-lookups-resolve-a-bare-model-id-ag.md) | sweep/providers | — |
 | P2 | open | providers | [Ollama run times out with no chat POST observed by reporter](bugs/5274c7b7-ollama-chat-request-not-observed.md) | release-0120-prep-0915 | — |
 | P2 | open | providers | [Reported macOS web fetch TLS decode and socket failures](bugs/1d3ac09a-reported-macos-web-fetch-tls-decode-and-socket-f.md) | release-0135-prep | — |
 | P2 | open | release | [All 30 superseded StarNet releases (v0.6.4 to v0.13.3) remain publicly downloadable from the releases repo](bugs/1a69136d-all-30-superseded-starnet-releases-v0-6-4-to-v0.md) | sweep/release | — |
@@ -493,7 +493,6 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | open | sessions | [Importing a Mac station export on Windows fails with "invalid JSON"](bugs/f5c5b798-mac-export-import-on-windows-says-invalid-json.md) | op10-register | — |
 | P2 | open | sessions | [Saved station opening is blocked despite a reachable engine](bugs/4c0efd8c-saved-station-opening-is-blocked-despite-a-reach.md) | release-0135-prep | — |
 | P2 | open | voice | [/api/tts asks only the first credentialed keyed provider: a station holding OpenRouter and Gemini keys drops to Edge's different voice when OpenRouter fails](bugs/243de8bd-api-tts-asks-only-the-first-credentialed-keyed-p.md) | sweep/voice | — |
-| P2 | open | voice | [Paired-device speech ends the rest of a reply on one failed later sentence, with no retry](bugs/19429523-paired-device-speech-ends-the-rest-of-a-reply-on.md) | sweep/voice | — |
 | P2 | open | world | [The browser station freezes for 20 s or more on load with a long conversation, and the link light flaps to LINK DOWN](bugs/0312da16-browser-station-freezes-on-load-long-chat.md) | op10-register | — |
 | P2 | open | world | [Kepler Relay preset: the fabrication room is walkable but not reachable from command](bugs/48b6ecac-kepler-relay-preset-the-fabrication-room-is-walk.md) | gate-seams | — |
 | P2 | open | world | [A placed Console still reads NEEDS PROP for Task Delegation ("No computer in this agent's workspace")](bugs/8d056f9d-placed-console-still-reads-needs-prop.md) | op10-register | — |
@@ -517,6 +516,7 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | fixed | autonomy | [Lowering the autonomy dial to WAIT does not stop the night-shift beat already in flight](bugs/50551f59-lowering-the-autonomy-dial-to-wait-does-not-stop.md) | sweep/autonomy | ac17d27be |
 | P2 | fixed | autonomy | [Paused routines falsely keep an idle desktop armed](bugs/ce430c35-paused-routines-falsely-keep-an-idle-desktop-arm.md) | release-0112-finalprep-0911 | b87bdf26099327e91eae85f9c5b1933ea5dbbe56 |
 | P2 | fixed | autonomy | [routine.create's default `arm:true` bypasses the documented single resume seam and clears the durable cron E-STOP — the workshop auto-arm path at index.js:8214](bugs/300b34ab-routine-create-s-default-arm.md) | sweep/autonomy | 6afeb9ee |
+| P2 | fixed | autonomy | [Routine list still shows unattended grants after an agent model change withholds them](bugs/dd1a4a68-routine-list-still-shows-unattended-grants-after.md) | op10-decisions-b1-b3 | 30c0a8ea4 0643f3294 |
 | P2 | fixed | autonomy | [Routine schedule preview races newer input and stalls after failures](bugs/eba7e8aa-routine-schedule-preview-races-newer-input-and-s.md) | agent/system-polish-0920 | 4a2028759 |
 | P2 | fixed | autonomy | [A routine that reads from a deleted routine cannot be edited, and its replacement is refused](bugs/7515706e-routine-stale-upstream-cannot-be-cleared.md) | agent/wave3-0155 | 122f415ee |
 | P2 | fixed | autonomy | [A scheduled watch cannot read station tasks, status, routines or sessions that the same agent reads in chat](bugs/31e025f5-scheduled-watch-cannot-read-station-data.md) | agent/wave3-0155 | b4348831e |
@@ -569,6 +569,7 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | fixed | providers | [Claude sign-in refusals lose their specific post-mortem guidance](bugs/7275bbf0-claude-sign-in-refusals-lose-their-specific-post.md) | batch3-next-fixture-repairs-1103 | 6aff8f2df |
 | P2 | fixed | providers | [credPool.penalize() on the run's PRIMARY key is inert — the sole credPool.order() call site (index.js:10580) receives a pool with runKey filtered out](bugs/8d7b0b52-credpool-penalize.md) | sweep/providers | fdbb12a2 |
 | P2 | fixed | providers | [Exported ModelDock helpers depend on a browser global](bugs/81209ef7-exported-modeldock-helpers-depend-on-a-browser-g.md) | agent/batch3-runtime-fixtures-1103 | fb33da958e1b8998a661e793d8a5f0a0aa44129a |
+| P2 | fixed | providers | [Model catalog lookups resolve a bare model id against another provider's catalog](bugs/f6744691-model-catalog-lookups-resolve-a-bare-model-id-ag.md) | sweep/providers | b86d82552 |
 | P2 | fixed | providers | [Ollama task runs finish without reported filesystem tool calls](bugs/678ac951-ollama-task-runs-finish-without-reported-filesys.md) | agent/reliability-audit-0919 | 0e25b955f |
 | P2 | fixed | providers | [Ollama timeout diagnostics infer loading from missing status](bugs/ef2c7d7c-ollama-timeout-diagnostics-infer-loading-from-mi.md) | agent/provider-triage-1011 | e91f3231e |
 | P2 | fixed | providers | [OpenAI image model is routed through a chat completion path](bugs/6c6c34e1-openai-image-model-selected-for-comms.md) | release-0120-prep-0915 | 7a9349aa071c8fd97f04b520333d37d821f55c69 |
@@ -666,6 +667,7 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | P2 | fixed | voice | [/api/tts silently truncates a script over 1200 characters and answers 200 audio as if the whole text was spoken](bugs/d41323ed-api-tts-silently-truncates-a-script-over-1200-ch.md) | sweep/voice | 35f80804c |
 | P2 | fixed | voice | [Failed Live Voice startup leaves a user mute force-enabled](bugs/d02d029b-failed-live-voice-startup-leaves-a-user-mute-for.md) | agent/voice-release-sweep | 8bc9ff9a |
 | P2 | fixed | voice | [Muting the speaker mid-reply in hands-free nulls the only surviving rearm heartbeat — the mic never re-opens while the mode button still reads 'hands-free ON'](bugs/2f7b280c-muting-the-speaker-mid-reply-in-hands-free-nulls.md) | sweep/voice | 50a8b07b |
+| P2 | fixed | voice | [Paired-device speech ends the rest of a reply on one failed later sentence, with no retry](bugs/19429523-paired-device-speech-ends-the-rest-of-a-reply-on.md) | sweep/voice | 7fa1440b6 |
 | P2 | fixed | voice | [Revoked or replaced speech synthesis can publish stale audio](bugs/4fca711c-revoked-speech-synthesis-publishes-stale-audio.md) | agent/runtime-triage-1011 | 1d1a89980717271a2dbbc627088dca2f1c25c1ba |
 | P2 | fixed | voice | [The /api/stt degrade reason is written to the status line then overwritten by endListening()'s restore in the same synchronous block, so it is never painted](bugs/562b14a5-the-api-stt-degrade-reason-is-written-to-the-sta.md) | sweep/voice | 50a8b07b |
 | P2 | fixed | voice | [The TTS failure classifier reads the whole ladder string: OpenAI insufficient_quota (HTTP 429) is retried on a 4s cold-off, and Gemini's per-minute 429 text pin](bugs/4dea1814-the-tts-failure-classifier-reads-the-whole-ladde.md) | sweep/voice | 4aa163337 |
@@ -734,13 +736,13 @@ User/owner reports: **187** · source fixed: **141** · installer verified: **7*
 | Surface | Open |
 | --- | --- |
 | channels | 3 |
-| autonomy | 9 |
-| providers | 14 |
+| autonomy | 8 |
+| providers | 13 |
 | safecell | 5 |
 | sessions | 3 |
 | skills | 0 |
 | onboarding | 6 |
 | world | 5 |
-| voice | 2 |
+| voice | 1 |
 | release | 11 |
 

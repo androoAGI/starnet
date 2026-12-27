@@ -44,7 +44,7 @@ const EPHEMERAL_TOP = new Set(['.browser-profile', '.browsers', '.starnet-worksp
 // they say what happened to THIS workspace, so a bundle never carries them and a restore never writes one an older bundle
 // still holds. The restored station's first boot records it from its own files.
 const LIFECYCLE = new Set(LIFECYCLE_FILES);
-const EPHEMERAL_FILES = new Set(['cron.lock', 'proc-ledger.json', '.starnet-workspace-owner.json', '.migration-pending'].concat(LIFECYCLE_FILES));
+const EPHEMERAL_FILES = new Set(['cron.lock', 'cron.lock.break', 'proc-ledger.json', '.starnet-workspace-owner.json', '.migration-pending'].concat(LIFECYCLE_FILES));
 const SYSTEM_SECRET_TOP = new Set(['.secrets', 'codex', 'grok', 'kimi', 'gemini-oauth']);
 
 function sha256(data) { return crypto.createHash('sha256').update(data).digest('hex'); }
@@ -266,7 +266,7 @@ function sanitizeManagedJson(rel, raw, options = {}) {
     }) };
     for (const row of keys) reauthentication.push({ kind: 'service-key', id: safeId(row && (row.id || row.env || row.name), 'custom-service'), reason: 'Service API key is intentionally excluded.', fields: ['key'] });
   } else if (p === 'cron.armed.json') {
-    if (doc && doc.armed === true) reauthentication.push({ kind: 'approval', id: 'cron.armed.json', reason: 'Routines are off after a restore. Turn them on again in SCHEDULES when you have read them.', fields: ['armed'] });
+    if (doc && doc.armed === true) reauthentication.push({ kind: 'approval', id: 'cron.armed.json', reason: 'Schedules are off after a restore. Turn them on again in SCHEDULES when you have read them.', fields: ['armed'] });
     return { data: DISARMED(), redacted, reauthentication };
   } else if (p === 'hooks.json') {
     // its commands stay (each is inert until approved again); what a hook was handed in env does not. Its seal does not
@@ -349,16 +349,17 @@ function quietStore(rel, raw) {
     doc.loops = doc.loops.map((l, i) => {
       if (!isObj(l) || l.enabled === false || LOOP_ASLEEP.has(l.state)) return l;
       const id = safeId(l.id, 'loop-' + i);
-      rows.push({ kind: 'loop', id, reason: 'Loop "' + name(l, id) + '" is off after a restore. Resume it in GOAL LOOPS when you have read it.', fields: ['enabled'] });
+      rows.push({ kind: 'loop', id, reason: 'Goal "' + name(l, id) + '" is off after a restore. Resume it in WORK › AUTOMATIONS › UNTIL COMPLETE when you have read it.', fields: ['enabled'] });
       return Object.assign({}, l, { enabled: false, state: 'paused', stopReason: 'Paused by a restore. Resume it when you have read it.' });
     });
   } else if (p === 'triggers.json') {
     if (!Array.isArray(doc.triggers)) return untouched;
     doc.triggers = doc.triggers.map((t, i) => {
-      if (!isObj(t) || t.enabled === false) return t;   // the store reads a missing flag as on
+      const set = isObj(t) && typeof t.on === 'boolean';   // its real setting when it has conditions (routing/trigger-sources.js)
+      if (!isObj(t) || (set ? t.on : t.enabled) === false) return t;   // the store reads a missing flag as on
       const id = safeId(t.id, 'trigger-' + i);
       rows.push({ kind: 'trigger', id, reason: 'Line trigger "' + name(t, id) + '" is off after a restore. Switching it on again only fires on what arrives after that.', fields: ['enabled'] });
-      return Object.assign({}, t, { enabled: false });
+      return Object.assign({}, t, { enabled: false }, set && { on: false });
     });
   } else if (p === 'cron.jobs.json') {
     if (!Array.isArray(doc.jobs)) return untouched;
@@ -373,16 +374,17 @@ function quietStore(rel, raw) {
          hand-edited one, or this computer's own) was never that yes. Each comes back without them, listed, and is granted
          again in SCHEDULES, confirmed at the desk. What bound them (the script's digest, the model it was given for) goes too. */
       const grants = Array.isArray(j.unattendedGrants) ? j.unattendedGrants.filter(g => typeof g === 'string' && g) : [];
-      if (grants.length || j.scriptDigest !== undefined || j.grantDrive !== undefined) {
+      if (grants.length || j.scriptDigest !== undefined || j.grantDrive !== undefined || j.imagesDrive !== undefined) {
         const id = safeId(j.id, 'routine-' + i);
-        if (grants.length) rows.push({ kind: 'approval', id: 'routine:' + id, reason: 'Routine "' + name(j, id) + '" runs without its unattended grants (' + grants.slice(0, 4).join(', ').slice(0, 80) + ') after a restore. Grant them again in SCHEDULES if you want them (StarNet asks you to confirm at the desk).', fields: ['unattendedGrants'] });
+        if (grants.length) rows.push({ kind: 'approval', id: 'routine:' + id, reason: 'Schedule "' + name(j, id) + '" runs without its unattended grants (' + grants.slice(0, 4).join(', ').slice(0, 80) + ') after a restore. Grant them again in SCHEDULES if you want them (StarNet asks you to confirm at the desk).', fields: ['unattendedGrants'] });
         out = Object.assign({}, out, { unattendedGrants: [] });
         delete out.scriptDigest;
         delete out.grantDrive;
+        delete out.imagesDrive;
       }
       if (!waiting(out) || (out.enabled === false && out.state === 'paused')) return out;
       const id = safeId(j.id, 'routine-' + i);
-      rows.push({ kind: 'routine', id, reason: 'Routine "' + name(j, id) + '" has a result that was not sent. It is paused so nothing goes out after a restore. Resume it in SCHEDULES to send it.', fields: ['enabled'] });
+      rows.push({ kind: 'routine', id, reason: 'Schedule "' + name(j, id) + '" has a result that was not sent. It is paused so nothing goes out after a restore. Resume it in SCHEDULES to send it.', fields: ['enabled'] });
       return Object.assign({}, out, { enabled: false, state: 'paused', disabledReason: 'paused', disabledAt: null });
     });
   } else if (p === 'subagents.json') {
@@ -412,7 +414,7 @@ function quietStore(rel, raw) {
    index.js), and the approval files say this person read this code on this machine. A restored file saying so was never
    that click. hooks.json and plugins/ stay, because each is inert until approved again; only the approvals are left out. */
 const AUTHORITY_FILES = new Map([
-  ['permissions.bypass.json', 'FULL BYPASS is off after a restore. Turn it on again in SETTINGS if you want it.'],
+  ['permissions.bypass.json', 'FULL ACCESS OVERRIDE is off after a restore. Turn it on again in SYSTEM › SETTINGS › PERMISSIONS if you want it.'],
   ['hooks-allowed.json', 'Hooks stay off after a restore until you approve each one again.'],
   ['plugins-allowed.json', 'Plugins stay off after a restore until you approve each one again.'],
   // who owns each chat bot is sealed with this computer's key (final review #3): it never travels, and a bot pairs its owner again
@@ -1059,7 +1061,11 @@ function writeBundleAtomic(opts) {
 
 function readBundle(file, deps) {
   const fs = deps && deps.fs || fsNative;
-  const bundle = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const text = fs.readFileSync(file, 'utf8');
+  let bundle;
+  // a copy that stopped halfway is the usual cause, and the parser's own words ("Unterminated string") tell a person nothing
+  try { bundle = JSON.parse(text); }
+  catch (_) { throw new Error('this recovery file is ' + (text.trim() ? 'damaged or cut off' : 'empty') + '. It was not used, and nothing was changed. Use another copy of it.'); }
   const check = validate(bundle);
   if (!check.ok) throw new Error('invalid recovery bundle: ' + check.errors.join('; '));
   return bundle;

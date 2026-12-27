@@ -74,7 +74,7 @@ function hostPorts(scope) {
     // the routines the station knows (index.js cronJobs, read through cronStore.getJob): a resume of a routine's job reads its configuration from here
     cronJobs: [], cronStore: { getJob: (jobs, id) => jobs.find(j => j && j.id === id) || null },
     // what a RESUME's authority reads beside a hold's (line-hold lane, S4): the crew, the halts, the day ledger
-    sampleRunConfigFor: () => ({ ok: true, configured: true }), cronHalted: false, processFaultQuiesced: false, lineSpend: { spentToday: () => 0 } }, scope);
+    sampleRunConfigFor: () => ({ ok: true, configured: true }), cronHalted: false, processFaultQuiesced: false, lineSpend: { spentToday: () => 0 }, spendWait: { unread: () => null } }, scope);
   if (!s.admit) s.admit = s.router;   // index.js reads the floor through the saved-floor seams (admit.*); a rig with one posted-plan router answers the same names with it
   return vm.compileFunction(index.slice(a, b) + '\nreturn {' + names.join(',') + '};', Object.keys(s))(...Object.values(s));
 }
@@ -110,7 +110,7 @@ function makeRig(o) {
   // the run config a stage would resolve (index.js sampleRunConfigFor): an agent the station's crew no longer holds cannot run
   const configFor = a => rig.roster.has(a) ? { ok: true, configured: true } : { ok: false, error: 'target agent ' + a + ' is not in the live roster' };
   rig.cron = [];   // the routines this station knows (a test pushes the cron job record a scheduled or Run Now job came from)
-  rig.ports = hostPorts({ router, nightshift: { isHalted: () => rig.halted }, sampleRunConfigFor: configFor, lineSpend: { spentToday: l => rig.day.spent(l) }, cronJobs: rig.cron });
+  rig.ports = hostPorts({ router, nightshift: { isHalted: () => rig.halted }, sampleRunConfigFor: configFor, lineSpend: { spentToday: l => rig.day.spent(l) }, cronJobs: rig.cron, spendWait: { unread: () => (rig.limitsLost ? { binding: 'limits-unread' } : null) } });
   // (the chain is built by a function: a RESTARTED station is a new chain with no barrier in memory — rig.restartChain())
   const buildChain = () => makeChainRunner(Object.assign({ nextAgent: (a, x) => router.chainNext(a, x), stepDock: (d, x) => router.chainStepDock(d, x), entryDockOf: a => router.entryDockOf(a),
     fanSiblingsDock: d => router.fanSiblingsDock(d), lineOfAgent: (a, d) => router.lineOfAgent(a, d), agentOfDock: d => router.agentOfDock(d),

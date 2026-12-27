@@ -106,7 +106,7 @@ const rd = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
   // the event names no run
   const wd = rd('frontend/app/world.js');
   A.ok(/const ses = p\.runId \? \{ ws: 'cron-' \+ p\.runId \} : \{ term: 'automation', section: 'routines' \};/.test(wd)
-    && /hudNote\('◷ routine completed', 'good', \{ go: ses \}, 'cronDigest'\)/.test(wd), '"routine completed" opens that run\'s own session');
+    && /hudNote\('◷ ' \+ routine\(\) \+ ' completed', 'good', \{ go: ses \}, 'cronDigest'\)/.test(wd), '"schedule completed" opens that run\'s own session');
 
   A.report('bell-settles.test');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -280,7 +280,7 @@ const lineOf = (pl, id) => pl.lineOfProp[id];
     && outbox.includes("WorkflowsWindow.openJob(resolvedJob.id, 'deliverables')") && /: 'SENT ON TO ' \+ word\(sj\.sentTo\)/.test(outbox) && /'FROM ' \+ word\(sj\.from\)/.test(outbox), 'DELIVERABLES: an exactly proved handed-on job opens in WORKFLOWS and says FROM / SENT ON TO');
   A.ok(/sj\.sentTo\.refused \? 'NOT SENT ON TO ' \+ word\(sj\.sentTo\) \+ ' — ' \+ sj\.sentTo\.refused/.test(outbox), '…and a REFUSED hand-off says NOT SENT ON TO, with why (10-11 repair)');
   A.ok(/if \(!p \|\| p\.kind !== 'handoff' \|\| !p\.workitemId \|\| !p\.lineId \|\| !p\.jobId\) return;/.test(wfw) && /handoffCrates\.set\(String\(p\.workitemId\), String\(p\.jobId\)\);/.test(wfw)
-    && /loadJob\(jobId\)\.then\(job => \{\s*const run = job && job\.status === 'delivered' && job\.from \? \(job\.runs \|\| \[\]\)\[0\] : null;/.test(wfw) && /ReturnStore\.foldRow\(\{ runId: run\.runId/.test(wfw) && !/'\/api\/line-jobs\?line=' \+ encodeURIComponent\(line\) \+ '&limit=1'/.test(wfw),
+    && /loadJob\(jobId\)\.then\(job => \{\s*const run = job && job\.status === 'delivered' && job\.from \? writerOf\(job\) : null;/.test(wfw) && /ReturnStore\.foldRow\(\{ runId: run\.runId/.test(wfw) && !/'\/api\/line-jobs\?line=' \+ encodeURIComponent\(line\) \+ '&limit=1'/.test(wfw),
     'a handed-on job’s delivered run lands in DELIVERABLES › TO REVIEW — read back from THE job the crate names (never the line’s newest record)');
   A.ok(/<span class="wfw-k">The job<\/span>/.test(wfw) && /' handed in<\/summary>/.test(wfw) && /\(typeof job\.handedIn === 'string' && job\.handedIn\) \? \{ original: job\.text, output: job\.handedIn \}/.test(wfw), 'a handed-on job shows the job as it first arrived, and what the sending line handed in (its record’s own field), apart');
   A.ok(/>Sent on to ' \+ esc\(lineWord\(job\.sentTo\)\)/.test(wfw) && /'From ' \+ esc\(lineWord\(job\.from\)\)/.test(wfw) && /'<p class="wfw-why wfw-sent warn">NOT sent on to ' \+ esc\(lineWord\(job\.sentTo\)\)/.test(wfw), 'WORKFLOWS: each result says where it came from / went on to — or that it was NOT sent on');
@@ -293,7 +293,20 @@ const lineOf = (pl, id) => pl.lineOfProp[id];
   A.eq(chooseSample(background), null, 'other live entries and paused jobs do not occupy the manual sample slot');
   A.eq(chooseSample(background.concat([{ id: 'sample', entry: 'sample', status: 'running' }])).id, 'sample', 'the actual running sample owns that slot');
   A.eq(chooseSample([{ id: 'legacy', status: 'running' }]).id, 'legacy', 'an older sample record without entry metadata still owns the slot');
-  A.ok(/\(job\.from \? '' : '<button type="button" class="bb refit-primary" data-act="again"/.test(wfw) && /if \(!l \|\| !S\.job \|\| S\.job\.from\) return; S\.draft/.test(wfw), 'a handed-on job is never re-sent as a plain sample (its input is what the sending line delivered)');
+  const retry = require('../sidecar/routing/linejobs.js').sampleRetryError;
+  const canResend = require('node:vm').runInNewContext('(' + wfw.match(/function canResend\(job\) \{[^}]+\}/)[0] + ')');
+  for (const job of [{from:{line:'a'}}, {entry:'sendto'}, {entry:'steptest'}]) {
+    A.ok(!canResend(job), 'the UI excludes handoffs and step tests from full delivery');
+    A.ok(retry({line:'b',...job},'b'), 'a direct retry cannot turn a handoff or step test into a full delivery');
+  }
+  A.ok(canResend({entry:'sample'}) && !retry({line:'b',entry:'sample'},'b'), 'a sample can be run again');
+  for (const inputStatus of ['preview', 'review']) {
+    const job = {line:'b', entry:'schedule', text:'x'.repeat(2000), inputStatus};
+    A.ok(!canResend(job) && retry(job, 'b', job.text), 'both retry doors reject ' + inputStatus + ' inputs');
+  }
+  A.ok(retry(null,'b') && retry({line:'a'},'b'), 'a retry needs a known record for this line');
+  A.ok((wfw.match(/!canResend\(job\) \? '' : '<button/g)||[]).length===2 &&
+    /if \(!l \|\| !canResend\(S\.job\)\) return;\s*S\.draft/.test(wfw), 'both retry buttons and the click handler enforce the same rule');
 }
 
 A.report('line-sendto.test');

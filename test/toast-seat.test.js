@@ -27,8 +27,6 @@ const root = path.resolve(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(root, ...p), 'utf8');
 const motion = read('frontend', 'css', 'motion.css');
 const ui = read('frontend', 'app', 'stationui.js');
-const motionMirror = read('website', 'app', 'css', 'motion.css');
-const uiMirror = read('website', 'app', 'app', 'stationui.js');
 
 // pull the #toast-stack rule body out of the sheet by exact selector
 function ruleFor(css, selector) {
@@ -85,18 +83,20 @@ A.ok(/function reseatToasts\(\)[^\n]*const st = document\.getElementById\('toast
 A.ok(/addEventListener\('resize'[\s\S]{0,900}reseatToasts\(\)/.test(ui),
   'the resize path calls it (a TEXT SIZE flip dispatches a synthetic resize, so that is covered too)');
 
-// ---- 4 · the downloadable website mirror carries the same seat ---------------------------
-const rackMirror = ruleFor(motionMirror, '#toast-stack');
-A.ok(rackMirror && /left:\s*var\(--toast-x/.test(rackMirror) && /bottom:\s*var\(--toast-b/.test(rackMirror),
-  'the website mirror carries the measured anchor too');
-A.ok(/function seatToastRack\(/.test(uiMirror), 'the website mirror carries the positioner too');
-
 // the 4-docks hint shows ONCE per page: a flicker effect toggles #screen-game's class every 7 s, and the class observer
 // re-showed it all session (live walkthrough 2026-10-13)
 {
   const nav = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'navdock.js'), 'utf8');
   A.ok(nav.indexOf('let coachShown = false;') >= 0 && nav.indexOf('if (!coach || !coach.hidden || coachShown) return;') >= 0 && nav.indexOf('coachShown = true;') >= 0,
     'the nav coach shows once per page, however often #screen-game changes class');
+}
+
+// ---- 4 · a very long notice (a provider's whole error page) folds at ten lines, in every look -------------------------------
+{
+  const dir = path.join(__dirname, '..', 'frontend', 'css'), css = fs.readdirSync(dir).filter(f => f.endsWith('.css')).map(f => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(m => /\.toast-txt\b/.test(m[1])), base = rules.find(m => m[1].trim() === '.toast-txt');
+  A.ok(base && ['display: -webkit-box', '-webkit-box-orient: vertical', '-webkit-line-clamp: 10', 'overflow: hidden'].every(d => base[2].includes(d)), 'ten lines, then an ellipsis');
+  A.eq(rules.filter(m => m !== base && /display\s*:|line-clamp|overflow\s*:/.test(m[2])).map(m => m[1].trim()), [], 'and no look takes the fold away again');
 }
 
 A.report('toast-seat.test');

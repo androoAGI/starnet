@@ -21,7 +21,10 @@ for (const role of ['.crew-status','.ws-meta','#ws-kind-filter','.comms-agent-mo
 }
 const station = fs.readFileSync(path.join(root, 'frontend/app/stationui.js'), 'utf8');
 A.ok(/textScale:\s*0/.test(station), 'fresh users keep the existing automatic text-size preference');
-A.ok(/document\.body\.style\.zoom\s*=\s*String\(tz\s*\/\s*100\)/.test(station), 'explicit saved text-size choices keep their existing meaning');
+// 2026-12-10 (Andrew, the bulky-laptop report): a saved percent is still what the WORDS read at, but above 100 the
+// layout zooms by its smaller share (lz, from app/textsize.js) and the glyphs take the rest. At or below 100, lz = tz.
+A.ok(/document\.body\.style\.zoom\s*=\s*String\(lz\s*\/\s*100\)/.test(station) && /TextSize\.set\(tz\) : tz;/.test(station),
+  'explicit saved text-size choices keep their meaning for the words: the layout share of tz is the zoom');
 // Review finding world-render-11: the TEXT SIZE hotkey toast names the key the user pressed (Cmd on a Mac),
 // in plain ASCII (U+2212 is a VT323 fallback glyph).
 {
@@ -41,5 +44,15 @@ A.ok(/document\.body\.style\.zoom\s*=\s*String\(tz\s*\/\s*100\)/.test(station), 
   press({ metaKey: false, ctrlKey: true });
   A.ok(toasts[1] && toasts[1].includes('Ctrl + and Ctrl - change it, Ctrl 0 resets'), 'Ctrl+= teaches the Ctrl chord: ' + toasts[1]);
   A.ok(toasts.every(t => !t.includes('−')), 'the toast uses the plain minus the user types');
+}
+// The help tone is one rule for many small words. A word that carries a state keeps the state's colour: the counter of a name that is too long.
+{
+  const tone = fs.readFileSync(path.join(__dirname, '../frontend/css/readability.css'), 'utf8');
+  A.ok(tone.includes('.mkt-name-count:not(.over)') && !/\.mkt-name-count(?!:not\(\.over\))/.test(tone), 'the counter turns to the warning colour when the name is too long');
+  A.ok(tone.includes('.sk-stat:not(.on,.want)') && tone.includes('.sk-attr:not(.sk-held)') && !/\.sk-(?:stat|attr)(?!:not\()/.test(tone), 'a skill that is approved, waits for an OK or is held back says so in its colour');
+  const keys = fs.readFileSync(path.join(__dirname, '../frontend/app/windows/connectors.js'), 'utf8');
+  A.ok(/'<div class="mc-url ' \+ \(k\.refReady \? 'warn' : 'bad'\) \+ '" style="color:/.test(keys) && /:not\([^{]*\.warn,\.err,\.bad\) \{/.test(tone), 'a 1Password value that could not be read again stands out');
+  const strip = fs.readFileSync(path.join(__dirname, '../frontend/css/workflow-strip.css'), 'utf8');
+  A.ok(strip.indexOf('.ws-strip .sp .sp-note.warn { color: var(--gold); }') > strip.indexOf('.ws-strip .sp :is(.sp-lbl,.sp-tz,.sp-hint,.sp-note)'), 'the timer of a workflow warns in gold, as SCHEDULES does');
 }
 A.report('readability.test');

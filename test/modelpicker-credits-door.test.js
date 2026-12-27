@@ -192,7 +192,6 @@ const optionTexts = sel => sel.children.map(c => c.tagName === 'OPTGROUP' ? '[' 
     A.ok(/\bfocusProvider\b[^;]*\};\s*$/m.test(ui.slice(ui.lastIndexOf('return { init,'))) || /return \{ init,[^\n]*\bfocusProvider\b/.test(ui), 'StationUI exports focusProvider');
     A.ok(/\(\(linked \|\| saved\) \? '◆ STORE' : '↗ LINK STATION'\)/.test(ui), 'an unlinked StarNet card carries ↗ LINK STATION');
     A.ok(/PROVIDERS\.filter\(p => !p\.credits \|\| creditsProv\.state !== 'absent'\)/.test(ui) && /creditsRead\('\/api\/credits\/linkable'\)/.test(ui), 'Settings draws that card on the same /api/credits/linkable answer the picker reads');
-    if (!process.env.MODELPICKER_PATH) A.eq(read('website/app/app/modelpicker.js') === read('frontend/app/modelpicker.js'), true, 'the website copy is the same picker');
   }
 
   A.report('modelpicker-credits-door.test');

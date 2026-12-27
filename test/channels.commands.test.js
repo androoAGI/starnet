@@ -16,7 +16,12 @@ const { makeChannelHub, parseCommand, matchAgent } = require('../sidecar/channel
 const indexSource = readSidecarSource();
 const setModelSource = (indexSource.match(/function setAgentModelFromChannel\(agentId, model\) \{[\s\S]*?\n\}/) || [])[0];
 A.ok(setModelSource, 'production setAgentModelFromChannel function is extractable');
-const makeProductionSetModel = (roster, save) => new Function('agentRoster', 'saveAgentRoster', setModelSource + '\nreturn setAgentModelFromChannel;')(roster, save);
+// …with the one path it shares with the terminal's /model (applyAgentModel), no app open and the provider connected
+const applySource = (indexSource.match(/function applyAgentModel\(agentId, model, provider, effort, clientKey\) \{[\s\S]*?\n\}/) || [])[0];
+A.ok(applySource, 'production applyAgentModel function is extractable');
+const makeProductionSetModel = (roster, save) => new Function('agentRoster', 'saveAgentRoster', 'normalizeProviderId', 'runWireFor', 'saveCrewRow',
+  'const providerHasCredential = () => true, providerRuntimeKey = () => "", providerRuntimeBaseUrl = () => "", pageListening = () => false, agentRosterRaw = new Map();\n'
+  + 'async ' + applySource + '\nasync ' + setModelSource + '\nreturn setAgentModelFromChannel;')(roster, save, p => p, id => roster.get(id) || {}, () => ({ save: 'patched' }));
 
 // a fake store whose chatmap persists in a plain object so we can prove a rebind SURVIVES and is READ BACK.
 function fakeStore() {
@@ -188,7 +193,7 @@ async function run() {
   {
     const roster = new Map([['ultron', { name: 'Ultron', model: 'old/model', provider: 'openrouter' }]]);
     const setModel = makeProductionSetModel(roster, () => false);
-    const result = setModel('ultron', 'new/model');
+    const result = await setModel('ultron', 'new/model');
     A.eq(result.ok, false, 'production setModel reports a rejected durable roster write');
     A.eq(roster.get('ultron').model, 'old/model', 'production setModel rolls its live roster mutation back on write failure');
   }

@@ -131,7 +131,7 @@ async function noVerdictBattery(impl) {
   // BLOCKED holds as it did, with its own reason, whatever the policy
   for (const onSpent of [undefined, 'hold', 'escalate']) for (const [, lanes] of lanesOf) {
     const d = product.chain.loopDecision(Object.assign({ loop: '12,4', when: 'approved', max: 2, backTo: 'drafter', next: 'publisher', onSpent }, lanes), { verdict: 'blocked' }, 2, {}, 'no\nVERDICT: blocked');
-    A.ok(d.held === true && d.reason === 'blocked' && d.why === 'the reviewer at the gate 12,4 answered VERDICT: blocked, so the work is held there — not sent on, not shipped', 'BLOCKED still holds as BLOCKED: ' + d.why);
+    A.ok(d.held === true && d.reason === 'blocked' && d.why === 'the reviewer at the gate answered VERDICT: blocked, so the work is held there — not sent on, not shipped', 'BLOCKED still holds as BLOCKED: ' + d.why);
   }
 
   /* ---- 4. NOTHING ELSE MOVED: the product and the original decide alike on everything that is not an unreadable verdict or a hold/escalate policy ---- */
@@ -266,16 +266,16 @@ async function noVerdictBattery(impl) {
   /* ---- 8. THE WORDS ---- */
   {
     const V = product.Verdict;
-    A.eq(V.heldWhy('g1'), 'the reviewer at the gate g1 answered VERDICT: blocked, so the work is held there — not sent on, not shipped', 'the BLOCKED sentence is byte for byte what three census and invariant tests pin');
+    A.eq(V.heldWhy('g1'), 'the reviewer at the gate answered VERDICT: blocked, so the work is held there — not sent on, not shipped', 'the BLOCKED sentence is byte for byte what three census and invariant tests pin');
     A.eq(V.heldWhy('g1', 'blocked'), V.heldWhy('g1'), 'blocked is the default reason');
     A.eq(V.heldWhy('g1', 'banana'), V.heldWhy('g1'), 'an unknown reason says the default, never nothing');
     const sentences = V.HOLD_REASONS.map(why => V.heldWhy('12,4', why));
     A.eq(V.HOLD_REASONS, ['blocked', 'missing_verdict', 'spent'], 'the three reasons line-continuation.js knows');
     A.eq(new Set(sentences).size, 3, 'each reason says its own thing');
-    A.ok(sentences.every(s => s.length <= 400 && /so the work is held there — not sent on, not shipped$/.test(s)), 'and each fits a hold record and ends the same way');
-    A.ok(/gave no usable VERDICT line/.test(V.heldWhy('12,4', 'missing_verdict')) && /used all its passes/.test(V.heldWhy('12,4', 'spent')), 'in words a person can act on');
+    A.ok(sentences.every(s => s.length <= 400 && /(so the work is held there — not sent on, not shipped|Look at the work and decide)$/.test(s)), 'and each fits a hold record and ends with where the work is or what to do, without a full stop');
+    A.ok(/did not say yes or no\. Look at the work and decide/.test(V.heldWhy('12,4', 'missing_verdict')) && /used all its passes/.test(V.heldWhy('12,4', 'spent')), 'in words a person can act on');
     for (const why of V.HOLD_REASONS) A.eq(LineFire.lineStop('blocked', { loop: '12,4', reason: why }).why, V.heldWhy('12,4', why), 'the typed stop says ' + why + ' in the same sentence');
-    A.ok(/the work line stopped early — the reviewer at the gate 12,4 gave no usable VERDICT line/.test(LineFire.lineStopNote({ stopped: 'x', stop: LineFire.lineStop('blocked', { loop: '12,4', reason: 'missing_verdict' }) })), 'the stop note the channel and routine print names it');
+    A.ok(/the work line stopped early — the reviewer did not say yes or no\. Look at the work and decide\.$/.test(LineFire.lineStopNote({ stopped: 'x', stop: LineFire.lineStop('blocked', { loop: '12,4', reason: 'missing_verdict' }) })), 'the stop note the channel and routine print names it');
     for (const when of ['approved', 'revise']) for (const handsOn of [true, false, undefined]) {
       const b = V.verdictBrief(when, handsOn);
       A.ok(b.length <= 600, 'the brief fits the 600 characters handoffPrompt keeps: ' + b.length);

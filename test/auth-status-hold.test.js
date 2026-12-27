@@ -15,6 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const { functionSourceIn } = require('./helpers/source.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 let answer = null;   // what the stubbed station answers next: 'throw' | { status, body } | { status, text }
 const asked = [];
@@ -27,8 +28,8 @@ global.fetch = async (url) => {
 const { AuthStatusRead } = require('../frontend/app/codexsignin.js');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const ROOT = path.join(__dirname, '..');
-const appSrc = fs.readFileSync(path.join(ROOT, 'frontend', 'app', 'app.js'), 'utf8');
-const uiSrc = fs.readFileSync(path.join(ROOT, 'frontend', 'app', 'stationui.js'), 'utf8');
+const appSrc = readFrontendFile('frontend/app/app.js');
+const uiSrc = readFrontendFile('frontend/app/stationui.js');
 
 function fakeEl() {
   const cls = new Set();
@@ -54,7 +55,8 @@ function fakeEl() {
     A.ok(src.length > 200, 'fixture: refreshCodexStatus lifted from app.js');
     const els = { 'codex-status': fakeEl(), 'btn-codex-signin': fakeEl(), 'btn-codex-logout': fakeEl() };
     const configured = [];
-    const c = { AuthStatusRead, fetch: global.fetch, el: id => els[id], codexConnected: false, oauthConnected: {}, Harness: { setDesktopConfigured: (p, v) => configured.push([p, v]) } };
+    const c = { AuthStatusRead, fetch: global.fetch, el: id => els[id], codexConnected: false, oauthConnected: {}, Harness: { setDesktopConfigured: (p, v) => configured.push([p, v]) },
+      onChatGPT: () => c.codexConnected, genesisOffline: true, lists: 0, loadCodexModels: () => { c.lists++; } };
     vm.createContext(c);
     vm.runInContext(src, c);
     answer = { status: 200, body: { connected: true, expired: false } };
@@ -70,6 +72,12 @@ function fakeEl() {
     answer = { status: 200, body: { connected: true, expired: false } };
     await sleep(2300);
     A.ok(asked.length > n0 + 1, 'brain screen: it asked again by itself after the failed read');
+    A.eq(c.lists, 1, 'brain screen: the sign-in read on the second try asks for the account\'s models, which the failed read left unread');
+    c.genesisOffline = false; answer = 'throw';
+    await c.refreshCodexStatus();
+    answer = { status: 200, body: { connected: true, expired: false } };
+    await sleep(2300);
+    A.eq(c.lists, 1, 'brain screen: ...and a list already on screen is not read again');
     // a real signed-out answer still lands (the hold is for read errors only)
     answer = { status: 200, body: { connected: false, expired: false } };
     await c.refreshCodexStatus();
@@ -81,7 +89,8 @@ function fakeEl() {
     const src = functionSourceIn(appSrc, 'refreshOAuthGenesisStatus');
     const els = { 'codex-status': fakeEl(), 'btn-codex-signin': fakeEl(), 'btn-codex-logout': fakeEl() };
     const c = { AuthStatusRead, fetch: global.fetch, el: id => els[id], oauthConnected: {}, pickedProvider: 'grok', OAUTH_GENESIS: { grok: { name: 'Grok', sub: 'SuperGrok subscription' } },
-      Harness: { setDesktopConfigured() {} }, esc: s => String(s), refreshCodexStatus() {}, paintKimiRegion() {} };
+      Harness: { setDesktopConfigured() {} }, esc: s => String(s), refreshCodexStatus() {}, paintKimiRegion() {},
+      genesisOffline: true, lists: [], loadOAuthModels: pid => { c.lists.push(pid); } };
     vm.createContext(c);
     vm.runInContext(src, c);
     answer = { status: 200, body: { connected: true, expired: false } };
@@ -92,6 +101,7 @@ function fakeEl() {
     A.ok(/connected to Grok/.test(els['codex-status'].innerHTML), 'grok on the brain screen: the paint still says connected');
     answer = { status: 200, body: { connected: true, expired: false } };
     await sleep(2300);
+    A.eq(c.lists, ['grok'], 'grok on the brain screen: the second read asks for its models');
   }
 
   /* ---------- Settings → PROVIDERS: refreshCodexConnectionStatus + refreshOAuthStatus (stationui.js) ---------- */

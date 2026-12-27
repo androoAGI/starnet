@@ -132,8 +132,9 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
     return (u, v) => {
       const fx = u * N, fy = v * N;
       const ix = Math.floor(fx), iy = Math.floor(fy);
-      const x0 = ((ix % N) + N) % N, y0 = ((iy % N) + N) % N;
-      const x1 = (x0 + 1) % N, y1 = (y0 + 1) % N;
+      const x0 = ix < 0 || ix >= N ? ((ix % N) + N) % N : ix;
+      const y0 = iy < 0 || iy >= N ? ((iy % N) + N) % N : iy;
+      const x1 = x0 + 1 === N ? 0 : x0 + 1, y1 = y0 + 1 === N ? 0 : y0 + 1;
       const tx = fx - ix, ty = fy - iy;
       const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
       const a = g[y0 * N + x0], b = g[y0 * N + x1], c = g[y1 * N + x0], d = g[y1 * N + x1];
@@ -185,26 +186,27 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
     PATCH: 512,                       // world px of the tiling floor texture
     CELL: 48,                         // world px per scatter cell — dense canopy needs a fine grid
     BODY_PX: 35.42,                   // an agent body, world px — the yardstick for everything here
-    STREAM: { W: 320, H: 320, LANE: 1100, P: 0.4 },   // lane 0 always runs; the rest are rare
+    STREAM: { W: 320, H: 128, LANE: 1100, P: 0.4 },   // lane 0 always runs; the rest are rare
 
     LIGHT: {
       /* eight-step ramps, dark end to lit top. Shade is cool, the lit top faintly warm. The range
          is the read: near-black gaps, climbing tops, a low mean. */
-      LEAF: [[8, 14, 10], [13, 22, 15], [19, 32, 21], [27, 45, 28], [37, 60, 35], [50, 78, 43], [66, 98, 52], [88, 124, 64]],
-      CONIFER: [[4, 10, 10], [8, 17, 16], [13, 26, 23], [18, 36, 30], [25, 47, 39], [34, 60, 48], [46, 76, 58], [64, 98, 72]],
-      ASH: [[11, 18, 12], [18, 28, 18], [26, 41, 25], [37, 56, 34], [50, 74, 43], [64, 94, 52], [82, 116, 62], [106, 142, 76]],
+      LEAF: [[10, 23, 30], [13, 34, 39], [19, 47, 44], [32, 63, 50], [50, 84, 54], [74, 111, 60], [119, 141, 69], [192, 181, 89]],
+      CONIFER: [[10, 22, 32], [12, 32, 41], [14, 42, 49], [17, 53, 54], [26, 69, 60], [42, 89, 65], [68, 117, 71], [122, 155, 85]],
+      ASH: [[23, 24, 29], [34, 39, 36], [48, 56, 40], [68, 73, 38], [101, 89, 42], [132, 112, 47], [166, 132, 59], [212, 174, 87]],
       DEAD: [[18, 16, 13], [30, 26, 20], [44, 39, 30], [60, 53, 41]],
-      SHADOW: [5, 9, 7],                                           // cast shade: near-black, green-cold
-      DUFF: [[8, 10, 7], [12, 14, 10], [16, 20, 13], [21, 26, 16], [27, 33, 20], [34, 42, 25]],
-      MOSS: [[14, 24, 14], [19, 32, 18], [25, 42, 23], [32, 52, 28], [40, 62, 33]],
-      LITTER: [[24, 19, 13], [34, 27, 18], [46, 37, 24], [60, 48, 30], [76, 60, 36]],
+      SHADOW: [9, 19, 27],
+      DUFF: [[13, 20, 30], [16, 24, 30], [20, 31, 33], [25, 37, 40], [35, 45, 39], [53, 58, 38]],
+      MOSS: [[13, 32, 33], [19, 40, 36], [31, 51, 39], [42, 65, 42], [67, 79, 47]],
+      LITTER: [[26, 20, 16], [41, 31, 19], [62, 45, 26], [87, 61, 33], [121, 81, 40]],
       NEEDLE: [[16, 18, 12], [22, 25, 16], [30, 33, 21]],
-      PLANT: [[16, 30, 16], [24, 44, 22], [34, 58, 28], [46, 74, 34]],
-      ROOT: [[22, 18, 13], [34, 28, 20], [48, 40, 28]],
-      STONE: [[26, 28, 26], [40, 42, 40], [56, 58, 54], [74, 76, 70]],
+      PLANT: [[15, 40, 33], [26, 59, 41], [41, 75, 46], [94, 118, 50]],
+      ROOT: [[20, 18, 21], [36, 28, 23], [61, 43, 26]],
+      STONE: [[30, 33, 41], [42, 50, 57], [66, 73, 71], [110, 112, 96]],
       TRUNK: [34, 26, 18], TRUNK_HI: [50, 40, 28], PALE: [76, 72, 62], CAP: [112, 100, 84],
-      WATER: [[8, 14, 20], [14, 24, 32], [22, 38, 50]], SHEEN: [44, 68, 84], PUDDLE: [12, 18, 24],
-      BANK: [12, 16, 11], BANK_WET: [26, 22, 15], GRAVEL: [[34, 32, 28], [48, 45, 38], [62, 58, 48]],
+      WATER: [[9, 27, 43], [9, 44, 64], [12, 66, 86], [24, 89, 106], [46, 123, 129], [101, 166, 155], [178, 205, 173]],
+      SHEEN: [196, 210, 171], PUDDLE: [12, 42, 53],
+      BANK: [9, 20, 25], BANK_WET: [24, 35, 33], GRAVEL: [[42, 47, 39], [73, 76, 60], [130, 119, 82]],
     },
 
     /* ---- the tiling floor: shaded duff, moss, litter, needles, plants, roots, stones, puddles ---- */
@@ -367,18 +369,19 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
       const B = Math.ceil(R * 1.4) + 3, S = R * 2.2;
       // 1. cast shadow, opaque, down-sun, ragged edge — the dark gap between crowns
       if (o.shadow !== false) {
-        const ox = -SUN.x * R * 0.34, oy = -SUN.y * R * 0.40;
+        const ox = -SUN.x * R * 0.58, oy = -SUN.y * R * 0.63;
         c.fillStyle = rgb(LT.SHADOW);
         for (let y = -B; y <= B; y++) {
           for (let x = -B; x <= B; x++) {
-            const d = Math.hypot(x - ox, y - oy), e = radAt(Math.atan2(y - oy, x - ox)) * 1.02;
-            if (d > e) continue;
+            const d = Math.hypot(x - ox, y - oy), e = radAt(Math.atan2(y - oy, x - ox)) * 0.92;
+            if (d > e || x > R * 1.44 || y > R * 1.44) continue;
             if (d > e - 3 && h01(x, y, 41) > 0.4) continue;
             c.fillRect(Math.round(cx + x), Math.round(cy + y), 1, 1);
           }
         }
       }
       // 2. the crown
+      const img = c.getImageData(0, 0, c.canvas.width, c.canvas.height), D = img.data;
       for (let y = -B; y <= B; y++) {
         for (let x = -B; x <= B; x++) {
           const th = Math.atan2(y, x), d = Math.hypot(x, y);
@@ -388,33 +391,39 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
           const side = (x * SUN.x + y * SUN.y) / R;                 // +1 toward the sun (up-left)
           let h1 = 0, h2 = 0, side1 = 0;
           for (const [lx, ly, lr] of big) {
-            const dd = Math.hypot(cx + x - lx, cy + y - ly) / lr;
+            const dx = cx + x - lx, dy = cy + y - ly, dd = (dx * dx + dy * dy) / (lr * lr);
             if (dd >= 1) continue;
-            const hgt = Math.sqrt(1 - dd * dd);
+            const hgt = Math.sqrt(1 - dd);
             if (hgt > h1) { h2 = h1; h1 = hgt; side1 = ((cx + x - lx) * SUN.x + (cy + y - ly) * SUN.y) / lr; }
             else if (hgt > h2) h2 = hgt;
           }
           let s1 = 0, sside = 0;
           for (const [lx, ly, lr] of small) {
-            const dd = Math.hypot(cx + x - lx, cy + y - ly) / lr;
+            const dx = cx + x - lx, dy = cy + y - ly, dd = (dx * dx + dy * dy) / (lr * lr);
             if (dd >= 1) continue;
-            const hgt = Math.sqrt(1 - dd * dd);
+            const hgt = Math.sqrt(1 - dd);
             if (hgt > s1) { s1 = hgt; sside = ((cx + x - lx) * SUN.x + (cy + y - ly) * SUN.y) / lr; }
           }
           const clump = leaf((x + R) / S, (y + R) / S);
-          let lit = 0.06 + 0.36 * dome + 0.38 * side + 0.12 * h1 + 0.16 * side1 + 0.10 * s1 + 0.18 * sside + (clump - 0.5) * 0.26 + (o.boost || 0);
+          let lit = 0.035 + 0.34 * dome + 0.40 * side + 0.13 * h1 + 0.21 * side1 + 0.10 * s1 + 0.21 * sside + (clump - 0.5) * 0.31 + (o.boost || 0);
           if (h1 > 0 && h2 > 0 && h1 - h2 < 0.10) lit -= 0.20;      // the SEAM where two leaf masses meet
           if (side < -0.35) lit -= 0.14;                             // the crown's own shade on its far side
           if (o.teeth) {                                             // conifer whorls: the outline's rhythm, inside
             const saw = Math.abs(((th * o.teeth + teethPh) / Math.PI) % 2 - 1);
-            lit += (0.5 - saw) * 0.22 * (0.4 + 0.6 * k);
+            // Overlapping whorls of needles, tilted toward the sun.
+            const tier = (k * 3.6 + 0.28 * saw + 0.18 * clump) % 1;
+            lit += (0.52 - saw) * 0.32 + (tier - 0.5) * 0.26 + (0.5 - k) * 0.22;
             if (d < R * 0.12) lit += 0.25;                           // the lit apex
           }
           if (sside > 0.6 && s1 > 0.7 && lit > 0.55 && h01(x, y, 49) > 0.55) lit += 0.18;   // leaf sparkle
-          c.fillStyle = rgb(dither(pal, lit, Math.round(cx + x), Math.round(cy + y), 47));
-          c.fillRect(Math.round(cx + x), Math.round(cy + y), 1, 1);
+          if (k > 0.85 && side > 0.14) lit += side * 0.2;
+          const px = Math.round(cx + x), py = Math.round(cy + y);
+          if (px < 0 || py < 0 || px >= img.width || py >= img.height) continue;
+          const col = dither(pal, lit, px, py, 47), i = (px + py * img.width) * 4;
+          D[i] = col[0]; D[i + 1] = col[1]; D[i + 2] = col[2]; D[i + 3] = 255;
         }
       }
+      c.putImageData(img, 0, 0);
     },
 
     /* ---- the scatter sprites: pre-rendered once, then one drawImage per instance ---- */
@@ -427,7 +436,7 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
       // BROADLEAF — twelve variants ordered dark -> lit, the bulk of the canopy
       for (let v = 0; v < 12; v++) {
         const R = 10 + Math.round(rnd() * 16), [cv, c, m] = sprite(R);
-        FOREST.crown(c, m, m, R, LT.LEAF, rnd, { boost: -0.10 + v * 0.016 });
+        FOREST.crown(c, m, m, R, LT.LEAF, rnd, { boost: -0.16 + v * 0.024 });
         add('tree', cv, m, m, R);
       }
       // EMERGENTS — the giants that stand above the canopy and catch the most light
@@ -439,13 +448,13 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
       // CONIFER — spiked, whorled, near-black blue-green; they gather in stands
       for (let v = 0; v < 8; v++) {
         const R = 8 + Math.round(rnd() * 12), [cv, c, m] = sprite(R, 3.0);
-        FOREST.crown(c, m, m, R, LT.CONIFER, rnd, { teeth: 8 + ((rnd() * 6) | 0), lobes: 3, boost: -0.06 + v * 0.02 });
+        FOREST.crown(c, m, m, R, LT.CONIFER, rnd, { teeth: 8 + ((rnd() * 6) | 0), lobes: 3, boost: -0.08 + v * 0.035 });
         add('conifer', cv, m, m, R);
       }
       // ASH — the paler crown, one in ten, the only lift in the canopy
       for (let v = 0; v < 5; v++) {
         const R = 9 + Math.round(rnd() * 12), [cv, c, m] = sprite(R);
-        FOREST.crown(c, m, m, R, LT.ASH, rnd, { boost: -0.04 + v * 0.025 });
+        FOREST.crown(c, m, m, R, LT.ASH, rnd, { boost: -0.14 + v * 0.046 });
         add('ash', cv, m, m, R);
       }
       // SNAG — bare forking limbs, long shadow, the pale dead wood
@@ -538,14 +547,16 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
       // BOULDERS — faceted, cool grey, mossed, hard shadow
       for (let v = 0; v < 5; v++) {
         const R = 6 + Math.round(rnd() * 8), [cv, c, m] = sprite(R, 3.2);
-        c.fillStyle = rgb(LT.SHADOW); c.beginPath(); c.ellipse(m - SUN.x * R * 0.45, m - SUN.y * R * 0.5, R * 0.95, R * 0.66, 0, 0, TAU); c.fill();
+        c.fillStyle = rgb(LT.SHADOW); c.beginPath(); c.ellipse(m - SUN.x * R * 0.73, m - SUN.y * R * 0.75, R * 0.95, R * 0.66, 0, 0, TAU); c.fill();
+        // Solid core under the facets so tiny joins cannot leak through.
+        c.fillStyle = rgb(LT.STONE[0]); c.beginPath(); c.arc(m, m, R * 0.72, 0, TAU); c.fill();
         const NF = 7, vr = [];
         for (let i = 0; i < NF; i++) vr.push(R * (0.78 + 0.30 * h01(i, v, 17)));
         for (let i = 0; i < NF; i++) {
           const a0 = (i / NF) * TAU, a1 = ((i + 1) / NF) * TAU, am = (a0 + a1) / 2;
-          c.fillStyle = rgb(ramp(LT.STONE, 0.3 + 0.5 * (Math.cos(am) * SUN.x + Math.sin(am) * SUN.y)));
+          c.fillStyle = rgb(ramp(LT.STONE, 0.32 + 0.58 * (Math.cos(am) * SUN.x + Math.sin(am) * SUN.y)));
           c.beginPath();
-          c.moveTo(m + Math.cos(am) * R * 0.12, m + Math.sin(am) * R * 0.12);
+          c.moveTo(m + SUN.x * R * 0.18, m + SUN.y * R * 0.18);
           c.lineTo(m + Math.cos(a0) * vr[i], m + Math.sin(a0) * vr[i]);
           c.lineTo(m + Math.cos(a1) * vr[(i + 1) % NF], m + Math.sin(a1) * vr[(i + 1) % NF]);
           c.closePath(); c.fill();
@@ -570,21 +581,29 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
     /* ---- THE RIVER: chained segments carrying a near-black channel through their centre at
             START/END levels from {-1,0,+1}, so the placer's per-column hash makes it wander. ---- */
     buildRidges(rnd) {
-      const LT = FOREST.LIGHT, ST = FOREST.STREAM, W = ST.W, H = ST.H, STEP = H * 0.16, out = [];
+      const LT = FOREST.LIGHT, ST = FOREST.STREAM, W = ST.W, H = ST.H, STEP = H * 0.11, out = [];
       for (let a = -1; a <= 1; a++) {
         for (let b = -1; b <= 1; b++) {
           const cv = mkCv(W, H), c = cv.getContext('2d');
           const img = c.createImageData(W, H), D = img.data;
           const put = (x, y, col) => { if (x < 0 || x >= W || y < 0 || y >= H) return; const i = (y * W + x) * 4; D[i] = col[0]; D[i + 1] = col[1]; D[i + 2] = col[2]; D[i + 3] = 255; };
           const bulge = (H * 0.08) * (rnd() - 0.5) * 2, wob = rnd() * TAU;
-          const halfW = 14;                                  // SHARED: width must match at the joins
+          const halfW = 17;
+          // Retain only a pair of small bank offsets per column so the
+          // scatter pass can leave the channel open between the trees.
+          const banks = new Int8Array(W * 2);
           const rocks = [];
           for (let i = 0, n = 6 + ((rnd() * 6) | 0); i < n; i++) rocks.push([rnd() * W, (rnd() - 0.5) * 1.6, 1 + ((rnd() * 2) | 0)]);
           for (let x = 0; x < W; x++) {
             const u = x / W, s = u * u * (3 - 2 * u);
             const centre = H / 2 + (a * STEP) + (b - a) * STEP * s + bulge * Math.sin(u * Math.PI) * (0.7 + 0.3 * Math.sin(u * Math.PI * 3 + wob));
-            const wdt = halfW * (0.72 + 0.28 * Math.sin(u * Math.PI * 2 + 1.3)) + (h01(x >> 2, a * 3 + b, 61) - 0.5) * 3;
+          const seam = Math.sin(u * Math.PI);
+          const wdt = halfW * (0.82 + 0.25 * Math.sin(u * TAU + 1.3)
+            + seam * 0.18 * Math.sin(u * TAU * 2 + wob)) + (h01(x >> 2, a * 3 + b, 61) - 0.5) * 3;
+          const bend = 2 * Math.sin(x * TAU / W * 3) + seam * 3 * Math.cos(u * TAU + wob);
             const cy = Math.round(centre);
+            banks[2 * x] = cy - H / 2 - Math.round(wdt);
+            banks[2 * x + 1] = cy - H / 2 + Math.round(wdt);
             for (let k = -Math.ceil(wdt) - 6; k <= Math.ceil(wdt) + 6; k++) {
               const y = cy + k, t = Math.abs(k) / wdt;
               if (t > 1) {                                       // banks: wet earth, gravel, then a dark lip
@@ -593,21 +612,34 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
                 else if (t < 1 + 6 / wdt && h01(x, y, 69) > 0.7) put(x, y, LT.BANK);
                 continue;
               }
-              let col = t < 0.5 ? LT.WATER[0] : t < 0.85 ? LT.WATER[1] : LT.WATER[2];
-              if (t > 0.15 && t < 0.75 && ((k + 100) % 3 === 0) && ((x + k * 7) % 12) < 7) col = LT.WATER[2];
-              if (t < 0.7 && h01(x, y, 67) > 0.975) col = LT.SHEEN;
-              put(x, y, col);
+            // Cold reflected sky between two banks. Short broken crests travel along
+            // the current. Index by distance to the channel so they follow its bends.
+            const flow = k + bend, streak = vnoise(x * 0.068, flow * 0.66, 67);
+            const cut = h01(x, y, 74);
+            const glitter = streak * 0.86 + cut * 0.14;
+            const shade = clamp01(0.6 + 0.35 * Math.sin(u * TAU * 2 + 0.4) + seam * 0.24 * Math.cos(wob + flow / 9));
+              const water = 0.29 + 0.23 * shade + k / wdt * 0.21 - 0.23 * t * t;
+              const light = water + 0.09 * (vnoise(x * 0.035, k * 0.11, 72) - 0.5) + (glitter - 0.5) * 0.37 + Math.max(0, glitter - 0.67) * 1.75;
+              const wave = k / wdt + 0.09 * Math.cos(x * 0.084 + flow * 0.14);
+              const foam = (k > 0 && t > 0.88 && glitter > 0.65) || (glitter > 0.91 && shade > 0.55);
+              const shoal = Math.max(0, 0.22 - Math.abs(wave - 0.79)) * streak * 1.8;
+              put(x, y, foam ? LT.SHEEN : ramp(LT.WATER, light + shoal));
             }
             // rocks breaking the surface, with a lit top and a dark eddy downstream
             for (const [rx, ry, rs] of rocks) {
               if (Math.abs(x - rx) > rs) continue;
               const y = cy + Math.round(ry * wdt * 0.6);
               for (let yy = -rs; yy <= rs; yy++) put(x, y + yy, yy < 0 ? LT.STONE[2] : LT.STONE[0]);
-              put(x + rs + 1, y, LT.WATER[0]);
+            if (x === Math.round(rx)) {
+              for (let j = 0; j < rs + 2; j++) {
+                put(x - rs - 1 - j, y, j === 0 ? LT.SHEEN : LT.WATER[4]);
+                put(x - j, y + rs + 1, LT.WATER[4]);
+              }
+            }
             }
           }
           c.putImageData(img, 0, 0);
-          out.push({ kind: 'ridge', cv, ox: 0, oy: H / 2, R: W, W, H, a, b, z: -1 });
+          out.push({ kind: 'ridge', cv, ox: 0, oy: H / 2, R: W, W, H, a, b, banks, z: -1 });
         }
       }
       return out;
@@ -617,19 +649,27 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
     place(push, x0, y0, x1, y1, clr, scale, pools) {
       const C = FOREST.CELL, ST = FOREST.STREAM;
       const ridges = pools.ridge;
+      const channels = [];
       if (ridges && ridges.length) {
-        const W = ridges[0].W || ST.W, LANE = ST.LANE, HALF = 100;
+        const W = ridges[0].W || ST.W, LANE = ST.LANE;
         const level = (lane, sx) => ((h01(sx, lane, 94) * 3) | 0) - 1;
         for (let lane = Math.floor(y0 / LANE) - 1; lane <= Math.ceil(y1 / LANE); lane++) {
           if (lane !== 0 && h01(lane, 0, 91) > ST.P) continue;   // lane 0 always runs: the station's own river
           let laneY = lane * LANE + h01(lane, 1, 92) * LANE * 0.8;
-          if (clr) {   // never through the pad — shove the lane just clear of it, so it hugs the clearing
-            const top = clr.y - C * 0.5 - HALF, bot = clr.y + clr.h + C * 0.5 + HALF;
+          if (clr) {
+            // The landing site sits on the near bank. The swept channel
+            // stays outside its footprint even at the widest bend.
+            const top = clr.y - 31, bot = clr.y + clr.h + 31;
             if (laneY > top && laneY < bot) laneY = (laneY - top < bot - laneY) ? top : bot;
           }
-          for (let sx = Math.floor(x0 / W) - 1; sx <= Math.ceil(x1 / W); sx++) {
+          const start = Math.floor(x0 / W) - 1, strips = [];
+          if (laneY < y0 - ST.H || laneY > y1 + ST.H) continue;
+          channels.push({ y: laneY, start, strips });
+          for (let sx = start; sx <= Math.ceil(x1 / W); sx++) {
             const a = level(lane, sx), b = level(lane, sx + 1);
-            push(ridges.find(r => r.a === a && r.b === b) || ridges[0], sx * W, laneY);
+            const sp = ridges.find(r => r.a === a && r.b === b) || ridges[0];
+            strips.push(sp.banks);
+            push(sp, sx * W, laneY);
           }
         }
       }
@@ -639,7 +679,17 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
       const inRect = (r, x, y) => r && x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
       const cx0 = Math.floor(x0 / C), cx1 = Math.ceil(x1 / C), cy0 = Math.floor(y0 / C), cy1 = Math.ceil(y1 / C);
       const clutter = scale >= 0.55;
+      const wet = (river, x, y) => {
+        const sx = Math.floor(x / ST.W), banks = river.strips[sx - river.start];
+        if (!banks) return false;
+        const i = Math.floor(x - sx * ST.W) * 2, k = y - river.y;
+        return k > banks[i] && k < banks[i + 1];
+      };
       for (let cy = cy0; cy <= cy1; cy++) {
+        let river = null;
+        for (let i = 0; i < channels.length; i++) {
+          if (Math.abs(channels[i].y - (cy + 0.5) * C) <= ST.H / 2 + C / 2) river = channels[i];
+        }
         for (let cx = cx0; cx <= cx1; cx++) {
           const wx0 = cx * C, wy0 = cy * C;
           /* THE FIELD: where the canopy is closed and where it opens. Old growth from above is
@@ -652,7 +702,7 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
           const nTree = want > 0.42 ? (h01(cx, cy, 1) < 0.55 + want * 0.5 ? (h01(cx, cy, 2) < want * 0.7 ? 3 : 2) : 1) : (want > 0.30 && h01(cx, cy, 1) < 0.35 ? 1 : 0);
           for (let k = 0; k < nTree; k++) {
             const wx = wx0 + h01(cx, cy, 20 + k) * C, wy = wy0 + h01(cx, cy, 30 + k) * C;
-            if (inRect(clr, wx, wy)) continue;
+            if (inRect(clr, wx, wy) || (river && wet(river, wx, wy))) continue;
             const pick = h01(cx, cy, 40 + k);
             const conif = cold > 0.58 ? 0.75 : 0.18;                 // stands, not a sprinkle
             const pool = pick < 0.03 ? 'emergent' : pick < 0.03 + conif ? 'conifer' : pick < 0.13 + conif ? 'ash' : pick < 0.142 + conif ? 'snag' : 'tree';
@@ -671,7 +721,7 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
           const nSmall = Math.round(open * 4.2 * (0.4 + h01(cx, cy, 5)));
           for (let k = 0; k < nSmall; k++) {
             const wx = wx0 + h01(cx, cy, 60 + k) * C, wy = wy0 + h01(cx, cy, 70 + k) * C;
-            if (inRect(stn, wx, wy)) continue;
+            if (inRect(stn, wx, wy) || (river && wet(river, wx, wy))) continue;
             const pick = h01(cx, cy, 80 + k);
             /* ⛔ DEADFALL IS AN EVENT. At a quarter of the scatter, branches and logs read as
                matchsticks strewn over the whole canopy; the green things carry the density. */
@@ -727,17 +777,15 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
          runs cool in the dark end and warm in the light end: shade on the moon is lit by nothing,
          sunlit dust is lit by a yellow star, and that one hue shift is what stops a monochrome
          plain from reading as a grey texture swatch. Still one material. */
-      REG: [[18, 17, 22], [25, 24, 28], [32, 31, 34], [40, 39, 41], [48, 47, 48], [57, 55, 55], [66, 63, 62], [76, 72, 69], [86, 81, 76], [97, 91, 84], [108, 101, 91], [118, 110, 98]],
-      RIM: [[132, 124, 112], [164, 154, 140], [200, 190, 172]],     // sun-struck crater rims, brightest thing out here
-      DARK: [[16, 16, 17], [22, 22, 23]],                          // shaded regolith
+      REG: [[10, 13, 20], [19, 23, 32], [26, 31, 41], [32, 39, 49], [40, 47, 56], [49, 56, 64], [59, 65, 72], [71, 76, 82], [84, 88, 92], [98, 101, 101], [115, 115, 110], [136, 129, 113]],
+      RIM: [[161, 138, 100], [190, 148, 86], [235, 184, 104]],
       /* SHADOW IS NOT BLACK, and this is the single biggest correction in this pass. "Airless, so
          the shadows are black" is true of the PHOTOGRAPH and false of the picture: an Apollo frame
          is black in shade because the film had eight stops and spent them all on the sunlit ground.
          The eye standing there sees into the shade fine, because the sunlit far wall of the bowl is
          a huge grey reflector aimed straight into it. Filling shade with near-zero turned every
          crater into a punched hole and every bowl into a silhouette — the plain read as pegboard. */
-      SHADOW: [12, 11, 16],
-      BOUNCE: [38, 36, 42],                                        // shade lit by the far wall, not by the sun
+      SHADOW: [9, 13, 23],
       DUST: [104, 100, 92],                                        // ray ejecta, used additively
     },
 
@@ -751,24 +799,73 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
          zoom it was doing nothing but feeding the static. */
       const n0 = noiseField(2, rnd), n1 = noiseField(3, rnd), n2 = noiseField(8, rnd), n3 = noiseField(21, rnd);
       const img = c.createImageData(P, P), D = img.data;
+      // A wrapped height field of ice plates, eroded on the lee side.
+      // Reuse the tile for pigment until the normals have been sampled.
+      const relief = new Float32Array(P * P);
+      const grit = mulberry32(0x6c756e61), f1 = noiseField(42, grit);
+      const f2 = noiseField(91, grit), f3 = noiseField(178, grit);
+      const frost = LT.REG.concat(LT.RIM);
       let p = 0;
       for (let y = 0; y < P; y++) {
-        for (let x = 0; x < P; x++) {
+        for (let x = 0; x < P; x++, p++) {
           const u = x / P, v = y / P;
-          /* regolith is churned powder: broad tonal drift, then a hard 1px hash on top. The hash
-             is doing most of the work — dust has no structure at any scale you can see from here,
-             only tooth. */
-          const soft = n0(u, v) * 0.30 + n1(u, v) * 0.18 + n2(u, v) * 0.26 + n3(u, v) * 0.26;
-          const col = dither(LT.REG, soft * 0.70 + 0.30, x, y, 17);
-          D[p] = col[0]; D[p + 1] = col[1]; D[p + 2] = col[2]; D[p + 3] = 255;
-          p += 4;
+          const drift = n2(u, v) - 0.5, fold = n3(u, v) - 0.5;
+          const grain = f2(u, v) - 0.5, flake = f3(u, v) - 0.5;
+          const warp = 0.153 * drift + 0.037 * fold + 0.009 * grain + 0.003 * flake;
+          const belt = n1(u + v + warp, v), high = n0(u, v);
+          const shoulder = 1 - Math.abs(belt - 0.51) * 2;
+          const vein = f1(u + v + 0.012 * fold + 0.004 * grain, v) - 0.5;
+          const slab = Math.max(0, shoulder - 0.32);
+          relief[p] = slab * slab * 1.84 + 0.42 * drift + 0.17 * fold
+            + (0.049 + slab * 0.14) * vein + 0.046 * grain + 0.023 * flake;
+          D[4 * p] = 90 + 54 * (high - 0.5) + 32 * drift + 18 * fold + 9 * flake;
+        }
+      }
+      p = 0;
+      for (let y = 0; y < P; y++) {
+        const before = ((y + P - 1) % P) * P, after = ((y + 1) % P) * P;
+        const upper = ((y + P - 5) % P) * P, far = ((y + P - 15) % P) * P;
+        for (let x = 0; x < P; x++, p++) {
+          const h = relief[p], prev = relief[before + ((x + P - 1) % P)];
+          const slope = relief[after + ((x + 1) % P)] - prev;
+          const shadow = Math.max(0, relief[upper + ((x + P - 5) % P)] - h - 0.074,
+            relief[far + ((x + P - 15) % P)] - h - 0.22);
+          const lit = D[4 * p] / 255 + 0.16 * h + 3.36 * slope - Math.min(0.17, shadow * 1.03);
+          const col = dither(frost, lit, x, y, 17);
+          const k = p * 4;
+          D[k] = col[0]; D[k + 1] = col[1]; D[k + 2] = col[2]; D[k + 3] = 255;
+        }
+      }
+      // Secondary impacts come in little chains, each cut into the same
+      // albedo and side light as its neighbours.
+      for (let chain = 0; chain < 41; chain++) {
+        const ox = grit() * P, oy = grit() * P;
+        const a = grit() * TAU, vx = Math.cos(a), vy = Math.sin(a);
+        for (let j = 0; j < 5; j++) {
+          const R = (3.8 + 3 * grit()) / (1 + j * 0.65), extent = Math.ceil(R * 1.27);
+          const cx = Math.floor(ox + vx * j * 11 + grit() * 8);
+          const cy = Math.floor(oy + vy * j * 11 + grit() * 8);
+          for (let y = -extent; y <= extent; y++) for (let x = -extent; x <= extent; x++) {
+            const d = Math.sqrt(x * x + y * y) / R + (grit() - 0.5) * 0.17;
+            if (d > 1.21) continue;
+            const face = (x * SUN.x + y * SUN.y) / R;
+            const lit = d < 1 ? 0.19 - face * 0.29 : 0.45 + face * 0.27;
+            const color = ramp(frost, lit + (grit() - 0.5) * 0.18);
+            const i = ((cx + x + P) % P + ((cy + y + P) % P) * P) * 4;
+            D[i] = color[0]; D[i + 1] = color[1]; D[i + 2] = color[2];
+          }
         }
       }
       c.putImageData(img, 0, 0);
 
       const stamp = (x, y, w, h, style) => {
         c.fillStyle = style;
-        for (const ox of [-P, 0, P]) for (const oy of [-P, 0, P]) c.fillRect(x + ox, y + oy, w, h);
+        const left = x < 0 ? x + P : x >= P ? x - P : x;
+        const top = y < 0 ? y + P : y >= P ? y - P : y;
+        c.fillRect(left, top, w, h);
+        if (left + w > P) c.fillRect(left - P, top, w, h);
+        if (top + h > P) c.fillRect(left, top - P, w, h);
+        if (left + w > P && top + h > P) c.fillRect(left - P, top - P, w, h);
       };
       /* MICRO-PITS: the smallest craters, too small to be sprites, baked straight into the tile.
          Each is two pixels — a lit crumb up-sun and a black crumb down-sun. That two-pixel pair is
@@ -779,6 +876,11 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
         const x = (rnd() * P) | 0, y = (rnd() * P) | 0, s = 1 + ((rnd() * 2) | 0);
         stamp(x, y, s, s, rgba(LT.SHADOW, 0.45 + 0.35 * rnd()));
         stamp(x + Math.round(SUN.x * (s + 1)), y + Math.round(SUN.y * (s + 1)), s, 1, rgba(LT.RIM[0], 0.25 + 0.30 * rnd()));
+        if (h01(x, y, 22) > 0.7) for (let j = 0; j < 6; j++) {
+          const dx = Math.round((h01(x, j, 52) - 0.5) * 24), dy = Math.round((h01(y, j, 53) - 0.5) * 12 - dx * 0.5);
+          stamp(x + dx, y + dy, 2, 1, rgba(LT.SHADOW, 0.62));
+          stamp(x + dx - 1, y + dy - 1, 1, 1, rgba(LT.RIM[0], 0.45));
+        }
       }
       for (let i = 0; i < 140; i++) {                     // fresh chips of unweathered rock
         const x = (rnd() * P) | 0, y = (rnd() * P) | 0;
@@ -793,21 +895,20 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
       const cv = mkCv(P, P), c = cv.getContext('2d');
       const big = noiseField(3, rnd), mid = noiseField(7, rnd);
       const img = c.createImageData(P, P), D = img.data;
-      let p = 0;
-      for (let y = 0; y < P; y++) {
-        for (let x = 0; x < P; x++) {
+      // At 5% opacity the broad ejecta is already below a one-level
+      // difference across several pixels. Share one noise sample per block.
+      for (let y = 0; y < P; y += 4) {
+        for (let x = 0; x < P; x += 4) {
           const u = x / P, v = y / P;
-          /* STRETCHED ALONG ONE AXIS ON PURPOSE. A ray is a splash from somewhere else, so it is
-             directional; sampling the noise anisotropically turns round blobs into streaks and is
-             the difference between "rays" and "clouds". */
-          const n = big(u * 0.42 + v * 0.30, v * 1.5) * 0.6 + mid(u * 0.5 + v * 0.36, v * 1.8) * 0.4;
-          const t0 = clamp01((n - 0.54) * 3.0);
-          const q = t0 * 3;
-          let qi = Math.floor(q); if (h01(x, y, 31) < q - qi) qi++;
-          const step = [0, 0.42, 0.72, 1][Math.max(0, Math.min(3, qi))];
-          D[p] = LT.DUST[0] * step; D[p + 1] = LT.DUST[1] * step; D[p + 2] = LT.DUST[2] * step;
-          D[p + 3] = 255;
-          p += 4;
+          const n = big(u + v, v * 2) * 0.6 + mid(u + v, v * 3) * 0.4;
+          const step = clamp01((n - 0.54) * 3);
+          const r = LT.DUST[0] * step, g = LT.DUST[1] * step, b = LT.DUST[2] * step;
+          for (let j = 0; j < 4; j++) {
+            let p = ((y + j) * P + x) * 4;
+            for (let i = 0; i < 4; i++, p += 4) {
+              D[p] = r; D[p + 1] = g; D[p + 2] = b; D[p + 3] = 255;
+            }
+          }
         }
       }
       c.putImageData(img, 0, 0);
@@ -815,246 +916,119 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
     },
 
     /* ---- THE CRATER ----
-       Built strictly in the order light hits it: ejecta, then the bowl, then the shadow the near
-       rim throws INTO the bowl, then the rim itself, then whatever stands in the middle. */
+       The inner face and outer scarp share a broken line of high points. */
     crater(c, cx, cy, R, rnd, opt) {
       const o = opt || {}, LT = MOON.LIGHT;
       const fresh = o.fresh !== false;
-      const pop = (o.ghost ? 0.10 : 1) * clamp01((R - 7) / 38);   // 0 = a pit or a ghost, 1 = a proper crater
-      /* K is the rim's own resolution: each band is stroked segment by segment, so too few
-         segments makes a 12px-wide band out of 9px chords and the crater comes out FACETED. */
-      const K = 144, rad = new Float32Array(K);
-      const a1 = 0.010 + rnd() * 0.014, a2 = 0.006 + rnd() * 0.012;
-      const p1 = rnd() * TAU, p2 = rnd() * TAU;
-      const m1 = 9 + ((rnd() * 4) | 0), m2 = 15 + ((rnd() * 7) | 0);
+      // Mean profile of a bowl under grazing sunlight. Sample the broken rim at
+      // each azimuth. A second, finer layer cuts radial gullies into the slopes.
+      const K = 256, scars = new Float32Array(K), gullies = new Float32Array(K);
+      const seed = (rnd() * 65535) | 0, worn = o.ghost ? 0.23 : fresh ? 1 : 0.63;
+      const aspect = 0.91 + rnd() * 0.12;
       for (let i = 0; i < K; i++) {
-        const th = (i / K) * TAU;
-        rad[i] = R * (1 + a1 * Math.sin(th * m1 + p1) + a2 * Math.sin(th * m2 + p2));
+        const a = TAU * i / K, x = Math.cos(a), y = Math.sin(a);
+        scars[i] = (vnoise(x * 3, y * 3, seed) - 0.5) * 0.09
+          + (vnoise(x * 12, y * 12, seed) - 0.5) * 0.05;
+        gullies[i] = (vnoise(x * 16, y * 16, seed + 1) - 0.5) + (h01(i, seed, 7) - 0.5) * 0.66;
       }
-      const ring = (scale, style) => {
-        c.fillStyle = style;
-        c.beginPath();
-        for (let i = 0; i <= K; i++) {
-          const th = (i / K) * TAU, r = rad[i % K] * scale;
-          const x = cx + Math.cos(th) * r, y = cy + Math.sin(th) * r;
-          i ? c.lineTo(x, y) : c.moveTo(x, y);
-        }
-        c.closePath(); c.fill();
-      };
-
-      // 1. EJECTA — the apron of overturned material, brighter than the plain and only on the young.
-      //    Radial streaks, not a scatter: ejecta is thrown OUT, and the direction is the whole tell.
-      if (fresh && R >= 15) {
-        for (let i = 0, n = Math.round(R * R * 0.40); i < n; i++) {
-          const th = rnd() * TAU;
-          const d = R * (1.03 + Math.pow(rnd(), 2.6) * 0.55);      // dense at the rim, thinning out
-          const x = cx + Math.cos(th) * d, y = cy + Math.sin(th) * d;
-          const len = 1 + ((rnd() * 3) | 0);
-          c.fillStyle = rgb(ramp(LT.REG, 0.42 + rnd() * 0.30));
-          c.fillRect(Math.round(x), Math.round(y), Math.abs(Math.cos(th)) > 0.5 ? len : 1,
-            Math.abs(Math.cos(th)) > 0.5 ? 1 : len);
+      const B = Math.ceil(1.64 * R), x0 = Math.floor(cx) - B, y0 = Math.floor(cy) - B;
+      const img = c.createImageData(B * 2, B * 2), D = img.data;
+      const dust = LT.REG.concat(LT.RIM);
+      const cut = o.deep ? 0.08 : fresh ? 0.25 : 0.47;
+      for (let y = -B; y < B; y++) {
+        const dy = y / (R * aspect);
+        for (let x = -B; x < B; x++) {
+          const dx = x / R, rr = dx * dx + dy * dy;
+          if (rr > 2.56) continue;
+          const distance = Math.sqrt(rr);
+          const i = Math.round(Math.atan2(dy, dx) * (K / TAU)) & (K - 1);
+          const grain = h01(x, y, seed) - 0.5, ridge = gullies[i];
+          const rubble = (vnoise(x / 4, y / 4, seed) - 0.5) * 0.68 + grain * 0.32;
+          const d = distance - scars[i] - rubble * 0.045;
+          const toward = dx * SUN.x + dy * SUN.y, across = dx * SUN.y - dy * SUN.x;
+          const face = toward / (distance || 1);
+          let level;
+          if (d < 1) {
+            // The rim's shadow hugs the near wall. Where it ends the floor
+            // receives a little cool bounce from the opposite, sunlit face.
+            const edge = toward - cut - across * across * 0.34
+              + (vnoise(across * 12, 0, seed) - 0.5) * 0.1 + rubble * 0.05;
+            const slope = clamp01((d - 0.56 + ridge * 0.18 + rubble * 0.17) * 2.9);
+            const crater = 0.35 - toward * 0.24 + rubble * 0.15;
+            level = crater + slope * (-face * 0.33 + 0.12 + ridge * 0.25 + rubble * 0.26);
+            if (edge > 0) level = 0.014 + 0.11 * clamp01(1 - edge * 2) + rubble * 0.11;
+          } else {
+            // Talus falls off irregularly into the plain. The down-sun lip
+            // has a hard cast shadow. The opposite side catches warm light.
+            const rise = d - 1, width = 0.1 + ridge * 0.07 + rubble * 0.08;
+            const cast = rise < -face * width * 1.55;
+            const blanket = clamp01(1 - rise / (0.21 + ridge * 0.15 + 0.22 * worn));
+            if (!cast && rise > 0.05 && grain + 0.5 > blanket * blanket) continue;
+            const slope = clamp01(1 - rise / (width * 1.8));
+            level = cast ? 0.045 + 0.11 * rubble :
+              0.49 + slope * (0.53 * face + 0.23 * ridge + 0.21 * rubble) + 0.19 * rubble;
+          }
+          // An old crater has lost its rim. Let patches of the plain show
+          // through the old floor and leave only the eroded scarp.
+          if (o.ghost && h01(x, y, seed + 4) > 0.25 + 0.74 * clamp01(1 - Math.abs(d - 0.84) * 4)) continue;
+          const value = 0.45 + worn * (level - 0.45) + (1 - worn) * rubble * 0.11;
+          const col = dither(dust, value, x, y, seed + 3);
+          const p = ((y + B) * img.width + x + B) * 4;
+          D[p] = col[0]; D[p + 1] = col[1]; D[p + 2] = col[2]; D[p + 3] = 255;
         }
       }
-
-      /* 1b. EJECTA BOULDERS — the blocks a young impact throws just past its rim. Each is a lit chip
-         with a hard shadow down-sun; without them a fresh crater reads as a stamp on the plain. */
-      if (fresh && R >= 26) {
-        for (let i = 0, n = 5 + ((rnd() * 8) | 0); i < n; i++) {
-          const th = rnd() * TAU, d = R * (1.06 + rnd() * 0.5);
-          const x = Math.round(cx + Math.cos(th) * d), y = Math.round(cy + Math.sin(th) * d), s = 1 + ((rnd() * 2) | 0);
-          c.fillStyle = rgb(LT.SHADOW); c.fillRect(x - Math.round(SUN.x * (s + 1)), y - Math.round(SUN.y * (s + 1)), s + 1, s);
-          c.fillStyle = rgb(ramp(LT.REG, 0.62 + rnd() * 0.3)); c.fillRect(x, y, s, s);
+      c.putImageData(img, x0, y0);
+      // Broken ejecta is thrown out in little fans. Each block casts the
+      // same southeast shadow as the rim that launched it.
+      if (fresh && R > 17) for (let j = 0; j < Math.ceil(R / 9); j++) {
+        const angle = rnd() * TAU;
+        for (let i = 0; i < 8; i++) {
+          const a = angle + (rnd() - 0.5) * 0.28, d = R * (1.10 + rnd() * 0.46);
+          const x = Math.round(cx + d * Math.cos(a)), y = Math.round(cy + aspect * d * Math.sin(a));
+          const s = i === 0 ? Math.ceil(R * 0.036) : 1;
+          c.fillStyle = rgb(LT.SHADOW); c.fillRect(x + 1, y + 1, s + 1, s);
+          c.fillStyle = rgb(ramp(LT.REG, 0.6 + rnd() * 0.4)); c.fillRect(x, y, s, s);
           c.fillStyle = rgb(LT.RIM[0]); c.fillRect(x, y, 1, 1);
         }
       }
-
-      /* 2. THE BOWL. Base tone first, then the lit inner wall as a CRESCENT hugging the down-sun
-         rim — an arc, not a disc. Filling the lit wall as a circle (the first two cuts) drops a
-         grey coin into the hole; a bowl is a rim you see the inside of, so the light belongs on
-         the wall, and the wall is a band. */
-      /* THE FLOOR IS DARKER THAN THE PLAIN. At 0.46 the bowl base was the same value as the regolith
-         around it, so a crater was a ring drawn ON the ground rather than a hole IN it — flat as a
-         coin, whatever the rim did. A bowl is shaded by its own walls even where no shadow falls. */
-      ring(0.98, rgb(ramp(LT.REG, o.ghost ? 0.40 : fresh ? 0.34 : 0.30)));
-      c.save();
-      c.beginPath();
-      for (let i = 0; i <= K; i++) {
-        const th = (i / K) * TAU, r = rad[i % K] * 0.99;
-        const x = cx + Math.cos(th) * r, y = cy + Math.sin(th) * r;
-        i ? c.lineTo(x, y) : c.moveTo(x, y);
-      }
-      c.closePath(); c.clip();
-      /* The lit inner wall runs ALL THE WAY ROUND with its brightness varying by angle — the same
-         law the rim had to learn. Stroking it only from `down-1.25` to `down+1.25` leaves two butt
-         ends inside the bowl, and a bright band that stops dead reads as a strip of tape stuck to
-         the crater floor. It was visible on every mid-size crater in the previous pass. */
-      /* STIPPLED, NOT STROKED. A stroked band has two hard edges, and inside a bowl that reads as
-         a rubber gasket seated in the crater — visible on every mid-size crater until now. Stamping
-         the wall as grain whose density fades to nothing at both edges gives the same lighting with
-         no boundary anywhere, and it lands in the same tooth as the plain. */
-      const wallHi = fresh ? 0.92 : 0.72;
-      for (let i = 0, n = Math.round(R * R * 1.5); i < n; i++) {
-        const th = rnd() * TAU;
-        const t = rnd();                                       // 0 at the floor edge, 1 at the rim
-        const d = R * (0.66 + t * 0.34);
-        if (rnd() > Math.sin(t * Math.PI) * 0.92) continue;    // density profile = the soft edge
-        const facing = -(Math.cos(th) * SUN.x + Math.sin(th) * SUN.y);   // +1 down-sun, -1 up-sun
-        const lit = 0.32 + (wallHi - 0.32) * clamp01(0.5 + facing * 0.72) + (rnd() - 0.5) * 0.22;
-        c.fillStyle = rgb(ramp(LT.REG, lit));
-        c.fillRect(Math.round(cx + Math.cos(th) * d), Math.round(cy + Math.sin(th) * d),
-          1 + ((rnd() * 2) | 0), 1);
-      }
-      /* GRAIN INSIDE THE BOWL. Flat fills are the tell of vector art, and a crater made of three
-         smooth regions reads as a logo. The same hashed tooth that carries the plain has to run
-         through the bowl too, or the two surfaces are visibly different materials. */
-      for (let i = 0, n = Math.round(R * R * 0.55); i < n; i++) {
-        const th = rnd() * TAU, d = R * Math.sqrt(rnd());
-        const x = cx + Math.cos(th) * d, y = cy + Math.sin(th) * d;
-        const lit = 0.42 + 0.34 * (-(Math.cos(th) * SUN.x + Math.sin(th) * SUN.y)) * (d / R);
-        c.fillStyle = rgb(ramp(LT.REG, lit + (rnd() - 0.5) * 0.30));
-        c.fillRect(Math.round(x), Math.round(y), 1 + ((rnd() * 2) | 0), 1);
-      }
-      c.restore();
-
-      /* 3. THE SHADOW INSIDE THE BOWL — the near (up-sun) rim throws it across the near wall and
-         part of the floor. THIS IS THE WHOLE ILLUSION: shade the up-sun interior and the crater is
-         a hole; shade the down-sun interior instead and the identical shape inflates into a dome.
-         The shadow's edge is a GENTLE ARC, cut by a circle far larger than the crater — a small
-         circle centred just inside the bowl (the first cut) swallows nearly the whole interior and
-         leaves a black coin, which is what m1 looked like. */
-      c.save();
-      c.beginPath();
-      for (let i = 0; i <= K; i++) {
-        const th = (i / K) * TAU, r = rad[i % K] * 0.98;
-        const x = cx + Math.cos(th) * r, y = cy + Math.sin(th) * r;
-        i ? c.lineTo(x, y) : c.moveTo(x, y);
-      }
-      c.closePath(); c.clip();
-      const Rs = R * 2.4, chord = R * ((o.deep ? 0.14 : 0.28) + (1 - pop) * 0.30);   // shallow pits, less shade
-      const sx = cx + SUN.x * (Rs + chord), sy = cy + SUN.y * (Rs + chord);
-      /* THE TERMINATOR WOBBLES. A perfect arc is the one edge in the picture that could only have
-         been made by a machine — it turned the shaded half into a crisp leaf shape sitting in the
-         bowl. The line where a rim's shadow lands is the PROFILE OF THAT RIM projected across the
-         floor, so it inherits every notch the rim has. Perturbing the cutting circle with the same
-         two harmonics that lumped the rim ties the two together for almost nothing. */
-      c.fillStyle = rgb(LT.SHADOW);
-      c.beginPath();
-      for (let i = 0; i <= K; i++) {
-        const th = (i / K) * TAU;
-        const wob = 1 + 0.030 * Math.sin(th * m1 + p1) + 0.022 * Math.sin(th * m2 * 1.7 + p2);
-        const x = sx + Math.cos(th) * Rs * wob, y = sy + Math.sin(th) * Rs * wob;
-        i ? c.lineTo(x, y) : c.moveTo(x, y);
-      }
-      c.closePath(); c.fill();
-      // ...and a stippled band just outside it, so the terminator crumbles instead of cutting
-      for (let i = 0, n = Math.round(R * 22); i < n; i++) {
-        const a = rnd() * TAU, d = Rs + rnd() * R * 0.16;
-        const x = sx + Math.cos(a) * d, y = sy + Math.sin(a) * d;
-        if (rnd() > 0.55) continue;
-        c.fillRect(Math.round(x), Math.round(y), 1, 1);
-      }
-      /* BOUNCE. The lit far wall is a large grey reflector pointed into the shade, so the shadowed
-         floor is brightest right where it meets the light and falls away from there. Without this
-         the shadow is a flat stencil of one value — the exact thing that reads as a hole rather
-         than as the inside of something. Stippled from the terminator inward so it has no edge. */
-      for (let i = 0, n = Math.round(R * R * 0.5); i < n; i++) {
-        const a = rnd() * TAU, t = Math.pow(rnd(), 1.7);          // 0 at the terminator, 1 deep in shade
-        const d = Rs - t * R * 0.78;
-        const x = sx + Math.cos(a) * d, y = sy + Math.sin(a) * d;
-        if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > R * R * 0.94) continue;   // stay in the bowl
-        if (rnd() > (1 - t) * 0.85) continue;                     // density falls off with depth
-        c.fillStyle = rgb(mix(LT.SHADOW, LT.BOUNCE, (1 - t) * (0.55 + rnd() * 0.45)));
-        c.fillRect(Math.round(x), Math.round(y), 1 + ((rnd() * 2) | 0), 1);
-      }
-      c.restore();
-
-      /* 4. THE RIM IS A RIDGE, AND A RIDGE HAS TWO SLOPES.
-         Drawing it as ONE band whose brightness varies by angle — the previous cut — gives a bright
-         circle with a dark circle opposite: a DONUT, an outline of a crater rather than a crater.
-         What makes a raised rim read as raised is that its two slopes disagree. On the up-sun side
-         the OUTER slope faces the sun (bright) while the INNER slope faces away (dark); on the
-         down-sun side both are exactly reversed. So the two bands are lit by the same term with
-         OPPOSITE sign, and it is that disagreement — a light/dark pair crossing the ring — that the
-         eye reads as relief. */
-      /* THE DONUT SURVIVED THE LAST PASS, in a subtler form. Two bands lit with opposite sign IS
-         the right model, but both were stroked at FULL WIDTH all the way round. So the outer band
-         put a bright arc on the up-sun side and the inner band put a bright arc on the down-sun
-         side — at two radii 14% apart, which at any real zoom is the same circle. The sum of two
-         correct half-rings was one wrong full ring, and the plain came out as pegboard.
-
-         A ridge does not have constant width in the picture: seen from above, a slope only SHOWS
-         where it turns toward or away from the light, and the two points where the ridge runs
-         parallel to the sun show nothing at all. So the band's WIDTH tapers with the same term that
-         drives its brightness, and at the two poles perpendicular to the sun both bands vanish and
-         the rim is simply plain-coloured. That gap is what stops the ring from closing. */
-      const RIMPAL = [LT.DARK[0], LT.DARK[1], LT.REG[2], LT.REG[3], LT.REG[4], LT.REG[5], LT.RIM[0], LT.RIM[1]];
-      const gain = 0.14 + 0.20 * pop * (fresh ? 1 : 0.62);      // young rims are sharper and brighter
-      const band = (rScale, sign, width) => {
-        c.lineCap = 'round'; c.lineJoin = 'round';
-        for (let i = 0; i < K; i++) {
-          const th0 = (i / K) * TAU, th1 = ((i + 1) / K) * TAU;
-          const facing = -(Math.cos(th0) * SUN.x + Math.sin(th0) * SUN.y);   // +1 down-sun, -1 up-sun
-          const show = Math.abs(facing);                                     // 0 at the poles, 1 at the ends
-          if (show < 0.42) continue;                                         // the ring is OPEN here
-          c.lineWidth = Math.max(1, R * width * (0.14 + 0.86 * show));
-          const lit = 0.5 + sign * facing * (0.26 + gain) + (h01(i, R | 0, 77) - 0.5) * 0.10;
-          c.strokeStyle = rgb(ramp(RIMPAL, lit));
-          c.beginPath();
-          c.moveTo(cx + Math.cos(th0) * rad[i] * rScale, cy + Math.sin(th0) * rad[i] * rScale);
-          c.lineTo(cx + Math.cos(th1) * rad[(i + 1) % K] * rScale, cy + Math.sin(th1) * rad[(i + 1) % K] * rScale);
-          c.stroke();
-        }
-      };
-      band(1.06, -1, 0.085);       // outer slope: bright where it faces the sun
-      band(0.94, +1, 0.075);       // inner slope: dark there, bright on the far side
-
-      /* 4b. DUST THE RIM. The lip is drawn as a stroke, and a stroke has a clean edge — the one
-         thing nothing else on this plain has. Scattering the ramp's own grain across the rim band
-         breaks that edge into the same tooth as the regolith, which is what stops the crater
-         reading as a sticker laid on top of the ground. */
-      for (let i = 0, n = Math.round(R * R * 0.16); i < n; i++) {
-        const th = rnd() * TAU;
-        const d = R * (0.97 + rnd() * 0.14);
-        const x = cx + Math.cos(th) * d, y = cy + Math.sin(th) * d;
-        const sun = -(Math.cos(th) * SUN.x + Math.sin(th) * SUN.y);        // +1 down-sun, -1 up-sun
-        const lit = 0.52 - sun * 0.40 + (rnd() - 0.5) * 0.26;
-        c.fillStyle = rgb(ramp(LT.REG, lit));
-        c.fillRect(Math.round(x), Math.round(y), 1 + ((rnd() * 2) | 0), 1);
-      }
-
-      // 5. CENTRAL PEAK — only big craters rebound one, and it is lit like a boulder: the OPPOSITE
-      //    side from the bowl, which is exactly what sells the bowl as a bowl.
       if (R >= 62) {
-        /* NOT A BALL. Three concentric circles with a near-white cap put a bright DOT in the middle
-           of every basin, and at any zoom below 1x the dot was the only thing left of the crater —
-           the plain read as a field of fried eggs. A rebound peak is a shattered massif: an angular
-           silhouette, a couple of facets that disagree, and a value well below the sunlit rim,
-           because it stands in a bowl that is itself in shade. */
+        // Shattered central uplift. Facets and satellite peaks share one
+        // low sun. Fragments around the base break up the silhouette.
         const pr = R * (0.12 + rnd() * 0.05);
-        const massif = (r, squash, style) => {
-          c.fillStyle = style;
-          c.beginPath();
-          for (let i = 0, n = 7 + ((rnd() * 3) | 0); i <= n; i++) {
-            const a = (i / n) * TAU, rr = r * (0.68 + 0.44 * h01(i, R | 0, 63));
-            const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * squash;
-            i ? c.lineTo(x, y) : c.moveTo(x, y);
+        const peak = (px, py, r, k) => {
+          const count = 9, corners = [];
+          for (let i = 0; i < count; i++) {
+            const a = (i / count) * TAU, rr = r * (0.62 + 0.56 * h01(i, k, seed));
+            corners.push([px + Math.cos(a) * rr, py + Math.sin(a) * rr * 0.77]);
           }
+          c.fillStyle = rgb(LT.SHADOW);
+          c.beginPath();
+          for (const [x, y] of corners) c.lineTo(x - SUN.x * r * 0.77, y - SUN.y * r * 0.77);
           c.closePath(); c.fill();
+          c.fillStyle = rgb(LT.REG[2]);
+          c.beginPath();
+          for (const [x, y] of corners) c.lineTo(x, y);
+          c.closePath(); c.fill();
+          for (let i = 0; i < count; i++) {
+            const a = ((i + 0.5) / count) * TAU;
+            const light = 0.39 + (Math.cos(a) * SUN.x + Math.sin(a) * SUN.y) * 0.29 + (h01(i, k, 1) - 0.5) * 0.42;
+            c.fillStyle = rgb(ramp(LT.REG, light));
+            c.beginPath(); c.moveTo(px + SUN.x * r * 0.25, py + SUN.y * r * 0.25);
+            c.lineTo(...corners[i]); c.lineTo(...corners[(i + 1) % count]);
+            c.closePath(); c.fill();
+          }
         };
-        c.save();
-        massif(pr * 1.15, 0.72, rgb(LT.SHADOW));                        // the peak's own shadow, down-sun
-        c.translate(SUN.x * pr * 0.30, SUN.y * pr * 0.30);
-        massif(pr, 0.78, rgb(ramp(LT.REG, 0.40)));                      // the shaded body
-        c.translate(SUN.x * pr * 0.34, SUN.y * pr * 0.34);
-        massif(pr * 0.52, 0.80, rgb(ramp(LT.REG, 0.74)));               // one sunlit facet, and no more
-        c.restore();
+        peak(cx + pr * 0.65, cy - pr * 0.78, pr * 0.58, 1);
+        peak(cx, cy, pr, 2);
+        peak(cx - pr * 0.76, cy + pr * 0.53, pr * 0.52, 3);
+        for (let j = 0; j < 36; j++) {
+          const dx = (h01(j, seed, 81) - 0.5) * pr * 2.9, dy = (h01(j, seed, 83) - 0.5) * pr * 1.6 - dx * 0.48;
+          c.fillStyle = rgb(ramp(LT.REG, 0.1 + h01(j, seed, 88) * 0.6));
+          c.fillRect(Math.round(cx + dx), Math.round(cy + dy), 1 + (j & 1), 1);
+        }
       }
 
-      /* NO TERRACES. Slumped walls are real, but two concentric arcs inside a 60px bowl read as
-         pen strokes on every frame they appeared in — a detail that only survives at a scale this
-         camera never reaches is a decoration, not a detail. */
-
-      /* 6. RAYS — the splash of fresh material a young impact throws for many crater diameters.
+      /* RAYS — the splash of fresh material a young impact throws for many crater diameters.
          This is the one lunar feature that operates at a LARGER scale than the crater itself, and
          it is why a real mare never looks like an evenly-pocked field: a couple of ray systems cut
          right across everything and give the plain a direction. Only the young get them, and each
@@ -1097,7 +1071,7 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
          START level and an END level from {-1,0,+1}; the placer picks the level per column with a
          hash, so segment N's end always matches segment N+1's start and the lane wanders diagonally
          with no discontinuity anywhere. Wang tiles, essentially, in one dimension. */
-      const LT = MOON.LIGHT, W = 320, H = 320, STEP = H * 0.16, out = [];
+      const LT = MOON.LIGHT, W = 320, H = 320, STEP = H * 0.16, out = [], frost = LT.REG.concat(LT.RIM);
       for (let a = -1; a <= 1; a++) {
         for (let b = -1; b <= 1; b++) {
           const cv = mkCv(W, H), c = cv.getContext('2d');
@@ -1108,28 +1082,35 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
              read is a wide gentle value change, and a narrow one just looks like a crack. */
           const halfW = 74;                                  // SHARED: width must match at the joins
           const wob = rnd() * TAU;
+          const img = c.createImageData(W, H), D = img.data;
           for (let x = 0; x < W; x++) {
             const u = x / W;
-            const s = u * u * (3 - 2 * u);                      // smoothstep between the two levels
+            const s = u * u * (3 - 2 * u), seam = Math.sin(u * Math.PI);
+            const n = vnoise(x / 63, 0, 120) - 0.5, r = vnoise(x / 19, 0, 81) - 0.5;
+            const shoulder = vnoise(x / 38, 0, 26);
             const crest = H / 2 + (a * STEP) + (b - a) * STEP * s
-              + bulge * Math.sin(u * Math.PI) * (0.7 + 0.3 * Math.sin(u * Math.PI * 3 + wob));
-            const w = halfW * (0.66 + 0.34 * Math.sin(u * Math.PI * 2));   // = 0.66 at both ends
-            for (let k = -w; k <= w; k++) {
-              const t = k / w;                                 // -1 up-sun flank, +1 down-sun flank
-              const edge = 1 - Math.abs(t);
-              /* DITHERED FALLOFF. A ridge with an edge is a wall; the swell has to fade into the
-                 plain, and the only way to fade without drawing a contour is to thin the stipple. */
+              + seam * (bulge * (0.7 + 0.3 * Math.sin(u * Math.PI * 3 + wob)) + 27 * n + 7 * r);
+            const w = halfW * (0.47 + 0.34 * shoulder);
+            // Slabs lifted by the fault break into golden up-sun ledges and
+            // blue-black hollows. The foot blends into the dust on both sides.
+            for (let k = -Math.ceil(w); k <= w; k++) {
               const yy = Math.round(crest + k);
               if (yy < 0 || yy >= H) continue;
-              if (h01(x, yy, 98 + a * 3 + b) > edge * 0.92) continue;
-              /* the tone runs to the PLAIN'S OWN VALUE at the band's edge, so the thinning stipple
-                 there is invisible instead of a scatter of dark specks (which at play zoom read as
-                 dirt thrown across the ground, not relief) */
-              const lit = 0.65 + (0.12 - t * 0.42) * edge + (h01(x, yy, 55) - 0.5) * 0.12;
-              c.fillStyle = rgb(ramp(LT.REG, lit));
-              c.fillRect(x, yy, 1, 1);
+              const gravel = h01(x, yy, 55) - 0.5;
+              const cut = vnoise(x / 9, yy / 7, 82) - 0.5;
+              const detail = vnoise(x / 3, yy / 3, 12) - 0.5;
+              const t = k / w + cut * 0.36 + detail * 0.12 + gravel * 0.055;
+              const alpha = clamp01(1 - Math.abs(t) * 1.1);
+              const bright = clamp01(1 + 2.2 * t), dark = clamp01(1 - 1.9 * t);
+              const facet = 0.83 + cut * 0.72 + detail * 0.38 + shoulder * 0.32;
+              const sun = t < 0 ? 0.11 * alpha + 0.41 * bright * bright * facet : -0.30 * dark;
+              const lit = 0.41 + sun + cut * 0.18 + detail * 0.15 + gravel * 0.13;
+              const col = ramp(frost, lit), i = (yy * W + x) * 4;
+              D[i] = col[0]; D[i + 1] = col[1]; D[i + 2] = col[2];
+              D[i + 3] = Math.min(255, alpha * alpha * 420);
             }
           }
+          c.putImageData(img, 0, 0);
           out.push({ kind: 'ridge', cv, ox: 0, oy: H / 2, R: W, W, H, a, b, z: -1 });
         }
       }
@@ -1139,7 +1120,11 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
     buildSprites(rnd) {
       const LT = MOON.LIGHT;
       const out = [];
-      const add = (kind, cv, ox, oy, R) => out.push({ kind, cv: hardEdge(cv), ox, oy, R });
+      // The crater raster is opaque pixel art. Only summit and rock paths
+      // introduce partial alpha and need to be hard-edged after drawing.
+      const add = (kind, cv, ox, oy, R) => out.push({
+        kind, cv: kind === 'rock' || R >= 62 ? hardEdge(cv) : cv, ox, oy, R,
+      });
 
       /* AGE IS THE VARIABLE THAT MATTERS. A plain where every crater is equally deep and equally
          fresh reads as a stamp repeated, however good the stamp is — and that was the last thing
@@ -1147,36 +1132,45 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
          bright ray crater, a middle-aged bowl, and a ghost whose rim has been sandblasted almost
          flat. So depth, rim gain, ejecta and rays all ride one `age` value per variant. */
 
-      /* BASINS — the rare big ones, with a rebound peak. One in three is a young ray system. */
-      for (let v = 0; v < 4; v++) {
-        const R = 62 + Math.round(rnd() * 34);
+      // Keep the original seeded atlas sizes. New lighting may consume any
+      // number of random samples without moving subsequent silhouettes.
+      const radii = {
+        basin: [83, 86, 94, 64],
+        crater: [31, 23, 43, 39, 24, 48, 18, 50, 53, 18, 19, 55, 17, 53],
+        ghost: [55, 68, 42, 32, 27, 45],
+        pit: [6, 9, 16, 11, 15, 9, 10, 13, 12, 9, 17],
+        rock: [8, 7, 4, 9, 7, 5],
+      };
+      /* BASINS — the rare big ones, with a rebound peak. One variant has a young ray system. */
+      for (let v = 0; v < radii.basin.length; v++) {
+        const R = radii.basin[v];
         const rays = v === 0;
-        const S = Math.ceil(R * (rays ? 8.2 : 4.6)), cx = S / 2, cy = S / 2;
+        const S = Math.ceil(R * (rays ? 8.2 : 3.5)), cx = S / 2, cy = S / 2;
         const cv = mkCv(S, S), c = cv.getContext('2d');
         MOON.crater(c, cx, cy, R, rnd, { fresh: v < 2, deep: v % 2 === 0, rays });
         add('basin', cv, cx, cy, R);
       }
       /* CRATERS — the everyday size, across the whole age range. */
-      for (let v = 0; v < 14; v++) {
-        const R = 17 + Math.round(rnd() * 42);
+      for (let v = 0; v < radii.crater.length; v++) {
+        const R = radii.crater[v];
         const rays = v === 1;
-        const S = Math.ceil(R * (rays ? 8.2 : 4.6)), cx = S / 2, cy = S / 2;
+        const S = Math.ceil(R * (rays ? 8.2 : 3.5)), cx = S / 2, cy = S / 2;
         const cv = mkCv(S, S), c = cv.getContext('2d');
         MOON.crater(c, cx, cy, R, rnd, { fresh: v % 3 !== 2, deep: v % 3 === 0, rays });
         add('crater', cv, cx, cy, R);
       }
       /* GHOSTS — old craters nearly buried: a trace of rim, no shadow worth the name. They are what
          makes the sharp ones look sharp. */
-      for (let v = 0; v < 6; v++) {
-        const R = 24 + Math.round(rnd() * 48);
+      for (let v = 0; v < radii.ghost.length; v++) {
+        const R = radii.ghost[v];
         const S = Math.ceil(R * 3.4), cx = S / 2, cy = S / 2;
         const cv = mkCv(S, S), c = cv.getContext('2d');
         MOON.crater(c, cx, cy, R, rnd, { fresh: false, ghost: true });
         add('ghost', cv, cx, cy, R);
       }
       /* PITS — small, sharp, everywhere. These are what make the plain feel worked over. */
-      for (let v = 0; v < 11; v++) {
-        const R = 5 + Math.round(rnd() * 13);
+      for (let v = 0; v < radii.pit.length; v++) {
+        const R = radii.pit[v];
         const S = Math.ceil(R * 4.2), cx = S / 2, cy = S / 2;
         const cv = mkCv(S, S), c = cv.getContext('2d');
         MOON.crater(c, cx, cy, R, rnd, { fresh: v % 3 !== 0 });
@@ -1197,8 +1191,8 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
              never a pebble, and a bright dot at that scale is just a highlight with no form.
          Now: a swept blob the width of the rock, and a lit facet that is a FACET — angular, sharing
          the rock's own silhouette — so what reads is a chip of stone, not a bead. */
-      for (let v = 0; v < 6; v++) {
-        const R = 3 + Math.round(rnd() * 6);
+      for (let v = 0; v < radii.rock.length; v++) {
+        const R = radii.rock[v];
         const S = Math.ceil(R * 7), cx = S / 2, cy = S / 2;
         const cv = mkCv(S, S), c = cv.getContext('2d');
         const len = R * (1.5 + rnd() * 1.1);
@@ -1232,7 +1226,17 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
           poly(-SUN.x * len * t, -SUN.y * len * t, 1 - 0.30 * t, 1 - 0.42 * t, rgb(LT.SHADOW));
         }
         poly(0, 0, 1, 1, rgb(ramp(LT.REG, 0.34)));           // the rock: faceted, never round
-        poly(SUN.x * R * 0.32, SUN.y * R * 0.32, 0.56, 1, rgb(ramp(LT.REG, 0.60)));  // the sun-struck facet
+        poly(SUN.x * R * 0.23, SUN.y * R * 0.23, 0.76, 1, rgb(ramp(LT.REG, 0.57)));
+        poly(SUN.x * R * 0.45, SUN.y * R * 0.45, 0.41, 0.8, rgb(ramp(LT.REG, 0.84)));
+        // Fragments hug the foot of the main outcrop.
+        for (let i = 0; i < 9; i++) {
+          const a = h01(v, i, 19) * TAU, d = R * (1.09 + 1.48 * h01(v, i, 28));
+          const x = Math.round(cx + Math.cos(a) * d), y = Math.round(cy + Math.sin(a) * d);
+          const size = 1 + Math.floor(h01(v, i, 21) * R * 0.28);
+          c.fillStyle = rgb(LT.SHADOW); c.fillRect(x + 1, y + 1, size + 1, size);
+          c.fillStyle = rgb(LT.REG[3]); c.fillRect(x, y, size, size);
+          c.fillStyle = rgb(LT.REG[9]); c.fillRect(x, y, size, 1);
+        }
         add('rock', cv, cx, cy, R);
       }
 
@@ -1340,6 +1344,7 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
         BackdropBake.release(data);
         if (plate) { plate.canvas.width = 0; plate.canvas.height = 0; }
         plate = { id, stationKey, canvas, scale: params.scale, left: params.left, top: params.top };
+        if (typeof World !== 'undefined') World.wakeIn?.();
       });
       if (!queued) {
         // The compatibility path still caches static scenery instead of repainting every tree.
@@ -1376,10 +1381,15 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
      and the two CanvasPatterns cached on `st` keep pointing at the now-blank plates, so the floor
      fills with nothing and the station stands on the void. Dropping `st` drops the patterns with
      it, which is why this is a null and not a per-canvas repaint. */
+  function dropPlate() {
+    // Pooled scatter entries hold sprite references, even after a smaller bake.
+    ITEMS.length = itemN = 0;
+    if (plate) { plate.canvas.width = 0; plate.canvas.height = 0; plate = null; }
+  }
   function invalidate() {
     st = null; builtId = '';
+    dropPlate();
     if (typeof BackdropBake !== 'undefined') BackdropBake.cancel('ground');
-    if (plate) { plate.canvas.width = 0; plate.canvas.height = 0; plate = null; }
   }
 
   // verify/test hook — the SpaceBG._dbgLosePixels story: zero every built plate in place
@@ -1488,7 +1498,20 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
 
   /* set the ground. Anything that is not a known ground id (a SKY id, or nothing) turns the layer
      OFF — spacebg then owns the frame, which is what "the station is flying" means. */
-  function setGround(id) { curId = has(id) ? id : null; return curId; }
+  function setGround(id) {
+    const next = has(id) ? id : null;
+    if (next === curId) return curId;
+    if (!next) invalidate();
+    else {
+      // Keep the ground worker on a forest/moon switch. It retains only the
+      // latest request and checks the active ground before accepting its result.
+      if (!curId && typeof SpaceBG !== 'undefined') SpaceBG.invalidate();
+      st = null; builtId = '';
+      dropPlate();
+    }
+    curId = next;
+    return curId;
+  }
   const getGround = () => curId;
   const active = () => !!(curId && has(curId));
   const baseColor = () => (active() ? GROUNDS[curId].base : '#040302');
@@ -1533,6 +1556,7 @@ const Terrain = (typeof document === 'undefined') ? { active: () => false } : ((
       cc.drawImage(ref, 0, 0, RW, RH, 0, 0, w, h);
       sampleChips.set(key, chip);
       curId = keep; st = keepSt; builtId = keepId;
+      ITEMS.length = itemN = 0;
     }
     ctx.save();
     ctx.clearRect(0, 0, w, h);

@@ -140,10 +140,23 @@ const T = require('../frontend/app/loop-templates.js');
    same row may show the loading state while /api/loops/detect is genuinely in flight. */
 {
   const ui = fs.readFileSync(path.join(__dirname, '../frontend/app/windows/loops.js'), 'utf8');
-  A.ok(/id="lp-checkrow" class="lp-checkline dim">choose a project to detect its check command/.test(ui),
+  A.ok(/id="lp-checkrow" class="lp-checkline dim">Pick a project folder\. StarNet then finds the command that tests it\./.test(ui),
     'a blank New Loop form starts with an honest idle instruction, not an indefinite loading claim');
-  A.ok(/if \(!val && checkEl && rowEl\) \{[\s\S]{0,220}checkEl\.value = ''[\s\S]{0,220}choose a project to detect its check command[\s\S]{0,120}\} else if \(checkEl && rowEl\) \{[\s\S]{0,160}reading the project/.test(ui),
+  A.ok(/if \(!val && checkEl && rowEl\) \{[\s\S]{0,220}checkEl\.value = ''[\s\S]{0,220}Pick a project folder\. StarNet then finds the command that tests it\.[\s\S]{0,120}\} else if \(checkEl && rowEl\) \{[\s\S]{0,160}reading the project/.test(ui),
     'clearing the project path resets the check row; loading appears only in the non-empty-path branch');
 }
 
+// Standalone goals keep the existing choices. Workflow steps need a neutral objective.
+{
+  const t = T.list(true).find(t => t.id === 'step-goal');
+  A.ok(t && !T.list().includes(t), 'a step goal is offered from a workflow');
+  const values = {goal:'Turn the findings into three designs. Use muted blues.'};
+  const spec = T.buildSpec(t, values, {agentId:'luna',perDayUsd:2});
+  A.ok(spec.objective.includes(values.goal) && !/research|pricing/i.test(spec.objective), 'the actual task stays intact without a research directive');
+  A.eq(spec.agentId,'luna','only the selected agent is assigned');
+  A.eq(spec.perDayUsd,2,'daily cap reaches the task');
+  A.eq(spec.gate,'review','review before accepting work');
+  A.ok(spec.queueCap===3 && spec.dryStopAfter===3 && spec.exitOn==='empty-digests' && spec.objective.includes(T.DIGEST_RULE), 'the displayed stop rule matches the loop engine');
+  A.ok(T.readySummary(t, values).some(r=>r.v.includes('3 passes in a row')), 'the summary explains self-reported progress');
+}
 A.report('loop-templates (the shapes a beginner picks)');

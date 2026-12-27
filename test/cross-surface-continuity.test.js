@@ -6,6 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { makeChannelHub } = require('../sidecar/channels/hub.js');
 const { makeWebhookVerifier } = require('../sidecar/channels/webhook-auth.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 (async () => {
   const records = { chat: { agentId: 'agent', channel: 'telegram', streamId: 'desktop_stream_1' } };
@@ -44,8 +45,7 @@ const { makeWebhookVerifier } = require('../sidecar/channels/webhook-auth.js');
   A.eq(auth.verify({ timestamp: String(now - 120000), nonce: 'nonce_2234567890abcdef', signature: auth.sign(String(now - 120000), 'nonce_2234567890abcdef', body), body }).code, 401, 'stale signed payload is refused');
   A.eq(auth.verify({ timestamp: ts, nonce: 'nonce_3234567890abcdef', signature: '0'.repeat(64), body }).code, 401, 'wrong HMAC is refused');
 
-  const chat = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
-  const mirror = fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', 'chat.js'), 'utf8');
+  const chat = readFrontendFile('frontend/app/chat.js');
   const index = readSidecarSource();
   A.ok(/TurnMerge\.reconcile\(/.test(chat) && /buckets\.get\(key\)/.test(require('./helpers/turnmerge').source()), 'desktop reconciliation is occurrence-aware');
   const mergeBody = require('./helpers/turnmerge').source('mergeCanonicalHistory');
@@ -62,8 +62,7 @@ const { makeWebhookVerifier } = require('../sidecar/channels/webhook-auth.js');
   A.eq(healed.filter(x => x.role === 'assistant').map(x => x.content), ['report ready'], 'canonical merge drops blank tool envelopes and keeps the final prose');
   A.ok(!healed.some(x => x.transcriptPending), 'a recovered canonical reply clears the pending transcript marker');
   A.ok(/cronSession && !busy/.test(chat) && /transcriptPending: true/.test(chat), 'settled cron sessions retry and expose a truthful pending state when output is unavailable');
-  A.ok(/loadServerHistory\(activeWs, historyPin\)/.test(A.fnBody(chat, 'function load(ws)')), 'every desktop load starts the owned canonical transcript read');
-  A.eq(chat, mirror, 'website mirror carries the identical continuity behavior');
+  A.ok(/readOpened\(activeWs, historyPin, 0\)/.test(A.fnBody(chat, 'function load(ws)')) && /loadServerHistory\(w, pin, /.test(A.fnBody(chat, 'function readOpened(')), 'every desktop load starts the owned canonical transcript read');
   A.ok(/\/api\/channels\/handoff/.test(index) && /\/api\/channels\/webhook\//.test(index), 'authenticated handoff and relay lifecycle routes are wired');
   A.report('cross-surface-continuity.test');
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

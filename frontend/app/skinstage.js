@@ -13,6 +13,7 @@
 'use strict';
 
 const SkinStage = (() => {
+  let manifestJob;
   let manifest = null;          // cached sprite manifest (frame lists keyed "<set>.<state>.<dir>")
   let stages = [];              // live stages: { img, name, frames, ix, last }
   let current = null;           // the most recent mount — the target of the module-level show()
@@ -28,14 +29,81 @@ const SkinStage = (() => {
     return list.map(p => 'assets/sprites/' + p);
   }
 
+  // The picker needs one still or a south walk, never an entire floor set.
+  // Use the deck colors on demand. Recruitment already has its own zoom.
+  const previews = new Map();
+  const inDeck = () => typeof DeckSuits !== 'undefined' && DeckSuits.enabled;
+  let canvas;
+  function preview(img, set, color, walk, closeUp) {
+    if (!inDeck() || !img.naturalWidth || img.naturalWidth!==img.naturalHeight || img.naturalWidth>512) return img.src;
+    const variant = DeckSuits.finishId(set,color);
+    if (variant<0) return img.src;
+    const key = img.src + '#' + variant + (closeUp ? '-fit' : '');
+    if (previews.has(key)) return previews.get(key);
+    try {
+      if (!canvas) canvas = document.createElement('canvas');
+      canvas.width = canvas.height = img.naturalWidth;
+      const ctx = canvas.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(img,0,0);
+      DeckSuits.portrait(ctx,set,variant,set+(walk ? '.walk.south' : '.rot.south'),closeUp);
+      const src = canvas.toDataURL();
+      if (previews.size>=96) previews.delete(previews.keys().next().value);
+      previews.set(key,src);
+      return src;
+    } catch (_) { return img.src; }
+  }
+  function fitThumb(img,color) {
+    const set = DATA.SKINS[img.closest('[data-skin]')?.dataset.skin]?.set;
+    if (!set || !img.src.endsWith('/'+set+'/rot_south.png')) return;
+    const src = img.src;
+    const paint = () => {
+      if (img.isConnected && img.src===src && img.naturalWidth) {
+        img.src = preview(img,set,color,false,!!img.closest('.ag-skin-row'));
+        img.style.imageRendering = 'auto';
+      }
+    };
+    if (img.complete) paint();
+    else img.addEventListener('load',paint,{once:true});
+  }
+  function fitGrid(root,color) {
+    if (!inDeck() || !root) return null;
+    // Hidden pickers and off-screen rows do no conversion work.
+    const observer = typeof IntersectionObserver==='function' && new IntersectionObserver(entries=>{
+      for (const e of entries) if (e.isIntersecting) {
+        observer.unobserve(e.target);
+        fitThumb(e.target,color);
+      }
+    });
+    for (const img of root.querySelectorAll('.skin-thumb img')) {
+      if (observer) observer.observe(img); else fitThumb(img,color);
+    }
+    return observer || null;
+  }
+  function display(st) {
+    const frame = st.frames[st.ix];
+    if (!frame) return;
+    if (!inDeck()) { st.img.src = frame.src; return; }
+    if (!frame.complete || !frame.naturalWidth) return;
+    const src = frame.deckSrc ||= preview(frame,st.set,st.color,st.frames.length>1,st.closeUp);
+    if (st.img.src!==src) st.img.src = src;
+  }
+
   // put a skin on ONE stage: preload its frames, reset the cycle, update the name label
   function showOn(st, id) {
     const sk = (typeof DATA !== 'undefined' && DATA.SKINS) ? DATA.SKINS[id] : null;
     if (!st || !sk) return;
-    st.ix = 0;
-    st.frames = frameList(sk.set).map(src => { const im = new Image(); im.src = src; return im; });
+    st.id = id;
     if (st.name) st.name.textContent = sk.name || id;
-    if (st.img && st.frames[0]) st.img.src = st.frames[0].src;
+    if (!manifest) return; // the shared fetch will use the most recent choice
+    st.ix = 0;
+    st.set = sk.set;
+    st.frames = frameList(sk.set).map(src => { const im = new Image(); im.src = src; return im; });
+    const first = st.frames[0];
+    if (!inDeck()) st.img.src = first.src;
+    else if (first.complete) display(st);
+    else first.onload = () => {
+      if (st.frames[0]===first && st.ix===0 && st.img.isConnected) display(st);
+    };
   }
 
   // ~8fps walk on every mounted stage, but only while that stage's <img> is actually on screen
@@ -49,14 +117,13 @@ const SkinStage = (() => {
       // drop stages whose <img> was removed by a panel rebuild before advancing the survivors
       const live = [];
       for (const st of stages) {
-        if (!st.img || !st.img.isConnected) continue;
+        if (!st.img || !st.img.isConnected) { st.observer?.disconnect(); continue; }
         live.push(st);
         if (st.img.offsetParent) visible = true;
         if (st.img.offsetParent && st.frames.length > 1 && now - st.last > 120) {
           st.last = now;
           st.ix = (st.ix + 1) % st.frames.length;
-          const f = st.frames[st.ix];
-          if (f && f.complete) st.img.src = f.src;
+          display(st);
         }
       }
       if (live.length !== stages.length) {
@@ -73,20 +140,29 @@ const SkinStage = (() => {
   // the manifest on first use, then reuses it. Returns a handle whose show() drives THIS stage
   // (use it — the module-level show() targets whichever stage mounted last). Re-mounting the same
   // <img> reuses its entry rather than stacking duplicates.
-  function mount(img, name, id) {
+  function mount(img, name, id, options={}) {
     if (!img) return { show: () => {} };
     let st = stages.find(s => s.img === img);
     if (!st) { st = { img, name: name || null, frames: [], ix: 0, last: 0 }; stages.push(st); }
     else st.name = name || null;
     current = st;
+    st.id = id;
+    st.color = options.color;
+    st.closeUp = !!options.closeUp;
+    st.observer?.disconnect();
+    st.observer = fitGrid(options.root,st.color);
     const start = () => {
-      showOn(st, id);
+      showOn(st, st.id);
       if (!looping) { looping = true; requestAnimationFrame(tick); }
     };
     if (manifest) start();
-    else fetch('assets/sprites/manifest.json', { cache: 'no-store' })
-      .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(j => { manifest = j; start(); })
-      .catch(() => { manifest = { sprites: {} }; start(); });
+    else {
+      manifestJob ||= fetch('assets/sprites/manifest.json', { cache: 'no-store' })
+        .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+        .then(j => { manifest = j; })
+        .catch(() => { manifest = { sprites: {} }; });
+      manifestJob.then(start);
+    }
     return { show: (nextId) => showOn(st, nextId) };
   }
 

@@ -8,7 +8,7 @@
 'use strict';
 const A = require('./_assert.js');
 const core = require('../bin/lib/cli-core.js');
-const { makeStation, sourceOf, toolName, oneLine, RECENT_MS, costText } = require('../bin/lib/station-model.js');
+const { makeStation, sourceOf, sourceKey, toolName, oneLine, RECENT_MS, costText } = require('../bin/lib/station-model.js');
 const tui = require('../bin/lib/tui.js');
 const sc = require('../bin/lib/station-commands.js');
 
@@ -190,14 +190,18 @@ function crew() {
   m.noteSent('cypher', 'hi', 'cli-cypher', T0);
   m.sendFailed('cypher', 'cli-cypher', 'no model selected', T0 + 5);
   A.ok(/not sent: no model selected/.test(m.logOf('cypher').slice(-1)[0].text), 'a refused message says why');
-  m.seedHistory('cypher', [{ role: 'user', content: 'earlier q' }, { role: 'assistant', content: 'earlier a' }, { role: 'tool', content: 'x' }]);
-  A.eq(m.logOf('cypher').slice(0, 3).map(e => e.k + ':' + e.text), ['sys:— earlier in this terminal conversation —', 'you:earlier q', 'agent:earlier a'], 'earlier terminal turns come first, under their divider');
+  m.seedHistory('cypher', [{ role: 'user', content: 'earlier q' }, { role: 'assistant', content: 'earlier a' }, { role: 'assistant', sys: true, content: '⏹ stopped before it finished' }, { role: 'tool', content: 'x' }]);
+  A.eq(m.logOf('cypher').slice(0, 4).map(e => e.k + ':' + e.text), ['sys:— earlier in this terminal conversation —', 'you:earlier q', 'agent:earlier a', 'sys:⏹ stopped before it finished'], 'earlier terminal turns come first, under their divider, and the station\'s own line is not the agent\'s');
   // a delegated worker's ask is the worker's
   m.apply('permission.prompt', { runId: 'r1', agentId: 'astra', workerAgentId: 'cypher', promptId: 'pw', tool: 'fs.write' }, T0);
   A.eq(m.front().agentId, 'cypher', "a worker's ask is filed under the worker");
   A.eq(m.findAgent('cyp').id, 'cypher', 'agents are found by a name prefix');
   A.eq(m.findAgent('@NOVA').id, 'agent', '…or by name, @ and case ignored');
-  A.eq(sourceOf({ streamId: 'cli-x' }) + sourceOf({ lineId: 'L1' }) + sourceOf({ trigger: 'schedule' }), 'terminalflowroutine', 'run sources');
+  A.eq(sourceOf({ streamId: 'cli-x' }) + sourceOf({ lineId: 'L1' }) + sourceOf({ trigger: 'schedule' }), 'terminalflowschedule', 'run sources');
+  // a script that reads `ls --json` keeps the value it got from 0.16.0; the printed line says the new word
+  A.eq(['schedule', 'manual', 'loop', 'directive', 'event'].map(trigger => sourceKey({ trigger })), ['routine', 'routine', 'routine', 'desktop', 'trigger'], 'the value for scripts is the one 0.16.0 gave');
+  A.eq(sourceKey({ trigger: 'schedule', lineId: 'L1' }) + sourceKey({ trigger: 'schedule', cli: true }), 'flowterminal', 'and nothing else about it changed');
+  A.ok(/source: sourceKey\(r\)/.test(require('node:fs').readFileSync(require('node:path').join(__dirname, '../bin/lib/station-commands.js'), 'utf8')), 'ls --json gives that value');
 }
 {
   // budget + flows
@@ -211,11 +215,31 @@ function crew() {
   m.applyLines({ lines: [{ lineId: 'L9' }] }, [{ id: 'j9', line: 'L9', name: 'CRUCIBLE', status: 'delivered', startedAt: T0, endedAt: T0 + 1000, steps: 8 }]);
   A.eq(m.flows(T0 + 5 * 86400000).find(x => x.lineId === 'L9').state, 'done', 'a delivered job is the line succeeding');
   A.ok(/5d ago/.test(m.flows(T0 + 5 * 86400000 + 2000).find(x => x.lineId === 'L9').text), 'old jobs read in days');
+  // a job held for the person (0.17 sweep A1): counted as the app counts it, and said on its workflow even behind newer jobs
+  const heldRows = [{ id: 'j12', line: 'L9', status: 'delivered', startedAt: T0 + 5000, endedAt: T0 + 6000 }, { id: 'j11', line: 'L9', status: 'held', startedAt: T0 }];
+  const waiting = m.header(T0).needs;
+  m.applyLines({ lines: [{ lineId: 'L9' }] }, heldRows);
+  A.eq([m.header(T0).needs - waiting, m.flows(T0 + 9000).find(x => x.lineId === 'L9').text, m.flows(T0 + 9000).find(x => x.lineId === 'L9').lampStyle], [1, 'waiting for you', 'am'], 'a held job needs you, in the terminal too');
+  m.applyLines({ lines: [{ lineId: 'L9' }] }, [heldRows[0], { ...heldRows[1], status: 'delivered', endedAt: T0 + 9000 }]);
+  A.eq(m.header(T0).needs, waiting, 'and no longer once it is decided');
+  A.ok(/case 'needs': \{ const q = model\.front\(\); return q \? openChat\(q\.agentId\) : openPage\('work'\); \}/.test(require('fs').readFileSync(require('path').join(__dirname, '../bin/lib/dashboard.js'), 'utf8')), 'with no ask open, the count opens WORK, where the held job is named');
   m.applyLines({ lines: [{ lineId: 'L1', runs: 3, shipped: 2 }] }, [{ id: 'j1', line: 'L1', name: 'RELEASE', status: 'done', startedAt: T0, endedAt: T0 + 60000, steps: 3 }]);
   m.apply('agent.run.start', { runId: 'rf', agentId: 'astra', trigger: 'event', lineId: 'L1' }, T0 + 70000);
   const f = m.flows(T0 + 75000)[0];
   A.eq([f.name, f.state, f.agents], ['RELEASE', 'running', ['ASTRA']], 'a flow is running while a run on its line is live, named from its jobs');
   A.eq(m.findLine('rel').lineId, 'L1', 'a flow is found by a name prefix');
+  // a workflow made in WORK that never ran has no job to lend it a name (12-22): the station's own plan names it, through the real fold
+  const { lineStats } = require('../sidecar/routing/line-stats.js');
+  const Pipeline = require('../frontend/app/pipeline.js');
+  const id = 'wf_' + 'a'.repeat(24);
+  const plan = Pipeline.compileRoutingPlan({ props: [], belts: [], workflows: [{ id, room: 'r1', name: 'Etsy prints', mode: 'saved', tasks: [{ aid: 'astra', text: 'Find trends.' }] }] });
+  const stats = lineStats({ rows: [], lines: plan.lines.concat([{ lineId: 'p7' }]), since: 0 });
+  A.eq(stats.lines.map(l => l.name), ['Etsy prints', undefined], 'the line numbers carry the plan\'s name; an unnamed line gets none');
+  m.applyLines(stats, []);
+  A.eq(m.flows(T0).map(x => x.name), ['Etsy prints', 'line p7'], '`starnet flow` lists it by its name');
+  A.eq((m.findLine('etsy prints') || {}).lineId, id, '`starnet flow run "Etsy prints"` finds it');
+  m.applyLines(stats, [{ id: 'j2', line: id, name: 'Old name', status: 'done', startedAt: T0, endedAt: T0 + 1 }]);
+  A.eq((m.findLine('etsy prints') || {}).lineId, id, 'and still does after a rename: its last job keeps the name it ran under');
 }
 
 // ---- the screen ---------------------------------------------------------------------------------------------------
@@ -352,7 +376,7 @@ function screen(m, ui, cols, rows, now) { return tui.render(m, Object.assign({ f
     A.ok(t4.some(l => /│▌ ⠋ COMMUNICATIONS… +▌{6} │/.test(l)), 'a long name keeps its words and shortens with … beside its meter: ' + t4.find(l => /COMMUNICATIONS/.test(l) && /^│▌/.test(l)));
     const t4i = screen(m4, { focus: 'comms-lead', images: true }, 119, 30, T0).map(tui.toPlain);
     A.ok(t4i.some(l => /^├─ COMMUNICATIONS… ⠋ +● REC ─/.test(l)), 'on the camera\'s rule a long name keeps the room: its run time steps aside: ' + t4i.find(l => /^├─/.test(l)));
-    A.ok(/┘ COMMS ▸ COMMUNICATIONS LEAD └/.test(t4[3]) && t4.some(l => /│ ROUTINE +nightly digest/.test(l)), 'the tab names it whole, and its speaker column fits the name');
+    A.ok(/┘ COMMS ▸ COMMUNICATIONS LEAD └/.test(t4[3]) && t4.some(l => /│ SCHEDULE +nightly digest/.test(l)), 'the tab names it whole, and its speaker column fits the name');
     const { askGlance, fmtDur } = require('../bin/lib/station-model.js');
     A.eq([fmtDur(65000), fmtDur(3725000)], ['1m05s', '1h02m'], 'durations: minutes and seconds, then hours and minutes');
     A.eq(askGlance('web.request', JSON.stringify({ method: 'post', url: 'https://hooks.example.com/deploy' })), 'POST https://hooks.example.com/deploy', 'a web request asks with its method');
@@ -766,9 +790,11 @@ async function awakenRun(o) {
   A.ok(wt.some(l => /^│ WORKFLOWS 1 +│/.test(l.slice(29))) || wt.some(l => / WORKFLOWS 1 /.test(l)), 'WORK: the workflows under their strip');
   const fy = wt.findIndex((l, i) => i > 3 && /✓ RELEASE/.test(l));
   A.eq((mouse.hitAt(wp.hits, 60, fy) || {}).act, { t: 'flow', name: 'RELEASE' }, 'a click on a workflow readies a job for it');
-  A.ok(wt.some(l => / ROUTINES 2 · scheduler on /.test(l)) && wt.some(l => /● nightly digest +every day at 7:00 AM · Cypher · next in 3h/.test(l)) && wt.some(l => /○ weekly report +every Monday · paused/.test(l)), 'WORK: the routines as the scheduler lists them, paused ones said so');
-  A.ok(wt.some(l => / AWAY SHIFT · Astra /.test(l)) && wt.some(l => /Away workshop — 1 queued/.test(l)) && wt.some(l => /Build while away: OFF\./.test(l)), 'WORK: the away shift of the agent shown, in the station\'s words');
-  A.ok(screen(m, { page: 'work', pageData: { cron: { error: 'the routines could not be read (HTTP 500) — their state is unknown' } } }, 110, 34, T0).map(tui.toPlain).some(l => /their state is unknown/.test(l)), 'a routines read that failed says their state is unknown, never "none"');
+  A.ok(wt.some(l => / SCHEDULES 2 · scheduler on /.test(l)) && wt.some(l => /● nightly digest +every day at 7:00 AM · Cypher · next in 3h/.test(l)) && wt.some(l => /○ weekly report +every Monday · paused/.test(l)), 'WORK: the routines as the scheduler lists them, paused ones said so');
+  const held = screen(m, { page: 'work', pageData: { cron: { enabled: true, halted: false, jobs: [{ name: 'sales digest', when: 'every hour', agent: '', enabled: true, waits: 'waits for a review in WORK', next: '' }] } } }, 110, 34, T0).map(tui.toPlain);
+  A.ok(held.some(l => /○ sales digest +every hour · waits for a review in WORK/.test(l)), 'WORK: one that waits for a person says so and has no lit lamp');
+  A.ok(wt.some(l => / AWAY JOBS · Astra /.test(l)) && wt.some(l => /Away workshop — 1 queued/.test(l)) && wt.some(l => /Build while away: OFF\./.test(l)), 'WORK: the away jobs of the agent shown, in the station\'s words');
+  A.ok(screen(m, { page: 'work', pageData: { cron: { error: 'the schedules could not be read (HTTP 500) — their state is unknown' } } }, 110, 34, T0).map(tui.toPlain).some(l => /their state is unknown/.test(l)), 'a routines read that failed says their state is unknown, never "none"');
 
   const sk = screen(m, { picker: { kind: 'skills', title: 'SKILLS · Astra', filter: '', sel: 0, items: [{ name: 'plan', search: 'plan', cols: [['/plan', 'ph']] }] } }, 110, 34, T0).map(tui.toPlain);
   A.ok(/┘ SKILLS └/.test(sk[3]), 'the skills list is the SKILLS tab');
@@ -819,8 +845,8 @@ const awakenTests = (async () => {
   // the deep path, full power, a research station
   const rosters = [];
   const r = await awakenRun({ rosters, script: [
-    typed('Vega'), opt(/^Blunt/), opt(/^Full power/), opt(/^An API key/), opt(/OpenRouter — already connected/), opt(/^m\/one/),
-    opt(/^Let’s talk it through/), typed('I write a newsletter.'), typed('About AI tools.'), opt(/^Draft the weekly issue/), opt(/^that’s me/), opt(/^build$/), opt(/^research$/)
+    typed('Vega'), opt(/^Blunt/), opt(/^Full Access/), opt(/^An API key/), opt(/OpenRouter — already connected/), opt(/^m\/one/),
+    opt(/^Let’s talk it through/), typed('I write a newsletter.'), typed('About AI tools.'), opt(/^Draft the weekly issue/), opt(/^Keep this mission$/), opt(/^build$/), opt(/^research$/)
   ] });
   const s = r.save(), ag = s.agent;
   A.ok(r.res.ok && ag.onboarded === true && ag.name === 'VEGA' && ag.personaId === 'blunt' && ag.approvalMode === 'full' && ag.executionProfile === 'this-computer' && ag.provider === 'openrouter' && ag.model === 'm/one', 'the awakening ends onboarded: VEGA, blunt, full power on this computer, openrouter · m/one');

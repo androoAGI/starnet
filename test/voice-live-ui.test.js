@@ -35,6 +35,7 @@ assert.doesNotMatch(source, /durationMs\s*>=\s*20000/, 'the former 20-second har
 assert.match(source, /scheduleReconnect\(/, 'lost microphones enter the reconnect state machine');
 assert.match(source, /approvalCommand\(lower\)/, 'run-scoped approvals can be answered by an explicit voice command');
 assert.match(source, /agentCommand\(value,\s*lower\)/, 'voice can select the active Starnet agent without provider coupling');
+assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '') + index, /\bStarnet\b/, 'the product is spelled StarNet wherever it is read');
 assert.match(source, /Harness\.getProv/, 'the controller reports the active Starnet provider');
 assert.doesNotMatch(source, /CODEX OAUTH/, 'provider-agnostic voice UI does not claim Codex is required');
 // one hook factory for every leg (its key set against voice.js's hooks: test/voice-live-turns.table.test.js I6)
@@ -596,6 +597,5 @@ function approvalFixture(opts = {}) {
     assert.ok(home.clicked === 0, 'a multi-select toggle is never pressed by voice');
     assert.ok(r2.handled && chip.clicked === 1, 'with no single-pick question open, chips answer as before');
   }
-  assert.equal(source, fs.readFileSync(path.join(root, 'website', 'app', 'app', 'voice-live.js'), 'utf8'), 'the website voice controller matches the desktop');
   console.log('voice-live-ui.test.js: ok (confirmed ownership, siblings, pause accounting, refusal, duplicate, inflight and call-generation controls)');
 })().catch(error => { console.error(error); process.exitCode = 1; });

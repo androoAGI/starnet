@@ -337,7 +337,7 @@ async function viaComms(run) {
     runOutcome: res.outcome, RunOutcome: RunOutcome || undefined,
     TurnMerge: require('../frontend/app/turnmerge.js'),
     liveRunTurns: new Map([['w', { sourceRunId: run.runId, turnId: require('../frontend/app/turnkinds.js').runTurnId(run.runId) }]]), retryDirectiveTurn: null,
-    error: res.error, errorCode: res.errorCode, ws: { id: 'w', agentId: 'agent', history: [] }, acc: '', thisRunId: run.runId, runRoot: null, retry: false,
+    error: res.error, errorCode: res.errorCode, errorProvider: res.errorProvider || '', ws: { id: 'w', agentId: 'agent', history: [] }, acc: '', thisRunId: run.runId, runRoot: null, retry: false,
     text: 'go', input: null, busyRefusal: '', Friendly: BrowserFriendly, persistPartial() {}, Workstreams: { noteRunEnd() {} },
     StationUI: { notify() {} }, isActiveWs: () => true, activeLiveRow: { error: m => shown.push(m) }, resolvePresence() {},
     offerRetry: v => shown.push('kind:' + v.kind), errorHistoryLine: v => v.userMessage, settleRunNeeds() {}, autoGrowInput() {},
@@ -504,7 +504,7 @@ async function viaRoutine(run, line) {
 const RUN_NOW_SRC = sidecarTopLevelFunction('handleCronRun');
 const runNowSinkAt = RUN_NOW_SRC.indexOf("  const state = { buf: '', errMsg: null");
 const RUN_NOW_SINK = runNowSinkAt < 0 ? '' : RUN_NOW_SRC.slice(runNowSinkAt, RUN_NOW_SRC.indexOf("  try { cronEmit('cron.fire'", runNowSinkAt));
-const runNowSettleAt = RUN_NOW_SRC.indexOf("  } catch (e) {\n    state.errMsg = state.errMsg || ('sidecar failure: '");
+const runNowSettleAt = RUN_NOW_SRC.indexOf("  } catch (e) {\n    state.errMsg = state.errMsg || thrownWords(e);");
 const RUN_NOW_SETTLE = runNowSettleAt < 0 ? '' : RUN_NOW_SRC.slice(runNowSettleAt, RUN_NOW_SRC.lastIndexOf('}'));
 A.ok(/const teeEmit = \(name, payload\) => \{/.test(RUN_NOW_SINK), 'fixture: Run Now\'s tee sink is sliced from handleCronRun');
 A.ok(/\} finally \{/.test(RUN_NOW_SETTLE) && /cronDriver\.settleRun\(job\.id, runId, state, null\)/.test(RUN_NOW_SETTLE), 'fixture: Run Now\'s catch and finally are sliced, through the shared settlement');
@@ -532,10 +532,10 @@ async function viaRunNow(run, line) {
   const table = require('../sidecar/run-table.js').makeRunTable();
   // the line runs through the ONE hop executor (line-job-runner): its runLineJob answers the line; the profile's seams are stubs
   const press = new Function('job', 'runId', 'ac', 'emit', 'cronDriver', 'cronDriverMod', 'lineRunner', 'LineRunner', 'cronHopConfigFor', 'cronSystemFor', 'hopStoppedSaid', 'hopStoppedByYou', 'foldLineIntoFire', 'router', 'assembledPrompt',
-    'runs', 'settleCronWorkitem', 'failNote', 'dropSteer', 'kaOff', 'lines', 'runReplay', 'StopReason', 'RunOutcome', 'makeReplyAssembler', 'runNowRun', 'cronItems',
+    'runs', 'settleCronWorkitem', 'failNote', 'dropSteer', 'kaOff', 'lines', 'runReplay', 'StopReason', 'RunOutcome', 'makeReplyAssembler', 'runNowRun', 'cronItems', 'thrownWords',
     'return async function () {\n' + RUN_NOW_SINK + '  try {\n    await runReplay(teeEmit);\n' + RUN_NOW_SETTLE + '};');
   await press(job, runId, ac, () => {}, cronDriver, cronDriverMod, { runLineJob: async () => line || null }, LineRunner, () => ({}), () => '', () => 'stopped by you', () => false, foldLineIntoFire, {}, 'do it',
-    new Map(), (rid, reason) => crates.push(reason), () => {}, () => {}, () => {}, { end() {} }, runReplay, StopReason, RunOutcome || undefined, makeReplyAssembler, table.admit({ runId, agentId: job.agentId, source: 'cron' }), new Map())();
+    new Map(), (rid, reason) => crates.push(reason), () => {}, () => {}, () => {}, { end() {} }, runReplay, StopReason, RunOutcome || undefined, makeReplyAssembler, table.admit({ runId, agentId: job.agentId, source: 'cron' }), new Map(), require('../sidecar/routing/saved-hold.js').thrownWords)();
   A.eq(table.size(), 0, 'Run Now releases its exact admission');
   const settled = cronStore.getJob(store, 'j1');
   const result = events.filter(e => e.name === 'cron.result').map(e => e.payload).pop() || null;
@@ -593,10 +593,10 @@ async function viaPausedRunNow(run, pausedBefore) {
   const runReplay = async emit => { if (!pausedBefore) store = cronStore.pauseJob(store, 'j1'); replay(run, emit, runId, job.agentId); };
   const table = require('../sidecar/run-table.js').makeRunTable();
   const press = new Function('job', 'runId', 'ac', 'emit', 'cronDriver', 'cronDriverMod', 'lineRunner', 'LineRunner', 'cronHopConfigFor', 'cronSystemFor', 'hopStoppedSaid', 'hopStoppedByYou', 'foldLineIntoFire', 'router', 'assembledPrompt',
-    'runs', 'settleCronWorkitem', 'failNote', 'dropSteer', 'kaOff', 'lines', 'runReplay', 'StopReason', 'RunOutcome', 'makeReplyAssembler', 'runNowRun', 'cronItems',
+    'runs', 'settleCronWorkitem', 'failNote', 'dropSteer', 'kaOff', 'lines', 'runReplay', 'StopReason', 'RunOutcome', 'makeReplyAssembler', 'runNowRun', 'cronItems', 'thrownWords',
     'return async function () {\n' + RUN_NOW_SINK + '  try {\n    await runReplay(teeEmit);\n' + RUN_NOW_SETTLE + '};');
   await press(job, runId, ac, () => {}, cronDriver, cronDriverMod, { runLineJob: async () => null }, LineRunner, () => ({}), () => '', () => 'stopped by you', () => false, foldLineIntoFire, {}, 'do it',
-    new Map(), () => {}, () => {}, () => {}, () => {}, { end() {} }, runReplay, StopReason, RunOutcome || undefined, makeReplyAssembler, table.admit({ runId, agentId: job.agentId, source: 'cron' }), new Map())();
+    new Map(), () => {}, () => {}, () => {}, () => {}, { end() {} }, runReplay, StopReason, RunOutcome || undefined, makeReplyAssembler, table.admit({ runId, agentId: job.agentId, source: 'cron' }), new Map(), require('../sidecar/routing/saved-hold.js').thrownWords)();
   A.eq(table.size(), 0, 'Run Now releases its exact admission');
   for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r));
   const settled = cronStore.getJob(store, 'j1');
@@ -628,7 +628,7 @@ const statusText = html => { const m = /<span[^>]*>([^<]*)<\/span>/.exec(String(
 function viaWindow(job, row) {
   const fns = new Function('esc', 'fmtRel', 'RunOutcome', WINDOW_FNS + '\nreturn { lastResult, historyLine };')(v => String(v == null ? '' : v), () => 'just now', RunOutcome || undefined);
   let body = '';
-  const history = new Function('cronStore', 'cronJobs', 'runStore', HISTORY_SRC + '\nreturn handleCronHistory;')(cronStore, [job], { all: () => [Object.assign({}, row, { cronJobId: job.id })] });
+  const history = new Function('cronStore', 'cronJobs', 'runStore', 'billedRow', 'withRerun', HISTORY_SRC + '\nreturn handleCronHistory;')(cronStore, [job], { all: () => [Object.assign({}, row, { cronJobId: job.id })] }, r => r, { row: r => r });
   history({ url: '/api/cron/history?id=' + job.id }, { writeHead() {}, end(b) { body = b; } });
   const runs = (JSON.parse(body || '{}').runs) || [];
   return { card: statusText(fns.lastResult(job)), history: runs.length ? statusText(fns.historyLine(runs[0])) : '(no history row)' };
@@ -637,7 +637,7 @@ function viaWindow(job, row) {
 function viaHistory(job, rows) {
   const fns = new Function('esc', 'fmtRel', 'RunOutcome', WINDOW_FNS + '\nreturn { lastResult, historyLine };')(v => String(v == null ? '' : v), () => 'just now', RunOutcome || undefined);
   let body = '';
-  const history = new Function('cronStore', 'cronJobs', 'runStore', HISTORY_SRC + '\nreturn handleCronHistory;')(cronStore, [job], { all: () => rows.map(r => Object.assign({}, r, { cronJobId: job.id })) });
+  const history = new Function('cronStore', 'cronJobs', 'runStore', 'billedRow', 'withRerun', HISTORY_SRC + '\nreturn handleCronHistory;')(cronStore, [job], { all: () => rows.map(r => Object.assign({}, r, { cronJobId: job.id })) }, r => r, { row: r => r });
   history({ url: '/api/cron/history?id=' + job.id }, { writeHead() {}, end(b) { body = b; } });
   const out = {};
   for (const r of (JSON.parse(body || '{}').runs) || []) out[r.runId] = statusText(fns.historyLine(r));

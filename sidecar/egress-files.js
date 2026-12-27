@@ -892,11 +892,11 @@ function makeEgressReader(deps) {
       if (hits.length === 1) return hits[0];
       if (hits.length > 1) {
         const shown = hits[0].shown;
-        return { ok: false, error: '"' + shown + '" names a different file in more than one folder this routine worked in, so none was sent; name it by its folder', shown, rule: true };
+        return { ok: false, error: '"' + shown + '" names a different file in more than one folder this schedule worked in, so none was sent; name it by its folder', shown, rule: true };
       }
-      if (stale) return { ok: false, error: '"' + stale.shown + '" is older than this routine fire, so it is not a file the fire made; nothing was sent', shown: stale.shown, rule: true };
+      if (stale) return { ok: false, error: '"' + stale.shown + '" is older than this scheduled run, so it is not a file the run made; nothing was sent', shown: stale.shown, rule: true };
       const shown = absolute(String(name || '')) ? fileName(name) : String(name || '');
-      return first || { ok: false, error: 'this routine fire has no run to read "' + shown + '" through', shown, notFound: true };
+      return first || { ok: false, error: 'this scheduled run has no record to read "' + shown + '" through', shown, notFound: true };
     };
   }
 

@@ -63,18 +63,18 @@ A.eq(availability({ id: 'orchestrator', object: 'orchestrator', available: false
 A.eq(availability({ id: 'cabinet', object: 'cabinet', available: false, enabled: true, placed: false, profileGranted: false, switchEffective: true }), 'NEEDS PROP', 'a gear family still reads NEEDS PROP');
 A.ok(src.indexOf('function tsInertHint(') >= 0, 'connectors.js has tsInertHint');
 if (src.indexOf('function tsInertHint(') >= 0) {
-  const hint = vm.runInNewContext('(' + A.fnBody(src, 'function tsInertHint(') + ')', { esc });
+  const hint = vm.runInNewContext('(' + A.fnBody(src, 'function tsInertHint(') + ')', { esc, H: { gearNames: { cabinet: 'INTEL CAB', dish: 'DISH' } } });
   const scope = { roomName: 'HAB-01', via: 'desk', workstation: { type: 'console', label: 'CONSOLE' } };
   const cab = hint({ id: 'cabinet', object: 'cabinet' }, scope);
   A.ok(/CONSOLE = this agent’s workstation \(compute\); other abilities come from gear in HAB-01/.test(cab), 'the row names the workstation and the room (' + cab + ')');
-  A.ok(/no cabinet there yet/.test(cab), '...and the missing gear');
-  A.ok(/data-ts-place="cabinet"/.test(cab) && /PLACE ONE/.test(cab), 'PLACE ONE still arms the prop');
+  A.ok(/it needs an INTEL CAB there/.test(cab) && />Needs an INTEL CAB in HAB-01</.test(cab), '...and the missing gear, by the name BUILD and SKILLS use');
+  A.ok(/data-ts-place="cabinet"/.test(cab) && />PLACE INTEL CAB</.test(cab), 'its key still arms the prop');
   const bay = hint({ id: 'web', object: 'dish' }, { roomName: 'OPS', via: 'bay', workstation: null });
-  A.ok(/abilities come from gear in OPS, the room its bay is in/.test(bay) && !/workstation/.test(bay), 'a desk-less agent: the bay\'s room, no workstation claim (' + bay + ')');
+  A.ok(/abilities come from gear in OPS — it needs a DISH there/.test(bay) && !/workstation|\bbay\b/i.test(bay), 'a desk-less agent: the bay\'s room, no workstation claim (' + bay + ')');
   const none = hint({ id: 'cabinet', object: 'cabinet' }, null);
-  A.ok(/no cabinet in this agent’s workspace/.test(none), 'no provable scope: the old words, never a guessed room');
+  A.ok(/needs an INTEL CAB in this agent’s room/.test(none) && />Needs an INTEL CAB in the room</.test(none), 'no provable scope: never a guessed room');
   const orch = hint({ id: 'orchestrator', object: 'orchestrator' }, scope);
-  A.ok(!/PLACE ONE/.test(orch) && !/data-ts-place/.test(orch), 'TASK DELEGATION never offers PLACE ONE');
+  A.ok(!/<button/.test(orch) && !/data-ts-place/.test(orch), 'TASK DELEGATION never offers PLACE ONE');
   const evil = hint({ id: 'cabinet', object: 'cabinet' }, { roomName: '<b>X</b>', via: 'desk', workstation: { type: 'console', label: 'CONSOLE' } });
   A.ok(evil.indexOf('<b>X</b>') < 0, 'the room name is escaped');
 }

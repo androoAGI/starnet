@@ -72,7 +72,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
   {
     const { S } = mk({ cron: { jobs: () => [job(), job({ id: 'j2', name: 'paused one', enabled: false })] } });
     const r = await S.run('routine', 'list');
-    A.eq(r.title, 'Routines (2)', 'listing counts the routines');
+    A.eq(r.title, 'Schedules (2)', 'listing counts the schedules');
     A.ok(/^1\. check build/.test(r.lines[0]), 'listing numbers routines from 1');
     A.ok(/paused/.test(r.lines[1]), 'a paused routine reads as paused, not scheduled');
   }
@@ -154,6 +154,18 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
   }
 
   {
+    // a one-time schedule that is over is finished, not paused, and cannot be resumed (0.17 review F7)
+    const over = job({ enabled: false, state: 'completed', schedule: { kind: 'once', runAt: '2026-07-24T10:00:00.000Z' }, lastRunAt: '2026-07-24T10:00:01.000Z', nextRunAt: null, lastStatus: 'ok' });
+    let wrote = 0;
+    const { S } = mk({ cron: { jobs: () => [over], setEnabled: async () => { wrote += 1; return { ok: true, job: over }; } } });
+    const listed = (await S.run('routine', 'list')).lines[0];
+    A.ok(/\[completed\]/.test(listed) && !/paused/.test(listed), '/routine list says completed: ' + listed);
+    const r = await S.run('routine', 'resume 1');
+    A.ok(r.ok === false && !/un-paused/.test(r.text) && /one time/.test(r.text), '/routine resume refuses it in words: ' + r.text);
+    A.eq([(await S.run('routine', 'pause 1')).ok, wrote], [false, 0], 'a pause never rewrites it as paused either');
+  }
+
+  {
     // the preview header counts REAL fire times, never the placeholder row
     const { S } = mk({ cron: { preview: () => ({ ok: true, display: 'once at 2020-01-01', localNext: [] }) } });
     const r = await S.run('routine', 'preview 2020-01-01T00:00:00Z');
@@ -203,7 +215,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
     A.ok(/paused/.test(r.text), 'the pause is confirmed');
     const miss = await S.run('routine', 'pause 9');
     A.eq(miss.ok, false, 'an out-of-range position is refused');
-    A.ok(/No routine 9/.test(miss.text), 'the refusal names what was not found');
+    A.ok(/No schedule 9/.test(miss.text), 'the refusal names what was not found');
   }
 
   {
@@ -231,7 +243,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
     const { S } = mk();
     const r = await S.run('routine', 'run 1');
     A.eq(r.ok, false, 'run-now is honestly declined here');
-    A.ok(/ROUTINES panel/.test(r.text), 'it names the surface that DOES have run-now');
+    A.ok(/WORK › AUTOMATIONS › SCHEDULES/.test(r.text), 'it names the surface that DOES have run-now');
   }
 
   /* ---------------- /away ---------------- */
@@ -276,11 +288,11 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
       }
     });
     const r = await S.run('away', 'list');
-    A.ok(/2 queued/.test(r.title), 'the listing counts the backlog');
-    A.ok(/built — waiting in DELIVERABLES › NEEDS A DECISION/.test(r.lines[1]), 'a finished build is marked as waiting where it is decided (the library\'s NEEDS A DECISION)');
+    A.ok(/2 on the list/.test(r.title), 'the listing counts the backlog');
+    A.ok(/built — waiting in WORK › RESULTS › FILES & REVIEWS › NEEDS A DECISION/.test(r.lines[1]), 'a finished build is marked as waiting where it is decided (the library\'s NEEDS A DECISION)');
     A.ok(!r.lines.some(l => /TO REVIEW/.test(l)), 'never sent to TO REVIEW: that rating list has no KEEP IT or DISCARD (org P12)');
-    A.ok(r.lines.some(l => /waiting for your KEEP IT or DISCARD — open MY WORK › DELIVERABLES \(NEEDS A DECISION\)/.test(l)), 'pending builds are surfaced, with where they are decided');
-    A.ok(r.lines.some(l => /Build while away: OFF/.test(l)), 'the grant state is always stated');
+    A.ok(r.lines.some(l => /waiting for your KEEP IT or DISCARD — open WORK › RESULTS › FILES & REVIEWS \(NEEDS A DECISION\)/.test(l)), 'pending builds are surfaced, with where they are decided');
+    A.ok(r.lines.some(l => /Away jobs: OFF/.test(l)), 'the grant state is always stated');
   }
 
   {
@@ -312,14 +324,14 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
     const built = await mk({ workshop: { shiftNow: async () => ({ ok: true, fired: true, reason: 'built', manifest: { title: 'a build-time dashboard' } }) } })
       .S.run('away', 'now');
     A.ok(/a build-time dashboard/.test(built.text), 'a real build names itself from the manifest');
-    A.ok(/MY WORK › DELIVERABLES \(NEEDS A DECISION\) for KEEP IT or DISCARD/.test(built.text) && !/TO REVIEW/.test(built.text), 'a real build points at the library\'s NEEDS A DECISION, where KEEP IT / DISCARD live, never TO REVIEW (org P12): ' + built.text);
+    A.ok(/WORK › RESULTS › FILES & REVIEWS \(NEEDS A DECISION\) for KEEP IT or DISCARD/.test(built.text) && !/TO REVIEW/.test(built.text), 'a real build points at the library\'s NEEDS A DECISION, where KEEP IT / DISCARD live, never TO REVIEW (org P12): ' + built.text);
   }
 
   {
     const { S } = mk({ workshop: { shiftNow: async () => ({ ok: true, fired: false, reason: 'empty-backlog' }) } });
     const r = await S.run('away', 'now');
-    A.ok(/No away shift ran/.test(r.text), 'a shift that did not fire never claims it did');
-    A.ok(/nothing queued to build/.test(r.text), 'a machine reason code is translated to something actionable');
+    A.ok(/No away job was started/.test(r.text), 'a shift that did not fire never claims it did');
+    A.ok(/there is no away job to do/.test(r.text), 'a machine reason code is translated to something actionable');
     // 'no-capability' is what a keyless station returns — the most likely real-world case, and the least
     // legible raw. It must name the door that fixes it.
     const cap = await mk({ workshop: { shiftNow: async () => ({ ok: true, fired: false, reason: 'no-capability' }) } })
@@ -328,7 +340,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
     // a saved floor that cannot be proved right now HOLDS the shift (fired:false, nothing claimed): said as held, never as a build that failed or an item parked
     const held = await mk({ workshop: { shiftNow: async () => ({ ok: true, fired: false, reason: 'routing-held', why: 'the saved floor is corrupt; routing is held until it is readable' }) } })
       .S.run('away', 'now');
-    A.ok(/No away shift ran/.test(held.text) && /saved floor cannot be proved/.test(held.text) && /queue is untouched/.test(held.text) && !/routing-held|nothing usable|parked/.test(held.text), 'a held shift is said in plain words and never as a failed one: ' + held.text);
+    A.ok(/No away job was started/.test(held.text) && /saved floor cannot be proved/.test(held.text) && /list is unchanged/.test(held.text) && !/routing-held|nothing usable|parked/.test(held.text), 'a held shift is said in plain words and never as a failed one: ' + held.text);
     // an UNKNOWN code is passed through verbatim rather than swallowed or guessed at
     const odd = await mk({ workshop: { shiftNow: async () => ({ ok: true, fired: false, reason: 'brand-new-code' }) } })
       .S.run('away', 'now');
@@ -384,7 +396,7 @@ const mk = (over) => { const d = deps(over); return { S: makeSlashActions(d), ca
     A.ok(/scout/.test(r.lines[2]) && /\$9\.50/.test(r.lines[2]), 'per-agent spend is scoped to the asking agent');
     A.ok(/per run \$10\.00/.test(r.lines[3]), 'configured caps are named');
     // THE POINT of moving this server-side: the number must be legible as the STATION's, not this window's.
-    A.ok(r.lines.some(l => /routines, away shifts and messaging runs/.test(l)), 'the readout says the ledger covers headless runs too');
+    A.ok(r.lines.some(l => /schedules, away jobs and messaging runs/.test(l)), 'the readout says the ledger covers headless runs too');
   }
 
   {

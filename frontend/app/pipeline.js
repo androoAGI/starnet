@@ -332,7 +332,7 @@
     }
     const byStart = {};   // "tileKey|fromProp" -> a dropped link that started there (its id and ports carry over)
     for (const l of dropped) if (l && Array.isArray(l.path) && l.path[0] && l.from) byStart[key(l.path[0].x, l.path[0].y) + '|' + l.from.prop] = l;
-    let maxId = 0;
+    let maxId = (geo && +geo.idFrom) || 0;   // where the window's own new ids start
     for (const l of prev) { const m = l && /^l(\d+)$/.exec(String(l.id)); if (m) maxId = Math.max(maxId, +m[1]); }
     const added = [], out = kept.slice();
     for (const s in map) {
@@ -592,6 +592,53 @@
     return null;
   }
 
+  // Personal workflows are addressed only by their own line key. Their docks
+  // are roles on a shared desk, never default destinations for chat or intake.
+  // A step keeps its id for life: its runs, ticks and coaching stay with it when
+  // others are added or removed. Steps saved before ids were counted by position
+  // and their recorded runs carry those numbers, so they are read the same way.
+  const WORK_STEP=/^(wf_[a-f0-9]{24})_d(?:[0-5]|[a-f0-9]{8})$/;
+  function withStepIds(w) {
+    const own=new Set(w.tasks.map(t=>WORK_STEP.exec(t.id)?.[1]===w.id && t.id));
+    if (own.size===w.tasks.length && !own.has(false)) return w;
+    return {...w,tasks:w.tasks.map((t,i)=>({...t,id:w.id+'_d'+i}))};
+  }
+  function workflowRows(rows) {
+    const seen = new Set();
+    return (Array.isArray(rows)?rows:[]).filter(w=>{
+      if (!w || typeof w.id!=='string' || !/^wf_[a-f0-9]{24}$/.test(w.id) || seen.has(w.id) ||
+          !['saved','once','past','archived'].includes(w.mode) || typeof w.name!=='string' || w.name.length>64 ||
+          typeof w.room!=='string' || !Array.isArray(w.tasks) || !w.tasks.length || w.tasks.length>6) return false;
+      if (!w.tasks.every(t=>t && typeof t.aid==='string' && /^[a-zA-Z0-9_-]{1,40}$/.test(t.aid) &&
+          !Object.prototype.hasOwnProperty.call(Object.prototype,t.aid) &&
+          typeof t.text==='string' && t.text.trim() && t.text.length<=2000)) return false;
+      seen.add(w.id); return true;
+    }).map(withStepIds);
+  }
+  function addWorkflowRoutes(plan,geo) {
+    for (const w of workflowRows(geo?.workflows)) {
+      if (w.mode!=='once' && w.mode!=='saved') continue;
+      // A removed workstation must never silently run at another agent's
+      // bay. Keep the instructions in Work until the desk is restored.
+      if (geo.computerAgents && w.tasks.some(t=>!geo.computerAgents.includes(t.aid))) continue;
+      const lineId=w.id, intakeId=lineId+'_in', out=lineId+'_out';
+      const ids=w.tasks.map(t=>t.id), propIds=[intakeId,...ids,out];
+      if (plan.lines.some(l=>l.lineId===lineId) || propIds.some(id=>plan.lineOfProp[id] || plan.agentOfDock[id])) continue;
+      plan.lines.push({lineId,name:w.name,propIds,intakes:[intakeId],intakeId,outboxes:[out],
+        agents:w.tasks.map(t=>t.aid),workflow:true,stages:ids.length,maxHops:LINE_LIMIT_DEFAULTS.maxHops,
+        ...(w.appId ? {appId:w.appId,appCreatedAt:w.appCreatedAt} : {})});
+      for (const id of propIds) plan.lineOfProp[id]=lineId;
+      plan.sources.push({propId:intakeId,tiles:[],workflowDock:ids[0]});
+      plan.reachDock[ids[0]]=true;
+      w.tasks.forEach((task,i)=>{
+        const id=ids[i], next=ids[i+1], agentId=task.aid;
+        plan.dockBays.push({agentId,propId:id,brief:task.text,lineId,workflow:true,tiles:[]});
+        plan.agentOfDock[id]=agentId;
+        plan.lineOfDock[id]=lineId;
+        plan.dockChains[id]={workflow:true,next:next?[next]:[],outbox:!next,deadEnd:false,outboxId:next?null:out};
+      });
+    }
+  }
   function compileRoutingPlan(geo) {
     const props = (geo && geo.props) || [];
     const links = Array.isArray(geo && geo.links) ? geo.links : null;
@@ -920,7 +967,7 @@
                                             // ends at a bay with no agent yet is named "BAY n (no agent yet)", never "nowhere"
     /* SPLIT_CREW (multi-bay, 2026-09-22): a DESK-LESS agent whose bays sit in more than one room gets a
        different toolbox at each bay (station isolation is per dock — never the union), which is surprising.
-       Advice, never a blocker: "PLACE A DESK — TOOLS FOLLOW THE DOCK" — a desk pins every bay to one room.
+       Advice, never a blocker: "NO DESK — TOOLS CHANGE WITH THE ROOM" — a desk pins every bay to one room.
        Anchored on the agent's second-oldest bay (the one whose room differs from the first). */
     for (const a in capRoomsOf) {
       if (capRoomsOf[a].length < 2) continue;
@@ -1006,6 +1053,18 @@
       return nx >= f.x && nx < f.x + (f.w || 1) && ny >= f.y && ny < f.y + (f.h || 1);
     };
     const tooClose = b => bayTilesOf(b).some(t => { const k = key(t.x, t.y); return (sharedRing[k] === 'src' || (ringOwners[k] || []).length > 1) && aimsInto(t, b.propId); });
+    /* A STEP BELTED FROM A STEP WITH NO AGENT YET IS WIRED (2026-12-21, Andrew's floor: a good belt between two workstations, and NOT
+       FED over the second). An uncrewed bay is in no chain, so its hand-off fed nobody here and the floor sent him to redo a belt that
+       was right. UNBOUND_BAY already names the one thing missing; crewed, that first bay is judged on its own belts. Legibility only:
+       errors are outside the hash and dockChains is untouched — nothing dispatches through an uncrewed bay. (Two bays a tile apart
+       share ring tiles: a shared one feeds the next bay only when its belt runs INTO it.) */
+    const lanes = Object.keys(unboundBayTile).map(k => { const p = k.split(','); return { x: +p[0], y: +p[1] }; }), walked = {};
+    while (lanes.length) {
+      const t = lanes.pop(), k = key(t.x, t.y), d = bayTileToDock[k];
+      if (walked[k]) continue; walked[k] = true;
+      if (d && (!unboundBayTile[k] || aimsInto(t, d))) chainFed[d] = true;
+      else for (const nt of nextTiles(map, junctions, t)) lanes.push(nt);
+    }
     // UNDER A BELT CYCLE reach is deliberately never computed (all false — a glowing lane must mean "a route runs
     // here", and nothing routes while the loop stands), so "not fed" would be a GUESS: it sent the Commander to
     // belt bays that were already fed while the real fault — the CYCLE, a blocking error — went unread (station.layout
@@ -1158,6 +1217,7 @@
     plan.hash = hashStr(JSON.stringify({ sources, bays, junctions, belts: map }));
     // the links this plan was compiled from, for a re-compile of the same floor (WorkflowLine's stand-in crew probe).
     // Not enumerable, so it never rides the plan the page posts.
+    if (geo?.workflows) addWorkflowRoutes(plan,geo);
     if (links) Object.defineProperty(plan, 'links', { value: links, enumerable: false });
     return plan;
   }
@@ -1505,6 +1565,7 @@
     const own = L.lineOfDock[dockId] || null;
     if (!carried || !own || carried !== own) return null;
     const rec = L.dockChains[dockId];
+    if (rec?.workflow) return rec.next.length ? nodeOf(L,rec.next[0]) : null;
     if (!rec || !rec.tile || !rec.next.length) return null;
     const map = plan.belts, junctions = plan.junctions || {}, dockAt = L.bayTileToDock;
     const tag = (ctx && ctx.tag) || 'general';
@@ -1565,6 +1626,11 @@
        job's tag, a SPLITTER by its own turn). A terminal dock with no step past it is walked the same way, only when asked —
        so the hand-off goes from the OUTBOX the job really landed in, never from another one on the same line. */
     const reach = (ctx && ctx.reach && typeof ctx.reach === 'object') ? ctx.reach : null;
+    if (rec?.workflow) {
+      if (fromTile) return null;
+      if (reach && rec.outboxId) reach.outboxId=rec.outboxId;
+      return rec.next.length ? nodeOf(L,rec.next[0]) : null;
+    }
     let outAt = null;
     if (reach) outAt = outAtOf(plan.outs);
     const walkNode = r => (r && r.dockId) ? { dockId: r.dockId, agentId: r.agentId } : null;
@@ -1871,11 +1937,18 @@
     // (group intake, unbound chats). Without this, a two-room floor sent "message to agent B" down room A's
     // line because A's INBOX compiled first.
     const bound = ctx && ctx.boundAgentId;
-    if (bound) {
+    if (bound && !(ctx.lineId && plan.sources?.some(s=>s.workflowDock && plan.lineOfProp[s.propId]===ctx.lineId))) {
       const docks = plan.dockBays || plan.bays || [];
-      for (const b of docks) if (b.agentId === bound) return { agentId: bound, dockId: entryDockOf(plan, bound) || b.propId || null };
+      for (const b of docks) if (!b.workflow && b.agentId === bound) return { agentId: bound, dockId: entryDockOf(plan, bound) || b.propId || null };
     }
     if (!plan.sources || !plan.sources.length) return null;
+    if (ctx?.lineId) {
+      const route=plan.sources.find(s=>s.workflowDock && plan.lineOfProp[s.propId]===ctx.lineId);
+      if (route) {
+        const first=nodeOf(dockLayer(plan),route.workflowDock);
+        return (!bound || bound===first.agentId) ? first : null;
+      }
+    }
     const tag = (ctx && ctx.tag) || 'general';
     const map = plan.belts, junctions = plan.junctions, bayAt = plan.bayTileToAgent;
     const dockAt = dockLayer(plan).bayTileToDock;
@@ -1964,6 +2037,29 @@
      line on this stati…" and showed the whole machine prompt under WHAT YOU ASKED FOR). Reads only the fixed frame handoffPrompt
      writes; anything else is null. Pure. */
   const HANDOFF_RE = /^PIPELINE HANDOFF — you are stage (\d+) of a work line on this station\.\n\nThe original request was:\n([\s\S]*?)\n\nThe upstream stage \(([^)]*)\) produced:\n/;
+  // Only peel a recognized frame. Keep the exact upstream prose, including
+  // blank lines, separate from file metadata and the receiving instructions.
+  // A recorded input may be a whole request, a single split part or the
+  // delivery from another line. Never replay the machine's own framing
+  // (old instructions, tool paths or verdict policy) as a fresh input.
+  function recordedInput(text) {
+    const raw = String(text ?? '');
+    const line = parseHandoffInput(raw);
+    if (line) return line.output ? { received:line.output, original:line.original } : null;
+    const frame = HANDOFF_RE.exec(raw);
+    const part = !frame && /^PIPELINE HANDOFF — you are stage \d+ of a work line on this station\.\n\nThe job was split into (\d+) parts, and other agents are doing the other parts\. YOUR PART \(\d+ of \1\):\n/.exec(raw);
+    if (!frame && !part) return isHandoff(raw) || /^\s*(?:PIPELINE HANDOFF —|\[HAND-OFF —)/.test(raw) ? null : { received:raw };
+    const body = raw.slice((frame || part)[0].length);
+    const end = body.search(/\n\n(?:FILES THE UPSTREAM STAGE MADE \(you can read these exact paths\):\n|YOUR STANDING BRIEF FOR THIS STATION:\n|YOUR VERDICT DECIDES THE LOOP GATE AFTER YOU:|Do ONLY your part —|You are the LAST stage:|Do YOUR part of this work and produce the output for the next stage\.)/);
+    if (end < 0) return null;
+    const original = frame ? frame[2] : /\n\nFor context only, the whole request was:\n([\s\S]+)$/.exec(body.slice(end))?.[1];
+    if (original == null) return null;
+    const upstream = parseHandoffInput(original);
+    return { received:body.slice(0,end), original:upstream ? upstream.original : original };
+  }
+  function receivedText(text) {
+    return recordedInput(text)?.received ?? '';
+  }
   function parseHandoff(text) {
     const m = HANDOFF_RE.exec(String(text == null ? '' : text));
     return m ? { stage: +m[1], original: m[2], from: m[3] } : null;
@@ -2273,7 +2369,7 @@
     }
     if (!barrier) return null;
     return 'STEP THROUGH carries one crate at a time and cannot finish this ' + (barrier === 'fanout' ? 'parallel' : 'joined')
-      + ' line. Use SEND A REAL JOB to test the whole line, or TEST THIS STEP on a single BAY.';   // (the BAY card's key reads TEST THIS STEP)
+      + ' line. Use SEND A REAL JOB to test the whole line, or TEST THIS STEP at one workstation.';   // (the BAY card's key reads TEST THIS STEP)
   }
   /* THE HAND's ALT VIEW (build mode, 2026-10-10): how many stages one job on a line can run, and its ceiling — the same count
      LINE_TOO_LONG makes (jobStages from every INBOX feed mouth of the line), for a line that is NOT over budget too, so the
@@ -2283,6 +2379,7 @@
     const rec = plan && Array.isArray(plan.lines) ? plan.lines.find(l => l && l.lineId === lineId) : null;
     if (!rec || !rec.intakes || !rec.intakes.length) return null;
     if ((plan.errors || []).some(e => e && (e.code === 'CYCLE' || e.code === 'CHAIN_CYCLE'))) return null;
+    if (rec.workflow) return {stages:rec.stages,worst:rec.stages,max:stageCeiling(rec.maxHops),maxHops:rec.maxHops};
     let stages = 0, any = false;
     for (const s of (plan.sources || [])) if (rec.intakes.indexOf(s.propId) >= 0) { any = true; stages = Math.max(stages, jobStages(plan, srcTiles(s))); }
     if (!any) return null;
@@ -2392,11 +2489,13 @@
     return 'LINE ' + bare.toUpperCase();
   }
   /* lineLetterOf(intakeId) -> 'N' — an unnamed line's LETTER, from its INBOX's persistent id (p14 -> N), never its index among
-     surviving lines (worldmodel.lineLetter is this, for an INBOX). Pure. */
+     surviving lines (worldmodel.lineLetter is this, for an INBOX). A window starts its new numbers far up (worldmodel idStart): such a
+     number is folded to two letters, or a line built by hand was called LINE BAMHL. Pure. */
   function lineLetterOf(id) {
     const digits = /^p([1-9][0-9]*)$/.exec(String(id));
     let n = digits ? Number(digits[1]) : 0;
     if (!Number.isSafeInteger(n) || n <= 0) { n = 0; for (const c of String(id)) n = (Math.imul(n, 31) + c.charCodeAt(0)) >>> 0; n++; }
+    if (n > 18278) n = n % 702 + 1;
     let name = ''; do { n--; name = String.fromCharCode(65 + n % 26) + name; n = Math.floor(n / 26); } while (n > 0);
     return name;
   }
@@ -2474,8 +2573,8 @@
     return { fromName: m[1] || '', original: orig ? orig[1] : '', output: out ? out[1] : '' };
   }
 
-  return { stepTestRefusal, lineStages, fedLineIds, lineSenders, rejoinOf, deriveLinks, reconcileLinks, compileRoutingPlan, sendToOf, sendsReachedOf, outboxesReached, lineWord, lineLetterOf, lineNames, uniqueLineName, handoffInput, parseHandoffInput, composeStageBrief, HANDS_LEAD, resolveTarget, lineOf, lineOriginOf, lineLimitsOf, normalizeLineLimits, LINE_LIMIT_DEFAULTS, LINE_LIMIT_CEILINGS, stageCeiling, overStageCeiling, hopsToFit, sourceFor, ok, liveTiles, routeFrom, junctionLaneOwners, chainNext, chainStep, fanSiblings, handoffPrompt, parseHandoff, isHandoff, stripVerdictLine, joinPayload, divideJob, partTurn, partHandoff, divideBrief, divideAfterDock, splitFedByDock, lineComponents, LOOP_MAX_DEFAULT, LOOP_MAX_CEILING,
+  return { stepTestRefusal, lineStages, fedLineIds, lineSenders, rejoinOf, deriveLinks, reconcileLinks, compileRoutingPlan, sendToOf, sendsReachedOf, outboxesReached, lineWord, lineLetterOf, lineNames, uniqueLineName, handoffInput, parseHandoffInput, composeStageBrief, HANDS_LEAD, resolveTarget, lineOf, lineOriginOf, lineLimitsOf, normalizeLineLimits, LINE_LIMIT_DEFAULTS, LINE_LIMIT_CEILINGS, stageCeiling, overStageCeiling, hopsToFit, sourceFor, ok, liveTiles, routeFrom, junctionLaneOwners, chainNext, chainStep, fanSiblings, handoffPrompt, parseHandoff, receivedText, recordedInput, isHandoff, stripVerdictLine, joinPayload, divideJob, partTurn, partHandoff, divideBrief, divideAfterDock, splitFedByDock, lineComponents, LOOP_MAX_DEFAULT, LOOP_MAX_CEILING,
     // THE DOCK LAYER (multi-bay agents, 2026-09-22) — the dock-keyed truth the agent readings above are views of
-    resolveDock, chainNextDock, chainStepDock, fanSiblingsDock, junctionLaneDocks, lineOfDock, lineOriginOfDock, entryDockOf, docksOf, dockOf, agentOfDock: agentOfDockIn, deriveDockLayer, dockLayer, hasDockLayer, stepToAgents, propIdCmp,
+    workflowRows, resolveDock, chainNextDock, chainStepDock, fanSiblingsDock, junctionLaneDocks, lineOfDock, lineOriginOfDock, entryDockOf, docksOf, dockOf, agentOfDock: agentOfDockIn, deriveDockLayer, dockLayer, hasDockLayer, stepToAgents, propIdCmp,
     _internals: { DIRV, OPP, LANE_ORDER, key, buildBeltMap, outLanes, inLanes, loopLanes, beltTileNear, ringBelts, junctionAnchor, dirBetween, linkTilesByProp, linkedBeltMap, nextTiles, splitLanes, detectCycle, hashStr, compileChains, compileDockChains, chainCycle, shipFrom, propIdCmp, entryDocksOf, agentChainsView } };
 });

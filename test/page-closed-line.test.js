@@ -33,7 +33,8 @@ const clock = { now: () => 5000 };
   A.ok(!('pageClosed' in junk), 'a non-object note is dropped at the persistence boundary');
 }
 
-// ---- projection: one station line after the run's last row, only for a cancelled run that waited on an approval ----
+// ---- projection: one station line after the last row of a run its page's closing ended, waiting on an approval or not (12-23: the
+// words such a run had written by then read as a finished reply) ----
 const runs = {
   closed: { runId: 'closed', reason: 'cancelled', endedAt: 900, pageClosed: { at: 880, waitingOn: ['your approval to write opportunity-brief.md'] } },
   idle: { runId: 'idle', reason: 'cancelled', pageClosed: { at: 990, waitingOn: [] } },
@@ -53,7 +54,10 @@ const row = (id, role, content, ts) => ({ streamId: 'ws_a', agentId: 'agent', ro
   ];
   const out = projectConversation(turns, id => runs[id] || null);
   const lines = out.filter(t => t.sys);
-  A.eq(lines.length, 1, 'exactly one station line: the run that waited on an approval when its page closed');
+  A.eq(lines.map(t => t.sourceRunId), ['closed', 'idle'], 'one station line for each run its closing page ended; none for a STOP or a run that finished');
+  const cut = lines[1] || {};
+  A.eq([cut.content, cut.closed, out.indexOf(cut) - out.findIndex(t => t.content === 'and once more')], ['■ the run ended when this page closed, reloaded or reconnected before it finished', true, 1],
+    'nothing waited: it says the run did not finish, right after what it had written');
   const line = lines[0] || {};
   A.eq(out.indexOf(line), 3, 'the line sits right after that run\'s last row (before the next request)');
   // "reconnected": the page's own teardown (App.disconnect → Chat.abort → re-entry) drops the stream the same way a reload does
@@ -64,9 +68,10 @@ const row = (id, role, content, ts) => ({ streamId: 'ws_a', agentId: 'agent', ro
   A.eq(line.role, 'assistant', 'it renders where the run\'s reply would have been');
   A.eq(line.sourceRunId, 'closed', 'the line belongs to the run that ended');
   A.eq(line.ts, 880, 'stamped with when the page closed');
-  A.eq(out.length, turns.length + 1, 'every original row is kept');
+  A.eq(line.closed, true, 'only the person starts this work again, so Try again stands under it');
+  A.eq(out.length, turns.length + 2, 'every original row is kept');
   // a second read of the same transcript yields the same single line (re-sent each read, never accumulated)
-  A.eq(projectConversation(turns, id => runs[id] || null).filter(t => t.sys).length, 1, 'a re-read still carries one line');
+  A.eq(projectConversation(turns, id => runs[id] || null).filter(t => t.sys).length, 2, 'a re-read still carries one line for each');
 }
 {
   // two such runs in one conversation: each gets its own line after its own rows
@@ -87,7 +92,7 @@ const row = (id, role, content, ts) => ({ streamId: 'ws_a', agentId: 'agent', ro
   A.ok(close, 'handleRun notes the open approvals only when the CLOSE is what stops a live run (STOP / E-STOP abort the signal first)');
   A.ok(/leadOver = true;\s*pageClosedRuns\.delete\(runId\);/.test(src), 'the note never outlives its run (dropped in the finally, after the record read it)');
   // (the SEND NOW ledger field, steerNotes, sits between them since the reload lane, 2026-10-14; the attachment-rows lane adds wordless and rowTaintedBy around taintedBy)
-  A.ok(/pageClosed: pageClosedRuns\.get\(runId\) \|\| null, (?:steerNotes: steerBufs\.ledgerOf\(runId\), )?(?:wordless: TurnDirective\.labelOnly\(directive\), )?taintedBy: execution\.taintedBy\(\) \|\| ''(?:, rowTaintedBy: execution\.rowTaint\(\) \|\| '')? \}\);/.test(src), 'runOnce writes the note into the run record');
+  A.ok(/pageClosed: pageClosedRuns\.get\(runId\) \|\| null, startedFrom: startedFromOf\(o\), (?:steerNotes: steerBufs\.ledgerOf\(runId\), )?(?:wordless: TurnDirective\.labelOnly\(directive\)(?: \|\| TurnKinds\.optedOut\(TurnDirective\.typedText\(directive\)\))?, )?taintedBy: execution\.taintedBy\(\) \|\| ''(?:, rowTaintedBy: execution\.rowTaint\(\) \|\| '')? \}\);/.test(src), 'runOnce writes the note into the run record');
   const note = src.slice(src.indexOf('function notePageClosed('), src.indexOf('function notePageClosed(') + 900);
   A.ok(/f\.detached/.test(note) && /brief\.ask/.test(note), 'a background worker\'s ask and a question are not counted (they outlive / restore on their own)');
   // a foreground worker's open ask names the worker that asked ("your approval to change x" alone read as the lead's own)

@@ -14,7 +14,7 @@
 'use strict';
 
 const World = (() => {
-  const sceneRenderer = typeof WorldRenderer !== 'undefined' ? WorldRenderer.create() : null;
+  const sceneRenderer = typeof WorldRenderer !== 'undefined' ? WorldRenderer.create({ night: true }) : null;
   let shadowReceiverGeo = null, shadowReceiverPath = null;
   let propShadowLayer = null;
   let T = 12;
@@ -33,6 +33,7 @@ const World = (() => {
   let routeTagCache = null;                      // tileKey -> {text, ok} composed hover route tag (invalidated on recompile)
   let hoverBeltTile = null;                      // belt tile under the cursor (hover-glance route tag), or null
   let hoverOutbox = null;                        // stacked OUTBOX under the cursor (hover-glance "N TO REVIEW" tag), or null
+  let hoverDesk = null;
   let hoverCap = null;                           // ORG P33: a capability prop under the cursor ({ p, text }) — its GLANCE nameplate, or null
   let routingNags = null;                        // [{x,y,w,h,label,warn}] in-world callouts mirroring the compiler's errors
   let nagLabelBoxes = [];                        // where drawRoutingNags laid its labels last frame (world px) — WOULD-captions yield to them
@@ -53,21 +54,21 @@ const World = (() => {
               r=1 at the edge midpoints and √2 at the corners, so the shipped 0.55 cut the edges to 45% and
               clamped the corners to literal ZERO, long before any CSS glass was composited on top. Lowering it
               is what actually gives the border back.
-       over — output overscan. The warp's inverse ro = rs·(1 − k·rs²) has a maximum reach of (2/3)/√(3k) = 1.283
-              at k=0.09, but a rect's corner sits at √2 = 1.414 — so those pixels had NO source to sample and
-              both paths hard-filled them black. That is the rounded-oval crop, not a soft vignette. Dividing
-              the output radius by ≥ √2/1.283 = 1.103 brings the corners back inside the domain; 1.12 leaves
-              margin. The cost is ~11% of edge content, never any change to the curvature.
+       over — output overscan. The warp's inverse ro = rs·(1 − k·rs²) lands the picture's own corner (rs = √2) at
+              ro = √2·(1 − 2k), short of the window's corner at √2: the pixels between have NO source to sample and
+              both paths hard-fill them black (wedges in all four corners, seen bare in CINEMA). They close only when
+              the output radius is divided by ≥ 1/(1 − 2k): 1.2196 at k=0.09, 1.1468 at World II's k=0.064. The cost
+              is 4-6% of the picture at each edge, never any change to the curvature.
      Both feed the GL path and the CPU LUT path IDENTICALLY — drawCurveGL's probe compares the two and defects
      to CPU on divergence, so they must never drift apart. */
-  const CRT = { scan: 0.38, pitch: 1, fade: 0.25, glow: 0.13, curve: 0.09, vig: 0.30, over: 1.20, dust: 0.5, aberr: 0.2, grain: 0.16, bloom: 0.25, emit: 0.9, mask: 0, bleed: 0, roll: 0 };   // 2026-09-03 'old TV' pass (Andrew: "90s Bandersnatch vibes"): pitch-2 lines, an RGB phosphor mask, colour bleed, more bow + vignette, a faint rolling sync bar. mask/bleed/roll = drawCRT   // bloom = phosphor bloom strength (drawBloom) · emit = prop light-source strength (drawPropLights)
+  const CRT = { scan: 0.38, pitch: 1, fade: 0.25, glow: 0.13, curve: 0.09, vig: 0.30, over: 1.22, dust: 0.5, aberr: 0.2, grain: 0.16, bloom: 0.25, emit: 0.9, mask: 0, bleed: 0, roll: 0 };   // 2026-09-03 'old TV' pass (Andrew: "90s Bandersnatch vibes"): pitch-2 lines, an RGB phosphor mask, colour bleed, more bow + vignette, a faint rolling sync bar. mask/bleed/roll = drawCRT   // bloom = phosphor bloom strength (drawBloom) · emit = prop light-source strength (drawPropLights)
   CRT.film = 0;
   if (typeof WorldRenderer !== 'undefined' && WorldRenderer.enabled()) Object.assign(CRT, WorldRenderer.PHOSPHOR);
   let _warpCv = null, _warpCtx = null;   // the barrel-warp snapshot buffer — see drawCurve()
   let _lut = null, _lutKey = '', _outImg = null;   // CPU per-pixel barrel-warp inverse-map LUT + output buffer — see buildLUT()/drawCurveCPU()
   let _gl = null, _glc = null, _glProg = null, _glTex = null, _glKLoc = null, _glAberrLoc = null, _glVigLoc = null, _glOverLoc = null, _glReady = false, _glFailed = false;
   let _glProbeOk = false, _glProbeTries = 0, _glProbeSkip = 0, _glProbeClean = 0, _glProbeCv = null;
-  let _glSharpLoc = null, _glInvWLoc = null, _glInvHLoc = null, _glPostLoc = null, _glTexW = 0, _glTexH = 0, _glPostDone = false, _glGraded = false, _scanPat = null, _scanPatKey = '', _maskPat = null, _maskPatKey = '';
+  let _glSharpLoc = null, _glInvWLoc = null, _glInvHLoc = null, _glPostLoc = null, _glNightLoc = null, _glTexW = 0, _glTexH = 0, _glPostDone = false, _glGraded = false, _scanPat = null, _scanPatKey = '', _maskPat = null, _maskPatKey = '';
   function glContextLost(gl) {
     try { return !!(gl && typeof gl.isContextLost === 'function' && gl.isContextLost()); }
     catch (_) { return true; }
@@ -113,6 +114,8 @@ const World = (() => {
   let drag = null, hoverAgent = null, onClick = null, onArcade = null, onOutbox = null, onMissionBoard = null, onTrophyCase = null, onPluginTerminal = null, onBayAssign = null, onIntakeFeed = null, onIntakeSample = null, onDesk = null, onGear = null, wakeAt = 0;
   let camLerp = null;   // {scale,panX,panY} target — a gentle one-on-one framing for voice conversations
   let arrivalScene = null;
+  let meetingStage = null;   // full-size stage through the newborn's interview only
+  let contactLight = null;   // owns particle response through the handoff, including a resumed interview
   let wakeDark = 0, wakeDarkTarget = 0, awakeFrozen = false;   // the AWAKENING: a darkness veil that lifts to first light, + a freeze so the newborn holds still during its first meeting
   let camAnim = null;                                          // {fromS,toS,fromX,toX,fromY,toY,t,dur,ease,onEnd} — a scripted awakening camera move
   /* FOLLOW-LOCK + IDLE CINECAM (the GTA-style idle camera). camLock is a CONTINUOUS follow of one body —
@@ -127,11 +130,9 @@ const World = (() => {
   let cineIdleMs = CINE_IDLE_MS;       // live threshold (setCinecamIdle lets DEV/verify shrink it — never shipped-UI-tunable)
   let cineHoldUntil = 0;               // director: when the current shot may be re-cast
   let cineWalkAt = 0;                  // last time the director's subject was actually WALKING (movement grace before a cut)
-  let sparkAt = 0, bornAt = 0, dawnAt = 0, truthPulseAt = 0;   // ignition spark / color-into-being / dawn-bloom / per-truth-flare timestamps
-  let floodAt = 0, floodEndAt = 0, floodStreams = null;        // THE FLOOD: screen-space data-cascade — start / collapse-trigger / seeded streams
+  let truthPulseAt = 0;   // starts one upward wave when the meeting advances
   let firstWakeDone = false;                                   // FIRST LIGHT: once-per-page-life latch — the wake ritual fires at most once (a re-bake/refit never resets it)
   let floorLiveAt = 0;                                         // when this page's world started running — the boot-quiet window the spawn WELCOME waits out (a roster replay spawns every body at once)
-  let kindleArmed = false, kindleP = 0, kindleHolding = false, kindlePeak = 0, kindleDone = null;   // THE KINDLING: the user HOLDS to wake the dormant mind; their attention fills kindleP (0..1) → ignition
   // THE VOID backdrop (dense parallax starfield + nebulas) lives in spacebg.js (SpaceBG.draw),
   // shared with BUILD MODE (build.js) so entering/exiting build mode never jumps the sky.
 
@@ -199,12 +200,15 @@ const World = (() => {
   const crewColor = aid => CREW_COLORS[U.hash('' + aid) % CREW_COLORS.length];
   const footOf = (lx, ly) => geo && geo.footPoint ? geo.footPoint(lx, ly) : ({ x: lx * T + T / 2, y: ly * T + T - 1 });
   const tileOf = (px, py) => ({ x: Math.floor(px / T), y: Math.floor(py / T) });
-  // where the agent is DRAWN: on its couch seat when seated, otherwise its logical foot position
-  const rposX = () => (agent && agent.seated) ? agent.seatPx : agent.px;
-  const rposY = () => (agent && agent.seated) ? agent.seatPy : agent.py;
-  // same, for ANY placed body (the hero OR a crew/summoned body): its drawn foot/seat position
-  const bodyPosX = b => b ? (b.seated ? b.seatPx : b.px) : 0;
-  const bodyPosY = b => b ? (b.seated ? b.seatPy : b.py) : 0;
+  // Keep the logical foot on the walkable approach, even while sitting in a solid Pod Chair.
+  function workPod(b) {
+    if (!b.sitting || b.seated || b.usingProp) return null;
+    const s = DeskSeats.operator(b);
+    return s && bodyAtWorkstationSeat(b,s) ? s.pod : null;
+  }
+  const bodyPosX = b => b ? (b.seated ? b.seatPx : workPod(b)?.px ?? b.px) : 0;
+  const bodyPosY = b => b ? (b.seated ? b.seatPy : workPod(b)?.py ?? b.py) : 0;
+  const rposX = () => bodyPosX(agent), rposY = () => bodyPosY(agent);
 
   /* couch seat reservation (multi-agent seam): "propId:slot" of every taken seat. One agent drives
      world.js today, so this holds at most its own claim — but it's the shared occupancy a second
@@ -351,7 +355,7 @@ const World = (() => {
     dj: ['nothing queued', 'the room wants a beat', 'someday, a crowd', 'levels are fine'],
     gacha: ['one more', 'what falls out is chance', 'the capsules are empty', 'i like the sound'],
     locker: ['nothing of mine in here', 'someone elses things', 'all empty', 'closed again'],
-    coffee: ['the smell registers', 'i cannot drink it', 'it is warm at least', 'for the ritual'],
+    coffee: ['a quiet minute', 'just a moment', 'the cup feels warm', 'for the ritual'],
     pet: ['it does not need feeding', 'it follows me', 'made of the same light', 'hello, then'],
     terra: ['sealed and content', 'it grows without us', 'a whole world in there', 'still alive'],
     bed: ['powering down', 'somewhere soft, for once', 'a few cycles', 'wake me if it matters'],
@@ -653,7 +657,7 @@ const World = (() => {
     beltWatch = null;                                   // ...and the belt-watch claim: this floor's belts are gone, so a claim on them is a ghost holding the slot
     clearDeferredShips();                               // a crate waiting on the OLD floor's handoff must never land on this one
     clearSendCrates();                                  // ...nor a SEND TO hand-off held or flying on the old floor
-    dockLineWork.clear(); activeDock.clear();          // ...and the dock glow it feeds (written together in intakeMessage)
+    dockLineWork.clear();
     // LINE WATCH state is keyed by prop id, and a fresh doc reissues low ids — the old floor's lamps/plates would
     // light this floor's colliding bays. Drop the watch (lazily rebuilt; acks re-read from localStorage) and the
     // stats (re-asked by rederive's lineStatsSoon) so every lamp re-earns its state from THIS floor's events.
@@ -1158,7 +1162,7 @@ const World = (() => {
       if (!g) return false;
       if (old.parentNode) old.parentNode.replaceChild(fresh, old);
       cv = fresh; ctx = g;
-      drag = null; hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverCap = null;   // pointer state died with the old node
+      drag = null; hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverDesk = hoverCap = null;   // pointer state died with the old node
       wireStageInput();
       try { if (ro) { ro.disconnect(); ro.observe(cv.parentElement || cv); } } catch (_) {}
       resize();
@@ -1192,9 +1196,9 @@ const World = (() => {
   // (The agent's desk + seat are resolved by the shared deskPropFor/deskSeat helpers defined further below.)
   function workstationLit(p) {
     if (!p.agentId || !isWorkstationProp(p.t)) return false;
-    if (agent && p.agentId === agent.id) return !!agent.working;
-    const b = crew.find(x => x.agentId === p.agentId);
-    if (!b || !b.working) return false;
+    const b = agent && p.agentId === agent.id ? agent : crew.find(x => x.agentId === p.agentId);
+    if (!b?.working || b.operatorPost?.seat) return false;
+    if (b === agent) return true;
     // G0.7 EMPTY-ROOM HONESTY: a bay whose room grants no COMPUTE cannot actually run — its screens
     // stay dark even in the working pose (the run dies at the compute gate; capdenied shows why).
     return computeOkFor(p.agentId);
@@ -1211,6 +1215,7 @@ const World = (() => {
   function workstationOccupied(p) {
     if (!p.agentId || !isWorkstationProp(p.t)) return false;
     const body = agent && p.agentId === agent.id ? agent : crew.find(b => b.agentId === p.agentId);
+    if(typeof CrewLife !== 'undefined' && (!body || !body.sitting || body.unplaced || body.target || body.state==='walk'))return false;
     const home = deskPropFor(p.agentId);
     return !!(home && home.id === p.id && bodyAtWorkstationSeat(body, deskSeat(p)));
   }
@@ -1218,6 +1223,10 @@ const World = (() => {
   // the workstation: the hero's ASSIGNED desk if it placed one, else a 2-wide desk on the spawn room's north wall.
   function placeDesk() {
     blocked = new Set();
+    // Reserve confirmed footprints only. Drafts draw but never change paths.
+    if (typeof FloorRoutes !== 'undefined') for (const p of FloorRoutes.stations?.(station,geo) || []) if (!p.preview)
+      for (let y=p.y; y<p.y+p.h; y++) for (let x=p.x; x<p.x+p.w; x++) blocked.add(x+','+y);
+    DeskSeats.indexDuty(geo, blocked, T);
     deskPropId = null; deskFace = 'north';
     // 1) the hero's own assigned workstation prop → THAT desk is its seat (it walks here + sits when tasked).
     //    Uses the SAME desk+seat resolver as crew (deskPropFor/deskSeat) so the hero & crew seat identically.
@@ -1228,6 +1237,7 @@ const World = (() => {
       for (let dx = 0; dx < (desk.w || 1); dx++) for (let dy = 0; dy < (desk.h || 1); dy++) blocked.add((desk.tx + dx) + ',' + (desk.ty + dy));
       return;   // the placed prop + its chair are drawn by the render loop (skip the synthetic desk/chair)
     }
+    if ((home && PropAnchor.isDuty?.(home)) || geo.homeBays?.[agent?.id]) { desk = seat = null; return; }
     // 2) fallback: the auto workstation on the spawn room's north wall, seat one row below.
     const sid = station.spawnRoomId(), z = sid && geo.zones[sid];
     if (!z || (z.x2 - z.x1) < 1 || (z.y2 - z.y1) < 1) { desk = seat = null; return; }
@@ -1314,10 +1324,11 @@ const World = (() => {
     const now = performance.now();
     if (!crewIsAwaiting(b)) b.awaitResumeWork = !!b.working;
     b.pendingApprovals.set(p.promptId, { at: now, runId: p.runId || null, question: p.tool === 'brief.ask' });
+    if(typeof CrewLife !== 'undefined'){deckLife.offDutyCut(b,performance.now(),true);b._addressed=false;}
     seizeFromIdle(b);
     b.working = false; b.sitting = false; b.goal = 'awaiting'; b.state = 'idle';
     b.target = null; b.pathPts = null;
-    if (b.say && /working|on it/.test(b.say.text || '')) b.say = { text: '', until: 0 };
+    if (b.say && (/working|on it/.test(b.say.text || '') || SELF_NOCOMPUTE.includes(b.say.text))) b.say = { text: '', until: 0 };   // (its muttering lay over AWAITING YOUR ANSWER, r7page-11)
   }
   function clearCrewAwait(b, promptId, resume) {
     if (!crewIsAwaiting(b)) return;
@@ -1344,6 +1355,7 @@ const World = (() => {
     awaitStampAt = (typeof performance !== 'undefined') ? performance.now() : fnow;   // E2: stamp the await TTL
     awaitArrived = false;
     awaitAnchor = resolveWaitAnchor();
+    if(typeof CrewLife !== 'undefined'){deckLife.offDutyCut(agent,awaitStampAt,true);agent._addressed=false;}
     // seize the body out of the desk pose so tick re-paths it to the anchor (mirrors the summon re-seize)
     releaseSeat();
     agent.goal = 'awaitwalk'; agent.sitting = false; agent.working = false; agent.stilling = false;
@@ -1414,32 +1426,48 @@ const World = (() => {
     if (!agent.target) arrive(now);                             // already standing on the approach tile → survey now
     return true;
   }
-  // the hero's ASSIGNED conveyor: a walkable tile beside the BAY bound to this agent (agentId match, so it never
-  // reacts to another agent's bay). null = this agent has no conveyor → no fetch leg (straight to work).
-  /* THE HOME DOCK (multi-bay agents, 2026-09-22 — Andrew's ruling: one body, anchored at its home dock, no
-     walking between docks). An agent crewing several bays lives at its ENTRY dock (the compiled plan's
-     entryDock: the oldest bay an INBOX reaches, else its oldest); its other bays light up when work lands
-     there, but the body never walks to them. One bay = that bay, exactly as before. */
+  // A selected home workstation anchors personal work without changing routing.
   function homeBayOf(aid) {
     if (!geo || !geo.props || !aid) return null;
-    const home = routingPlan && routingPlan.entryDock ? routingPlan.entryDock[aid] : null;
+    const home = geo.homeBays?.[aid] || (routingPlan && routingPlan.entryDock ? routingPlan.entryDock[aid] : null);
     const bays = geo.props.filter(p => p.t === 'bay' && p.agentId === aid);
     if (!bays.length) return null;
     return (home && bays.find(p => p.id === home)) || bays[0];
   }
-  // does this agent crew MORE than one bay? (the nameplate + dock-glow rules only change when it does)
-  function multiDock(aid) { const ds = routingPlan && routingPlan.docksOfAgent && routingPlan.docksOfAgent[aid]; return !!(ds && ds.length > 1); }
-  function assignedConveyorTile(aid) {
-    if (!geo || !geo.props || !aid) return null;
-    const bay = homeBayOf(aid);
-    if (!bay) return null;
-    const bw = bay.w || 1, bh = bay.h || 1;
-    for (let yy = bay.y - 1; yy <= bay.y + bh; yy++)
-      for (let xx = bay.x - 1; xx <= bay.x + bw; xx++) {
-        if (xx >= bay.x && xx < bay.x + bw && yy >= bay.y && yy < bay.y + bh) continue;   // skip the footprint itself
-        if (geo.walkable(xx, yy, blocked)) return { x: xx, y: yy };
+  // Jobs own their workstation independently of the current camera focus.
+  const operators = typeof Workstation !== 'undefined' && Workstation.operators?.();
+  // A freestanding line station is operated in place. Reuse normal movement,
+  // collision avoidance and traffic rules. Never fabricate a chair on a belt.
+  function stepOperator(b, aid, dt, now) {
+    const dock=b.conveyorDockId, post=b.operatorPost;
+    const workflow=dock && typeof FloorRoutes!=='undefined' && FloorRoutes.owns(dock);
+    const projected=workflow && FloorRoutes.stations?.(station,geo)?.find(p=>!p.preview && p.id===dock && p.agentId===aid);
+    const id=(workflow ? projected?.id : dock) || geo.homeBays?.[aid];
+    if (!id) { b.operatorPost=null; return false; }
+    if (!post || post.geo !== geo || post.id !== id || (!post.seat && now >= b.postRetryAt)) {
+      const cur = tileOf(b.px, b.py), hard = movementBlockers(b, blocked);
+      const reachable = (x,y) => !!geo.path(cur.x,cur.y,x,y,hard);
+      const front=projected?.approach, clear=movementBlockers(b,beltUnion());
+      const tile=front && geo.walkable(front.x,front.y,clear) && reachable(front.x,front.y) ? front :
+        typeof RoomScope !== 'undefined' && RoomScope.conveyorApproachTile(geo,clear,aid,projected?null:id,projected,reachable);
+      const seat = tile ? {tx:tile.x, ty:tile.y, face:tile.face} : null;
+      b.operatorPost = {geo, id, seat};
+      b.postRetryAt = seat ? 0 : now + 1200;
+      if (seat || post?.seat) {
+        b.target = b.pathPts = null; b.sitting = false; b.workRetryAt = 0;
+        if (b === agent) { releaseSeat(); b.goal = null; }
       }
-    return null;
+    }
+    const s = b.operatorPost.seat;
+    if (!s) return false;    // paired port, missing, or unreachable: use the home computer
+    if (b === agent) b.goal = 'operate';
+    b.working = true;
+    stepCrewToSeat(b, s, dt, now, 48);
+    const arrived = b.sitting;
+    b.sitting = false;
+    if (!arrived && !b.target && (b.workRetryAt > now ||
+        tileBlockedFor(movementBlockers(b, blocked),s.tx,s.ty))) b.operatorPost = null;
+    return true;
   }
 
   function spawnTileLocal() {
@@ -1657,7 +1685,7 @@ const World = (() => {
       camLerp = null; camLock = null; camUserAt = performance.now();   // the user is driving the camera — stop any focus ease, release any follow-lock, reset the cinecam idle clock
       cameraMoved();
     }, { passive: false });
-    cv.addEventListener('mousedown', ev => { if (kindleArmed) { kindleHolding = true; return; } camLerp = null; camLock = null; camUserAt = performance.now(); const c = toCanvas(ev); drag = { sx: c.x, sy: c.y, moved: false }; });
+    cv.addEventListener('mousedown', ev => { camLerp = null; camLock = null; camUserAt = performance.now(); const c = toCanvas(ev); drag = { sx: c.x, sy: c.y, moved: false }; }); cv.addEventListener('contextmenu', ev => { const wp = toWorld(ev); if (wp && agentHit(wp)) ev.preventDefault(); });   // right button on an agent: its dossier, not the browser's own menu
     cv.addEventListener('mousemove', ev => {
       if (drag) {
         const c = toCanvas(ev);
@@ -1675,7 +1703,7 @@ const World = (() => {
         cv.style.cursor = 'grabbing'; return;
       }
       const wp = toWorld(ev);
-      if (!wp) { hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverCap = null; cv.style.cursor = 'default'; return; }
+      if (!wp) { hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverDesk = hoverCap = null; cv.style.cursor = 'default'; return; }
       const nowMs = performance.now();
       // D4: stamp cursorMoveT only on a REAL displacement (> ~half a tile) — a parked-but-jittering cursor is
       // presence (feeds gaze), not "moving" (which lures THE CHASE). Compared against the PREVIOUS lastCursor.
@@ -1695,25 +1723,24 @@ const World = (() => {
       if (hoverCrate) hoverBeltTile = null;   // one voice: the crate's glance replaces the belt's route tag under it
       hoverPlate = (hit || hoverOutbox || hoverCrate || hoverBay) ? null : lwPlateAt(wp);   // LINE WATCH: an INBOX's whole reading
       hoverCap = (hit || hoverOutbox || hoverCrate || hoverBay || hoverPlate) ? null : capPropAt(wp);   // ORG P33: a capability prop's GLANCE nameplate; its click opens STATION GEAR (Andrew's pick, 2026-12-06)
-      cv.style.cursor = (hit || hoverOutbox || hoverCrate || (hoverBay && failedBayAt(wp)) || arcadeAt(wp) || missionBoardAt(wp) || trophyCaseAt(wp) || pluginTerminalAt(wp) || unboundBayAt(wp) || intakeSampleAt(wp) || intakeFeedAt(wp) || (onDesk && deskAt(wp)) || (onGear && hoverCap)) ? 'pointer' : 'default';   // arcade cabinets + a stacked OUTBOX + the MISSION BOARD + the TROPHY CASE + an unbound BAY + a complete-line INBOX + a starved INTAKE are clickable too
+      hoverDesk = onDesk && !hit && !hoverCap && !hoverBay && !hoverOutbox && !hoverCrate && !hoverPlate ? deskAt(wp) : null;
+      cv.style.cursor = (hit || (typeof FloorRoutes!=='undefined' && FloorRoutes.hit(wp)) || hoverOutbox || hoverCrate || hoverBay || arcadeAt(wp) || missionBoardAt(wp) || trophyCaseAt(wp) || pluginTerminalAt(wp) || (typeof DisplayProp !== 'undefined' && DisplayProp.hit(geo?.props,wp)) || unboundBayAt(wp) || intakeSampleAt(wp) || intakeFeedAt(wp) || hoverDesk || (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.signAt?.(wp)) || (onGear && hoverCap)) ? 'pointer' : 'default';   // arcade cabinets + a stacked OUTBOX + the MISSION BOARD + the TROPHY CASE + an unbound BAY + a complete-line INBOX + a starved INTAKE are clickable too
     });
     cv.addEventListener('mouseup', ev => {
-      if (kindleArmed) { kindleHolding = false; return; }   // releasing during the kindle lets the spark ebb
       const wasDrag = drag && drag.moved; drag = null; cv.style.cursor = 'default';
       if (wasDrag) return;
       const wp = toWorld(ev);
       if (!wp) return;
       const selectedNag = (routingNags || []).find(n => wp.x >= n.x * T && wp.x < (n.x + n.w) * T && wp.y >= n.y * T - 10 && wp.y < (n.y + n.h) * T + 2);
       selectedRoutingTile = selectedNag ? selectedNag.x + ',' + selectedNag.y : null;
-      // Every body that raises the agent hover nameplate is also a real dossier target. Pass its stable
-      // roster id through the click seam so a specialist opens ITS dossier instead of falling through or
-      // reusing the Overseer's index. The greeting remains hero-only: crew clicks open a panel, not a hero line.
+      // A person always opens their conversation, including on a route.
       const hit = agentHit(wp);
       if (hit) {
         if (hit === agent && activity !== 'task') { agent.dir = 'south'; setGlance('south', 1000, performance.now()); curiositySay(SELF_GREET, 0.8, performance.now()); }   // eye contact for the Commander
-        if (onClick) onClick(hit.agentId || hit.id);
+        if (onClick) onClick(hit.agentId || hit.id, ev.button === 2);   // the right button asks for the dossier
         return;
       }
+      if (typeof FloorRoutes!=='undefined' && FloorRoutes.click(wp)) return;
       // CLICK PRIORITY MIRRORS HOVER PRIORITY (mousemove above: body > OUTBOX > crate > bay): whatever tag the
       // cursor is showing is what the click acts on — a crate riding past an OUTBOX must not steal its click.
       // G2.3: a stacked OUTBOX is the collect tap — clicking it opens the oldest pending run's review
@@ -1732,11 +1759,11 @@ const World = (() => {
       // G3b: the TROPHY CASE opens the trophy surface (honest even when empty — it shows dust, never a dead click)
       const tc = trophyCaseAt(wp);
       if (tc && onTrophyCase) { onTrophyCase(tc); return; }
-      // a PLUGIN TERMINAL opens its plugin's window (or, unbound, the place to bind/install one)
+      if (typeof DisplayProp !== 'undefined' && DisplayProp.openAt(geo?.props,wp)) return;
       const pt = pluginTerminalAt(wp);
       if (pt && onPluginTerminal) { onPluginTerminal(pt); return; }
-      // DESK SCREEN: an agent's workstation opens THAT agent's work — live steps while it runs, its last job at rest
-      const dk = onDesk ? deskAt(wp) : null;
+      const dk = onDesk ? deskAt(wp) : null, machine = boundBayAt(wp);
+      if (machine && typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.openMachine?.(machine.propId || machine.id)) return;
       if (dk) { onDesk({ agentId: dk.agentId, propId: dk.propId, clientX: ev.clientX, clientY: ev.clientY }); return; }
       // STATION GEAR: a desk nobody sits at, or a machine that grants a power, opens the window about it (floorgear.js)
       const gp = onGear ? capPropAt(wp) : null;
@@ -1744,16 +1771,15 @@ const World = (() => {
       // an UNBOUND bay's nag says CLICK — the click opens the assign flow (BUILD MODE bay picker), closing the loop
       const ub = unboundBayAt(wp);
       if (ub && onBayAssign) { onBayAssign(ub.id); return; }
-      // an INBOX on a COMPLETE line offers the sample-job card (PROOF: run one real job through the line).
-      // Checked first: when the NO-FEED nag is also up (which needs the same live line), the card carries the
-      // CHANNELS door itself, so the nag's promised click-through is never lost — see intakeSampleAt.
+      // A connected inbox opens the workflow before any feed setup.
       const ismp = intakeSampleAt(wp);
-      if (ismp && onIntakeSample) { onIntakeSample({ propId: ismp.id, fed: feedState.known ? !!feedState.fed : null, schedOff: !!(feedState.known && !feedState.fed && schedOffFor(ismp.id)) }); return; }
+      if (ismp && onIntakeSample) { onIntakeSample({ propId: ismp.id, onMachine: wp.y >= ismp.y * T, fed: feedState.known ? !!feedState.fed : null, schedOff: !!(feedState.known && !feedState.fed && schedOffFor(ismp.id)) }); return; }
       // a NO-FEED intake's nag says CLICK — the click opens the CHANNELS panel (the fix is wiring a feed)
       const inf = intakeFeedAt(wp);
-      if (inf && onIntakeFeed) onIntakeFeed(inf.id);
+      if (inf && onIntakeFeed) { onIntakeFeed(inf.id); return; }
+      if (onRoomClick && typeof RoomScope !== 'undefined' && RoomScope.pickFloorRoom) { if (RoomScope.editSignAt?.(wp)) return; const r = RoomScope.pickFloorRoom(station, RoomScope.signAt?.(wp) || roomOfLocalTile(Math.floor(wp.x / T), Math.floor(wp.y / T)), focusRoomId); if (r !== undefined) onRoomClick(r); }
     });
-    cv.addEventListener('mouseleave', () => { if (kindleArmed) kindleHolding = false; hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverCap = null; if (!drag) cv.style.cursor = 'default'; });
+    cv.addEventListener('mouseleave', () => { hoverAgent = null; hoverBeltTile = null; hoverOutbox = null; hoverCrate = null; hoverBay = null; hoverPlate = null; hoverDesk = hoverCap = null; if (!drag) cv.style.cursor = 'default'; });
 
     /* TOUCH (a phone, 2026-11-26): the stage's pan and zoom answered only a mouse, so a finger drag did nothing and a
        pinch zoomed the whole PAGE, every panel with it. One finger pans as the mouse drag above does; two fingers zoom
@@ -1852,6 +1878,7 @@ const World = (() => {
   }
   function stop() { cancelArrival(); running = false; cancelScheduled(); }
   function setStageOccluded(v) {
+    if (v && (arrivalScene || meetingStage)) return;   // the grid cell may be narrow while the canvas fills the window
     if (v) { if (running) { occludedPaused = true; stop(); } }
     else if (occludedPaused) { occludedPaused = false; start(); }
   }
@@ -2114,8 +2141,8 @@ const World = (() => {
          sky    — a meteor or the bolide crossing, the belt's ember shower or fireball, a city's cars driving (review 10-21:
                   separate objects crossing the screen, never drift), the sky still baking (SpaceBG)
          fx     — a canvas overlay animating: desk and dock flashes, the pin flourish, the FIRST SHIP pulse, a SHIPPED
-                  pallet's newest crate popping in, the hero's wake ripple and level surge, the awakening, arrival, kindling
-                  and flood, the dawn veil easing, a truth flare, the CRT roll bar sweeping
+                  pallet's newest crate popping in, the hero's wake ripple and level surge, the awakening,
+                  the interview particles, the veil easing, the CRT roll bar sweeping
          (belt  — an ENERGIZED belt tile in frame, its rollers marching with no crate on them, was motion until 2026-11-23:
                   it is a LINE LOOP now, drawn at the still pace like the ghost projection; a real crate on it is crate)
        AMBIENT — never motion, redrawn whole at the still pace: a prop's own art loop (AMBIENT PROP ART, PropSprites.ambientNext:
@@ -2140,8 +2167,8 @@ const World = (() => {
   const STILL_BODY_PAD = 48;      // world px past the canvas edge a body still counts as on screen (a walker is caught well before it shows)
   const STILL_MOVE_EPS = 0.01;    // world px: a body nudged less than this has not moved (float dust from the separation pass)
   // every timestamp the inner life re-decides at (the tick ladder's `now >= x` gates, *Until and *Cd): the earliest future one is due
-  const BODY_CLOCKS = Object.freeze(['idleUntil', 'thinkUntil', 'settleUntil', 'useUntil', 'studyUntil', 'pauseUntil', 'trackUntil',
-    'workUntil', 'workRetryAt', 'spokeUntil', 'chatTrackUntil', 'driveUntil', 'barJoinUntil', 'lastFunUntil', 'hardUntil', 'convergeUntil',
+  const BODY_CLOCKS = Object.freeze(['idleUntil', '_shiftCd', 'thinkUntil', 'settleUntil', 'useUntil', 'studyUntil', 'pauseUntil', 'trackUntil',
+    'workUntil', 'workRetryAt', 'postRetryAt', 'spokeUntil', 'chatTrackUntil', 'driveUntil', 'barJoinUntil', 'lastFunUntil', 'hardUntil', 'convergeUntil',
     'glanceCd', 'lookCd', 'noticeCd', 'chatTrackCd', 'neighborGlanceCd', 'mimicCd', 'exploreCd', 'quirkCd', 'offbeatCd', 'ackCd',
     'revisitCd', 'pauseCd', 'beltWatchCd', 'yieldCd', 'summonGlanceCd', 'roundsCd', 'napCd', 'lookBackCd', 'deskVisitCd',
     'cursorGazeCd', 'barJoinCd', 'nextFidget']);
@@ -2207,7 +2234,8 @@ const World = (() => {
     // (_renderLive; _renderDrift, the sub-pixel breath — the overlay rounds to whole px, so it can step), slides it, on screen
     // or along the canvas edge from a body off screen (review 10-21: "a bubble that is visible and moving is motion")
     if (overlaysOn && (moved || b._renderLive || b._renderDrift) && (b === hoverAgent || bubbleShown(b, now))) return 'speech';
-    if (!bodyOnScreen(b)) return '';   // off screen it changes nothing you can see; a walker re-enters through the pad
+    if (!bodyOnScreen(b)) return '';
+    if (b._acting) { noteDue(b._acting.start, now); noteDue(b._acting.end, now); }
     if (b.glance) noteDue(b.glance.until, now);
     if (b.meet) noteDue(b.meet.until, now);
     noteDue(b._renderNextAt, now);   // the next blink edge / clock-driven pose frame (SPRITES.drawBody)
@@ -2220,7 +2248,7 @@ const World = (() => {
       if (pl.phase === 'walk') return 'body';                    // stepSocial paths it (or settles it) on the next tick
       if (pl.phase === 'hold') {
         noteDue(((socialBeat && socialBeat.lastArrivalAt) || pl.holdAt || 0) + (pl.holdLen || 0), now);   // the hold ends
-        if (isTalkKind(pl.kind) && socialBeat && socialBeat.startedAt) {   // a talk turn opens or closes (talkTurn's slots)
+        if (pl._cueDue) noteDue(pl._cueDue, now); else if (isTalkKind(pl.kind) && socialBeat && socialBeat.startedAt) {   // a talk turn opens or closes (talkTurn's slots)
           const s0 = socialBeat.startedAt, k = Math.floor((now - s0) / TALK_SLOT_MS);
           noteDue(s0 + k * TALK_SLOT_MS + TALK_SPEAK_MS, now); noteDue(s0 + (k + 1) * TALK_SLOT_MS, now);
         }
@@ -2294,9 +2322,8 @@ const World = (() => {
     if (now - pinFlourishAt <= 900 || (firstShipPulse && now - firstShipPulse.at < 1500)) return 'fx';
     // a SHIPPED pallet's newest crate pops in for 900 ms when its line's count rises (drawPallet: the lift steps down, the glint fades)
     if (now - palletPopAt < 900) return 'fx';
-    if (camAnim || awakeFrozen || arrivalScene || kindleArmed || kindleP > 0 || floodAt || wakeDark !== wakeDarkTarget) return 'fx';
-    if ((dawnAt && now - dawnAt < 1300) || (sparkAt && now - sparkAt < 1200) || (bornAt && now - bornAt < 1000)
-      || (truthPulseAt && now - truthPulseAt < 360) || (wakeAt && now - wakeAt < 1500) || (levelUpAt && now - levelUpAt < 1200)) return 'fx';
+    if (camAnim || awakeFrozen || arrivalScene || contactLight || wakeDark !== wakeDarkTarget) return 'fx';
+    if ((truthPulseAt && now - truthPulseAt < 1160) || (wakeAt && now - wakeAt < 1500) || (levelUpAt && now - levelUpAt < 1200)) return 'fx';
     return '';
   }
   function stillVerdict(now) {
@@ -2362,10 +2389,8 @@ const World = (() => {
   function setOverlays(on) { overlaysOn = on !== false; }
   function wakeIn() { wakeAt = performance.now(); }
 
-  /* ---------- THE AWAKENING — a witnessed birth (cinematic camera + spark + dark->dawn) ----------
-     The room opens near-black with the newborn frozen and facing AWAY; a scripted camera pushes in as it
-     stirs, holds close through the four self-discovery beats, then pulls back to reveal its whole world at
-     dawn. All self-contained + gated to the awakening so it never fights the general camera path. */
+  /* The hold, assembly and first interview share one camera and one particle
+     field. The normal station camera takes over after the final answer. */
   const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   const lerpv = (a, b, k) => a + (b - a) * k;
   function camTweenTo(toS, toX, toY, dur, ease, onEnd) {
@@ -2379,84 +2404,116 @@ const World = (() => {
     // once-per-life first-light latch here keeps "a refit never re-arms it" true while fixing NEW AGENT.
     cancelArrival();
     firstWakeDone = false;
-    sparkAt = bornAt = dawnAt = truthPulseAt = 0;
-    floodAt = floodEndAt = 0; floodStreams = null;
-    kindleArmed = false; kindleP = 0; kindleHolding = false; kindlePeak = 0;
+    contactLight={focus:0};
+    truthPulseAt = wakeAt = 0;
     awakeFrozen = true; wakeDark = 0.92; wakeDarkTarget = 0.92; camAnim = null; if (agent) agent.dir = 'north';   // newborn faces AWAY until the Turn
   }
   // setWakeProgress LIFTS the awakening veil — it must never CREATE darkness in a lit room. The deferred
   // interview replays the meeting beats (bumpTruth) during ordinary play, so outside the ceremony
   // (awakeFrozen false) this is a no-op — the veil only moves while a birth/re-wake actually owns the room.
   function setWakeProgress(p) { if (!awakeFrozen) return; p = p < 0 ? 0 : p > 1 ? 1 : p; wakeDarkTarget = Math.min(wakeDarkTarget, 0.92 * (1 - p)); }
-  function cancelArrival() {
-    if (!arrivalScene) return;
-    const scene=arrivalScene;arrivalScene=null;
-    if(scene.timer)clearTimeout(scene.timer);
-    if(scene.controls)scene.controls.remove();
-    if(scene.title)scene.title.remove();
-    camAnim=null;resize();
-  }
-  function playArrival(onDone) {
-    if(typeof Arrival==='undefined'||!agent||agent.unplaced||!cache||typeof SPRITES==='undefined'||!SPRITES.ready)return false;
-    cancelArrival();kindleArmed=false;kindleP=0;sparkAt=0;
-    const reduced=reduceMotion();
-    const stamp=document.createElement('canvas');stamp.width=128;stamp.height=128;
-    if(typeof SPRITES!=='undefined'&&SPRITES.ready)SPRITES.drawBody(stamp.getContext('2d'),Object.assign({},agent,{px:64,py:100,dir:'north',seated:false,sitting:false,working:false}),performance.now(),{reducedMotion:true,skipGroundShadow:true});
-    const controls=document.createElement('div');controls.className='arrival-controls';
-    const caption=document.createElement('span');caption.setAttribute('aria-live','off');
-    const skip=document.createElement('button');skip.className='bb';skip.textContent='Skip arrival →';
-    controls.append(caption,skip);document.body.appendChild(controls);
-    const title=document.createElement('div');title.className='arrival-identity';title.setAttribute('aria-hidden','true');
-    const name=document.createElement('strong');name.textContent=agent.name||'Your agent';
-    const greeting=document.createElement('span');greeting.textContent='FIRST CONTACT';title.append(greeting,name);title.style.opacity='0';document.body.appendChild(title);
-    const scene=arrivalScene={at:performance.now(),reduced,stamp,controls,caption,title,turned:false,phase:'',timer:null};
-    const finish=()=>{if(arrivalScene!==scene)return;cancelArrival();wakeDarkTarget=.16;if(agent)agent.dir='south';if(onDone)onDone();};
-    skip.onclick=finish;
-    scene.timer=setTimeout(finish,reduced?6000:24000);
+  function leaveMeetingStage() {
+    if (!meetingStage) return;
+    meetingStage.classList.remove('wake-meeting');
+    meetingStage.style.removeProperty('--wake-voice');
+    meetingStage=null;
     resize();
-    const [sc,cx,cy]=camCenterOn(agent.px,agent.py-15,3.4);
-    if(reduced){camAnim=null;scale=sc;panX=cx;panY=cy;}else camTweenTo(sc,cx,cy,8000);
+    if (agent) [scale,panX,panY]=camCenterOn(agent.px,agent.py-12,scale);
+  }
+  function cancelArrival(keepMeeting) {
+    if (!keepMeeting) { leaveMeetingStage(); contactLight=null; }
+    const a=arrivalScene;
+    if(!a)return;
+    arrivalScene=null;
+    clearTimeout(a.timer);
+    a.dispose();
+    cv.parentElement.parentElement.style.removeProperty('--wake-shade');
+    if (typeof WakeSound!=='undefined') WakeSound.fade();
+    camAnim=null;
+    if (!keepMeeting) resize();
+  }
+  function playArrival(onDone, onIgnite) {
+    if(typeof Arrival==='undefined'||!agent||agent.unplaced||!cv)return false;
+    cancelArrival();
+    contactLight={focus:0};
+    const reduced=reduceMotion();
+    arrivalScene=Arrival.mount({ reduced, getAgent:()=>agent, clock:performance, schedule:setTimeout, onIgnite,
+      onOpen() {
+        meetingStage=cv.parentElement.parentElement;
+        meetingStage.classList.add('wake-meeting');
+        if(onDone)onDone();
+      },
+      onFinish() {
+        cancelArrival(true);
+        meetingStage.style.removeProperty('--wake-voice');
+        wakeDark=wakeDarkTarget=.16;
+        if(!agent)return;
+        agent.dir='south';agent.glance=null;
+        const [x,y]=Arrival.framing(cv.width,cv.height);
+        scale=reduced?5.35:5.89;
+        panX=x*cv.width-agent.px*scale;panY=y*cv.height-(agent.py-12)*scale;
+      }
+    });
+    camLock=camLerp=camAnim=null;
+    resize();
     return true;
   }
-  function drawArrival(now) {
-    if(!arrivalScene||typeof Arrival==='undefined'||!agent)return;
-    const a=arrivalScene,f=Arrival.frame(now-a.at,a.reduced);
-    wakeDarkTarget=f.darkness;
-    a.title.style.opacity=String(f.land*(1-f.settle));
-    if(a.phase!==f.phase){a.phase=f.phase;a.caption.textContent=f.phase.toLowerCase().replaceAll('_',' ');
-      const tone={CONVERGENCE:48,EMBODIMENT:72,ARRIVAL:38}[f.phase];
-      if(tone&&typeof SFX!=='undefined'&&SFX.env)SFX.env(tone,{attack:.25,hold:.3,release:2,type:'sine',vol:.12});
+
+  // Move only the camera to leave room for the interview. Keep the canvas and suit scale.
+  function frameArrival(now) {
+    const a=arrivalScene;
+    a.tick(now);
+    const f=a.frame=Arrival.frame(a.at===null?0:now-a.at,a.reduced);
+    const k=a.reduced?(f.t>=8.95?1:0):f.reveal;
+    const [x,y]=Arrival.framing(cv.width,cv.height);
+    const cx=cv.width*(.5+(x-.5)*k),cy=cv.height*(.46+(y-.46)*k);
+    if(f.shade>0)cv.parentElement.parentElement.style.setProperty('--wake-shade',String(f.shade));
+    if(f.voice>0){
+      a.open();
+      meetingStage.style.setProperty('--wake-voice',String(f.voice));
     }
-    if(f.t>=18.5&&!a.turned){a.turned=true;awakenTurn();if(typeof SFX!=='undefined'&&SFX.env)SFX.env(110,{attack:.2,hold:.1,release:1.2,type:'sine',vol:.06});}
-    Arrival.draw(ctx,{width:cv.width,height:cv.height,x:agent.px*scale+panX,y:agent.py*scale+panY,scale,elapsed:now-a.at,reduced:a.reduced,sprite:a.stamp,color:agent.color});
+    wakeDarkTarget=f.darkness;
+    scale=a.reduced?5.35:3.55+.38*a.progress+1.96*f.gather;
+    panX=cx-agent.px*scale; panY=cy-(agent.py-12)*scale;
+    if(!a.ready && !f.body && a.stampBody()){
+      a.ready=true;
+      if(!a.reduced)a.suit=Arrival.sampleSuit(a.stamp);
+    }
+    if(f.t>=6.52 && !a.turned){
+      a.turned=true;
+      if(a.reduced)agent.dir='south';
+      else awakenTurn();
+    }
   }
-  function igniteSpark() { sparkAt = performance.now(); bornAt = performance.now(); wakeDark = 0.985; wakeDarkTarget = 0.985; kindleArmed = false; kindleP = 0; }   // the mind catches fire — snap to near-total dark so the spark is the ONLY light (and end any kindle)
-  /* THE KINDLING — the pre-ignition beat: one dim, almost-dead ember sits where the mind will be, and the
-     user must HOLD to bring it to life. Sustained attention fills kindleP; releasing lets it ebb. When it
-     fills, onDone() fires the ignition. A gentle push-in makes the ember intimate while you hold. */
-  function armKindle(onDone) {
-    kindleArmed = true; kindleP = 0; kindleHolding = false; kindlePeak = 0; kindleDone = onDone || null;
-    wakeDark = 0.985; wakeDarkTarget = 0.985;
-    if (cache && agent && !agent.unplaced) { const [s, x, y] = camCenterOn(agent.px, agent.py - 4, 2.4); camTweenTo(s, x, y, 1400); }
+  function drawArrival(now) {
+    const a=arrivalScene;
+    if(!a||!agent)return;
+    Arrival.draw(ctx,{width:cv.width,height:cv.height,x:agent.px*scale+panX,y:agent.py*scale+panY,scale,
+      elapsed:a.at===null?0:now-a.at,time:now,waiting:a.at===null,progress:a.progress,
+      reduced:a.reduced,sprite:a.ready?a.stamp:null,suit:a.suit,color:agent.color});
   }
-  function kindleHold(down) { if (kindleArmed) kindleHolding = !!down; }
   function camPushIn() { if (!cache || !agent || agent.unplaced) return; const [s, x, y] = camCenterOn(agent.px, agent.py - 4, 3.2); camTweenTo(s, x, y, 2600); }
-  function camCreep() { if (!cache || !agent || agent.unplaced || camAnim || !awakeFrozen) return; const [s, x, y] = camCenterOn(agent.px, agent.py - 4, scale * 1.035); camTweenTo(s, x, y, 600); }   // a hair closer with each truth — ceremony-only (the deferred interview must never steal the live camera)
-  function camPunch() { if (!agent || agent.unplaced || camAnim) return; const b = scale; const [s1, x1, y1] = camCenterOn(agent.px, agent.py - 4, b * 1.06); const [s0, x0, y0] = camCenterOn(agent.px, agent.py - 4, b); camTweenTo(s1, x1, y1, 150, t => t, () => camTweenTo(s0, x0, y0, 240)); }   // eyes finding yours
+  function camCreep() { if (!cache || !agent || agent.unplaced || camAnim || !awakeFrozen || reduceMotion()) return; const [s, x, y] = camCenterOn(agent.px, agent.py - 12, scale * 1.035); camTweenTo(s, x, y, 600); }   // preserve the same anchor as the arrival
   function camPullBack() { if (!cache) return; const W = cache.W, H = cache.H; const s = clampz(Math.min(cv.width / W, cv.height / H), MINZ, MAXZ); camTweenTo(s, (cv.width - W * s) / 2, (cv.height - H * s) / 2, 1700); }   // recompute fit at fire time -> no jump on release
   // the Turn: the newborn finds the Commander — head leads, then the body pivots north -> side -> south and holds your gaze
   function awakenTurn() {
     if (!agent) return;
     const side = (cache && agent.px > cache.W / 2) ? 'west' : 'east';
+    const subject=agent, scene=arrivalScene;
+    const current=()=>subject===agent && scene===arrivalScene && awakeFrozen;
     setGlance(side, 650, performance.now());
-    setTimeout(() => { if (agent) agent.dir = side; motionWake(); }, 240);   // STILL: each beat of the Turn lands on the next vsync
-    setTimeout(() => { if (agent) setGlance('south', 700, performance.now()); motionWake(); }, 760);
-    setTimeout(() => { if (agent) agent.dir = 'south'; motionWake(); }, 1000);
+    setTimeout(() => { if (current()) { agent.dir = side; motionWake(); } }, 240);
+    setTimeout(() => { if (current()) { setGlance('south', 700, performance.now()); motionWake(); } }, 760);
+    setTimeout(() => { if (current()) { agent.dir = 'south'; motionWake(); } }, 1000);
   }
   function truthPulse() { truthPulseAt = performance.now(); }
-  function endAwakening() { wakeDarkTarget = 0; dawnAt = performance.now(); wakeIn(); }   // DAWN: light floods + ripple fires (agent stays frozen/facing-you for the final line)
+  function endAwakening() {
+    leaveMeetingStage(); wakeDarkTarget = 0;
+    // The view transition carries the last particles out with the interview.
+    contactLight=null; wakeAt=truthPulseAt=0;
+  }
   function releaseAwakening() {
-    cancelArrival(); awakeFrozen = false; sparkAt = 0; floodAt = 0; floodEndAt = 0; floodStreams = null; kindleArmed = false; kindleP = 0; kindleHolding = false; armFirstWake();   // hand the newborn back to its own autonomous life — and let it have its FIRST LIGHT
+    cancelArrival(); awakeFrozen = false; armFirstWake();
     // first-run chrome that must not talk over the arrival (navdock's nav coach, org P31) waits for this beat
     if (typeof document !== 'undefined' && typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('starnet:awakening-released'));
   }
@@ -2471,26 +2528,6 @@ const World = (() => {
     agent.sitting = false; agent.working = false; agent.stilling = false; agent.usingProp = null; agent.target = null; agent.pathPts = null;
     agent.studyUntil = performance.now() + U.irnd(900, 1400);   // BEAT 0: the held gaze before any motion or words
   }
-  /* THE FLOOD — the rush of waking into vast knowledge. A screen-space cascade of streaming phosphor
-     tokens (seeded with REAL forming-prompt + capability fragments passed in, padded with glyph noise —
-     never fake facts) builds to overwhelming density, then collapseFlood() pulls every glyph inward into
-     the newborn's mind. Deterministic per stream after seeding so the frame is stable. */
-  const FLOOD_GLYPHS = '01<>/\\{}[]()=+*#%&@|;:.01_-01アイウエオカキクケコ10サシスセソ01';
-  function beginFlood(words) {
-    floodAt = performance.now(); floodEndAt = 0;
-    const pool = (Array.isArray(words) ? words : []).map(s => String(s || '').trim()).filter(Boolean);
-    const N = 30, streams = [];
-    for (let i = 0; i < N; i++) {
-      const len = 9 + Math.floor(Math.random() * 12), toks = [];
-      for (let j = 0; j < len; j++) {
-        if (pool.length && Math.random() < 0.24) toks.push(pool[Math.floor(Math.random() * pool.length)]);
-        else { let s = ''; const gl = 1 + Math.floor(Math.random() * 2); for (let k = 0; k < gl; k++) s += FLOOD_GLYPHS[Math.floor(Math.random() * FLOOD_GLYPHS.length)]; toks.push(s); }
-      }
-      streams.push({ x: (i + 0.5) / N + (Math.random() - 0.5) * 0.012, speed: 70 + Math.random() * 150, size: 12 + Math.floor(Math.random() * 7), delay: Math.random() * 1100, toks, len });
-    }
-    floodStreams = streams;
-  }
-  function collapseFlood() { if (floodAt && !floodEndAt) floodEndAt = performance.now(); }   // pull the cascade inward into the mind
   function refit() { fitNeeded = true; }
   /* The bubble shows a line's first 160 characters, whitespace runs folded. chat.js says the WHOLE reply so far on every
      streamed token, so folding all of it was O(reply) per token — O(n²) per answer (perf p5, 2026-10-20). Only a head that
@@ -2542,7 +2579,34 @@ const World = (() => {
      hot-focus is the real "held" condition. RNG-free: reads module state + `now` only. */
   function chatHot(now) { return chatFocusId != null && now < chatWarmUntil; }
 
+  // Functions are stable. Read the active body and station projection at use time: both can change.
+  const deckLife = typeof CrewLife !== 'undefined' && CrewLife.create({
+    chatHot, chatFocusBody, crewIsAwaiting, reduceMotion, endEncounter, bodyForAgent, endGathering,
+    clearTraffic, seizeFromIdle, propInUse, mayTouchProp, isWorkstationProp, zoneFor, propUse, tileInZone,
+    planCouchSit, planSeat, useApproach, setPathTo, arrive, tileOf, deskPropFor, bodyPosX, bodyPosY, losClear,
+    dirToward, bodiesInSight, participantBodies, glyphRnd, dialectFor, glyphPhrase, setTalking,
+    get T() { return T; }, get self() { return self; }, get geo() { return geo; },
+    get agent() { return agent; }, get activity() { return activity; },
+    get awaitPrompt() { return awaitPrompt; }, get socialBeat() { return socialBeat; },
+    get trafficPlans() { return trafficPlans; }, get blocked() { return blocked; }, get OPP() { return OPP; },
+    get TALK_SPEAK_MS() { return TALK_SPEAK_MS; }, get CHATTER_FADE_MS() { return CHATTER_FADE_MS; },
+    get allBodies() { return allBodies; }, get roomOfLocalTile() { return roomOfLocalTile; }
+  });
+
   function setActivity(kind) {
+
+    if(typeof CrewLife !== 'undefined' && agent) {
+      const now=performance.now();
+      if(kind==='talk'||kind==='idle'){
+        if((agentRunsLive(agent.id)>0 && (kind==='idle'||activity==='task'||serverLit.has(agent.id))) || (kind==='talk' && awaitPrompt))return;
+      }
+      if (kind==='talk' && activity!=='talk') deckLife.comeToAttention(agent,now);
+      if ((kind==='task'||kind==='thinking') && activity!=='task' && !awaitPrompt) {
+        deckLife.offDutyCut(agent,now,true);agent._addressed=false;
+        agent.dir='north'; agent._rA=null;
+      }
+      if(kind==='idle'&&activity!=='idle')deckLife.standDown(agent,now);
+    }
     activity = kind;
     if (!agent) return;
     if (kind === 'talk') { releaseSeat(); agent.target = null; agent.pathPts = null; agent.state = 'idle'; agent.sitting = false; agent.working = false; agent.goal = null; agent.usingProp = null; agent.watchProp = null; agent.dir = 'south'; }
@@ -2553,7 +2617,7 @@ const World = (() => {
   // already comfortably on-screen and not tiny, so it never fights a deliberate pan/zoom. Self-cancels on
   // manual input (wheel/drag clear camLerp). Called from chat.js when a spoken turn begins.
   function focusAgent(opts) {
-    if (!agent || agent.unplaced || !cache) return;
+    if ((focusRoomId && opts && opts.soft) || !agent || agent.unplaced || !cache) return;
     opts = opts || {};
     const sx = agent.px * scale + panX, sy = agent.py * scale + panY;
     const margin = 48;
@@ -2566,7 +2630,7 @@ const World = (() => {
   // frame the camera on ANY body (hero or a summoned crew member) — used when COMMS focus switches agents.
   function focusBody(id) {
     const b = bodyForAgent(id) || agent;
-    if (!b || b.unplaced || !cache) return;
+    if (focusRoomId || !b || b.unplaced || !cache) return;
     const bx = (b.seated ? b.seatPx : b.px), by = (b.seated ? b.seatPy : b.py);
     const target = clampz(Math.max(scale, 3), MINZ, MAXZ);
     camLerp = { scale: target, panX: cv.width / 2 - bx * target, panY: cv.height * 0.56 - by * target };
@@ -2616,7 +2680,7 @@ const World = (() => {
     if (camLock && camLock.source !== 'cine') return;                             // an explicit session lock owns the camera
     // NOTE: no document.hidden gate — the rAF loop already pauses in hidden tabs, and embedded webviews
     // (the preview harness, some Tauri states) report hidden while still rendering, which would dead-gate this.
-    if (camAnim || awakeFrozen || !cache || reduceMotion() || now - camUserAt < cineIdleMs) {
+    if ((typeof focusRoomId !== 'undefined' && focusRoomId) || camAnim || awakeFrozen || !cache || reduceMotion() || now - camUserAt < cineIdleMs) {
       if (camLock) camLock = null;                                                // conditions lapsed mid-shot → release; the manual camera resumes untouched
       return;
     }
@@ -2763,24 +2827,28 @@ const World = (() => {
   function fitCamera() {
     if (!cache) return;
     const W = cache.W, H = cache.H;
-    scale = clampz(Math.min(cv.width / W, cv.height / H), MINZ, MAXZ);
+    scale = clampz(Math.min(cv.width / (typeof HullFittings !== 'undefined' ? cache.W + 28 : W), cv.height / (typeof HullFittings !== 'undefined' ? cache.H + 128 : H)), MINZ, MAXZ);
     panX = (cv.width - W * scale) / 2; panY = (cv.height - H * scale) / 2;
     fitW = cv.width; fitH = cv.height;   // remember the size this fit framed — resize() treats a degenerate-size fit as "never fit"
   }
-  // Room framing for the local composition review; no simulation/geometry edit.
-  function frameReviewRoom(id){
+  function frameReviewRoom(id, memberIds){
+    const placement=typeof RoomDisplays!=='undefined' && RoomDisplays.placing();
+    const strip=!placement && typeof WorkflowsWindow!=='undefined' && WorkflowsWindow.stripOpen?.();
     if(!cache||!geo||!station||!cv)return false;
-    const room=id&&station.serialize().rooms[id];
+    const rooms=id&&station.serialize().rooms, room=id&&rooms[id];
     if(id&&!room)return false;
     camLock=null;camLerp=null;camUserAt=performance.now();
     if(!room){fitCamera();scale=Math.min(scale*.90,cv.height*.76/cache.H);panX=(cv.width-cache.W*scale)/2;panY=cv.height*.57-cache.H*scale/2;}
     else{
-      const r=room.rects,x1=Math.min(...r.map(v=>v.x1)),x2=Math.max(...r.map(v=>v.x2))+1;
+      // Aim across the connected floor, but keep the chosen slot in its physical section.
+      const group=placement && memberIds?.includes(id) && memberIds.flatMap(key=>rooms[key]?.rects || []);
+      const r=(group?.length && group) || (!placement && typeof FloorRoutes!=='undefined' && FloorRoutes.reviewRects?.()) || room.rects,x1=Math.min(...r.map(v=>v.x1)),x2=Math.max(...r.map(v=>v.x2))+1;
       const y1=Math.min(...r.map(v=>v.y1)),y2=Math.max(...r.map(v=>v.y2))+1;
       const left=(x1-geo.origin.tx)*T-10,top=(y1-geo.origin.ty)*T-StationBake.WALL.up-8;
       const w=(x2-x1)*T+20,h=(y2-y1)*T+StationBake.WALL.up+StationBake.WALL.skirt+16;
-      scale=clampz(Math.min(cv.width*.86/w,cv.height*.72/h),MINZ,MAXZ);
-      panX=cv.width/2-(left+w/2)*scale;panY=cv.height*.56-(top+h/2)*scale;
+      const share=strip && typeof FloorRoutes!=='undefined' ? FloorRoutes.reviewShare?.(cv) : null;
+      scale=clampz(Math.min(cv.width*.86/w,cv.height*(share ? share*.94 : strip ? .51 : .72)/h),MINZ,MAXZ);
+      panX=cv.width/2-(left+w/2)*scale;panY=cv.height*(share ? share/2 : strip ? .285 : placement ? .42 : .56)-(top+h/2)*scale;
     }
     return true;
   }
@@ -2891,9 +2959,10 @@ const World = (() => {
     if (NO_TELL[self.goal]) return;
     const now = fnow;
     if (now < (self.pauseUntil || 0)) return;   // a stroll beat (double-take / belt-yield) already owns this hold — never stomp it
-    self.dir = dirToward(self.px, self.py, (dest.x + 0.5) * T, (dest.y + 0.5) * T);
+    const lookTo=dirToward(self.px, self.py, (dest.x + 0.5) * T, (dest.y + 0.5) * T); if(typeof CrewLife === 'undefined'||reduceMotion())self.dir=lookTo;
     self.pauseUntil = now + U.irnd(240, 480);
-    self.pauseLook = 'intent';   // the walk steppers only re-aim the facing for 'back'/'cargo', so 'intent' simply HOLDS the facing set above
+    self.pauseLook = 'intent';
+    if(typeof CrewLife !== 'undefined' && deckLife.freeForLife(self,now))deckLife.playCue(self,'look',now,Math.max(370,self.pauseUntil-now+130),lookTo);   // the walk steppers only re-aim the facing for 'back'/'cargo', so 'intent' simply HOLDS the facing set above
   }
   const OPP = { north: 'south', south: 'north', east: 'west', west: 'east' };
   // only while casually wandering (never a summon/goal walk): a brief considered pause, or the rare eerie double-take
@@ -2949,7 +3018,10 @@ const World = (() => {
       return;
     }
     const FOND = { lounge: 3, use: 2, gaze: 1.5, tend: 1.5, inspect: 1, watch: 1, rounds: 0.5, revisit: 0.6 };
-    if (FOND[self.goal]) { noteFond(now, FOND[self.goal]); noteAttn(now); }   // dwelling somewhere by choice deepens attachment to that tile — and anchors the neighbourhood it is currently occupied with
+    if (FOND[self.goal]) { noteFond(now, FOND[self.goal]); noteAttn(now); }
+
+    if(typeof CrewLife !== 'undefined' && (self.goal==='tend'||self.goal==='inspect'||self.goal==='gaze'||self.goal==='watch')&&deckLife.freeForLife(self,now))
+      deckLife.playCue(self,self.goal==='gaze'||self.goal==='watch'?'watch':'study',now,1880,self.useFace);   // dwelling somewhere by choice deepens attachment to that tile — and anchors the neighbourhood it is currently occupied with
     // SIT ON THE CHAIR, NOT ON THE TILE. The walk target is the seat's whole TILE (pathing needs one),
     // but on an even-width desk the chair is rendered on the CENTRED fractional x (seat.cx) — so a body
     // that merely finished its walk stands at the tile centre, half a tile off the chair it is supposed
@@ -2960,15 +3032,16 @@ const World = (() => {
       self.sitting = self.useSit; self.working = false; self.dir = self.useFace; self.state = 'idle';
       // W2: the prop decides what using it looks like (how long it holds you, how the gaze behaves).
       // No row = the old generic beat. NO gesture here — see the USE_BEAT header.
-      const beat = USE_BEAT[useKindOf(self.usingProp)] || null;
+      const kind = useKindOf(self.usingProp), beat = USE_BEAT[kind] || null;
       self.useUntil = Math.max(now + (beat ? U.irnd(beat.dwell[0], beat.dwell[1]) : U.irnd(10000, 22000)), self.barJoinUntil || 0);
       self.barJoinUntil = 0;
       self.useBeat = beat; self.glanceCd = 0;
       self.nextFidget = now + (beat ? U.irnd(beat.fidget[0], beat.fidget[1]) : U.irnd(2000, 4000));
       takeSeat();
+      if(typeof CrewLife !== 'undefined')deckLife.beginBreak(self,now,kind);
       // the prop-specific thought wins over the generic "resting" one — it says something true about
       // WHERE the body is, which the bare rest line cannot. Falls back when the kind has no entry.
-      const line = USE_LINE[useKindOf(self.usingProp)];
+      const line = USE_LINE[kind];
       if (line) curiositySay(line, 0.4, now);
       else if (self.useSit && self.needs.rest < 35) curiositySay(SELF_REST, 0.4, now);
     }
@@ -2978,7 +3051,7 @@ const World = (() => {
       self.sitting = true; self.working = false; self.dir = self.useFace; self.state = 'idle';
       self.useUntil = Math.max(now + U.irnd(90000, 180000), self.barJoinUntil || 0); self.barJoinUntil = 0;
       self.glanceCd = 0; self.nextFidget = now + U.irnd(1500, 3500);
-      takeSeat(); curiositySay(self.needs.rest < 35 ? SELF_REST : CURIO_WATCH, 0.45, now);
+      takeSeat(); if(typeof CrewLife !== 'undefined')deckLife.beginBreak(self,now); curiositySay(self.needs.rest < 35 ? SELF_REST : CURIO_WATCH, 0.45, now);
     }
     else if (self.goal === 'sleep') {
       // reached a BED (planBedSleep walked it here) — get IN it and power down. `sitting` stays false:
@@ -3300,7 +3373,7 @@ const World = (() => {
     if(!end)return null;
     const vx=end.x-a.x,vy=end.y-a.y,len=Math.hypot(vx,vy);
     if(len<1)return null;
-    const ux=vx/len,uy=vy/len,R=PERSONAL_TILES*T+2;
+    const ux=vx/len,uy=vy/len,R=PERSONAL_TILES*T+2,others=allBodies();
     let best=null,bestCost=Infinity;
     // Half-tile shoulders first; if the opening is single-file, search back
     // into the adjoining room. Stable ordering prevents the doorway dance.
@@ -3308,8 +3381,8 @@ const World = (() => {
       const p={x:origin.x+ux*back-uy*side,y:origin.y+uy*back+ux*side};
       const tile=tileOf(p.x,p.y);
       if(!geo.walkable(tile.x,tile.y,blocked)||trafficDistance(p,a,end)<R)continue;
-      if(allBodies().some(o=>o!==b&&!o.unplaced&&Math.hypot(o.px-p.x,o.py-p.y)<R))continue;
       if(Math.hypot(p.x-origin.x,p.y-origin.y)>=bestCost)continue;
+      if(others.some(o=>o!==b&&!o.unplaced&&Math.abs(o.px-p.x)<R&&Math.abs(o.py-p.y)<R&&Math.hypot(o.px-p.x,o.py-p.y)<R))continue;
       const route=trafficRoute(b,p,passer);if(!route)continue;
       let cost=0,prev=origin;for(const point of route){cost+=Math.hypot(point.x-prev.x,point.y-prev.y);prev=point;}
       if(cost<bestCost){bestCost=cost;best={points:route,origin};}
@@ -3343,10 +3416,12 @@ const World = (() => {
     // at an X each see the other "ahead and going my way", so each holds for the other forever — and
     // a holder is 'idle', which jam release never touches. Never wait on a body whose own wait chain
     // leads back to us; the body that closes the ring walks on and the ring is gone next frame.
+    let walkers;
     if(!plan&&b.target){
       const dx=b.target.x-b.px,dy=b.target.y-b.py,d=Math.hypot(dx,dy),R=PERSONAL_TILES*T;
-      if(d>1)for(const other of allBodies()){
+      if(d>1)for(const other of (walkers=allBodies())){
         if(other===b||other.unplaced||!other.target)continue;
+        if(Math.abs(other.px-b.px)>2*R+3||Math.abs(other.py-b.py)>2*R+3)continue;
         const ox=other.px-b.px,oy=other.py-b.py,ahead=(ox*dx+oy*dy)/d;
         if(ahead>0&&ahead<R+3&&Math.abs(ox*dy-oy*dx)/d<R&&
           (other.target.x-other.px)*dx+(other.target.y-other.py)*dy>0&&
@@ -3360,8 +3435,8 @@ const World = (() => {
     if(!plan&&b.target&&now>=(trafficRetry.get(b)||0)){
       trafficRetry.set(b,now+250);
       const dx=b.target.x-b.px,dy=b.target.y-b.py,d=Math.hypot(dx,dy),R=PERSONAL_TILES*T;
-      if(d>1)for(const other of allBodies()){
-        if(other===b||other.unplaced||trafficPlans.has(other))continue;
+      if(d>1)for(const other of walkers || allBodies()){
+        if(other===b||other.unplaced||Math.abs(other.px-b.px)>3*T+R+1||Math.abs(other.py-b.py)>3*T+R+1||trafficPlans.has(other))continue;
         const ox=other.px-b.px,oy=other.py-b.py,ahead=(ox*dx+oy*dy)/d;
         if(ahead<0||ahead>Math.min(d+R,3*T)||Math.abs(ox*dy-oy*dx)/d>R+1)continue;
         if(!geo.clearFootSegment(b.px,b.py,other.px,other.py,blocked))continue;
@@ -3384,7 +3459,10 @@ const World = (() => {
           const pocket=trafficPocket(yielder,passer);if(!pocket)continue;
           plan={...pocket,yielder,passer,geo,yieldTarget:yielder.target,passTarget:passer.target,
             working:yielder.working,phase:'out',idx:0,until:now+10000};
-          trafficPlans.set(yielder,plan);trafficPlans.set(passer,plan);break;
+          trafficPlans.set(yielder,plan);trafficPlans.set(passer,plan);
+          if(typeof CrewLife !== 'undefined' && !yielder.social && deckLife.freeForLife(yielder,now))
+            deckLife.playCue(yielder,'look',now,1030,dirToward(yielder.px,yielder.py,passer.px,passer.py));
+          break;
         }
         if(plan)break;
       }
@@ -3490,12 +3568,15 @@ const World = (() => {
     for (let pass = 0; pass < SEP_PASSES; pass++) {
       let touched = false;
       for (let i = 0; i < list.length; i++) {
+        const a = list[i];
         for (let j = i + 1; j < list.length; j++) {
-          const a = list[i], b = list[j];
-          const pa = anchored(a), pb = anchored(b);
-          if (pa && pb) continue;                       // two anchored bodies: neither may move, leave them be
-          let dx = b.px - a.px, dy = b.py - a.py, d2 = dx * dx + dy * dy;
+          const b = list[j];
+          let dx = b.px - a.px;
+          if (dx >= R || dx <= -R) continue;
+          let dy = b.py - a.py, d2 = dx * dx + dy * dy;
           if (d2 >= R2) continue;
+          const pa = anchored(a), pb = anchored(b);
+          if (pa && pb) continue;
           if (d2 < 1e-6) { dx = ((i + j) & 1) ? 0 : 1; dy = ((i + j) & 1) ? 1 : 0; d2 = 1; }   // exactly coincident: a STABLE per-pair axis, never RNG (determinism, I3)
           const d = Math.sqrt(d2), ux = dx / d, uy = dy / d, push = (R - d) / 2;
           // an anchored partner hands its whole half to the body that can actually move
@@ -3568,7 +3649,7 @@ const World = (() => {
   /* a working crew body walks to the chair in front of its assigned desk and sits facing it — the hero's exact
      desk pose, generalised to crew: foot on the front tile, dir north, sitting (the chair sprite y-sorts behind
      so it reads as sitting IN the chair). Returns once seated; until then it advances along a path to the seat. */
-  function stepCrewToSeat(b, s, dt, now) {
+  function stepCrewToSeat(b, s, dt, now, speed = 28) {
     if (stepTraffic(b, dt, now)) return;
     const foot = seatFoot(s);
     if (Math.hypot(foot.x - b.px, foot.y - b.py) < 1.1) {   // arrived → sit at the desk
@@ -3604,7 +3685,7 @@ const World = (() => {
         if (more) crewNextWaypoint(b);
         else { b.px = b.target.x; b.py = b.target.y; b.target = null; }
       } else {
-        const sp = stepGait(b, dx, dy, d, 28, !more, dt);
+        const sp = stepGait(b, dx, dy, d, speed, !more, dt);
         gaitMove(b, dx, dy, d, sp); b.state = 'walk'; b.sitting = false;
       }
     }
@@ -3687,6 +3768,7 @@ const World = (() => {
       // above own the facing + lifecycle; this branch just STOPS the fall-through to decideIdle (which would stomp it).
       self.state = 'idle';
     } else if (self.goal === 'use') {
+      if (self._acting?.next && now >= self._acting.end) deckLife.advanceBreak(self,now);
       if (now >= self.useUntil) { releaseSeat(); self.goal = null; self.usingProp = null; self.useBeat = null; self.sitting = false; self.state = 'idle'; self.glance = null; self.trackUntil = 0; self.glanceCd = now + U.irnd(5000, 9000); self.idleUntil = now + U.irnd(2500, 4500); }
     } else if (self.goal === 'lounge') {
       if (now >= self.useUntil) { releaseSeat(); self.goal = null; self.usingProp = null; self.watchProp = null; self.sitting = false; self.state = 'idle'; self.glance = null; self.trackUntil = 0; self.glanceCd = now + U.irnd(5000, 9000); self.idleUntil = now + U.irnd(2500, 4500); }
@@ -3731,11 +3813,14 @@ const World = (() => {
     if (!geo || !crew.length) return;
     for (const b of crew) {
       if (b.unplaced) continue;
+      if (operators) operators.sync(b,b.agentId);
       containBody(b, now);   // never step (or render) a body that is off the floor
       if (crewIsAwaiting(b)) { b.working = false; b.sitting = false; b.target = null; b.pathPts = null; b.goal = 'awaiting'; b.state = 'idle'; continue; }
-      if (b.working) {                                 // running → sit at its desk if it has one, else stand where work is delivered
-        const dp = deskPropFor(b.agentId), s = dp ? deskSeat(dp) : null;
-        if (s) stepCrewToSeat(b, s, dt, now);
+      if (b._addressed && !b.working)continue;
+      if (b.working) {
+        if (stepOperator(b,b.agentId,dt,now)) continue;
+        const dp = deskPropFor(b.agentId), s = dp && deskSeat(dp);
+        if (s) stepCrewToSeat(b, s, dt, now, b.taskViaConveyor ? 48 : 28);
         else { b.pathPts = null; b.target = null; b.state = 'idle'; b.sitting = false; }
         continue;                                      // J4: the working seize sits ABOVE the engine — a task always wins
       }
@@ -3790,13 +3875,13 @@ const World = (() => {
   function isFlatProp(t) {
     if (typeof PropSprites === 'undefined' || !PropSprites.spec) return false;
     const s = PropSprites.spec(t);
-    return !!(s && s.flat);
+    return !!(s && (s.flat || s.recessed));
   }
   // the `use.kind` of a placed prop BY ID (what arrive() has to work with), or null
   function useKindOf(propId) {
     if (!propId || !geo || !geo.props) return null;
     const p = geo.props.find(q => q.id === propId); if (!p) return null;
-    const u = propUse(p); return u ? u.kind : null;
+    const u = propUse(p); return u ? u.kind : typeof CrewLife !== 'undefined' ? deckLife.useKind(p.t) : null;
   }
   // OWNERSHIP: a prop that gets ASSIGNED to an agent for a gamified capability (a PC/workstation, cabinet, dish,
   // notebook, connector, workbench, or a docking bay) is that agent's ALONE — only its assignee walks over to
@@ -3813,7 +3898,16 @@ const World = (() => {
      of that promise; rendering draws F_chair at deskSeat() so the chair lines up with where the body sits. */
   function isWorkstationProp(t) { return !!(station && typeof station.capForProp === 'function' && station.capForProp(t) === 'computer'); }
   // the placed workstation bound to this agent, or null (first match — one PC per agent is the rule)
+  const crewDesks=new Map();let deskIndexFor=null;
   function deskPropFor(aid) {
+    if(typeof CrewLife !== 'undefined' && geo?.props && aid) {
+      if(deskIndexFor!==geo.props){
+        deskIndexFor=geo.props;
+        crewDesks.clear();
+        for(const p of geo.props)if(p.agentId && isWorkstationProp(p.t) && !crewDesks.has(p.agentId))crewDesks.set(p.agentId,p);
+      }
+      return crewDesks.get(aid)||null;
+    }
     if (!geo || !geo.props || !aid) return null;
     for (const p of geo.props) if (p.agentId === aid && isWorkstationProp(p.t)) return p;
     return null;
@@ -3823,12 +3917,21 @@ const World = (() => {
   function deskSeat(prop) {
     if (typeof PropAnchor === 'undefined' || !geo || !prop) return null;
     const r = (prop.r | 0) & 3;
-    const remaster = typeof IndustrialTextures !== 'undefined' && IndustrialTextures.isRemaster && IndustrialTextures.isRemaster();
-    const turned = remaster && (prop.t === 'desk' || prop.t === 'desk2') && typeof PropSprites !== 'undefined'
-      && PropSprites.facings && PropSprites.facings(prop.t).includes(r);
+    if (PropAnchor.isDuty?.(prop)) return DeskSeats.dutySeat(prop);
+    const turned = DeskSeats.turns(prop);
     const effective = !turned && r ? Object.assign({}, prop, { r: 0 }) : prop;
+    const painted = turned && r ? DeskSeats.seat(prop, r, T) : null;
+    if (painted) {
+      // walk to the side tile beside the painted chair (its own row/column first), then sit ON that chair
+      const want = painted.side === 'west' || painted.side === 'east' ? { ty: Math.floor(painted.cy + 0.5) } : { tx: Math.floor(painted.cx + 0.5) };
+      const tiles = PropAnchor.sideTiles(prop, painted.side).sort((p, q) =>
+        (want.ty != null ? Math.abs(p.ty - want.ty) - Math.abs(q.ty - want.ty) : Math.abs(p.tx - want.tx) - Math.abs(q.tx - want.tx)));
+      const t = tiles.find(t => geo.walkable(t.tx, t.ty, blocked));
+      if (t) return Object.assign({ tx: t.tx, ty: t.ty }, painted);
+    }
     const a = PropAnchor.deriveAnchor(effective, geo, { approach: turned ? 'front' : 'south', sit: true, extra: blocked });
     if (!a) return null;
+    if (painted) return Object.assign({ tx: a.tx, ty: a.ty }, painted);   // chair side walled off: still sit in it
     const s = { tx: a.tx, ty: a.ty, face: a.face, cx: seatCx(prop, a.tx) };
     if (turned && (a.face === 'east' || a.face === 'west')) {
       s.cx = a.tx;
@@ -3899,7 +4002,7 @@ const World = (() => {
   function releaseSeat() {
     if (!self) return;
     if (self.seatKey) occupiedSeats.delete(self.seatKey);
-    self.seatKey = null; self.seated = false; self.pendSeat = null; self.barJoinUntil = 0; self.seatLift = 0;self.seatBehindBack=false;
+    self.seatKey = null; self.seated = false; self.pendSeat = null; self.barJoinUntil = 0; self.seatLift = 0;
     self.lying = false;   // out of the seat is out of the BED: the covers pose dies with the claim
   }
   /* on arrival, snap the render position onto the claimed stool/chair/couch/bed anchor (logical pos stays
@@ -3908,8 +4011,8 @@ const World = (() => {
      the first arrival, so a second arrive() for the same goal (the engine can re-run it; the dev harness
      does) would otherwise stand a sleeper up out of a mattress it still holds the claim to. */
   function takeSeat() {
-    if (self.seatKey && self.pendSeat) { self.seated = true; self.seatPx = self.pendSeat.px; self.seatPy = self.pendSeat.py; self.seatLift = self.pendSeat.lift || 0;self.seatBehindBack=!!self.pendSeat.behindBack; self.pendSeat = null; }
-    else if (!(self.lying && self.seatKey)) { self.seated = false; self.seatLift = 0;self.seatBehindBack=false; }
+    if (self.seatKey && self.pendSeat) { self.seated = true; self.seatPx = self.pendSeat.px; self.seatPy = self.pendSeat.py; self.seatLift = self.pendSeat.lift || 0; self.pendSeat = null; }
+    else if (!(self.lying && self.seatKey)) { self.seated = false; self.seatLift = 0; }
   }
   /* B2: drop ANY body's idle/leisure latch (couch cushion claim + the engine goal bookkeeping) when a task SEIZES
      it — the crew analogue of the hero summon-seize's releaseSeat()+goal-clear (tick ~1614). Without this, a crew
@@ -3917,9 +4020,10 @@ const World = (() => {
      (a permanently-blocked seat). Operates on an explicit body (NOT `self`) so setActivityFor/handoff can call it
      without disturbing the actor pointer. Idempotent. */
   function seizeFromIdle(b) {
+    if (b) { b._acting = null; b.glance = null; }
     if (!b) return;
     if (b.seatKey) occupiedSeats.delete(b.seatKey);
-    b.seatKey = null; b.seated = false; b.pendSeat = null; b.barJoinUntil = 0; b.seatLift = 0;b.seatBehindBack=false; b.lying = false;   // seized out of bed too
+    b.seatKey = null; b.seated = false; b.pendSeat = null; b.barJoinUntil = 0; b.seatLift = 0; b.lying = false;   // seized out of bed too
     b.goal = null; b.usingProp = null; b.watchProp = null; b.studyKey = null; b.quirkKind = null; b.stilling = false;
     b.useBeat = null; setTalking(b, false);   // a seized body is not mid-leisure and is not talking to anyone
     b.pauseUntil = 0; b.pauseLook = null; b.idleUntil = 0;
@@ -3983,7 +4087,6 @@ const World = (() => {
     if(!side)return null;
     return p.m ? {...side,face:side.face==='west'?'east':'west',dx:-side.dx} : side;
   };
-  const remasteredCouch = p => p?.t === 'couch' && !p.r && typeof PropRemaster !== 'undefined' && PropRemaster.enabled('couch');
   function planCouchSit(now, couch, tvId, faceDir, zone) {
     /* STALE-CLAIM RULE: drop whatever seat this body still holds BEFORE claiming a new one. Committing to a
        new destination means it is leaving the old seat regardless, and an inherited `pendSeat` is worse than
@@ -3991,7 +4094,7 @@ const World = (() => {
        body on furniture it never walked to. Only the two real-seat planners set a pendSeat, so a stale one is
        rare enough to be invisible until it isn't. Safe to release before the plan can fail: every caller is the idle
        decision, which only runs when the body is free to move. */
-    releaseSeat();
+    releaseSeat(); if (couch.t === 'booth' && ((couch.r | 0) & 3) === 2) return false;   // a booth seen from behind hides its sitter: nobody vanishes into it
     const w = couch.w || 1, h = couch.h || 1;
     const vertical = !!((couch.r | 0) & 1), span = vertical ? h : w;
     const lo = span >= 3 ? 1 : 0, hi = span >= 3 ? span - 2 : span - 1;   // skip an arm tile each end when wide
@@ -4009,11 +4112,14 @@ const World = (() => {
         if (!geo.walkable(ax, ay, blocked)) continue;
         if (!setPathTo({ x: ax, y: ay })) continue;
         occupiedSeats.add(couch.id + ':' + slot); self.seatKey = couch.id + ':' + slot;
-        const side = sideSeat(couch);
-        const authoredLift=typeof PropRemaster!=='undefined'&&PropRemaster.enabled(couch.t)?PropRemaster.viewGeometry(couch.t,['s','w','n','e'][(couch.r|0)&3])?.spec.seatLift:0;
-        self.pendSeat = { px: (sx + 0.5) * T + (side ? side.dx : 0), py: (vertical ? sy + 1 : couch.y + h) * T - 2, lift: side ? side.lift : (remasteredCouch(couch) ? 2 : (Number.isFinite(authoredLift)?authoredLift:0)),behindBack:!side&&authoredLift>0 };   // floor/sort anchor stays at the cushion front
+        const side = SeatViews.entry(couch) || sideSeat(couch);   // a painted view's own seat (SeatViews), else a profile chair
+        self.pendSeat = { px: (sx + 0.5) * T + (side?.dx || 0), py: (vertical ? sy + 1 : couch.y + h) * T - 2 + (side?.dy || 0), lift: side ? side.lift : 0 };   // floor/sort anchor stays at the cushion front
+        if (couch.t === 'couch' && slot !== 2) {
+          const cushion = SeatViews.entry(couch, slot);
+          if (Number.isFinite(cushion?.dx)) self.pendSeat.px += cushion.dx - (side?.dx || 0);
+        }
         self.goal = tvId ? 'lounge' : 'use'; self.usingProp = couch.id; self.watchProp = tvId || null;
-        self.useSit = true; self.useFace = side ? side.face : (remasteredCouch(couch) ? 'north' : (couch.r && PropAnchor.frontOf ? PropAnchor.frontOf(couch) : (faceDir || 'south')));   // a profile chair points ONE way — see SIDE_SEAT
+        self.useSit = true; self.useFace = side?.face || (couch.r && PropAnchor.frontOf ? PropAnchor.frontOf(couch) : (faceDir || 'south'));   // a seat points ONE way
         if (!self.target) arrive(now);                       // already adjacent → settle immediately
         return true;
       }
@@ -4026,6 +4132,7 @@ const World = (() => {
      makes the sit pose honest: there is a seat under the body. One occupant per seat (occupiedSeats),
      released by the same releaseSeat()/seizeFromIdle() paths as every other claim. */
   function planSeat(now, p, zone) {
+    if (DeskSeats.reservedPod(p.id)) return false;
     releaseSeat();                                            // STALE-CLAIM RULE (see planCouchSit)
     const key = p.id + ':0';
     if (occupiedSeats.has(key)) return false;                 // taken — planProp tries the next candidate
@@ -4040,7 +4147,7 @@ const World = (() => {
       // raised by `lift` (SEAT_LIFT, drawBody subtracts it) so the hips land on the seat PAD instead of
       // the floor line — without it the sprite planted its butt where the stool's casters are and fully
       // occluded the seat, which read as "standing where a stool used to be", not sitting on one.
-      self.pendSeat = { px: (p.x + 0.5) * T, py: (p.y + 1) * T - 1, lift: SEAT_LIFT[p.t] || 0 };
+      const sv = SeatViews.entry(p); self.pendSeat = { px: (p.x + 0.5) * T + (sv?.dx || 0), py: (p.y + 1) * T - 1 + (sv?.dy || 0), lift: sv ? sv.lift : (SEAT_LIFT[p.t] || 0) };   // a painted view's own perch (SeatViews)
       self.goal = 'use'; self.usingProp = p.id; self.watchProp = null;
       // A STOOL PULLED UP TO SOMETHING FACES IT (2026-08-08, Andrew: "agents should sit on stools
       // facing the opposite direction, so they can sit at the bar"). A stool has no front of its
@@ -4151,7 +4258,7 @@ const World = (() => {
   function loungePair(zone) {
     if (!geo || !geo.props) return null;
     const couches = [], tvs = [];
-    for (const p of geo.props) {
+    for (const p of typeof CrewLife !== 'undefined' ? deckLife.furniture() : geo.props) {
       const u = propUse(p); if (!u) continue;
       if (u.kind === 'couch') couches.push(p);
       else if (u.kind === 'tv') tvs.push({ p, cx: p.x + (p.w || 1) / 2, cy: p.y + (p.h || 1) / 2 });
@@ -4245,6 +4352,7 @@ const World = (() => {
      Read-only over the tiny body list; a multi-tile prop (pool, a wide bar) is deliberately NOT
      exempted — one machine, one player, which is also how the real thing works. */
   function propInUse(propId) {
+    if (DeskSeats.reservedPod(propId)) return true;
     if (!propId) return false;
     for (const b of allBodies()) {
       if (!b || b === self || b.unplaced) continue;
@@ -4257,7 +4365,7 @@ const World = (() => {
     const zone = zoneFor(self), cands = [];
     const lounge = loungePair(zone);
     if (lounge) { const recent = funBlocked('lounge', now); cands.push({ key: 'lounge', w: FUN_W.lounge * (recent ? 0.28 : 1), recent, lounge }); }
-    for (const p of geo.props) {
+    for (const p of typeof CrewLife !== 'undefined' ? deckLife.furniture() : geo.props) {
       const u = propUse(p);
       if (!u || !FUN_KINDS[u.kind]) continue;
       if (!mayTouchProp(self.id, p)) continue;
@@ -4301,7 +4409,7 @@ const World = (() => {
     if (tryLounge(now)) return true;   // couch + TV nearby → sit ON the couch and watch (the v7 lounge)
     const zone = zoneFor(self);   // P1: only use leisure props the body can reach WITHOUT leaving its zone
     const cands = [];
-    for (const p of geo.props) {
+    for (const p of typeof CrewLife !== 'undefined' ? deckLife.furniture() : geo.props) {
       const use = propUse(p); if (!use || !purposefulIdleProp(p)) continue;
       if (use.kind === 'couch') { if (!funBlocked('lounge', now)) cands.push({ couch: p }); continue; }   // cushion/approach are caged per-slot in planCouchSit (a wide couch can straddle a wall)
       if (use.kind === 'seat') { const counter = counterForSeat(p); if (counter && counter.p && !funBlocked(counter.p.id, now)) cands.push({ seat: p }); continue; }   // only a non-recent purposeful counter seat reaches this branch
@@ -4393,13 +4501,11 @@ const World = (() => {
   /* pixel position of the nearest riding belt box, or null (for gaze-tracking cargo) */
   function nearestBox() {
     if (!convey || !convey.peekBoxes) return null;
-    const boxes = convey.peekBoxes(); if (!boxes || !boxes.length) return null;
-    const DV = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] };
+    const boxes = convey.peekBoxes(T); if (!boxes || !boxes.length) return null;
     let best = null, bd = Infinity;
     for (const b of boxes) {
       if (b.sink > 0) continue;
-      const v = DV[b.dir] || [0, 0];
-      const bx = (b.x + 0.5 + (b.prog - 0.5) * v[0]) * T, by = (b.y + 0.5 + (b.prog - 0.5) * v[1]) * T;
+      const bx = b.wx, by = b.wy;
       const d = Math.hypot(bx - self.px, by - self.py);
       if (d < bd) { bd = d; best = { x: bx, y: by, d }; }
     }
@@ -4463,6 +4569,7 @@ const World = (() => {
   // PLACED crew body now runs the inner life (stepCrew no longer gates the engine on b.summoned — desk-stuck
   // fix), so a free bay-bound body is a first-class idle body here too. Reads only — mutates nothing.
   function bodyIsIdle(b, now) {
+    if (b?._addressed)return false;
     if (!b || b.unplaced || b.state === 'walk' || b.working || b.goal != null) return false;
     if (agent && b === agent) return activity === 'idle';                 // hero: the single module-scope busy flag
     return b.workUntil <= now;                                            // crew (summoned OR bay-bound): alive unless mid-run
@@ -4487,7 +4594,8 @@ const World = (() => {
       if (now < (obs.summonGlanceCd || 0)) continue; // per-observer refractory: once per summon event, not every frame
       obs.summonGlanceCd = now + U.irnd(1600, 2800); // arm refractory whether or not the roll lands (no re-roll storm)
       if (!U.chance(0.5)) continue;                  // 50% — half notice, half stay absorbed
-      glanceAt(obs, summonedBody, U.irnd(650, 1050), now);   // brief head-turn toward the summoned, auto-reverts at render
+      glanceAt(obs, summonedBody, U.irnd(650, 1050), now);
+      if(typeof CrewLife !== 'undefined' && deckLife.freeForLife(obs,now))deckLife.playCue(obs,'look',now+120,785,obs.glance?.dir);   // brief head-turn toward the summoned, auto-reverts at render
     }
   }
 
@@ -4553,8 +4661,9 @@ const World = (() => {
     if (!me || me.unplaced || reduceMotion()) return false;
     if (now < (me.ackCd || 0)) return false;
     if (now < (me.ackScanAt || 0)) return false;      // cheap re-scan gap: this runs every tick, the scan does not
-    me.ackScanAt = now + 350;
-    if (me.working || me.sitting || me.state === 'walk' || me.social || me.goal === 'social') return false;
+    me.ackScanAt = now + (typeof CrewLife !== 'undefined' ? (me.sitting?920:545):350);
+    if (me.working || (typeof CrewLife === 'undefined' && me.sitting) || me.state === 'walk' || me.social || me.goal === 'social') return false;
+    if(typeof CrewLife !== 'undefined' && !deckLife.canGreet(me, now))return false;
     if (me === agent && activity !== 'idle') return false;                 // hero on task — not now
     if (chatHot(now) && me === chatFocusBody()) return false;              // the Commander owns this body's attention
     const rPx = ACK_RADIUS * T;
@@ -4562,12 +4671,14 @@ const World = (() => {
       if (!other || other === me || other.unplaced) continue;
       if (other.state !== 'walk') continue;                                // it must be PASSING — this is not a standing salute
       if (other.working || other.social) continue;
+      if(typeof CrewLife !== 'undefined' && (!deckLife.freeForLife(other,now)||now<(other.ackCd||0)))continue;
       if (Math.hypot(other.px - me.px, other.py - me.py) > rPx) continue;
       if (!bodiesInSight(me, other)) continue;                             // ...and it must be passing IN VIEW — this beat has its own scan, so the wall-aware sightline (see losClear) has to be applied here too, or a body waves at someone in the next room
       me.ackCd = now + U.irnd(ACK_CD_MIN, ACK_CD_MAX);
       other.ackCd = Math.max(other.ackCd || 0, now + U.irnd(ACK_CD_MIN, ACK_CD_MAX));   // don't let the pair volley
       if (!U.chance(0.5)) return false;                                    // half the time it just doesn't look up
       const dur = U.irnd(700, 1200);
+      if(typeof CrewLife !== 'undefined')return deckLife.greetInPassing(me,other,now,dur);
       glanceAt(me, other, dur, now);                                       // me === self → setGlance
       glanceAt(other, me, dur, now);                                       // the passer looks back (direct glance write, K2)
       me.idleUntil = Math.max(me.idleUntil || 0, now + dur + U.irnd(200, 500));   // hold the beat, exactly as the mutual glance does
@@ -4821,6 +4932,7 @@ const World = (() => {
       // left hanging over a body that is no longer in a conversation is the same lie as a mouth
       // left moving at nobody — and unlike the pose it would keep asserting it for a full second.
       if (body) body.chatter = null;
+      if (body?._acting?.duet) body._acting = null;
       // W4 SAFETY: the conversation pose is dropped for EVERY participant on ANY end, even one whose
       // plan was already torn down elsewhere (a seize clears .social first) — a body left mouth-moving
       // at nobody is exactly the kind of state this project calls a lie.
@@ -4854,6 +4966,11 @@ const World = (() => {
     const a = bodies[0];
     const oneSided = (s.kind === 'watch' || s.kind === 'follow');
     // the OBSERVER (aId, always ids[0]) always carries the plan — its loss/seizure always breaks the beat.
+    if (typeof CrewLife !== 'undefined' && !oneSided) {
+      for (const b of bodies) {
+        if (b._addressed || b.goal !== 'social' || (b === agent ? activity !== 'idle' : b.workUntil > now)) return true;
+      }
+    }
     if (a.social == null) return true;                                     // observer's plan cleared out from under us
     if (a.working) return true;                                            // observer's crew run seized it
     if (a === agent && activity === 'task') return true;                   // observer (hero) got summoned
@@ -4887,6 +5004,15 @@ const World = (() => {
     if (socialBeat) return false;                                         // G4: one live encounter station-wide
     const party = [{ body: a, plan: planA }, { body: b, plan: planB }].concat(extras || []).slice(0, SOCIAL_MAX_PARTY);
     const ids = party.map(p => p.body.id);
+    if (typeof CrewLife !== 'undefined' && isTalkKind(kind)) {
+      if (party.some(({ body }) => !body || body.unplaced || body.working || body._addressed || (body===agent ? !!awaitPrompt : crewIsAwaiting(body)) ||
+          (body === agent ? activity !== 'idle' : body.workUntil > now))) return false;
+      for (let i = 0; i < party.length; i++) {
+        const {body, plan} = party[i];
+        plan._seat = i; plan._index = 0;
+        body._acting = null; body.glance = null;
+      }
+    }
     for (const { body, plan } of party) {
       body.social = plan;
       plan.kind = kind;
@@ -4959,6 +5085,11 @@ const World = (() => {
     }
     if (pl.phase === 'hold') {
       self.state = 'idle'; self.sitting = false;
+      if (typeof CrewLife !== 'undefined' && isTalkKind(pl.kind) && socialBeat) {
+        if (!socialBeat.exchange) return;  // only the early arrivals are standing here
+        if (deckLife.playExchange(self, now, pl, socialBeat)) endEncounter(now);
+        return;
+      }
       if (pl.faceTile === 'partner') facePartner();
       else if (pl.faceTile) self.dir = dirToward(self.px, self.py, (pl.faceTile.x + 0.5) * T, (pl.faceTile.y + 0.5) * T);
       talkTurn(self, now, pl);                                                        // W4: take (or yield) this body's turn in the exchange
@@ -5168,6 +5299,7 @@ const World = (() => {
      noise source. Varying that too would make the whole floor read as static. */
   function startChatter(b) {
     if (!b || !b.social || !isTalkKind(b.social.kind) || !socialBeat || !socialBeat.startedAt) { if (b) b.chatter = null; return; }
+    if (b.social._line) { b.chatter = b.social._line; b.social._line = null; return; }
     const w = chatterWindow(socialBeat.startedAt, fnow - socialBeat.startedAt, TALK_SLOT_MS, TALK_SPEAK_MS, CHATTER_FADE_MS);
     b.chatter = { at: fnow, until: w.until, words: glyphPhrase(U.hash(String(b.id) + '@' + Math.round(w.until)), dialectFor(b)) };
   }
@@ -5204,6 +5336,15 @@ const World = (() => {
     pl.holdAt = now;                                    // W4: THIS body has arrived (the turn PHASE comes from socialBeat.startedAt — see talkTurn)
     if (socialBeat) socialBeat.lastArrivalAt = Math.max(socialBeat.lastArrivalAt || 0, now);   // W5: the shared "everyone who is coming is here" mark
     self.pathPts = null; self.target = null; self.state = 'idle'; self.goal = 'social';
+    if (typeof CrewLife !== 'undefined' && socialBeat && isTalkKind(pl.kind)) {
+      const s = socialBeat, partner = bodyForAgent(pl.partnerId);
+      if (partner) self.dir = dirToward(self.px, self.py, partner.px, partner.py);
+      s.arrived = (s.arrived || 0) + 1;
+      if (s.arrived === s.ids.length) {
+        s.exchange = deckLife.crewExchange(s, now);
+        if (!s.exchange) endEncounter(now);
+      }
+    }
     // (The GREETING wave that used to fire here is gone with the rest of the gesture-track misuse:
     // the only such art in the project is an arms-up stretch, and a stretch is not a wave. What
     // remains is what the bodies actually do — turn to face each other and take turns.)
@@ -5229,6 +5370,7 @@ const World = (() => {
      NOTE the roll is NOT the rate governor — the lane cooldown is. The roll only decides how quickly an
      already-open lane gets spent, which is why raising it does not multiply the encounter count. */
   function maybeSocial(now) {
+    if (typeof CrewLife !== 'undefined' && floorLiveAt && now - floorLiveAt < 6500)return false;
     if (reduceMotion()) return false;                                    // reduceMotion: no walking social beats (Tier C glances only)
     if (socialBeat) return false;                                        // G4: one live encounter
     if (chaseId != null) return false;                                   // TIER D · D4: mutual exclusion — no social beat while THE CHASE is live (one noticeable station-level thing at a time, from EITHER body's decideIdle)
@@ -5301,10 +5443,26 @@ const World = (() => {
     const zA = zoneFor(a), zB = zoneFor(b);
     const ca = tileOf(a.px, a.py), cb = tileOf(b.px, b.py);
     const mx = Math.round((ca.x + cb.x) / 2), my = Math.round((ca.y + cb.y) / 2);
-    const ta = nearestWalkableInZone(zA, mx, my, ca, 4);
+    // A passing exchange can begin where they already are. Otherwise
+    // prefer lateral spacing over stacking the helmets on a vertical axis.
+    const close = typeof CrewLife !== 'undefined' && Math.abs(ca.x - cb.x) >= 1 && Math.abs(ca.x - cb.x) <= 2 &&
+      Math.abs(ca.y - cb.y) <= 1 && tileInZone(zA, ca.x, ca.y) && tileInZone(zB, cb.x, cb.y) &&
+      geo.walkable(ca.x, ca.y, blocked) && geo.walkable(cb.x, cb.y, blocked);
+    const ta = close ? ca : nearestWalkableInZone(zA, mx, my, ca, 4);
     if (!ta) return false;
     // b aims for a tile adjacent to a's target, still in b's own zone (so they end up ~1 tile apart, facing)
-    const tb = nearestWalkableInZone(zB, ta.x, ta.y, cb, 4, ta);   // exclude a's exact tile
+    let tb = close ? cb : null;
+    if (typeof CrewLife !== 'undefined' && !tb) {
+      const sign = cb.x >= ca.x ? 1 : -1;
+      for (const dx of [sign * 2, sign, -sign]) {
+        const x = ta.x + dx, y = ta.y;
+        if (Math.abs(dx) === 2 && !geo.walkable(ta.x + sign, y, blocked)) continue;
+        if (tileInZone(zB, x, y) && geo.walkable(x, y, blocked) && losClear(ta.x, ta.y, x, y)) {
+          tb = {x, y}; break;
+        }
+      }
+    }
+    if (!tb) tb = nearestWalkableInZone(zB, ta.x, ta.y, cb, 4, ta);   // exclude a's exact tile
     if (!tb) return false;
     // ...and the two meeting tiles must SEE each other (2026-08-17). Each tile is resolved inside its own
     // body's zone, so when the pair straddles a room boundary the "adjacent" tiles can land on opposite
@@ -5326,10 +5484,22 @@ const World = (() => {
       const c = pickByBond([a.id, b.id], rest);
       const cc = tileOf(c.px, c.py);
       // a third tile near the SAME meeting point, in c's own zone (G3), distinct from both taken tiles.
-      const tc = nearestWalkableInZone(zoneFor(c), ta.x, ta.y, cc, 4, ta, tb);
-      // the third body has to see BOTH of the other two — a trio round a corner is one body talking to a wall
-      if (tc && losClear(tc.x, tc.y, ta.x, ta.y) && losClear(tc.x, tc.y, tb.x, tb.y)) extras.push({ body: c, plan: { phase: 'walk', tx: tc.x, ty: tc.y, faceTile: 'partner' } });
-      else huddleStats.trioTileFail++;
+      if(typeof CrewLife !== 'undefined' && ta.y===tb.y){
+        const zone=zoneFor(c),x=Math.round((ta.x+tb.x)/2);
+        for(const dy of [-2,2,-1,1]){
+          const y=ta.y+dy;
+          if(tileInZone(zone,x,y) && geo.walkable(x,y,blocked) && losClear(x,y,ta.x,ta.y) && losClear(x,y,tb.x,tb.y)){
+            extras.push({ body: c, plan: { phase: 'walk', tx:x, ty:y, faceTile:'partner' } });
+            break;
+          }
+        }
+      }
+      if (!extras.length) {
+        const tc = nearestWalkableInZone(zoneFor(c), ta.x, ta.y, cc, 4, ta, tb);
+        // the third body has to see BOTH of the other two — a trio round a corner is one body talking to a wall
+        if (tc && losClear(tc.x, tc.y, ta.x, ta.y) && losClear(tc.x, tc.y, tb.x, tb.y)) extras.push({ body: c, plan: { phase: 'walk', tx: tc.x, ty: tc.y, faceTile: 'partner' } });
+        else huddleStats.trioTileFail++;
+      }
     }
     if (extras.length) huddleStats.trioFired++;
     return startEncounter(a, b, 'huddle', now, planA, planB, extras);
@@ -6184,6 +6354,13 @@ const World = (() => {
     self.goal = null; self.stilling = true; self.usingProp = null; self.state = 'idle';
     self.glance = null; self.trackUntil = 0;   // drop any in-flight head-turn / box-track so nothing bleeds into the hold
     self.idleUntil = now + offbeat(now, U.irnd(4500, 9000));
+
+    if(typeof CrewLife !== 'undefined' && deckLife.freeForLife(self,now) && !self.restSettled && now>=(self._shiftCd||0)){
+      const h=deckLife.aptitudes(self);
+      self._shiftCd=now+U.irnd(20000,46000);
+      const kind=h.style==='kit'||h.style==='arcade'?'check':h.style==='horizon'?'watch':'settle';
+      deckLife.playCue(self,kind,now+U.irnd(800,1650),Math.round(1690*h.pace),null);
+    }
   }
   /* TIER D · D1 ATTENTIVE AUDIENCE — the chat-stare hold. While the Commander has COMMS focus on THIS body
      (self === chatFocusBody()) and the body is genuinely idle, it drops its wander/quirk/social life, stands
@@ -6772,6 +6949,7 @@ const World = (() => {
   // the current mood phase, + how long since real work) leads; novelty + rare quirks interrupt. The SAME
   // planners run, but now there is a legible reason behind every move so it stops reading as aimless.
   function decideIdle(now) {
+    if(typeof CrewLife !== 'undefined' && (self._addressed || (self===agent && activity!=='idle')))return;
     self.stilling = false;                            // every fresh decision starts clean (standStill re-sets it)
     if (chatStareHold(now)) return;                   // TIER D · D1: the Commander has COMMS focus on this body → give it your attention, don't choose to wander (G2: chatStareHold self-gates OFF while activity==='task'/working, so a summon still wins)
     if (crewRestGate(now)) return;                    // THE CREW SETTLE (idle renderer, flag): the station rests → start nothing new, hold still where it stands
@@ -6783,6 +6961,7 @@ const World = (() => {
       if (novelty.length && planInspect(now)) return;  // curiosity reflex: a fresh placement always wins
       if (maybeBoardPost(now)) return;                 // TIER D · D5 beat 2: OVERSEER surveys the MISSION BOARD when the queue is non-empty (rare, 2-4min cd, board in-zone; ARMS the station budget on fire — not damp-gated, crewBeatDamp is a hero no-op). HERO-ONLY. Draws ZERO RNG when the queue is empty / cd unexpired ⇒ a no-queue floor is byte-identical.
     }
+    if(typeof CrewLife !== 'undefined' && self._returnVisit && deckLife.freeForLife(self,now) && deckLife.resumeBreak(now))return;
     if (maybeQuirk(now)) return;                       // rare unpredictable detour — the eerie inner life surfacing
     // AUTONOMOUS PROP PLACEMENT — REMOVED (Thronglet direction). The agent no longer drops
     // plant/coffee/cans/poster on random floor tiles (it read as nonsensical clutter). It still
@@ -6815,6 +6994,7 @@ const World = (() => {
     if (maybeChase(now)) return;         // TIER D · D4 THE CHASE: ultra-rare (8-15 min station cooldown, one chaser ever, mutually exclusive with a live social beat, cursor fresh+MOVING) — breaks toward the cursor, pursues, stops+stares, walks off. Rolled FIRST but hardest-gated: most idle decisions never even reach the roll.
     if (maybeSocial(now)) return;        // TIER D · D3: a rare SILENT social encounter (huddle/watch/border/half-follow) between idle neighbors — bounded movement, one live station-wide, zone-clamped, per-pair cooldown (G3/G4/G5); selected here at the idle cadence off neighborsOf (K4 — never off observing another encounter)
     if (maybeMimic(now)) return;         // TIER D · D4 CURSOR-MIMIC: a rare quirk-band head-only follow of the moving cursor (3-6s, per-body 45-90s cooldown, station-gated); reduceMotion → a single glance
+    if(typeof CrewLife !== 'undefined' && deckLife.freeForLife(self,now) && deckLife.takeFive(now))return;
     if (maybeJoinBar(now)) return;       // rare, same-room reuse: join exactly one existing bar sitter on another stool
     /* FOLLOW-THROUGH (continuity of attention, drive half). The three drives were re-raced from scratch on
        every re-decide, so PARTLY satisfying one could flip the winner and send the body off to an unrelated
@@ -7057,22 +7237,16 @@ const World = (() => {
     // 'task' REACTIVELY — the moment a run makes its first real tool call (walkToDesk), not the instant the
     // Commander sends a message — so a question answered from memory never triggers this. Once armed it holds
     // for the rest of the run. The talk/task mapping still lives in classify.js (stanceFor) + classify.test.js.
-    // SUMMONED → don't teleport: pause where it stands (loading context) facing the desk, THEN walk over
+    if (operators) operators.sync(agent,agent.id);
+    if (!awaitPrompt && activity === 'task' && stepOperator(agent,agent.id,dt,now)) { separateBodies(now); finishGait(agent); for (const body of crew) finishGait(body); return; }   // everybody's last step of the tick, as below
+    // Start the desk trip on the same tick that summons the body.
     if (!awaitPrompt && activity === 'task' && agent.goal !== 'work') {
-      if (agent.goal !== 'summon' && agent.goal !== 'fetch') { releaseSeat(); if (chaseId === agent.id) chaseId = null; agent.chase = null; agent.mimic = null; agent.goal = 'summon'; agent.sitting = false; agent.working = false; agent.stilling = false; agent.usingProp = null; agent.watchProp = null; agent.target = null; agent.pathPts = null; agent.pauseUntil = 0; agent.pauseLook = null; agent.state = 'idle'; agent.dir = 'north'; agent.thinkUntil = now + U.irnd(400, 1200); curiositySay(SELF_ONDUTY, 0.9, now); }
-      // CONVEYOR-DELIVERED work (cron/channel): first walk UP TO this agent's ASSIGNED conveyor (its bound bay),
-      // THEN to the workstation. Only when the work actually rode a belt (taskViaConveyor) AND this agent owns a
-      // reachable bay; otherwise straight to the seat (in-app chat is byte-identical — no detour).
-      else if (agent.goal === 'summon' && now >= agent.thinkUntil) {
-        const conv = agent.taskViaConveyor ? assignedConveyorTile(agent.id) : null;
-        if (conv && setPathTo({ x: conv.x, y: conv.y })) agent.goal = 'fetch'; else goToSeat(now);
-      }
-      // reached the conveyor → now head to the workstation and work
-      else if (agent.goal === 'fetch' && agent.state !== 'walk' && (!agent.pathPts || agent.pathIdx >= agent.pathPts.length)) goToSeat(now);
+      if (agent.goal !== 'summon') { releaseSeat(); if (chaseId === agent.id) chaseId = null; agent.chase = null; agent.mimic = null; agent.goal = 'summon'; agent.sitting = false; agent.working = false; agent.stilling = false; agent.usingProp = null; agent.watchProp = null; agent.target = null; agent.pathPts = null; agent.pauseUntil = 0; agent.pauseLook = null; agent.state = 'idle'; agent.dir = 'north'; agent.thinkUntil = typeof CrewLife !== 'undefined' ? now : now + U.irnd(400, 1200); curiositySay(SELF_ONDUTY, 0.9, now); }
+      if (agent.goal === 'summon' && now >= agent.thinkUntil) goToSeat(now);
     }
     if (!awaitPrompt && activity === 'task' && agent.goal === 'work' && !agent.sitting && !agent.target && now >= (agent.workRetryAt || 0)) goToSeat(now);
-    if (activity !== 'task' && (agent.goal === 'work' || agent.goal === 'summon' || agent.goal === 'fetch')) {
-      agent.goal = null; agent.sitting = false; agent.working = false; agent.thinkUntil = 0; agent.settleUntil = 0; agent.pathPts = null; agent.target = null; agent.state = 'idle'; agent.idleUntil = now + 200; agent.lastTaskAt = now; agent.taskViaConveyor = false;   // just finished real work → relaxed, downtime clock resets
+    if (activity !== 'task' && (agent.goal === 'work' || agent.goal === 'summon' || agent.goal === 'operate')) {
+      agent.goal = null; agent.sitting = false; agent.working = false; agent.thinkUntil = 0; agent.settleUntil = 0; agent.pathPts = null; agent.target = null; agent.state = 'idle'; agent.idleUntil = now + (typeof CrewLife !== 'undefined'?1050:200); agent.lastTaskAt = now; agent.taskViaConveyor = false;   // just finished real work → relaxed, downtime clock resets
     }
     // freshly placed thing + free to roam → divert and go check it out (even mid-stroll), throttled
     if (activity === 'idle' && novelty.length && agent.goal === null && !agent.working && !agent.sitting && now >= (agent.noticeCd || 0)) {
@@ -7128,6 +7302,7 @@ const World = (() => {
       }
     } else if (agent.goal === 'use') {
       // lounging at a prop: hold the pose until the dwell timer ends, then drift back to wandering
+      if (agent._acting?.next && now >= agent._acting.end) deckLife.advanceBreak(agent,now);
       if (now >= agent.useUntil) { releaseSeat(); agent.goal = null; agent.usingProp = null; agent.useBeat = null; agent.sitting = false; agent.state = 'idle'; agent.idleUntil = now + U.irnd(400, 1200); }
     } else if (agent.goal === 'lounge') {
       // sitting on the couch watching the TV: maybeGlance animates the gaze; clear both props when done
@@ -7195,6 +7370,7 @@ const World = (() => {
     }
     if (typeof SpaceBG !== 'undefined') SpaceBG.draw(ctx, cv.width, cv.height, now, cam);
     else { ctx.fillStyle = '#040302'; ctx.fillRect(0, 0, cv.width, cv.height); }
+    if (sceneRenderer?.night) { ctx.fillStyle = 'rgba(2,7,15,.11)'; ctx.fillRect(0, 0, cv.width, cv.height); }
   }
   const reviewPerformance = { enabled:false, samples:[] };
   let reviewParts = null, reviewStamp = 0;
@@ -7287,6 +7463,12 @@ const World = (() => {
     const side = ((typeof StationBake !== 'undefined' && StationBake.WALL && StationBake.WALL.side) || 0) + 2;   // + lwRoomBox's 2px inset
     return { x: r.x - side, y: r.y, w: r.w + side * 2, h: r.h };
   }
+  // Keep the saved geometry and routing plan untouched. Use the original
+  // y-sort, roster, lights and armature for every visible operator station.
+  function visibleOperators() {
+    const bays=typeof FloorRoutes!=='undefined' && FloorRoutes.stations?.(station,geo);
+    return bays?.length ? bays.filter(b=>!b.hidden) : [];
+  }
   function drawLitProp(p, work, live) {
     PropSprites.draw(p, work, live);
     if (!sceneRenderer || !PropSprites.canLightResponse || !PropSprites.canLightResponse(p)) return;
@@ -7313,7 +7495,9 @@ const World = (() => {
         }
         g.clip(shadowReceiverPath);
       }
+      sceneRenderer?.shadeDeck?.(g, geo, worldRes > 0 ? null : propOnScreen);
       PropSprites.setCtx(g);
+      if(typeof PropRemaster!=='undefined')PropRemaster.paintDeck?.(g,geo,station,worldRes>0?null:propOnScreen);
       if(geo&&geo.props)for(const p of geo.props)if(worldRes>0||propOnScreen(p))PropSprites.drawShadow(p,station&&station.mountOf?station.mountOf(p):null);
       if(desk&&!deskPropId)PropSprites.drawShadow({t:'desk',x:desk.tx,y:desk.ty,w:desk.w,h:desk.h},null);
     } finally {g.restore();PropSprites.setCtx(ctx);}
@@ -7339,7 +7523,8 @@ const World = (() => {
         layer.g.setTransform(1,0,0,1,0,0);layer.g.clearRect(0,0,iw,ih);paintPropShadows(layer.g,worldRes);
         layer.stamp=stamp;layer.geo=geo;layer.bake=cache;
       }
-      ctx.drawImage(layer.image,0,0,geo.W,geo.H);
+      ctx.save();if(typeof PropRemaster!=="undefined" && PropRemaster.isProjection?.())ctx.imageSmoothingEnabled=true;
+      try{ctx.drawImage(layer.image,0,0,geo.W,geo.H);}finally{ctx.restore();}
       return;
     }
     const stamp=[scale,panX,panY,cv.width,cv.height,deskPropId,desk&&desk.tx,desk&&desk.ty,desk&&desk.w,desk&&desk.h].join('|');
@@ -7377,12 +7562,6 @@ const World = (() => {
     linkStaleDim = linkDown(now);   // recompute the honest link state before any telemetry is drawn this frame
     if (now - lastTtlSweepAt >= 1000) { lastTtlSweepAt = now; try { sweepStaleStates(now); } catch (_) {} }   // E2: degrade any paired state whose end-event was lost
     if (wakeDark !== wakeDarkTarget) { wakeDark += (wakeDarkTarget - wakeDark) * Math.min(1, dt / 260); if (Math.abs(wakeDark - wakeDarkTarget) < 0.002) wakeDark = wakeDarkTarget; }
-    if (kindleArmed) {   // THE KINDLING: the user's hold fills the spark; release lets it ebb; full → ignite
-      kindleP = kindleHolding ? Math.min(1, kindleP + dt / 1500) : Math.max(0, kindleP - dt / 900);
-      if (kindleP > kindlePeak) kindlePeak = kindleP;
-      wakeDarkTarget = 0.985 - 0.05 * kindleP;   // the room hints awake as it kindles (still dark until ignition)
-      if (kindleP >= 1) { kindleArmed = false; kindleHolding = false; const cb = kindleDone; kindleDone = null; if (cb) cb(); }
-    }
     if (camAnim) {   // the scripted awakening camera owns {scale,panX,panY} while a move runs
       camAnim.t = Math.min(1, camAnim.t + dt / camAnim.dur);
       const k = camAnim.ease(camAnim.t);
@@ -7445,6 +7624,11 @@ const World = (() => {
        camLerp ran would leave every finite-distance layer a frame behind the station, which is
        exactly the "picture behind a picture" tell the parallax exists to kill. Still screen
        space, still under the identity transform, still first — nothing has drawn yet. */
+    if (arrivalScene && agent) frameArrival(now);
+    else if (meetingStage && agent && !agent.unplaced) {
+      const [x,y]=Arrival.framing(cv.width,cv.height);
+      panX=x*cv.width-agent.px*scale; panY=y*cv.height-(agent.py-12)*scale;
+    }
     drawScene(now, dt, slices);
     stillVerdict(now);   // STILL: did anything but ambient effects change? (sets the next frame's pace — see RENDER PACING)
   }
@@ -7453,6 +7637,7 @@ const World = (() => {
      loop runs it on the stage every frame; renderStill() runs it once on an offscreen canvas. Everything that
      belongs to the live stage alone (the backdrop, bloom, the curve, scanlines, the heartbeat pixel, the camera
      readout) is skipped for a still. */
+  const effects = typeof WorldEffects !== 'undefined';
   function drawScene(now, dt, slices) {
     if (!slices) slices = [[dt, now]];
     if (typeof PropSprites !== 'undefined' && PropSprites.clockBegin) PropSprites.clockBegin();   // STILL: this pass's props report their clocks afresh
@@ -7472,8 +7657,9 @@ const World = (() => {
         { x: 0, y: 0, w: cache.baseCv.width, h: cache.baseCv.height });
     }
 
+    if (typeof HullFittings !== 'undefined') HullFittings.draw(ctx,geo,scale,panX,panY,cv.width,cv.height);
     if (sceneRenderer) {
-      sceneRenderer.begin({ geo, cache, now, scale, panX, panY, width: cv.width, height: cv.height, reducedMotion: reduceMotion() });
+      sceneRenderer.begin({ geo, cache, hung: WALL_HUNG, now, scale, panX, panY, width: cv.width, height: cv.height, reducedMotion: reduceMotion() });
       sceneRenderer.drawBase(ctx);
     } else ctx.drawImage(cache.baseCv, 0, 0);
 
@@ -7494,6 +7680,7 @@ const World = (() => {
           feed: { known: feedState.known, fed: feedState.fed }, fedLines: knownFedLines() });
       }
       convey.drawBelts(ctx, now, T, geo.belts, beltLiveSet);
+      if (typeof FloorRoutes!=='undefined') FloorRoutes.draw(ctx,station,geo,T,scale,now,reduceMotion());
       if(firstShipPulse) {
         const age=now-firstShipPulse.at;
         if(age>=1500)firstShipPulse=null;
@@ -7503,10 +7690,11 @@ const World = (() => {
     }
 
     const items = [], decals = [], propLights = [], bayLabels = [];   // decals = the flat floor pass, painted under every item (see isFlatProp) · propLights = this frame's emissive sources
-    // placeable props (furniture) — drawn over the bake, y-sorted with agents, under the lightmap
-    if (geo && geo.props && geo.props.length && typeof PropSprites !== 'undefined') {
+    const rig = typeof WorkstationArt !== 'undefined' && WorkstationArt.frame(ctx, T, routingPlan, null, stillPass ? null : convey, reduceMotion() ? null : now);
+    const projected=visibleOperators();
+    if (geo?.props && (geo.props.length || projected.length) && typeof PropSprites !== 'undefined') {
       PropSprites.setCtx(ctx); PropSprites.setNow(now);
-      if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(geo.props);
+      if(PropSprites.setSurfaceLayout)PropSprites.setSurfaceLayout(geo.props,geo);
       const leisureProps = new Set();
       for (const body of [agent, ...crew]) if (body) { if (body.usingProp) leisureProps.add(body.usingProp); if (body.watchProp) leisureProps.add(body.watchProp); }
       // Scan only a real transport item occupying a filter's tile. Ghost/tutorial
@@ -7528,7 +7716,8 @@ const World = (() => {
       }
       const outboxLit = now - lastOutboxFlash < 600;   // the OUTBOX flares for 600ms after a reply dispatches
       const occupants = bodyPropIndex();   // who lies in / sits on each prop, one walk for the whole pass (ONE WALK, NOT ONE PER PROP)
-      for (const p of geo.props) {
+      for (const p of projected.length ? geo.props.concat(projected) : geo.props) {
+        if (p.t === 'podchair' && DeskSeats.reservedPod(p.id)) continue;   // drawn once with its console
         // FLOOR DECALS never enter the y-sort: they are paint on the deck, so they go in the floor pass
         // and everything else — props, crates, bodies — is drawn ON them. Decals carry no seat/mount/live
         // state (no `use` row, nothing stands on them), so this branch skips work the decal cannot use.
@@ -7548,7 +7737,8 @@ const World = (() => {
         // (deskProgFor — a live harness run has none and renders none).
         let live = (p.agentId && workstationLit(p)) ? { heat: heatFor(p.agentId), prog: deskProgFor(p.agentId) } : null;
         if (isWorkstationProp(p.t)) live = Object.assign({ heat: 0, prog: null }, live, {
-          occupied: workstationOccupied(p), still: reduceMotion()
+          occupied: workstationOccupied(p), still: reduceMotion(), harnessWork,
+          panelRole: typeof MeridianPlate !== 'undefined' ? MeridianPlate.panelRole?.(geo, p) : ''
         });
         if (p.t === 'filter') live = Object.assign({}, live, { scanning: scanningTiles.has(p.x + ':' + p.y), still: reduceMotion() });
         // STILL: live HARNESS content on screen — run output, a progress strip, heat, a scan, a flare, a lit bay — is motion.
@@ -7570,11 +7760,9 @@ const World = (() => {
         // a SIDE SEAT sorts BEHIND its sitter like a stool, not in front like a sofa: its near arm
         // comes back over the body as the seat-front overlay below, so the sitter shows through the
         // middle of the chair instead of being buried under all 19px of it (SIDE_SEAT).
-        const sitterSide = sitter ? sideSeat(p) : null;
-        let sy = sitter ? sitter.seatPy + (sitterUse && sitterUse.kind === 'couch' && !remasteredCouch(p) && !sitterSide ? 1 : -1) : (p.y + (p.h || 1)) * T;
-        // MOUNT LIFT, resolved per FRAME rather than stored on the prop: a table-top prop only rides the
-        // table while the table is actually under it. Reclaim the table and the prop drops back to the
-        // deck instead of floating — which is why no saved station ever needs migrating for this.
+        const sitterSide = sitter ? (SeatViews.entry(p) || sideSeat(p)) : null;   // a painted seat view (SeatViews) sorts behind its sitter too
+        let sy = sitter ? sitter.seatPy + (sitterUse && sitterUse.kind === 'couch' && !sitterSide ? 1 : -1) : (p.y + (p.h || 1)) * T;
+        // Resolve the mount every frame so reclaiming the table drops its objects to the deck.
         const mounted = (station && station.mountOf) ? station.mountOf(p) : null;
         let dp = mounted ? Object.assign({}, p, { mount: mounted }) : p;
         // A far-row child on a deep table must sort after the WHOLE host, not just its own row.
@@ -7582,14 +7770,11 @@ const World = (() => {
           const placement = PropSprites.surfacePlacement ? PropSprites.surfacePlacement(dp) : null;
           sy = placement && placement.authored && Number.isFinite(placement.sortY) ? placement.sortY : sy + 0.5;
         }
-        // a bound BAY's gantry plate carries its agent's NAME, resolved live from the body roster each
-        // frame (never persisted — the doc keeps only agentId, so renames and reassignment stay truthful)
+        // a bound BAY reads the live roster, including renames and reassignments. An agent deleted since is nobody: a workflow step can still name it, and Work asks for another.
         if (p.t === 'bay' && p.agentId) {
-          const db = bodyForAgent(p.agentId);
-          // (multi-bay) the agent's OTHER bays say where its body lives: "NAME ↔ home"
-          const away = multiDock(p.agentId) && routingPlan.entryDock && routingPlan.entryDock[p.agentId] !== p.id;
-          if (db && db.name) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName: db.name + (away ? ' ↔ home' : '') });
-          if (propOnScreen(dp)) bayLabels.push(dp);
+          const db = bodyForAgent(p.agentId), dockName = db ? db.name : typeof App !== 'undefined' && App.agents && !App.agents().some(a => a.id === p.agentId) ? 'NO AGENT' : '';
+          if (dockName) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { dockName });
+          if (propOnScreen(dp)) bayLabels.push(rig ? WorkstationArt.label(dp, T) : dp);
         }
         // a prop that wears a small state tag under it ("1 pending", "3 quests") is told its room's extent, so the tag never runs
         // past the hull into space (review 10-14)
@@ -7600,9 +7785,15 @@ const World = (() => {
         // a prop lit only by a crewmate's leisure use: PropSprites reports its art loop as AMBIENT, never motion (copy-on-write:
         // the station's own prop record is never written)
         if (work && !harnessWork) dp = Object.assign(dp === p ? Object.assign({}, p) : dp, { leisureUse: true });
-        items.push({ y: sy, draw: () => { if (propOnScreen(dp)) drawLitProp(dp, work, live); } });
+        // Keep off-screen emitters in the light pass without allocating a paint closure for each one.
+        if (propOnScreen(dp)) items.push({ y: sy, draw: () => {
+          if (dp.deskId && rig) rig.mount(dp, watch && watch.status(dp.id, lwNow()));
+          else drawLitProp(dp, work, dp.t === 'bay' ? { ...live, rig, stationStatus:!dp.preview && watch && watch.status(dp.id,lwNow()) } : live);
+          if (dp.t === 'inspect_bench' && dp.agentId && typeof MeridianPlate !== 'undefined')
+            MeridianPlate.bench(ctx, dp, bodyForAgent(dp.agentId), live);
+        } });
         if (PropSprites.lightOf) {
-          const lt = PropSprites.lightOf(dp, work, reduceMotion(), live);
+          const lt = (typeof MeridianPlate !== 'undefined' && ((live?.occupied && dp.t === 'inspect_bench' && MeridianPlate.pool(dp)) || (sitter && MeridianPlate.rest(dp)))) || PropSprites.lightOf(dp, work, reduceMotion(), live);
           if (lt) propLights.push(Object.assign({}, lt, { originX: (p.x + (p.w || 1) / 2) * T, originY: (p.y + (p.h || 1) / 2) * T }));
         }
         // SEAT-FRONT SLIVER: a stool/chair's pad front rim redraws just IN FRONT of its (lifted) sitter,
@@ -7612,17 +7803,23 @@ const World = (() => {
         // turned view's pad front is a different set of rows and a stale copy would ghost a second
         // seat. `!p.r` guards every route below, including the side-seat one: a profile recliner is
         // never turned, so this costs it nothing.)
-        if (sitter && PropSprites.drawSeatFront && !p.r && ((sitterUse && sitterUse.kind === 'seat') || sitterSide || remasteredCouch(p)))
+        if (sitter && PropSprites.drawSeatFront && (sitterSide?.band || (!p.r && ((sitterUse && sitterUse.kind === 'seat') || sitterSide))))
           items.push({ y: sitter.seatPy + 0.5, draw: () => PropSprites.drawSeatFront(dp) });
         // the COVERS, after the body (bodySortY puts a sleeper at sy + 0.5). Keyed off the same live
         // `sleeper` read as the base pass, so the quilt is never held back with nobody under it.
         if (sleeper && PropSprites.drawOver) items.push({ y: sy + 0.75, draw: () => PropSprites.drawOver(dp) });
-        // an ASSIGNED workstation is the hero's desk with another name: give it the same chair, in front,
-        // y-sorted at the same fractional anchor as its agent so the body sits in it. Scoped
-        // to assigned PCs so a decorative/unmanned console keeps its existing look and the chair only ever
-        // appears where an agent will actually sit (chair + sitter stay in lockstep — see stepCrewToSeat).
-        const embeddedSeat=typeof PropRemaster!=='undefined'&&PropRemaster.viewGeometry(p.t,['s','w','n','e'][(p.r|0)&3])?.spec.embeddedSeat;
-        if (p.agentId && isWorkstationProp(p.t) && !embeddedSeat) { const s = deskSeat(p); if (s) items.push({ y: seatFoot(s).y + 1, draw: () => drawSeatChair(s.tx, s.ty, s.cx, s.cy, s.face) }); }
+        // Pull in the Pod Chair only when the assigned operator is actually sitting here.
+        if (p.agentId && PropAnchor.isDuty(p)) {
+          const pod = DeskSeats.dutySeat(p)?.pod;
+          if (pod) items.push({ y: pod.sort - .5, draw: () => drawLitProp(live.occupied ? pod.pulled : pod.chair, false) });
+        } else if (p.agentId && isWorkstationProp(p.t) && DeskSeats.chairDrawn(p)) { const s = deskSeat(p); if (s) items.push(s.chx != null
+          ? { y: seatFoot(s).y - 0.25, draw: () => drawSeatChair(s.tx, s.ty, s.chx, s.chy, s.face) }
+          : { y: seatFoot(s).y + 1, draw: () => drawSeatChair(s.tx, s.ty, s.cx, s.cy, s.face) }); }
+        // a TURNED desk with its agent seated redraws the desk in front of the sitter after the body (DeskSeats)
+        if (p.agentId && ((p.r | 0) & 3) && DeskSeats.turns(p) && PropSprites.drawSeatFront && workstationOccupied(p)) {
+          const s = deskSeat(p);
+          if (s) items.push({ y: seatFoot(s).y + 1.5, draw: () => { if (propOnScreen(dp)) PropSprites.drawSeatFront(dp); } });
+        }
       }
     }
     // one chair art everywhere: seats route through the canonical prop renderer (old F_chair = fallback)
@@ -7666,11 +7863,11 @@ const World = (() => {
     const bodyItem = (b, fallbackY) => {
       const bed = lyingBed(b);
       return bed ? { y: (bed.y + (bed.h || 1)) * T + 0.5, draw: () => drawSleeper(now, b, bed) }
-                 : { y: fallbackY, draw: () => drawAgent(now, b) };
+                 : { y: workPod(b)?.sort ?? fallbackY, draw: () => drawAgent(now, b) };
     };
     const crewInScene = !(stillPass && stillPass.noBodies);   // a crew-free still: the phone draws the crew itself, live
-    if (crewInScene && agent && !agent.unplaced) items.push(bodyItem(agent, rposY()));
-    if (crewInScene) for (const b of crew) items.push(bodyItem(b, (b.seated ? b.seatPy : b.py)));   // the other agents, at their bays (seated → sort by the cushion pos like the hero's rposY, so a couch-lounging crew body tucks just behind the back-facing couch panel, head over the cap)
+    if (crewInScene && agent && !agent.unplaced && (typeof CrewLife === 'undefined'||stillPass||bodyOnScreen(agent))) items.push(bodyItem(agent, rposY()));
+    if (crewInScene) for (const b of crew) if(typeof CrewLife === 'undefined'||stillPass||bodyOnScreen(b))items.push(bodyItem(b, (b.seated ? b.seatPy : b.py)));   // the other agents, at their bays (seated → sort by the cushion pos like the hero's rposY, so a couch-lounging crew body tucks just behind the back-facing couch panel, head over the cap)
     // A raised doorway stands in front of a body until its feet clear the wall.
     // Use the baked surfaces in the same depth order as props and agents; leaving
     // them only in baseCv made every body paint through the solid jambs.
@@ -7691,7 +7888,8 @@ const World = (() => {
     reviewMark('sceneSetup');
     if (sceneRenderer) sceneRenderer.prepareLight(propLights, { ambient: StationBake.LIGHT.ambient, emission: CRT.emit });
     drawPropShadows();
-    if (sceneRenderer && crewInScene) sceneRenderer.drawGrounding(ctx, [agent, ...crew].filter(b => b && !b.unplaced && !b.seated && !b.lying)
+    for (const p of projected) if (propOnScreen(p)) PropSprites.drawShadow?.(p,null);
+    if (sceneRenderer && crewInScene) sceneRenderer.drawGrounding(ctx, [agent, ...crew].filter(b => b && !b.unplaced && !b.seated && !b.lying && (b!==agent || !arrivalScene || arrivalScene.frame.land>0))
       .map(b => ({ x: bodyPosX(b), y: bodyPosY(b), width: 7, height: 20, opacity: .16 })));
     reviewMark('shadows');
     const strainBodies = strained && !strainProbe && !stillPass && typeof SPRITES !== 'undefined' && SPRITES.setStrained;   // a still (phone, renderStill) always draws full detail
@@ -7706,8 +7904,16 @@ const World = (() => {
     } finally { if (strainBodies) SPRITES.setStrained(false); }
     // a LAYOUT-ONLY still (a community map's picture) shows the station as built: none of this station's live work
     const liveWork = !(stillPass && stillPass.layoutOnly);
-    if (convey && liveWork) convey.drawBoxes(ctx, now, T);   // boxes ride on top of the belts
-    if (ghost && liveWork) {
+    if (bayLabels.length && PropSprites.drawBayNames) {
+      PropSprites.setCtx(ctx);
+      if (rig) WorkstationArt.drawNames(ctx, PropSprites, bayLabels, scale, window.devicePixelRatio || 1);
+      else PropSprites.drawBayNames(bayLabels, scale, window.devicePixelRatio || 1);
+    }
+    if (rig && liveWork && !stillPass && !reduceMotion() && projected.length) FloorRoutes.lift?.(rig);
+    const drawArms = () => { if (rig && rig.parked()) stillMove('prop'); };
+    if (convey && liveWork) convey.drawBoxes(ctx, now, T, rig && !reduceMotion() ? rig.lift : null, drawArms); else drawArms();
+    // Training projections would obscure the operator and real cargo.
+    if (ghost && liveWork && !(operators && operators.busy())) {
       // the projection + its WOULD-captions (NAG_FONT size). A caption never prints over a line's plate (2026-09-28 retest:
       // the dock caption moved UNDER its tile — the plates own the space above docks — where an INBOX plate can sit). The
       // plate is the resting truth and the caption only a projection, so a caption that would collide sits that pass out.
@@ -7738,10 +7944,9 @@ const World = (() => {
       } finally { ctx.restore(); }
     }
     reviewMark('lighting');
-    drawNavLights(now);   // small running lights on validated exterior armour mounts
-    if (!(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) drawDust(now);
+    if (!stillPass && !arrivalScene && !meetingStage && typeof RoomScope !== 'undefined' && RoomScope.drawRoomFocus) RoomScope.drawRoomFocus(ctx, station, geo, T, scale, focusRoomId, sceneRenderer?.night);
+    if (!contactLight && !(sceneRenderer && sceneRenderer.drawAtmosphere(ctx, { dust: CRT.dust }))) effects && WorldEffects.drawDust(now, ctx, cache, CRT, reduceMotion());
     if (liveWork) drawDeskFlashes(now);   // G0.4/G0.8: red distress strobe over a desk whose run just died (additive, with the glows)
-    drawAwakenLight(now);   // the soul kindling: ignition spark + a growing halo + motes (world-space additive, awakening only)
     // the AWAKENING veil — now a SPOTLIGHT on the newborn (center light, corners dark) that warms cold->dawn,
     // drawn UNDER the speech bubble so its first words still glow while the room is dark.
     if (wakeDark > 0.002) {
@@ -7761,25 +7966,27 @@ const World = (() => {
       ctx.fillRect(0, 0, cv.width, cv.height);
       ctx.setTransform(scale, 0, 0, scale, panX, panY);
     }
-    if (kindleArmed || kindleP > 0) drawKindle(now);   // THE KINDLING — dormant ember + hold prompt + awareness bar (pre-ignition)
     if (arrivalScene) drawArrival(now);
-    if (floodAt) drawFlood(now);   // THE FLOOD — the cascade of knowledge streaming in, over the dark room
-    if (dawnAt && now - dawnAt < 1300) drawDawnBloom(now);   // the room takes its first breath of light
-    // (the context-window gauge now lives engraved in the bottom bar — StationUI.ctxTick, not the desk)
+    if (contactLight && agent && !agent.unplaced && !reduceMotion() && typeof Arrival !== 'undefined') {
+      const opacity=arrivalScene ? arrivalScene.frame.body : 1;
+      const pulse=typeof Dialogue !== 'undefined' && Dialogue.meetingPulse ? Dialogue.meetingPulse(now) : null;
+      if(opacity && (arrivalScene || meetingStage || pulse!=null)){
+        Arrival.drawEcho(ctx,now,agent.px*scale+panX,agent.py*scale+panY,scale,agent.color,pulse||0,truthPulseAt,opacity,contactLight);
+      }
+    }
+    if (liveWork && typeof FloorRoutes!=='undefined') FloorRoutes.overlay(ctx);
     if (overlaysOn) {
     drawRunClocks(now);   // G0.2: the honest elapsed-time tag at every desk with a live run (world-space, over the lightmap)
     drawWorkGlyphs(now);  // stage-ticker STRETCH: the "▸ TOOL" tag at a desk with a real tool in flight (one line below the run clock)
-    if (PLATES_ON) drawActivityPlates(now);   // ACTIVITY TAGS: a one-line tag over every working agent (name + its task); the full card for the agent in COMMS / under the pointer
-    drawAwaitTag(now);    // the existing lead wait anchor
-    for (const b of crew) if (crewIsAwaiting(b)) drawAwaitTag(now, b);
+    if (PLATES_ON) drawActivityPlates(now);
+    const waits = [drawAwaitTag(now)];    // the existing lead wait anchor, and where each waiting sign stands: names step aside for it
+    for (const b of crew) if (crewIsAwaiting(b)) waits.push(drawAwaitTag(now, b));
     drawRoutingNags(now); // BELT LEGIBILITY: the compiled plan's errors as in-world callouts on the broken piece
-    if (bayLabels.length && PropSprites.drawBayNames) {
-      PropSprites.setCtx(ctx);
-      PropSprites.drawBayNames(bayLabels, scale, window.devicePixelRatio || 1);
-    }
     reviewMark('overlays');
     drawBayLamps(now);    // LINE WATCH: every bound bay's status lamp, on its name plate
-    drawLinePlates(now);  // LINE WATCH: each line's numbers at its INBOX (server truth)
+    drawLinePlates(now); if (typeof RoomScope !== 'undefined' && RoomScope.drawLocator) RoomScope.drawLocator(ctx, station, geo, T, scale);
+    if (onDesk && !arrivalScene && !meetingStage && typeof RoomScope !== 'undefined') RoomScope.drawDeskSigns?.(ctx, geo, T, scale, focusRoomId, bodyForAgent, hoverDesk?.propId, waits);
+    if (typeof RoomDisplays !== 'undefined') RoomDisplays.draw(ctx,geo,T,scale);
     drawSendPlates();     // SEND TO: an OUTBOX that hands its line's work on says where (the compiled plan's sendTo)
     drawBayGlance(now);   // LINE WATCH: hover a bay → one tiny glance plate (never a window)
     drawCrateGlance(now); // LINE WATCH: hover a crate → what it is + CLICK
@@ -7792,7 +7999,7 @@ const World = (() => {
     drawPinFlourish(now); // G4.2: the amber pin-burst at the board the instant a proposal is pinned
     if (agent && !agent.unplaced) drawBubble(now);
     for (const b of crew) drawBubble(now, b);   // crew speech and useful status messages
-    if (hoverAgent && !hoverAgent.unplaced) drawNameplate(now, hoverAgent);
+    if (hoverAgent && !hoverAgent.unplaced) drawNameplate(now, hoverAgent, waits.find(s => s && s.who === hoverAgent));
     }   // overlaysOn
     // FLOOR-STATS OVERLAY REMOVED (2026-07-09 decision): the YIELD/RUNS/CACHE/SLAG/THRU/DWELL box no
     // longer floats over the world sim. The FloorStats engine stays live (event-fed) so any panel or
@@ -7800,7 +8007,7 @@ const World = (() => {
     if (stillPass) { if (sceneRenderer) sceneRenderer.finish(); return; }   // a still ends here: no stage chrome, no post-processing
     if (linkStaleDim) drawLinkDown(now);   // E1: honest "the live telemetry is not live" marker in the chrome
     // (station growth headline now lives in the top bar's STATION chip — see xpstore.pushTopbar)
-    drawBloom(now); // phosphor bloom: the bright things in the frame haze outward (screen-space, before the warp so it bows with the picture)
+    effects && WorldEffects.drawBloom(now, ctx, cv, CRT); // phosphor bloom: the bright things in the frame haze outward (screen-space, before the warp so it bows with the picture)
     drawCurve(now); // barrel-warp the whole feed IN-CANVAS — the original (dot-matrix-era) curve, no dots
     reviewMark('postProcess');
     drawCRT(now);   // scanlines + fade, painted in-canvas at device-px OVER the warped feed (no moiré)
@@ -7824,7 +8031,7 @@ const World = (() => {
     if (!stillPass && station && geo !== undefined) {
       try { if (geoDirty) rederive(); if (bakeDirty || !cache) rebake(); } catch (e) { try { console.error('[world] still could not build the station:', e); } catch (_) {} }
     }
-    if (stillPass || !cache || !cv || !ctx || !geo || camAnim || kindleArmed || arrivalScene || wakeDark > 0.002) return null;
+    if (stillPass || !cache || !cv || !ctx || !geo || camAnim || arrivalScene || wakeDark > 0.002) return null;
     const W = cache.baseCv.width, H = cache.baseCv.height;
     if (!(W > 1 && H > 1)) return null;
     // opts.crop { x, y, w, h } in station pixels draws only that part (the lead builder's close look at a room); absent = the whole station
@@ -8014,20 +8221,15 @@ const World = (() => {
   }
 
   // ---- BARREL CURVE — bows the whole feed like a CRT tube --------------------------------------
-  // Same signed-off warp (f = 1 - curve·r²): the picture is pulled toward center as r² grows so the rooms
-  // bow and the corners fall away into dark, plus the edge vignette (1 - CRT.vig·r²). Rendered as an EXACT
-  // PER-PIXEL remap — each output pixel reads its source through a precomputed inverse-map LUT. NOT a
-  // triangle mesh: a mesh draws the picture as thousands of triangles whose seams line up into the diagonal
-  // stripes; a per-pixel remap has no triangles, so there are no seams and no diagonal lines. Curve is identical.
-  // the two aperture knobs, clamped to sane ranges — read by BOTH warp paths so they can never disagree
+  // Per-pixel inverse mapping avoids diagonal mesh seams. Both paths share
+  // the same aperture settings for the barrel curve and edge vignette.
   function vigAmt() { if (CRT.curve <= 0) return 0; const v = +CRT.vig; return Number.isFinite(v) ? (v < 0 ? 0 : v > 1 ? 1 : v) : 0.30; }
   function overAmt() { if (CRT.curve <= 0) return 1; const o = +CRT.over; return Number.isFinite(o) && o >= 1 ? (o > 1.6 ? 1.6 : o) : 1; }
   function sharpAmt() { return typeof WorldRenderer !== 'undefined' ? Math.max(0, Math.min(.6, +CRT.sharpen || 0)) : 0; }
 
   function buildLUT(k, W, H) {
     const over = overAmt();
-    // overscan is part of the mapping, so it MUST key the cache — otherwise dragging it in crtlab would
-    // silently keep serving the previous LUT and the CPU path would stop matching the GPU one.
+    // Overscan changes the inverse map, so include it in the CPU cache key.
     const key = k.toFixed(4) + '|' + over.toFixed(4) + '|' + W + 'x' + H;
     if (_lutKey === key && _lut) return;
     const hw = W / 2, hh = H / 2, lut = new Int32Array(W * H);
@@ -8111,17 +8313,15 @@ const World = (() => {
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(prog, 'aPos'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       _glTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, _glTex);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, axis, gl.CLAMP_TO_EDGE);
+      for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, filter, gl.NEAREST);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.uniform1i(gl.getUniformLocation(prog, 'uTex'), 0);
       _glKLoc = gl.getUniformLocation(prog, 'uK'); _glAberrLoc = gl.getUniformLocation(prog, 'uAberr');
       _glVigLoc = gl.getUniformLocation(prog, 'uVig'); _glOverLoc = gl.getUniformLocation(prog, 'uOver');
       _glSharpLoc = gl.getUniformLocation(prog, 'uSharp');
       _glInvWLoc = gl.getUniformLocation(prog, 'uInvW'); _glInvHLoc = gl.getUniformLocation(prog, 'uInvH');
-      _glPostLoc = gl.getUniformLocation(prog, 'uPost');
+      _glPostLoc = gl.getUniformLocation(prog, 'uPost'); _glNightLoc = gl.getUniformLocation(prog, 'uNight');
       _glProg = prog; _glReady = true; _glTexW = _glTexH = 0;
       return true;
     } catch (e) { _gl = null; return abandonCurveGL('WebGL curve unavailable: ' + ((e && e.message) || String(e))); }
@@ -8151,6 +8351,8 @@ const World = (() => {
       if (_glInvWLoc) gl.uniform1f(_glInvWLoc, 1 / W);
       if (_glInvHLoc) gl.uniform1f(_glInvHLoc, 1 / H);
       if (_glPostLoc) gl.uniform4f(_glPostLoc, fuse ? Math.max(0, +CRT.scan || 0) : 0, fuse ? Math.max(0, +CRT.film || 0) : 0, fuse ? Math.max(0, +CRT.fade || 0) : 0, fuse ? Math.max(2, Math.round((CRT.pitch || 1) * dpr)) : 0);
+      const night = sceneRenderer?.night && _glNightLoc;
+      if (night) gl.uniform1f(night, pre ? 0 : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (glContextLost(gl)) return abandonCurveGL('WebGL context lost during draw');
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'source-over';
@@ -8182,11 +8384,15 @@ const World = (() => {
           if (!plausibleMag || mintedTint || ratioDrift) fail(!plausibleMag ? 'implausible magnitude' : mintedTint ? 'minted tint' : 'channel-ratio drift');
           else if (++_glProbeClean >= 3) _glProbeOk = true;   // three clean readings — trust this GL stack for the session
         } else if (postSum > preSum * 1.15 + 45) {
-          // the reported mac scenario EXACTLY: the wash appeared over the DARK awakening — a
-          // near-black input cannot brighten through a darkening warp, so this alone is damning.
-          // No try consumed on dark frames either way: a long dark scene must never exhaust the
-          // probe budget before the room first lights.
+          // the reported mac scenario: a wash during the dark awakening. Check
+          // for brightening without consuming the lit-frame probe budget.
           fail('bright output minted from a dark input');
+        }
+        // The platform probe must see a neutral warp. Reuse its upload for
+        // the displayed frame so sampling never flashes an ungraded image.
+        if (night && !_glFailed) {
+          gl.uniform1f(night, 1); gl.drawArrays(gl.TRIANGLES, 0, 3);
+          ctx.drawImage(_glc, 0, _glc.height - H, W, H, 0, 0, W, H);
         }
       }
       return true;
@@ -8202,15 +8408,16 @@ const World = (() => {
     if (!_outImg || _outImg.width !== W || _outImg.height !== H) _outImg = ctx.createImageData(W, H);
     const d32 = new Uint32Array(_outImg.data.buffer), lut = _lut, BLACK = 0xFF000000;
     const sharp = sharpAmt();
-    if (sharp) {
+    if (sceneRenderer?.night) {
+      for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : WorldRenderer.nightPixel(WorldRenderer.sharpenSample(s32, s, W, H, sharp)); }
+    } else if (sharp) {
       for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : WorldRenderer.sharpenSample(s32, s, W, H, sharp); }
     } else {
       for (let i = 0; i < d32.length; i++) { const s = lut[i]; d32[i] = s < 0 ? BLACK : s32[s]; }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.putImageData(_outImg, 0, 0);
-    // Edge vignette — the exact darkening complement of the shader's `1 - uVig·ro²`, so the CPU fallback
-    // stays pixel-equivalent to the GPU path (drawCurveGL's probe compares them). A stop at gradient
-    // fraction t sits at panel radius t·√2, which the shader sees as ro = t·√2/over, hence alpha = vig·ro².
+    // Match the GPU vignette: gradient fraction t gives ro = t * sqrt(2) / over,
+    // so the CPU darkening alpha is vig * ro^2.
     ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.translate(hw, hh); ctx.scale(hw, hh);
     const vAmt = vigAmt(), o2 = overAmt() * overAmt();
     const vAlpha = t => Math.max(0, Math.min(1, vAmt * 2 * t * t / o2)).toFixed(4);
@@ -8279,244 +8486,6 @@ const World = (() => {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /* Hull beacons use bake-validated mount points on the exterior skirt.
-     Placement and housing are static; only a small lens changes intensity. */
-  function drawNavLights(now) {
-    if (!cache || !cache.navLights || !cache.navLights.length) return;
-    const still = reduceMotion();
-    ctx.save();
-    try {
-      for (const l of cache.navLights) {
-        const x=l.x,y=l.y;
-        ctx.globalCompositeOperation='source-over';
-        ctx.fillStyle='#0b1119';ctx.fillRect(x-2,y-2,5,5);
-        ctx.fillStyle='#26333f';ctx.fillRect(x-1,y-2,3,1);
-        ctx.fillStyle='#101924';ctx.fillRect(x-2,y-1,1,3);
-        const t=still?0.5:((now/(l.red?1400:2200)+l.phase)%1);
-        const on=still?0.55:(t<0.14?1:t<0.34?1-0.7*(t-0.14)/0.2:0.3);
-        const c=l.red?'255,70,60':'255,190,90';
-        ctx.globalCompositeOperation='lighter';
-        ctx.fillStyle='rgba('+c+','+(0.10*on).toFixed(3)+')';ctx.fillRect(x-1,y-1,3,3);
-        ctx.fillStyle='rgba('+c+','+(0.9*on).toFixed(3)+')';ctx.fillRect(x,y,2,2);
-      }
-    } finally {ctx.restore();}
-  }
-
-  /* ---- PHOSPHOR BLOOM (world overhaul, 2026-09-03) ----
-     A CRT's bright pixels bleed into their neighbours; ours stopped dead at the pixel edge, which is the
-     single biggest reason the feed read as "a canvas" rather than "a tube". This is a soft-threshold bloom
-     done entirely with canvas compositing — no readback, no shader, nothing per-pixel on the CPU:
-       1. the frame is drawn DOWN to 1/4 size (smoothing on: that is the first blur tap);
-       2. the small copy is multiplied by itself twice, v → v⁴, which is a soft threshold — a lit deck at
-          0.4 falls to 0.03 and vanishes, a screen at 0.9 keeps 0.66;
-       3. it is blurred by scaling — down to 1/3 and back up with bilinear smoothing, twice. That is a
-          box blur by other means, and it is a plain resample the GPU (and even SwiftShader) does for
-          nothing; canvas `filter: blur()` was measured at +3 ms a frame on the software GL of headless
-          Chrome and WKWebView does not ship it at all;
-       4. it is added back over the frame at CRT.bloom, upscaled with smoothing so it is a haze, not blocks.
-     Runs BEFORE the barrel warp so the bloom bows with the picture and the scanlines then sit over both.
-     THE HAZE IS EXTRACTED EVERY OTHER FRAME and the composite reuses it in between — at 1/5 resolution a
-     one-frame-stale bloom is invisible, and it halves the pass's cost. The only full-frame read is the
-     first downscale. Never reads pixels back (the frame-loop getImageData law). */
-  let _blA = null, _blB = null, _blCtxA = null, _blCtxB = null, _blFrame = 0, _blFresh = false;
-  function drawBloom(now) {
-    const k = +CRT.bloom;
-    if (!cv || !(k > 0.001) || document.body.classList.contains('no-scan')) return;
-    const W = cv.width, H = cv.height;
-    if (W < 16 || H < 16) return;
-    const S = 5, bw = Math.max(3, Math.ceil(W / S)), bh = Math.max(3, Math.ceil(H / S));
-    if (!_blA || _blA.width !== bw || _blA.height !== bh) {
-      _blA = document.createElement('canvas'); _blA.width = bw; _blA.height = bh; _blCtxA = _blA.getContext('2d');
-      _blB = document.createElement('canvas'); _blB.width = bw; _blB.height = bh; _blCtxB = _blB.getContext('2d');
-      if (!_blCtxA || !_blCtxB) { _blA = null; return; }
-      _blFresh = false;
-    }
-    const A = _blCtxA, B = _blCtxB;
-    if (!_blFresh || (_blFrame++ & 1) === 0) {
-      A.setTransform(1, 0, 0, 1, 0, 0); A.globalCompositeOperation = 'source-over'; A.globalAlpha = 1; A.imageSmoothingEnabled = true;
-      A.clearRect(0, 0, bw, bh);
-      A.drawImage(cv, 0, 0, W, H, 0, 0, bw, bh);
-      A.globalCompositeOperation = 'multiply';
-      A.drawImage(_blA, 0, 0); A.drawImage(_blA, 0, 0);   // v → v² → v⁴: the soft threshold
-      A.globalCompositeOperation = 'source-over';
-      B.setTransform(1, 0, 0, 1, 0, 0); B.globalCompositeOperation = 'source-over'; B.globalAlpha = 1; B.imageSmoothingEnabled = true;
-      const qw = Math.max(1, Math.ceil(bw / 3)), qh = Math.max(1, Math.ceil(bh / 3));
-      for (let i = 0; i < 2; i++) {                        // two down/up rounds ≈ a 9px blur at full size
-        B.clearRect(0, 0, qw, qh);
-        B.drawImage(_blA, 0, 0, bw, bh, 0, 0, qw, qh);
-        A.clearRect(0, 0, bw, bh);
-        A.drawImage(_blB, 0, 0, qw, qh, 0, 0, bw, bh);
-      }
-      _blFresh = true;
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = Math.min(1, k);
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(_blA, 0, 0, bw, bh, 0, 0, W, H);
-    ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-  }
-
-  // Slice 3 — DUST MOTES. Tiny specks drifting slowly THROUGH the baked light pools (only there — a mote
-  // is only visible where light catches it). Purely cosmetic atmosphere; never encodes agent/run state.
-  // Deterministic from `now` + each fixture's position seed (no state array, no per-frame allocation —
-  // the awakening-motes idiom at drawAwakenLight). ~2-3 motes per fixture, additive, each breathing its
-  // alpha 0→~0.35→0 over a long period with a gentle sinusoidal drift confined to the pool radius.
-  // Steady (motes hidden) under prefers-reduced-motion; CRT.dust scales/zeroes the whole effect.
-  function drawDust(now) {
-    if (!cache || !cache.flickers || CRT.dust <= 0.001 || reduceMotion()) return;
-    ctx.globalCompositeOperation = 'lighter';
-    const amp = CRT.dust;
-    for (const f of cache.flickers) {
-      const per = 3;                                   // 2-3 motes per fixture
-      const R = f.r * 0.5;                             // keep motes inside the visible pool
-      for (let k = 0; k < per; k++) {
-        const seed = (f.x * 0.11 + f.y * 0.07) + k * 2.399;
-        // slow, long-period drift — each mote traces a lazy Lissajous within the pool
-        const dx = Math.sin(now / (5200 + k * 900) + seed) * R * 0.7;
-        const dy = Math.cos(now / (6100 + k * 700) + seed * 1.7) * R * 0.5;
-        // alpha breathes 0 → ~0.35 → 0 over a long, per-mote period (fully off part of the cycle)
-        const br = 0.5 + 0.5 * Math.sin(now / (3400 + k * 600) + seed * 2.3);
-        const a = amp * 0.35 * br * br;               // squared → longer dark valleys, brief glints
-        if (a < 0.01) continue;
-        const mx = f.x + dx, my = f.y + dy;
-        ctx.fillStyle = 'rgba(246,240,220,' + a.toFixed(3) + ')';
-        ctx.fillRect(mx - 0.5, my - 0.5, 1.2, 1.2);   // ~1px speck
-      }
-    }
-    ctx.globalCompositeOperation = 'source-over';
-  }
-
-  // THE KINDLING render — a dim dormant ember the user's hold brings to life: it brightens and pulls motes
-  // inward as kindleP fills, under a screen-space prompt ("hold to wake it") + an awareness bar. Pre-ignition.
-  function drawKindle(now) {
-    if (!kindleArmed && kindleP <= 0) return;
-    const p = kindleP;
-    if (agent && !agent.unplaced) {
-      const hx = agent.px, hy = agent.py - 12;
-      ctx.globalCompositeOperation = 'lighter';
-      const breathe = 0.6 + 0.4 * Math.sin(now / (kindleHolding ? 200 : 900));   // faster pulse while held
-      const er = 2 + p * 11, a = Math.min(1, (0.10 + 0.9 * p) * (0.65 + 0.35 * breathe));
-      const g = ctx.createRadialGradient(hx, hy, 0.4, hx, hy, er + 3);
-      g.addColorStop(0, 'rgba(255,240,205,' + a.toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,240,205,0)');
-      ctx.fillStyle = g; ctx.fillRect(hx - er - 3, hy - er - 3, (er + 3) * 2, (er + 3) * 2);
-      const n = Math.floor(4 + 11 * p);   // motes pulled inward as it kindles
-      for (let k = 0; k < n; k++) {
-        const seed = k * 1.7, ang = now / 1300 + seed * 2.4, rad = (17 - 12 * p) + (k % 4) * 3 + Math.sin(now / 600 + seed) * 2;
-        const mx = hx + Math.cos(ang) * rad, my = hy + Math.sin(ang) * rad * 0.5;
-        ctx.fillStyle = 'rgba(255,244,214,' + (0.32 * p).toFixed(3) + ')';
-        ctx.fillRect(mx - 0.6, my - 0.6, 1.4, 1.4);
-      }
-      ctx.globalCompositeOperation = 'source-over';
-    }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const cw = cv.width, ch = cv.height;
-    const promptA = (1 - p) * (0.45 + 0.55 * Math.abs(Math.sin(now / 700)));   // a breathing prompt that fades as it fills
-    if (promptA > 0.02) {
-      const label = (kindlePeak > 0.12 && !kindleHolding && p > 0.01) ? 'don’t stop —' : 'hold to wake it';
-      ctx.font = "16px 'VT323', 'Courier New', monospace";
-      ctx.fillStyle = 'rgba(255,170,60,' + promptA.toFixed(3) + ')';
-      ctx.fillText(label, cw / 2, ch * 0.74);
-    }
-    const bw = Math.min(260, cw * 0.42), bh = 6, bx = Math.round((cw - bw) / 2), by = Math.round(ch * 0.78);   // the awareness bar
-    ctx.fillStyle = 'rgba(8,10,9,0.55)'; ctx.fillRect(bx, by, bw, bh);
-    ctx.strokeStyle = 'rgba(255,170,60,0.5)'; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
-    ctx.fillStyle = '#ffcf6a'; ctx.fillRect(bx + 1, by + 1, Math.max(0, (bw - 2) * p), bh - 2);
-    ctx.textAlign = 'left';
-    ctx.setTransform(scale, 0, 0, scale, panX, panY);
-  }
-
-  // the soul kindling: an ignition spark at the head, a halo that grows with consciousness, drifting motes.
-  function drawAwakenLight(now) {
-    if (!agent || agent.unplaced) return;
-    if(arrivalScene)return;
-    const live = awakeFrozen || (dawnAt && now - dawnAt < 1200);
-    if (!live && !(sparkAt && now - sparkAt < 1200)) return;
-    const prog = Math.max(0, Math.min(1, 1 - wakeDark / 0.92));
-    const pulse = (truthPulseAt && now - truthPulseAt < 360) ? (1 - (now - truthPulseAt) / 360) : 0;   // a flare as each truth is written in
-    const hx = agent.px, hy = agent.py - 12;
-    ctx.globalCompositeOperation = 'lighter';
-    // halo
-    const hr = 14 + prog * 30 + pulse * 10;
-    let g = ctx.createRadialGradient(hx, hy, 1, hx, hy, hr);
-    g.addColorStop(0, 'rgba(255,236,200,' + (0.05 + 0.13 * prog + pulse * 0.12).toFixed(3) + ')');
-    g.addColorStop(1, 'rgba(255,236,200,0)');
-    ctx.fillStyle = g; ctx.fillRect(hx - hr, hy - hr, hr * 2, hr * 2);
-    // ignition spark — the discrete instant the mind catches fire (the ONLY light in the dark)
-    if (sparkAt && now - sparkAt < 1100) {
-      const t = (now - sparkAt) / 1100;
-      const flick = t < 0.4 ? (Math.sin(now / 26) > 0 ? 1 : 0.35) : 1;
-      const sr = 2 + t * 9, a = flick * (t < 0.5 ? 0.95 : Math.max(0, 0.95 * (1 - (t - 0.5) / 0.5)));
-      const gs = ctx.createRadialGradient(hx, hy, 0.5, hx, hy, sr);
-      gs.addColorStop(0, 'rgba(255,252,240,' + a.toFixed(3) + ')'); gs.addColorStop(1, 'rgba(255,252,240,0)');
-      ctx.fillStyle = gs; ctx.fillRect(hx - sr, hy - sr, sr * 2, sr * 2);
-    }
-    // motes of consciousness — slow orbital, thicken as it wakes (computed from time, no state to leak)
-    if (live) {
-      const n = Math.floor(5 + 9 * prog);
-      for (let i = 0; i < n; i++) {
-        const seed = i * 1.7, ang = now / 1500 + seed * 2.4, rad = 9 + (i % 5) * 4 + Math.sin(now / 760 + seed) * 2;
-        const mx = hx + Math.cos(ang) * rad, my = hy + Math.sin(ang) * rad * 0.5;
-        const tw = 0.3 + 0.5 * Math.abs(Math.sin(now / 520 + seed));
-        ctx.fillStyle = 'rgba(255,244,214,' + (0.38 * tw * (0.4 + 0.6 * prog)).toFixed(3) + ')';
-        ctx.fillRect(mx - 0.6, my - 0.6, 1.4, 1.4);
-      }
-    }
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  // dawn bloom — a brief warm wash flooding the whole room as the veil reaches light
-  function drawDawnBloom(now) {
-    const t = (now - dawnAt) / 1300, a = Math.sin(Math.min(1, t) * Math.PI) * 0.2;
-    if (a <= 0.003) return;
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter';
-    const cx = cv.width / 2, cy = cv.height * 0.46, r = Math.max(cv.width, cv.height) * 0.75;
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-    g.addColorStop(0, 'rgba(255,214,150,' + a.toFixed(3) + ')'); g.addColorStop(1, 'rgba(255,214,150,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, cv.width, cv.height);
-    ctx.globalCompositeOperation = 'source-over'; ctx.setTransform(scale, 0, 0, scale, panX, panY);
-  }
-  // THE FLOOD — screen-space matrix-rain of real prompt/capability fragments + glyph noise; ramps to
-  // overwhelming density, then collapses every glyph inward into the newborn. Amber/gold phosphor to sit
-  // with the CRT + dawn palette; hot-white leading glyph. Self-terminating once the collapse completes.
-  function drawFlood(now) {
-    if (!floodAt || !floodStreams) return;
-    const t = now - floodAt;
-    const rampIn = Math.min(1, t / 1400);
-    let collapse = 0;
-    if (floodEndAt) {
-      collapse = (now - floodEndAt) / 1000;
-      if (collapse >= 1) { floodAt = 0; floodEndAt = 0; floodStreams = null; return; }
-    }
-    const ec = collapse <= 0 ? 0 : (collapse < 0.5 ? 2 * collapse * collapse : 1 - Math.pow(-2 * collapse + 2, 2) / 2);
-    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalCompositeOperation = 'lighter'; ctx.textBaseline = 'top';
-    let ax = cv.width / 2, ay = cv.height * 0.46;
-    if (agent && !agent.unplaced) { ax = agent.px * scale + panX; ay = (agent.py - 8) * scale + panY; }
-    const lineH = 15, H = cv.height, span = (Math.ceil(H / lineH) + 9) * lineH, tail = 8;
-    const base = rampIn * (1 - ec * 0.9);
-    for (const st of floodStreams) {
-      const tt = t - st.delay; if (tt < 0) continue;
-      const x = st.x * cv.width;
-      ctx.font = st.size + 'px VT323, monospace';
-      const headRow = Math.floor((tt / 1000 * st.speed) / lineH);
-      for (let k = 0; k < tail; k++) {
-        const row = headRow - k;
-        let y = (row * lineH) % span; if (y < 0) y += span; y -= tail * lineH;
-        if (y < -lineH || y > H) continue;
-        let a = base * (k === 0 ? 1 : Math.max(0, (1 - k / tail)) * 0.62);
-        let dx = x, dy = y;
-        if (ec > 0) { dx = x + (ax - x) * ec; dy = y + (ay - y) * ec; a *= (1 - ec); }
-        if (a <= 0.02) continue;
-        const tok = st.toks[((row % st.len) + st.len) % st.len];
-        ctx.fillStyle = k === 0 ? 'rgba(255,250,235,' + Math.min(1, a * 1.25).toFixed(3) + ')' : 'rgba(255,200,120,' + a.toFixed(3) + ')';
-        ctx.fillText(tok, dx, dy);
-      }
-    }
-    ctx.globalCompositeOperation = 'source-over'; ctx.textBaseline = 'alphabetic'; ctx.setTransform(scale, 0, 0, scale, panX, panY);   // restore the baseline we changed, so later text drawers don't inherit 'top'
-  }
-
   /* A BODY ASLEEP IN A BED. Two things make the pose read, and both live here rather than in drawAgent
      (which must stay the one path every normal body draws through):
        1. the render anchor is refreshed from the LAST drawn frame (bedAnchor) so the head lands on the
@@ -8547,13 +8516,11 @@ const World = (() => {
     if (who === agent) who.speaking = (typeof Voice !== 'undefined' && Voice.isSpeaking && Voice.isSpeaking()) || !!who.talking;
     // while seated on a couch the agent draws on the cushion, not its (adjacent) logical tile — swap
     // px/py for the draw and restore after, so movement/pathing keep using the real logical position.
-    const ox = who.px, oy = who.py;
+    const ox = who.px, oy = who.py, lift = who.seatLift, pod = workPod(who);
     if (who.seated) { who.px = who.seatPx; who.py = who.seatPy; }
+    else if (pod) { who.px = pod.px; who.py = pod.py; who.seatLift = pod.lift; }
     try {
-      // color-into-being: the body fades up from a faint silhouette to full as the spark blooms (HERO only)
-      let bornA = 1;
-      if (who === agent && bornAt && now - bornAt < 1000) bornA = 0.16 + 0.84 * ((now - bornAt) / 1000);
-      if(who===agent&&arrivalScene&&typeof Arrival!=='undefined')bornA=Arrival.frame(now-arrivalScene.at,arrivalScene.reduced).body;
+      const bornA = who===agent && arrivalScene ? arrivalScene.frame.body : 1;
       const prevA = ctx.globalAlpha;
       if (bornA < 1) ctx.globalAlpha = prevA * bornA;
       let geom = null;
@@ -8572,7 +8539,7 @@ const World = (() => {
       ctx.globalAlpha = prevA;
       // the wake ripple — a triple-ringed sonar pulse of first breath, in the suit color (hero's awakening
       // uses the module wakeAt; a crew body uses its own per-body wakeAt set when it receives work)
-      const wa = (who === agent) ? wakeAt : (who.wakeAt || 0);
+      const wa = (who === agent) ? (awakeFrozen ? 0 : wakeAt) : (who.wakeAt || 0);
       if (wa && now - wa < 1500) {
         ctx.save(); ctx.strokeStyle = who.color;
         for (let k = 0; k < 3; k++) {
@@ -8625,7 +8592,7 @@ const World = (() => {
         ctx.save(); ctx.globalAlpha = lp * 0.7; ctx.strokeStyle = who.color; ctx.lineWidth = 1;
         ctx.beginPath(); ctx.ellipse(who.px, who.py, 8 + 2 * Math.sin(now / 320), 3.5, 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
       }
-    } finally { who.px = ox; who.py = oy; }
+    } finally { who.px = ox; who.py = oy; if (pod) who.seatLift = lift; }
   }
 
   function drawFallback(now, who) {
@@ -8659,7 +8626,7 @@ const World = (() => {
     const duplicate = key && bodies.filter(b => String(b.name || '').trim().toUpperCase() === key).length > 1;
     return duplicate ? raw + ' [' + String(who.id || who.agentId || '') + ']' : raw;
   }
-  function drawNameplate(now, who) {
+  function drawNameplate(now, who, wait) {
     who = who || agent;
     if (!cache || !who) return;
     const dpr = window.devicePixelRatio || 1;
@@ -8682,8 +8649,8 @@ const World = (() => {
     const ax = (bodyPosX(who) * scale + panX) / dpr, ay = (bodyPosY(who) * scale + panY) / dpr;
     // same head-top anchor as drawBubble: real drawn geometry when known, legacy 15px estimate otherwise
     const topY = (who.visTopPy != null) ? (who.visTopPy * scale + panY) / dpr : ay - 15 * scale / dpr;
-    const x = Math.round(Math.max(4, Math.min(Wc - w - 4, ax - w / 2)));
-    const y = Math.round(Math.max(4, Math.min(Hc - h - 4, topY - 9 - h)));
+    const at = (wait && typeof RoomScope !== 'undefined' && RoomScope.hoverSpot?.(wait, w, h, { k: scale / dpr, x: panX / dpr, y: panY / dpr, right: Wc })) || [ax - w / 2, topY - 9 - h];   // beside its own waiting sign, never on it
+    const x = Math.round(Math.max(4, Math.min(Wc - w - 4, at[0]))), y = Math.round(Math.max(4, Math.min(Hc - h - 4, at[1])));
 
     // plate: dark CRT glass + scanlines + an amber structural frame with a suit accent along the top
     ctx.fillStyle = 'rgba(6,5,4,0.92)'; ctx.fillRect(x, y, w, h);
@@ -8850,12 +8817,12 @@ const World = (() => {
     for (let i = 0; i < 3; i++) { ctx.globalAlpha = a0 * (0.62 - i * 0.22); ctx.fillText(t.charAt(keep.length + i), x + (keep.length + i) * cw, y); }
     ctx.globalAlpha = a0;
   }
+  const labelledBodies=new Set(), onSign=(x,y,w,h)=>{const n=Math.ceil(w/12),m=Math.ceil(h/12)||1;for(let i=0;i<=n;i++)for(let j=0;j<=m;j++)if(typeof RoomScope!=='undefined'&&RoomScope.signAt?.({x:x+w*i/n,y:y+h*j/m}))return true;return false;};   // does this box lie on a room's name sign? A tag never does (12-24): both texts ran through each other. (Probed closer than any sign is wide or high.)
   function drawActivityPlates(now) {
+    labelledBodies.clear();
     if (!plateByAgent.size) return;
-    // TWO SIZES (Andrew 10-26, "it all clusters together"): every working agent wears a ONE-LINE tag — its name and, in
-    // words, what it was asked to do — and ONE agent at a time gets the full card (task on two lines, the live tool, the
-    // clock and the reported cost): the agent you are talking to in COMMS, or the one under your pointer. The full card
-    // is placed first so it gets the best spot, and drawn last so it sits on top.
+    // The hovered agent and the one in COMMS keep their full cards.
+    // A desk light can stand in for a background workflow's short tag.
     const live = [];
     for (const [aid, k] of plateByAgent) {
       const t0 = runStartByAgent.get(aid);
@@ -8863,14 +8830,17 @@ const World = (() => {
       if (t0 == null || !b || b.unplaced || crewIsAwaiting(b)) continue;
       const working = (b === agent) ? !!agent.working : !!(b.working || (b.workUntil && now < b.workUntil));
       if (!working) continue;
+      labelledBodies.add(b);
+      const full = b === hoverAgent || (chatFocusId != null && aid === chatFocusId);
+      if (!full && typeof FloorRoutes !== 'undefined' && FloorRoutes.quietRun?.(k.runId)) continue;
       // only a DELEGATED worker's run reads its dispatch thread's title — any other run of a crew agent (its own chat, a
       // routine) has no such thread, and a recent worker thread of that agent must never be passed off as this run's task
       if (!k.task && aid !== 'agent' && k.runId && typeof Harness !== 'undefined' && Harness.isDelegatedRun && Harness.isDelegatedRun(k.runId) && now - (k.taskTry || 0) > 1000) { k.taskTry = now; k.task = workerTaskFor(aid, k.wallStart || 0); }
-      live.push({ aid, k, b, t0, full: b === hoverAgent || (chatFocusId != null && aid === chatFocusId) });
+      live.push({ aid, k, b, t0, full });
     }
     if (!live.length) return;
     live.sort((p, q) => Number(q.full) - Number(p.full));
-    const placed = [], drawn = [];
+    const placed = lwPlateBoxes().map(p => p.box).filter(Boolean), drawn = [];
     ctx.save();
     ctx.font = ACT_PLATE_FONT; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     const cw = ctx.measureText('M').width, PAD = 1.5, LH = 5, ink = plateTheme(now);
@@ -8878,7 +8848,7 @@ const World = (() => {
       const { aid, k, b, t0, full } = p;
       const nm = String(b.name || aid).toUpperCase();
       const task = String(k.task || '').replace(/\s+/g, ' ').trim().replace(/\s*(…|\.\.\.)$/, '');
-      const what = k.name ? tickerTool(k.name).toLowerCase() + (k.target ? ' ' + k.target : '') : 'thinking';
+      const what = k.name ? tickerTool(k.name, k.live).toLowerCase() + (k.target ? ' ' + k.target : '') : 'thinking';
       // the full card: NAME · clock · cost / the task (two lines) / the live tool. The tag: NAME + the task (or, before
       // a task is known, what it is doing), one line, sized to its words.
       const taskLines = full ? (task ? wrapChars(task, ACT_PLATE_W, 2) : []) : [];
@@ -8886,15 +8856,30 @@ const World = (() => {
       const tagText = task || what;
       const chars = full ? ACT_PLATE_W : Math.min(ACT_TAG_W, nm.length + 2 + tagText.length + 1);
       const w = cw * chars + PAD * 2 + (full ? 0 : 4), H = LH * rows + 2, hx = bodyPosX(b);
-      const top = (b.visTopPy != null ? b.visTopPy : bodyPosY(b) - 18) - 3;
+      let top = (b.visTopPy != null ? b.visTopPy : bodyPosY(b) - 18) - 3;
+      const deck=b.operatorPost?.seat ? {props:geo.props.concat(visibleOperators())} : geo;
+      if (typeof WorkstationArt !== 'undefined') top = WorkstationArt.above(deck, aid, T, hx, top);
+      const desk=b.sitting&&deskPropFor(aid);
+      if(desk&&workstationOccupied(desk))top=Math.min(top,desk.y*T-16);
       const sw = cache ? cache.W : Infinity, vx0 = Math.max(-panX / scale + 2, T * 2), vx1 = Math.min((cv.width - panX) / scale - w - 2, sw - T * 2 - w), vy0 = -panY / scale + 2, vy1 = (cv.height - panY) / scale - H - 2;   // inside the view AND the station hull
-      const clampX = v => Math.round(Math.max(vx0, Math.min(vx1, v)));
-      const hits = (x, y) => placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
+      if (hx < -panX / scale - 6 || hx > (cv.width - panX) / scale + 6 || top > (cv.height - panY) / scale || bodyPosY(b) < -panY / scale) continue;  /* its agent is out of view: no tag stuck to the edge */  const clampX = v => Math.round(Math.max(vx0, Math.min(vx1, v)));
+      const hits = (x, y) => (b.operatorPost?.seat && typeof FloorRoutes!=='undefined' && FloorRoutes.coversRoute?.(x,y,w,H)) || onSign(x,y,w,H) || placed.some(q => x < q.x + q.w + 2 && q.x < x + w + 2 && y < q.y + q.h + 1 && q.y < y + H + 1);
       // RIGHT ABOVE THE HEAD (Andrew 10-26): centred over the agent; when a neighbour's tag is already there it steps up
       // one row (twice at most), never sideways — so every tag stays over its own agent.
       let x = clampX(hx - w / 2), y = Math.max(vy0, top - H);
-      for (let step = 0; step < 3 && hits(x, y); step++) y -= H + 1;
+      for (let step = 0; step < 9 && (step < 3 ? hits(x, y) : onSign(x, y, w, H)); step++) y -= H + 1;   // a sign is higher than two tags: on until it is clear
       y = Math.round(Math.max(vy0, Math.min(vy1, y)));   // never off the top or bottom of the view
+      // A second row can be immediately above this one. Keep its screen readable by tucking the readout
+      // beside the standing operator. So too when the view ends before a room's sign does.
+      if (onSign(x, y, w, H) || b.operatorPost?.seat && !b.target && deck.props.some(q => q.t === 'bay' &&
+          x < (q.x+q.w)*T && x+w > q.x*T && y < (q.y+q.h)*T && y+H > q.y*T-10)) {
+        const beside = Math.round(Math.max(vy0, Math.min(vy1, bodyPosY(b)-H)));
+        for (const candidate of [clampX(hx+6),clampX(hx-6-w)]) {
+          if ((candidate >= hx+5 || candidate+w <= hx-5) && !hits(candidate,beside)) {
+            x=candidate; y=beside; break;
+          }
+        }
+      }
       placed.push({ x, y, w, h: H });
       drawn.push({ p, nm, task, taskLines, what, w, H, x, y, hx, top });
     }
@@ -8905,9 +8890,9 @@ const World = (() => {
       const { p, nm, task, taskLines, what, w, H, x, y, hx, top } = d;
       const { aid, k, b, t0, full } = p;
       const suit = b.color || ink.ph;
-      ctx.globalAlpha = a0 * 0.55; ctx.fillStyle = ink.ph;
+      ctx.shadowBlur = 0; ctx.globalAlpha = a0 * 0.55; ctx.fillStyle = ink.ph;   // (the last tag's glow bled into this plate)
       const sx = Math.round(Math.max(x + 2, Math.min(x + w - 2, hx)));
-      ctx.fillRect(sx, y + H - 1, 0.6, Math.max(0, top + 2 - (y + H - 1)));   // a stem down to its own head
+      const stem = Math.max(0, top + 2 - (y + H - 1)); if (!stem || !onSign(sx, y + H - 1, 0.6, stem)) ctx.fillRect(sx, y + H - 1, 0.6, stem);   // a stem down to its own head, never through a sign's name
       // IDENTITY: a dark, slightly see-through plate (the deck shows through), the suit colour as its edge and its name
       ctx.globalAlpha = a0 * (full ? 0.78 : 0.66); ctx.fillStyle = '#04070b'; ctx.fillRect(x - 1, y - 1, w + 2, H);
       ctx.globalAlpha = a0 * 0.9; ctx.fillStyle = suit; ctx.fillRect(x - 1, y - 1, 0.75, H);
@@ -8918,7 +8903,7 @@ const World = (() => {
       if (!full) {
         ctx.shadowColor = suit; ctx.fillStyle = suit; ctx.fillText(nm, tx, base);
         const nx = tx + ctx.measureText(nm).width + cw;
-        ctx.shadowColor = ink.glow; ctx.fillStyle = task ? ink.bright : (k.live ? ink.ph : ink.faint);
+        ctx.shadowColor = ink.glow; ctx.fillStyle = task ? ink.bright : (k.live ? ink.ph : ink.dim);
         fadeText(task || what, nx, base, x + w - PAD - nx, cw);
         continue;
       }
@@ -8983,7 +8968,7 @@ const World = (() => {
     const label = question ? 'AWAITING YOUR ANSWER' : 'AWAITING APPROVAL';
     ctx.save();
     ctx.font = AWAIT_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const tw = ctx.measureText(label).width, ty = y - 22, pad = 3;
+    const tw = ctx.measureText(label).width, pad = 3; let ty = y - 22; for (let i = 0; i < 5 && onSign(x - tw / 2 - pad, ty - 9, tw + pad * 2 + 2, 12); i++) ty -= 8; if (ty < y - 22 && ty - 9 < -panY / scale && !onSign(x - tw / 2 - pad, y + 3, tw + pad * 2 + 2, 12)) ty = y + 12;   // clear of the room's name sign: above it, or under the feet when the view ends there
     // a small dark plate behind the text so it stays legible over any floor
     ctx.globalAlpha = 0.72; ctx.fillStyle = '#160d02';
     ctx.fillRect(x - tw / 2 - pad, ty - 9, tw + pad * 2, 12);
@@ -8993,7 +8978,7 @@ const World = (() => {
     ctx.fillText(label, x, ty);
     // a tiny blinking caret so the "still waiting" read is unmistakable
     if (Math.sin(now / 300) > 0) { ctx.fillStyle = '#ffd9a3'; ctx.fillRect(x + tw / 2 + pad + 1, ty - 7, 1, 8); }
-    ctx.restore();
+    ctx.restore(); return { who: body || agent, x: x - tw / 2 - pad, y: ty - 9, w: tw + pad * 2 + 2, h: 12 };   // the plate with its caret
   }
 
   /* ---------- the PIN FLOURISH (G4 feature 2): a brief amber pin-burst at the MISSION BOARD the instant the
@@ -9038,11 +9023,12 @@ const World = (() => {
     // keep the HERO's caption up while it's still SPEAKING (a streamed neural reply can outlast the bubble's
     // fixed timer) — so the on-screen line and the voice stay in phase. Crew bodies just follow the timer.
     const speakingNow = (who === agent) && typeof Voice !== 'undefined' && Voice.isSpeaking && Voice.isSpeaking();
-    // W6: nothing REAL to say ⇒ fall through to the peer-chatter bubble (which draws only during an
-    // actual conversation, and nothing otherwise). One function, one bubble: a real line always wins
-    // the anchor, and the two can never stack over one head.
+    // One anchor per agent. Real speech takes precedence over peer chatter.
     if (!s.text || (s.until < now && !speakingNow)) { drawChatterBubble(now, who); return; }
+    if (s.text === 'working…' && PLATES_ON && labelledBodies.has(who)) return;
 
+    const operator = who === agent ? who.id : who.agentId;
+    if (s.text === 'working…' && PLATES_ON && plateByAgent.has(operator) && runStartByAgent.has(operator) && geo?.props?.some(p => p.t === 'bay' && p.agentId === operator)) return;
     // draw in SCREEN space (mirrors drawNameplate): pixel-snapped, unsmoothed VT323 that reads cleanly at any
     // zoom, then it rides the same barrel-curve/scanline pass the rest of the feed does. All geometry is CSS px.
     ctx.save();
@@ -9083,10 +9069,9 @@ const World = (() => {
     const bh = lines.length * lh + padY * 2 + labelH;
 
     // anchor centered above the head, crisp + clamped to the canvas (same body->screen math as the nameplate)
-    const ax = (bodyPosX(who) * scale + panX) / dpr, ay = (bodyPosY(who) * scale + panY) / dpr;
-    // anchor off the sprite's ACTUAL drawn head-top when known (set each frame in drawAgent);
-    // the old fixed 15-world-px estimate undershot real skins and parked the bubble on the face
-    const topY = (who.visTopPy != null) ? (who.visTopPy * scale + panY) / dpr : ay - 15 * scale / dpr;
+    const ax = (bodyPosX(who) * scale + panX) / dpr;
+    const head = who.visTopPy ?? bodyPosY(who) - 15;
+    const topY = ((typeof WorkstationArt !== 'undefined' ? WorkstationArt.above(geo, operator, T, bodyPosX(who), head) : head) * scale + panY) / dpr;
     const cx = Math.round(Math.max(bw / 2 + 4, Math.min(Wc - bw / 2 - 4, ax)));
     const bx = Math.round(cx - bw / 2);
     const by = Math.round(Math.max(4, Math.min(Hc - bh - tailH - 4, topY - 6 - tailH - bh)));
@@ -9238,7 +9223,7 @@ const World = (() => {
      test/routing-nag-parity.test.js, which reads both tables out of the two source files. */
   const NAG_LABEL = {
     UNBOUND_BAY: 'NO AGENT — CLICK', ORPHAN_BAY: 'NOT ON A LINE — BELT INTO IT', ORPHAN_SOURCE: 'NO BELT OUT',
-    BAY_NOT_FED: 'NOT FED — BELT THROUGH THE JUNCTION', BAY_TOO_CLOSE: 'TOO CLOSE — MOVE 1 TILE', CYCLE: 'LOOP!', FILTER_NO_DEFAULT: 'NO DEFAULT LANE', SPLIT_CREW: 'PLACE A DESK — TOOLS FOLLOW THE DOCK',
+    BAY_NOT_FED: 'NOT FED — BELT INTO IT', BAY_TOO_CLOSE: 'TOO CLOSE — MOVE 1 TILE', CYCLE: 'LOOP!', FILTER_NO_DEFAULT: 'NO DEFAULT LANE', SPLIT_CREW: 'NO DESK — TOOLS CHANGE WITH THE ROOM',
     SPLIT_ONE_LANE: 'SPLITTER — BELT THROUGH IT, 2 OUT', CHAIN_CYCLE: 'WORK LINE LOOPS',
     JOIN_ONE_LANE: 'JOINER — NEEDS 2 BELTS IN', LOOP_NO_DONE: 'LOOP — NO DONE LANE OUT', LOOP_NO_BACK: 'LOOP — NO BACK LANE',
     BELT_BURIED: 'PROP ON THE LINE — MOVE IT',
@@ -9270,7 +9255,7 @@ const World = (() => {
         if (ri) label = rp.role + ' — ' + ri.desc.toUpperCase() + ' — CLICK';
       }
       if (e.tile) out.push({ x: e.tile.x, y: e.tile.y, w: 1, h: 1, label, warn: !!e.warn });
-      else { const p = e.propId != null && byId[e.propId]; if (p) out.push({ x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, label, warn: !!e.warn }); }
+      else { const p = e.propId != null && byId[e.propId]; if (p) out.push({ x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, label, warn: !!e.warn, open: e.code === 'UNBOUND_BAY' }); }
     }
     // beyond the compiler — two silent failure modes the floor must also confess:
     // (a) a BOUND bay whose room grants no computer: routed work arrives and the run can't act (the compute
@@ -9284,12 +9269,11 @@ const World = (() => {
         out.push({ x: b.x, y: b.y, w: b.w || 1, h: b.h || 1, label: 'NO COMPUTE — ADD A PC', warn: true });
       }
     }
-    // (b) a COMPLETE line with nothing wired to feed it: no channel configured and no armed routine means no
-    //     crate will EVER enter the intake. Claimed only once the server actually answered (feedState.known) —
-    //     never a nag on ignorance. The click-through opens the CHANNELS panel (onIntakeFeed).
+    // Keep missing-feed advice on ordinary lines. An attached workstation accepts jobs directly.
     if (feedState.known && !feedState.fed && beltLiveSet && Object.keys(beltLiveSet).length) {
       for (const p of geo.props) {
         if (p.t !== 'intake' || knownFedLines()[routingPlan.lineOfProp[p.id]]) continue;
+        if (!schedOffFor(p.id) && typeof RoomScope !== 'undefined' && RoomScope.directIntake?.(routingPlan, geo, p.id)) continue;
         feedNagIds.add(p.id);
         out.push({ x: p.x, y: p.y, w: p.w || 1, h: p.h || 1, label: schedOffFor(p.id) ? 'SCHEDULE OFF — CLICK' : 'NO FEED — CLICK', warn: true });
         feedNagOn = true;
@@ -9348,6 +9332,8 @@ const World = (() => {
      so the NO-FEED nag's promised click-through stays one tap away. */
   function intakeSampleAt(wp) {
     if (!onIntakeSample || !geo || !geo.props || !beltLiveSet || !Object.keys(beltLiveSet).length) return null;
+    const signed = overlaysOn && !lwDrawOff && typeof RoomScope !== 'undefined' && RoomScope.inboxSignAt?.(lwPlateBoxes(), wp);
+    if (signed) return signed;
     for (const p of geo.props) {
       if (p.t !== 'intake') continue;
       const x0 = p.x * T, y0 = p.y * T - 10, x1 = (p.x + (p.w || 1)) * T, y1 = (p.y + (p.h || 1)) * T + 2;
@@ -9388,7 +9374,7 @@ const World = (() => {
       tag = { text: '▸ ' + names.join(' · ') + (r.deadEnd ? ' +DEAD END' : ''), ok: !r.deadEnd };
     }
     else if (r.outbox) tag = { text: '▸ OUTBOX — SHIPS OUT', ok: !r.deadEnd };   // a pure outbound lane is a WORKING lane
-    else if (r.unbound) tag = { text: '▸ BAY — NO AGENT', ok: false };
+    else if (r.unbound) tag = { text: '▸ STEP — PICK AGENT', ok: false };
     else tag = { text: '▸ DEAD END', ok: false };
     (routeTagCache = routeTagCache || {})[k] = tag;
     return tag;
@@ -9446,7 +9432,7 @@ const World = (() => {
           if (row) lines.push(row);
         }
       } else {
-        const text = zoom < 1.5 ? g.nags.length + (g.nags.length === 1 ? ' ISSUE' : ' ISSUES')
+        const text = zoom < 1.5 ? g.nags.length + (g.nags.every(n => n.open) /* only steps nobody works at yet: a fresh station has two, and nothing is wrong */ ? (g.nags.length === 1 ? ' STEP NEEDS AN AGENT' : ' STEPS NEED AN AGENT') : g.nags.length === 1 ? ' ISSUE' : ' ISSUES')
           : g.nags[0].label.split(' — ')[0] + (g.nags.length > 1 ? ' +' + (g.nags.length - 1) : '');
         lines = [fitText(text, maxWidth)];
       }
@@ -9553,7 +9539,7 @@ const World = (() => {
     const p = hoverCap.p;
     ctx.save();
     ctx.font = NAG_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
-    const cx = (p.x + (p.w || 1) / 2) * T, ty = p.y * T - 8, tw = ctx.measureText(hoverCap.text).width, pad = 3;
+    const cx = (p.x + (p.w || 1) / 2) * T, ty = roomOfLocalTile(p.x, p.y - 1) ? p.y * T - 8 : (p.y + (p.h || 1)) * T + 9 /* under a piece on the back wall: the room's sign hangs there */, tw = ctx.measureText(hoverCap.text).width, pad = 3;
     // a small dark plate behind the letters (the AWAITING tag's idiom) so the name never crosses busy sprite pixels
     ctx.globalAlpha = 0.78; ctx.fillStyle = '#04100a';
     ctx.fillRect(Math.round(cx - tw / 2 - pad), Math.round(ty - 7), Math.round(tw + pad * 2), 9);
@@ -9579,6 +9565,8 @@ const World = (() => {
   function setOnTrophyCase(fn) { onTrophyCase = fn; }   // G3b: click a placed TROPHY CASE → open the trophy surface
   function setOnPluginTerminal(fn) { onPluginTerminal = fn; }   // click a placed PLUGIN TERMINAL → that plugin's window (or why not)
   function setOnGear(fn) { onGear = fn; }   // STATION GEAR: click an empty desk or a capability prop → the window about it (floorgear.js)
+  let focusRoomId = null, onRoomClick = null; function setOnRoomClick(fn) { onRoomClick = fn; }
+  function setFocusRoom(rid, opts) { focusRoomId = rid || null; if (!opts || opts.pan === false) return; if (!focusRoomId) { camLerp = null; camLock = null; camUserAt = performance.now(); refit(); return; } const tgt = (typeof RoomScope !== 'undefined' && RoomScope.roomCamTarget) ? RoomScope.roomCamTarget(geo, cv, T, clampz, MINZ, MAXZ, focusRoomId) : null; if (tgt) { camLock = null; camLerp = tgt; } }
   function setOnDesk(fn) { onDesk = fn; }   // DESK SCREEN: click an agent's workstation → that agent's live work (deskscreen.js)
   // G2.3 — the live uncollected-crate count (ReturnStore's pending ledger); 0 when the store isn't loaded (headless tests).
   function returnCrates() {
@@ -9697,9 +9685,7 @@ const World = (() => {
     }
     return tcWon;
   }
-  // hit-test: a placed TROPHY CASE under a world-space point. Always clickable while placed — the click opens
-  // the TROPHY CASE surface (honest even when empty: it shows dust, never a dead affordance). The glass casing
-  // sits within its 2×2 footprint; a small down-spill for the base shadow keeps the bottom row clickable.
+  // Screen and terminal hit tests include raised artwork.
   function pluginTerminalAt(wp) {
     if (!geo || !geo.props) return null;
     for (const p of geo.props) {
@@ -9720,24 +9706,19 @@ const World = (() => {
     }
     return null;
   }
-  // hit-test: an agent's WORKSTATION under a world-space point → { agentId } (null if none). A placed computer prop
-  // counts only while it is assigned to an agent that has a body on this floor (an unassigned desk has no one's work
-  // to show); the hero's synthetic fallback desk counts for the hero. The screen art sits inside the footprint; a
-  // small spill up/down keeps the monitor top and the desk front clickable.
+  // Resolve the visible desk sign, then a staffed computer or the hero's fallback monitor.
   function deskAt(wp) {
     if (!geo || !geo.props) return null;
+    const sign = overlaysOn && typeof RoomScope !== 'undefined' && RoomScope.deskSignAt?.(wp, geo, focusRoomId);
+    if (sign && bodyForAgent(sign.agentId)) return { agentId: sign.agentId, propId: sign.id };
+    const inside = (x, y, w, h, above) => wp.x >= x * T && wp.x < (x + w) * T && wp.y >= y * T - above && wp.y < (y + h) * T + 2;
     for (const p of geo.props) {
-      if (!p.agentId || !isWorkstationProp(p.t) || !bodyForAgent(p.agentId)) continue;
+      if (!p.agentId || (!p.deskId && !isWorkstationProp(p.t)) || !bodyForAgent(p.agentId)) continue;
       const s = specOf(p.t) || {};
-      const x0 = p.x * T, y0 = p.y * T - 6;
-      const x1 = (p.x + (p.w || s.w || 1)) * T, y1 = (p.y + (p.h || s.h || 1)) * T + 2;
-      if (wp.x >= x0 && wp.x < x1 && wp.y >= y0 && wp.y < y1) return { agentId: p.agentId, propId: p.id };
+      const above = p.deskId && typeof WorkstationArt !== 'undefined' ? p.y * T - WorkstationArt.nameBox(p, T).top + 3.5 : 8;
+      if (inside(p.x, p.y, p.w || s.w || 1, p.h || s.h || 1, above)) return { agentId: p.agentId, propId: p.deskId || p.id };
     }
-    if (agent && desk && !deskPropId) {
-      const x0 = desk.tx * T, y0 = desk.ty * T - 6, x1 = (desk.tx + desk.w) * T, y1 = (desk.ty + desk.h) * T + 2;
-      if (wp.x >= x0 && wp.x < x1 && wp.y >= y0 && wp.y < y1) return { agentId: agent.id, propId: null };
-    }
-    return null;
+    return agent && desk && !deskPropId && inside(desk.tx, desk.ty, desk.w, desk.h, 6) ? { agentId: agent.id, propId: null } : null;
   }
   // hit-test: the arcade cabinet prop under a world-space point (null if none). The cabinet
   // art spills a few px below its tile footprint, so extend the box down to keep it clickable.
@@ -9830,6 +9811,7 @@ const World = (() => {
   const RECENT_END_TTL_MS = 35000;
   function noteRunStart(aid, rid) { if (!aid || !rid) return; recentRunEnds.delete(rid); let s = liveRunsByAgent.get(aid); if (!s) { s = new Map(); liveRunsByAgent.set(aid, s); } s.set(rid, (typeof performance !== 'undefined') ? performance.now() : fnow); }
   function noteRunEnd(aid, rid) {
+    if (typeof operators !== 'undefined' && operators) operators.end(aid, rid);
     if (rid) {
       const now = (typeof performance !== 'undefined') ? performance.now() : fnow;
       recentRunEnds.set(rid, now);
@@ -9878,7 +9860,7 @@ const World = (() => {
           liveRunsByAgent.delete(aid);                    // a leaked refcount (lost run.end) degrades with the clock
           glyphByAgent.delete(aid);                       // the in-flight tool glyph is just as stale
           if (serverLit.has(aid)) { serverLit.delete(aid); setActivityFor(aid, 'idle'); }   // drop an autonomous body out of the working pose
-          const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) b.workUntil = 0;  // clear a stuck crew work pose
+          const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) { b.workUntil = 0; b.working = false; }  // clear a stuck crew work pose
         }
       }
     }
@@ -9892,9 +9874,10 @@ const World = (() => {
         liveRunsByAgent.delete(aid);
         runStartByAgent.delete(aid); runLastSeenByAgent.delete(aid); glyphByAgent.delete(aid); releaseActivity(aid);
         if (serverLit.has(aid)) { serverLit.delete(aid); setActivityFor(aid, 'idle'); }
-        const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) b.workUntil = 0;
+        const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) { b.workUntil = 0; b.working = false; }
       }
     }
+    if (typeof operators !== 'undefined' && operators) operators.prune((aid,id) => liveRunsByAgent.get(aid)?.has(id));
     // a serverLit entry whose agent has NO live run and NO run clock is a leftover from an overlap window
     // (the scheduled run ended while a chat run kept the pose; the chat teardown owned the extinguish) — drop it.
     for (const aid of Array.from(serverLit)) if (!agentRunsLive(aid) && !runStartByAgent.has(aid)) serverLit.delete(aid);
@@ -9925,18 +9908,19 @@ const World = (() => {
     if (Array.isArray(snap.runs)) out.activeRuns = snap.runs.map(r => r && r.agentId && !r.internal ? {
       agentId: r.agentId,
       runId: r.runId || null,
+      ...(r.dockId ? {dockId:r.dockId} : {}),
       startedMsAgo: (ts && +r.startedAt) ? Math.max(0, ts - (+r.startedAt)) : 0
     } : null).filter(Boolean);
     if (Array.isArray(snap.prompts)) out.pendingPrompts = snap.prompts;
     return out;
   }
-  function reconcileFromSnapshot(snap) {
+  function reconcileFromSnapshot(snap, atRequest) {
     snap = normalizeSnapshot(snap);
     if (!snap || typeof snap !== 'object') return;
     const now = (typeof performance !== 'undefined') ? performance.now() : fnow;
     // ---- active runs: keep/refresh reported ones, DROP any run clock the server no longer knows about ----
     if (Array.isArray(snap.activeRuns)) {
-      const live = new Set();
+      const live = new Set(), liveIds = new Set();
       for (const r of snap.activeRuns) {
         if (!r || !r.agentId) continue;
         // A snapshot captured before this run ended still lists it; the locally-observed run.end is the
@@ -9947,6 +9931,8 @@ const World = (() => {
         const endedAt = r.runId ? recentRunEnds.get(r.runId) : undefined;
         if (endedAt !== undefined && now - endedAt < RECENT_END_TTL_MS) continue;
         live.add(r.agentId);
+        liveIds.add(r.runId);
+        if (typeof operators !== 'undefined' && operators) operators.begin(r);
         const startedAgo = Math.max(0, +r.startedMsAgo || 0);
         if (!runStartByAgent.has(r.agentId)) runStartByAgent.set(r.agentId, now - startedAgo);
         // ORPHAN RUN → WORK POSE: the server proves this run live but no local stream ever saw it start
@@ -9961,14 +9947,23 @@ const World = (() => {
         stampRun(r.agentId, r.runId);
         if (orphan && !serverLit.has(r.agentId)) { serverLit.add(r.agentId); setActivityFor(r.agentId, 'task'); }
       }
+      // A poll already in flight when a job started cannot disprove it. The next poll can.
+      if (atRequest) for (const [aid, ids] of liveRunsByAgent) for (const id of ids.keys()) {
+        if (!atRequest.has(id)) { live.add(aid); liveIds.add(id); }
+      }
+      if (typeof operators !== 'undefined' && operators) operators.prune((aid,id) => liveIds.has(id));
+      // Retire a missed end even if a sibling is still running on another workstation.
+      for (const [aid,ids] of liveRunsByAgent) if (live.has(aid)) {
+        for (const id of ids.keys()) if (!liveIds.has(id)) ids.delete(id);
+      }
       for (const aid of Array.from(runStartByAgent.keys())) if (!live.has(aid)) {   // ended during the outage
         runStartByAgent.delete(aid); runLastSeenByAgent.delete(aid); glyphByAgent.delete(aid); liveRunsByAgent.delete(aid); releaseActivity(aid);
         if (serverLit.has(aid)) { serverLit.delete(aid); setActivityFor(aid, 'idle'); }
-        const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) b.workUntil = 0;
+        const b = bodyForAgent(aid); if (b && b !== agent && b.workUntil) { b.workUntil = 0; b.working = false; }
       }
-    }
-    if (Array.isArray(snap.activeRuns) && !snap.activeRuns.some(r => r && r.agentId && !r.runId)) {
-      const w = lineWatch(); if (w) w.reconcileLive(snap.activeRuns.map(r => r && r.runId).filter(Boolean), now, 15000);   // LINE WATCH
+      if (!snap.activeRuns.some(r => r && r.agentId && !r.runId)) {
+        const w = lineWatch(); if (w) w.reconcileLive([...liveIds], now, 15000);   // LINE WATCH
+      }
     }
     // ---- inflight tool glyphs: authoritative rebuild ----
     if (Array.isArray(snap.inflightTools)) {
@@ -10043,19 +10038,10 @@ const World = (() => {
   let chanES = null, connPollTimer = null, connPollFn = null, connOpenFn = null, bridgePaused = false;
   let bridgeCursor = '', bridgeRecovering = false;
   let spotifyPollTimer = null, spotifyPollFn = null;   // JUKEBOX dead-vs-live poll (shares the bridge pause/resume lifecycle)
-  // LINK-DOWN HONESTY (Lane E1): the live station telemetry (queue gauges, run clocks) is only truthful while
-  // the SSE bridge is actually delivering events. Track the last DATA event's wall-clock and the socket's
-  // readyState so a dead/stalled link renders an honest degraded state instead of freezing the last-known truth.
-  // The server sends a keep-alive COMMENT (`: ka`) every 25s (see index.js handleChannelEvents) — comment lines
-  // do NOT surface to EventSource.onmessage, so a healthy-but-quiet stream can legitimately look silent for up to
-  // 25s. LINK_STALE_MS sits comfortably above that so a quiet stream is never mislabelled down; the readyState
-  // check is the primary, fast signal (a truly dropped socket flips to CONNECTING/CLOSED within the retry window).
-  let lastSseEventAt = 0;              // performance.now() of the last DATA frame actually received over chanES
-  const LINK_STALE_MS = 40000;         // 40s: keep-alive is 25s; only flag stale well beyond one missed keep-alive
-  // link is DOWN when the bridge is meant to be live (not deliberately paused to the title screen) and EITHER the
-  // socket is not OPEN, OR it has gone stale (no data for > LINK_STALE_MS AND not currently OPEN). Never "down"
-  // when bridgePaused (the user disconnected on purpose) or before the bridge was ever opened (no chanES yet AND
-  // never stamped) — an un-opened bridge shows nothing rather than a false alarm.
+  // The server sends a DATA heartbeat every 25s. Even a stalled station can keep this socket open.
+  // Also require successful authenticated snapshots. The title screen has no live bridge to check.
+  let lastSseEventAt = 0;
+  const LINK_STALE_MS = 40000;
   function linkDown(now) {
     if (bridgePaused) return false;                                   // deliberately disconnected — not a fault
     if (!bridged) return false;                                       // bridge never set up yet (pre-entry)
@@ -10122,13 +10108,11 @@ const World = (() => {
     beltTileSet = new Set(((geo && geo.belts) || []).map(b => b.x + ',' + b.y));
     routeTagCache = null; hoverBeltTile = null; selectedRoutingTile = null;   // the floor changed — cached positions and answers are stale
     routingNags = buildRoutingNags();
-    /* GHOST PROJECTION (Phase 3): re-derive its route data from the SAME plan + geometry this
-       recompile produced. The live world runs it too (not just BUILD MODE): between BUILD MODE sessions this
-       is the view the user stares at their half-built line in, and the existing nags say what's
-       broken while the ghost shows what the line WOULD do — same local frame, offset {0,0}. */
+    // Only show practice crates on lines that still need setup.
     if (typeof GhostLine !== 'undefined' && typeof Pipeline !== 'undefined' && Pipeline.lineComponents && geo) {
       ghost = ghost || GhostLine.create();
-      ghost.setContext({ plan: routingPlan, comps: Pipeline.lineComponents(geo), offset: { tx: 0, ty: 0 } });
+      const comps = Pipeline.lineComponents(geo).filter(c => typeof RoomScope === 'undefined' || !RoomScope.directIntake?.(routingPlan, geo, c.intakes?.[0]));
+      ghost.setContext({ plan: routingPlan, comps, offset: { tx: 0, ty: 0 } });
     }
     // B5: enrich each bay with the capability objectTypes in its room, so the sidecar can isolate that agent's
     // tools to exactly what the floor placed there (the bay->agent binding decides WHO; the room decides WHAT).
@@ -10182,10 +10166,10 @@ const World = (() => {
     // (it compiles into `bays`), but a LONE dock's brief lives only in dockBays — outside the hash — and
     // editing it must still reach the sidecar's copy or stageBrief() serves a stale duty line.
     return (plan.hash || '') + '|' + (plan.bays || []).map(b => b.agentId + ':' + ((b.objects || []).map(objKey).join(','))).join(';')
-      + '|' + (plan.dockBays || []).map(b => b.propId + ':' + (b.brief || '')).join(';')
+      + '|' + (plan.dockBays || []).map(b => b.workflow ? JSON.stringify([b.propId,b.agentId,b.objects,b.brief]) : b.propId + ':' + (b.brief || '')).join(';')
       // LINE BUDGET rides the key too (2026-08-21): limits live on `lines`, outside plan.hash (policy, not
       // topology — splitter balance must survive a cap edit), but the sidecar's copy must re-read them.
-      + '|' + JSON.stringify(plan.lineLimits || {}) + '|' + JSON.stringify((plan.lines || []).map(l => [l.lineId, l.projectRoot || '', l.name || '']))
+      + '|' + JSON.stringify(plan.lineLimits || {}) + '|' + JSON.stringify((plan.lines || []).map(l => [l.lineId, l.projectRoot || '', l.name || '', ...(l.appId ? [l.appId,l.appCreatedAt] : [])]))
       // SEND TO rides the key too (2026-10-10): plan.sendTo is outside plan.hash (a hand-off is not dispatch topology), but the
       // sidecar's handoff runner reads the posted copy — an edited SEND TO that never re-posted would hand work to the old line
       + '|' + JSON.stringify(plan.sendTo || {});
@@ -10291,7 +10275,7 @@ const World = (() => {
     // the station answers from the floor it SAVED, so this window's save lands before the hint is asked about
     saved: () => floorSaved(typeof CloudSave !== 'undefined' ? CloudSave : null),
     // the poster hands over the hint envelope: JSON carries its links beside the plan
-    post: body => fetch(apiUrl('/api/routing'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+    post: body => fetch(apiUrl('/api/routing'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => { if (r.ok && typeof QuerySpine !== 'undefined') QuerySpine.invalidate('cron', { refresh: true }).catch(() => {}); return r; }),   // another floor: what a workflow's schedule waits for can begin or end with it (NEEDS YOU, SCHEDULES)
     warn: m => { try { console.warn(m); } catch (_) {} },
     delay: (fn, ms) => setTimeout(fn, ms),
     cancel: id => clearTimeout(id)
@@ -10331,11 +10315,7 @@ const World = (() => {
   // a real inbound message arrived — drop a box at the INTAKE so it rides the belts to the desk. The box carries
   // a CONTENT TAG (the same getTag the sidecar routes by) so a FILTER junction visibly sorts it toward the
   // matching agent's bay — frontend sort == backend dispatch.
-  /* WHOSE WORK IS THIS? (work belongs to a line, 2026-08-07 — Andrew's ruling.) A work-item that entered
-     through a LINE'S OWN TRIGGER carries that line's `lineId` on its crate; a direct order (a COMMS
-     directive, an ad-hoc job) carries none. The floor keeps the last answer per dock so the SHIP decision
-     below can tell the two apart. Truthful telemetry cuts both ways: never draw a workflow that
-     didn't run, never hide a run that did. */
+  // Personal COMMS skips the conveyor. A routed job can name a real dock even without a lineId.
   /* OVERLAP-SAFE (2026-08-11 audit #5): liveRunsByAgent means one dock can have SEVERAL runs in
      flight, so a single latched value per agentId is a lie under overlap — the newest work-item
      overwrote whose-line-is-this for a run that started earlier. Each dock now keeps a bounded FIFO
@@ -10367,8 +10347,6 @@ const World = (() => {
     q.splice(i, 1);
     if (!q.length) dockLineWork.delete(aid);
   }
-  // the bay an agent's CURRENT work is at (its newest placed item), for the dock glow — null = no dock named
-  const activeDock = new Map();     // agentId -> dockId
   /* conveyor stops by DOCK: { "x,y": { agentId, dockId } } — rebuilt only when the plan object changes */
   let stopsFor = null, stopsMap = null;
   function dockStops() {
@@ -10382,36 +10360,29 @@ const World = (() => {
   }
   function intakeMessage(payload) {
     const p = payload || {};
-    /* THE HANDOFF ARRIVED — so the producing dock's own crate must NOT also ship (see shipProductCrate:
-       the wait exists precisely because this may never come). This runs FIRST, ahead of every early
-       return below: cancelling is bookkeeping about a run that already happened, and it must not depend
-       on whether this floor currently has a conveyor to draw the arriving crate on. */
+    // Cancel deferred shipping before any early return, even on a floor with no belts.
     if (p.kind === 'chain' && p.from) cancelDeferredShip(String(p.from));
     // SEND TO: the hand-off crate is titled by the line it came FROM, as the floor names that line — the sidecar knows only a name
     // typed on it, so an unnamed line's work rode in as 'FROM ANOTHER LINE' while its plate said LINE C. Re-worded here, before
     // LINE WATCH (registered after this) keeps the crate's title; a line no longer on the floor keeps the sidecar's words.
     if (p.kind === 'handoff' && p.fromLine) { const nm = lineNameOf(p.fromLine); if (nm) p.preview = ('FROM ' + nm).slice(0, 40); }
     if (!convey) return;
+    if (p.kind === 'directive') return;   // personal COMMS never feeds the conveyor
     // tag the box with its content kind (the same getTag the sidecar routes by) so a FILTER sorts it visibly
     if (p.agentId) {
       const q = dockLineWork.get(p.agentId) || [];
-      // a direct order queues lineId NULL — "this one is nobody's line"; dockId = the bay it landed at (or null)
       q.push({ workitemId: p.workitemId ? String(p.workitemId) : null, lineId: p.lineId ? String(p.lineId) : null, dockId: p.dockId ? String(p.dockId) : null });
       if (q.length > 8) q.shift();                          // bounded like every floor latch
       dockLineWork.set(p.agentId, q);
-      if (p.dockId) activeDock.set(p.agentId, String(p.dockId)); else activeDock.delete(p.agentId);
     }
     if (!p.tag && typeof Classify !== 'undefined' && Classify.getTag) p.tag = Classify.getTag(p.preview || p.text || '');
-    // ride inbound work as ORE — a UNIFORM raw chunk: every incoming request is one identical piece of raw
-    // material on the line. We deliberately DON'T size it; product-vs-slag is the rewarded signal,
-    // bound to real outcomes, never to this inbound request. (WIRING_AUDIT P4: lie #5.)
+    if (typeof FloorRoutes!=='undefined' && FloorRoutes.placed(p)) return;
+    // All incoming work starts as the same raw material.
     p.box = 'ore';
     if (p.weight == null) p.weight = 0.3;
     // SEND TO: the next line's work arrives as the sending line's product, carried over from that line's OUTBOX (drawSendCrates)
     if (p.kind === 'handoff' && placeSendCrate(p)) return;
     // WHERE does this work ENTER the floor? (multi-network law, 2026-07-05 — Andrew's two-room bug):
-    //  • a COMMS directive is a DIRECT order to a specific agent — it skips the station doors entirely and
-    //    lands at that agent's BAY (the model sentence: "COMMS orders skip the ride in");
     //  • addressed channel/cron work enters through the INBOX whose line actually REACHES its agent's dock
     //    (Pipeline.sourceFor — each room's INBOX feeds its own network, never another room's outbox);
     //  • unaddressed work takes the first INBOX (unchanged);
@@ -10438,12 +10409,8 @@ const World = (() => {
       if (from && from.tile) { convey.enqueueAt(from.tile.x, from.tile.y, p); return; }
       dockArrival(p); return;                                       // no drawn lane between them — land it at the dock
     }
-    let t = null;
-    if (p.kind !== 'directive') {
-      t = (p.agentId && routingPlan && typeof Pipeline !== 'undefined' && Pipeline.sourceFor)
-        ? Pipeline.sourceFor(routingPlan, p.agentId, p.dockId || undefined)   // the door that leads to THIS bay
-        : intakeTile();
-    }
+    const t = (p.agentId && routingPlan && typeof Pipeline !== 'undefined' && Pipeline.sourceFor)
+      ? Pipeline.sourceFor(routingPlan, p.agentId, p.dockId || undefined) : intakeTile();
     if (t) convey.enqueueAt(t.x, t.y, p);
     else dockArrival(p);
     // ANTICIPATE: an idle agent senses work on the line and perks up toward the door it ACTUALLY entered
@@ -10472,6 +10439,7 @@ const World = (() => {
     // floor's fnow is up to 33 ms old — the flash and the ripple would start part-way through
     const t0 = (typeof performance !== 'undefined') ? performance.now() : fnow;
     dockFlashes.set(dock.propId, t0);
+    if(typeof CrewLife !== 'undefined')deckLife.noticeMachine(aid,t0,dock.propId);
     const body = bodyForAgent(aid);
     if (body && body !== agent) { body.wakeAt = t0; if (!(body.workUntil > fnow + 5000)) body.workUntil = fnow + 4000; }
     else if (agent && !agent.unplaced) { wakeIn(); }
@@ -10585,10 +10553,11 @@ const World = (() => {
     if (live && !stepPollTimer) stepPollTimer = setInterval(() => { if (!bridgePaused) pollStepTest(); }, 4000);
     else if (!live && stepPollTimer) { clearInterval(stepPollTimer); stepPollTimer = 0; }
   }
-  // the name plate drawBayNames paints over a bound bay: centred on the bay's crown, 11 tall
+  // The name plate on a bound bay, including the smaller workstation recess.
   function bayPlateBox(d) {
+    if (typeof WorkstationArt !== 'undefined' && (d.workflow && Number.isFinite(d.x) || WorkstationArt.rise(geo, d))) return WorkstationArt.nameBox(d, T);
     const width = Math.max(12, (d.w || 1) * T - 1), cx = (d.x + (d.w || 1) / 2) * T;
-    return { left: cx - width / 2, top: d.y * T + 1 - 5.5, width, h: 11, cx };
+    return { left: cx - width / 2, top: d.y * T + 1 - 5.5, width, h: 11, cx, rise: 0 };
   }
   // review 9.3: UNFINISHED (a refusal, a spend cap, a step limit the bay holds) is the warn lamp, steady — FAILED's red blink is a failure's alone
   const LAMP = { idle: '#2e443b', working: '#ffb23e', waiting: '#cdb46a', failed: '#ff4a3d', unfinished: '#ffe97a', paused: '#62d6e3' };
@@ -10599,9 +10568,17 @@ const World = (() => {
     const rm = reduceMotion(), t = lwNow();
     ctx.save();
     ctx.shadowBlur = 0;
-    for (const d of routingPlan.dockBays) {
-      if (!d.agentId || !propOnScreen(d)) continue;
-      const s = w.status(d.propId, t);
+    const projected=visibleOperators();
+    for (const dock of routingPlan.dockBays) {
+      const p=dock.workflow && projected.find(b=>!b.preview && b.id===dock.propId && b.agentId===dock.agentId);
+      const d=p ? {...dock,...p} : dock;
+      if (!d.agentId || (dock.workflow && !p) || !propOnScreen(d)) continue;
+      const status = w.status(d.propId, t);
+      const s = status.state === 'idle' && operators && operators.at(d.agentId,d.propId) ? {...status,state:'working'} : status;
+      if (focusRoomId && typeof Workstation !== 'undefined' && geo.props.some(p => p.t === 'bay' && p.id === d.propId && RoomScope.displayId(roomOfLocalTile(p.x, p.y)) === focusRoomId)) {
+        const note = Workstation.portNote(w, d.propId, s.state, t);
+        if (note && (s.state !== 'idle' || !bayLit({agentId:d.agentId, id:d.propId}))) screenTag(note.text, note.color, (d.x + 1) * T, (d.y + 3.2) * T, true);
+      }
       const b = bayPlateBox(d);
       const hx = b.left + b.width - 7.5, hy = b.top - 2.4;   // the housing sits on the plate's top rail, right end
       ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
@@ -10625,7 +10602,7 @@ const World = (() => {
     if (!routingPlan || !routingPlan.dockBays) return null;
     for (const d of routingPlan.dockBays) {
       if (!d.agentId) continue;
-      const x0 = d.x * T, y0 = d.y * T - 8, x1 = (d.x + (d.w || 1)) * T, y1 = (d.y + (d.h || 1)) * T;
+      const x0 = d.x * T, y0 = bayPlateBox(d).top - 3.5, x1 = (d.x + (d.w || 1)) * T, y1 = (d.y + (d.h || 1)) * T;
       if (wp.x >= x0 && wp.x < x1 && wp.y >= y0 && wp.y < y1) return d;
     }
     return null;
@@ -10645,6 +10622,7 @@ const World = (() => {
   function bayGlanceText(d) {
     const w = lineWatch(); if (!w) return null;
     const s = w.status(d.propId, lwNow());
+    if (s.state === 'idle' && d.agentId && operators && operators.at(d.agentId, d.propId)) return { text: 'WORKING', col: LAMP.working };
     if (s.state === 'working') return { text: 'WORKING · ' + lwSecs(lwNow() - s.since) + (s.usd > 0 ? ' · ' + U.usd(s.usd) : ''), col: LAMP.working };
     if (s.state === 'waiting') return { text: 'WAITING · ' + s.queued + (s.queued === 1 ? ' CRATE' : ' CRATES') + ' QUEUED', col: LAMP.waiting };
     if (s.state === 'failed') return { text: 'FAILED · ' + String(s.reason || 'error').toUpperCase().replace(/_/g, ' ') + ' — CLICK TO CLEAR', col: LAMP.failed };
@@ -10660,7 +10638,7 @@ const World = (() => {
     if (routingNags && routingNags.some(n => n.x === hoverBay.x && n.y === hoverBay.y)) return;
     const g = bayGlanceText(hoverBay); if (!g) return;
     const b = bayPlateBox(hoverBay);
-    screenTag(g.text, g.col, b.cx, b.top + b.h + 1, true);   // BELOW the plate: the space above belongs to nags + the INBOX plate
+    screenTag(g.text, g.col, b.cx, b.rise ? b.top - 4 : b.top + b.h + 1, !b.rise);
   }
   function screenTag(text, col, wx, wy, below) {
     const dpr = window.devicePixelRatio || 1;
@@ -10668,9 +10646,9 @@ const World = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.imageSmoothingEnabled = false;
     ctx.font = '15px ' + PLATE_FONT;
     const tw = ctx.measureText(text).width, h = 17, w = Math.round(tw + 12);
-    const Wc = cv.width / dpr, Hc = cv.height / dpr;
+    const Wc = cv.width / dpr, Hc = cv.height / dpr, inX = uncurvePoint({ x: 0, y: cv.height / 2 }), inY = uncurvePoint({ x: cv.width / 2, y: 0 }), mx = 20 + (inX ? inX.x / dpr : 0), my = 20 + (inY ? inY.y / dpr : 0);   // the frame and the curved glass hide this much of each side
     const ax = (wx * scale + panX) / dpr, ay = (wy * scale + panY) / dpr;
-    const x = Math.round(Math.max(4, Math.min(Wc - w - 4, ax - w / 2))), y = Math.round(Math.max(4, Math.min(Hc - h - 4, below ? ay + 2 : ay - h)));
+    const x = Math.round(Math.max(mx, Math.min(Wc - w - mx, ax - w / 2))), y = Math.round(Math.max(my, Math.min(Hc - h - my, below ? ay + 2 : ay - h)));
     ctx.fillStyle = 'rgba(6,5,4,0.92)'; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = '#6b5a33'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     ctx.globalAlpha = 0.7; ctx.fillStyle = col; ctx.fillRect(x + 1, y, w - 2, 1); ctx.globalAlpha = 1;
@@ -10679,14 +10657,12 @@ const World = (() => {
     ctx.restore();
   }
   // hit-test: a real crate (a payload-carrying box, never the ghost engine's) riding a belt under a world point
-  const CRATE_DIRV = { E: [1, 0], W: [-1, 0], S: [0, 1], N: [0, -1] };
   function crateAt(wp) {
     if (!convey || !convey.peekBoxes) return null;
     let best = null, bd = 7.5;
-    for (const bx of convey.peekBoxes()) {
+    for (const bx of convey.peekBoxes(T)) {
       if (!bx.payload || bx.payload.ghost || bx.sink > 0) continue;
-      const v = CRATE_DIRV[bx.dir] || [0, 0];
-      const cx = (bx.x + 0.5) * T + (bx.prog - 0.5) * T * v[0], cy = (bx.y + 0.5) * T + (bx.prog - 0.5) * T * v[1] - 1;
+      const cx=bx.wx, cy=bx.wy-1;
       const dd = Math.hypot(wp.x - cx, wp.y - cy);
       if (dd < bd) { bd = dd; best = Object.assign({ cx, cy }, bx); }
     }
@@ -10703,7 +10679,7 @@ const World = (() => {
     const aid = p && p.agentId;
     const b = aid ? bodyForAgent(aid) : null;
     const who = (b && b.name) ? String(b.name).toUpperCase() : (aid ? String(aid).toUpperCase() : 'NO AGENT');
-    return (p && (p.label || p.role) ? String(p.label || p.role).toUpperCase() : 'BAY') + ' · ' + who;
+    return (p && (p.label || p.role) ? String(p.label || p.role).toUpperCase() : 'STEP') + ' · ' + who;
   }
   // a line as every surface names it — the ONE naming rule (worldmodel.lineName: its first named INBOX, else LINE <its first
   // INBOX's letter>), never the label of whichever prop keys the line (final floor lane M17/M23). A lineId is a KEY: read the
@@ -10775,14 +10751,14 @@ const World = (() => {
     const rr = room && room.rects.find(q => tx + ox >= q.x1 && tx + ox <= q.x2 && ty + oy >= q.y1 && ty + oy <= q.y2);
     return rr ? { x: (rr.x1 - ox) * T + 2, y: (rr.y1 - oy) * T + 2, w: (rr.x2 - rr.x1 + 1) * T - 4, h: (rr.y2 - rr.y1 + 1) * T - 4 } : null;
   }
-  // the INBOX plate: ONE short line of the line's counts at rest (hover the INBOX for the whole reading), only once the
-  // server has answered for this line. Laid out so it never covers a bay's name plate/lamp, a routing callout or
+  // The INBOX plate names a focused workflow. Counts appear only after the server answers for this line.
+  // Hover for its whole reading. Laid out so it never covers a bay's name plate/lamp, a routing callout or
   // another line's plate (one voice per anchor) — a plate with no clear spot is not drawn; the hover glance still is.
   const lwPlateW = new Map();
   let lwPlateMemo = null, lwPlateKey = null;
   function lwPlateBoxes() {
-    if (!lineStats.known || !routingPlan || !Array.isArray(routingPlan.lines) || !geo || !geo.props || typeof LineWatch === 'undefined') return [];
-    const key = [routingPlan, lineStats, routingNags, geo];
+    if (!routingPlan || !Array.isArray(routingPlan.lines) || !geo || !geo.props || typeof LineWatch === 'undefined') return [];
+    const key = [routingPlan, lineStats, routingNags, geo, focusRoomId];
     if (lwPlateKey && lwPlateKey.every((v, i) => v === key[i])) return lwPlateMemo;
     const out = [], taken = [];
     const hit = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -10792,13 +10768,15 @@ const World = (() => {
     ctx.save();
     ctx.font = "5.5px 'VT323','Courier New',monospace";
     for (const l of routingPlan.lines) {
-      const s = lineStats.byLine[l.lineId]; if (!s) continue;
+      const s = lineStats.known ? lineStats.byLine[l.lineId] : null;
       const ip = geo.props.find(q => q.id === (l.intakes && l.intakes[0])); if (!ip) continue;
-      const lines = LineWatch.plateLines(s); if (!lines) continue;
+      const room = lwRoomBox(ip.x, ip.y), reading = LineWatch.plateLines(s), linked = typeof RoomScope !== 'undefined' && !!RoomScope.directIntake?.(routingPlan, geo, ip.id);
+      const lines = l.name && typeof RoomScope !== 'undefined' && RoomScope.inboxPlate && (focusRoomId ? RoomScope.displayId(roomOfLocalTile(ip.x, ip.y)) === focusRoomId : linked)
+        ? RoomScope.inboxPlate(l.name, s, reading, room, text => ctx.measureText(text).width, linked) : reading;
+      if (!lines) continue;
       let tw = lwPlateW.get(lines[0]);
       if (tw == null) { tw = ctx.measureText(lines[0]).width; if (lwPlateW.size > 64) lwPlateW.clear(); lwPlateW.set(lines[0], tw); }
       const w = tw + 6, h = 8, cx = (ip.x + (ip.w || 1) / 2) * T;
-      const room = lwRoomBox(ip.x, ip.y);
       const clampX = x => room ? Math.max(room.x, Math.min(room.x + room.w - w, x)) : x;   // an INBOX at a wall must not hang into the void
       // only spots that stay ON the INBOX's column: a plate drifting across the floor would read as another line's
       // numbers. Above it, above its callout, one row higher; else right under it — centred, or flush to either side.
@@ -10810,7 +10788,7 @@ const World = (() => {
         for (const x of xs) { const b = { x, y, w, h }; if (!taken.some(t => hit(t, b))) { box = b; break; } }
         if (box) break;
       }
-      const entry = { lineId: l.lineId, ip, s, lines, box };
+      const entry = { lineId: l.lineId, ip, s: s || {}, lines, box, linked, exit: linked && geo.props.find(p => p.t === 'outbox' && p.id === l.outboxes[0]) };
       if (box) taken.push(box);
       out.push(entry);
     }
@@ -10824,6 +10802,7 @@ const World = (() => {
     ctx.save();
     ctx.font = "5.5px 'VT323','Courier New',monospace"; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowBlur = 0;
     ctx.globalAlpha = linkStaleDim ? 0.35 : 1;   // link down → last-known numbers, dimmed like the SHIPPED pallet
+    if (typeof RoomScope !== 'undefined') RoomScope.drawPortNames?.(ctx, plates, T, scale);
     for (const p of plates) {
       const b = p.box; if (!b || !propOnScreen(p.ip)) continue;
       if (hoverPlate && !hoverAgent && hoverPlate.lineId === p.lineId) continue;   // the glance says it all while hovered — never two plates
@@ -10960,11 +10939,11 @@ const World = (() => {
       ctx.restore();
     }
   }
-  // hover: an INBOX (or its plate) with a server reading → the whole reading as one glance line
+  // hover: an INBOX (or its plate) shows the full line reading
   function lwPlateAt(wp) {
     for (const p of lwPlateBoxes()) {
       const ip = p.ip, b = p.box;
-      if (wp.x >= ip.x * T && wp.x < (ip.x + (ip.w || 1)) * T && wp.y >= ip.y * T && wp.y < (ip.y + (ip.h || 1)) * T) return p;
+      if (wp.x >= ip.x * T && wp.x < (ip.x + (ip.w || 1)) * T && wp.y >= ip.y * T && wp.y < (ip.y + (ip.h || 1)) * T) return p.linked && intakeSampleAt(wp)?.id === ip.id ? { ...p, inbox: true } : p;
       if (b && wp.x >= b.x && wp.x < b.x + b.w && wp.y >= b.y && wp.y < b.y + b.h) return p;
     }
     return null;
@@ -10973,12 +10952,13 @@ const World = (() => {
   function drawPlateGlance(now) {
     if (lwDrawOff || !hoverPlate || hoverAgent) return;
     const p = hoverPlate, b = p.box;
-    screenTag(p.lines[2], (p.s.failed | 0) > 0 ? '#e7b3a6' : '#b9cfc4', b ? b.x + b.w / 2 : (p.ip.x + 0.5) * T, b ? b.y - 1 : p.ip.y * T - 2);
+    screenTag(p.inbox && !p.s.failed && !p.s.unfinished ? 'INBOX  ·  CLICK TO ADD A JOB' : p.lines[2], (p.s.failed | 0) > 0 ? '#e7b3a6' : '#b9cfc4', b ? b.x + b.w / 2 : (p.ip.x + 0.5) * T, b ? b.y - 1 : p.ip.y * T - 2);
   }
   // a belt tile to ship an outbound box from — beside the PRODUCING agent's own bay, not always the hero's.
   // The hero ships from its desk (byte-identical); a crew/summoned agent ships from a belt tile beside ITS
   // body; an unknown agent falls back to the hero desk. (WIRING_AUDIT P3: kill the single-hero-desk assumption.)
   function outboundBeltTile(aid, dockId) {
+    if (typeof FloorRoutes!=='undefined' && FloorRoutes.owns(dockId)) return null;
     // 1) the PRODUCING agent's own BAY hookup — finished work leaves from the dock, riding the bay→OUTBOX
     //    lane exactly like a ▸ TEST crate (2026-07-05 fix: the old desk-first order meant a hero with a
     //    belted BAY never shipped a riding crate, because no belt runs to the desk by design).
@@ -11019,8 +10999,7 @@ const World = (() => {
      2026-07-05): reason 'done' alone is NOT success — a run that ends by politely explaining it couldn't
      do the job is 'done' too. A crate (and the SHIPPED count) requires PROVEN work: ≥1 successful tool
      result or a produced deliverable during the run, tracked from the same bus events the tickers ride.
-     The single crate source stays agent.run.end (no double-crate from workitem.delivered); no lane → no
-     riding crate (the pallet + counter still tell the server's truth). */
+     Only agent.run.end issues product. A workstation can also carry a text receipt as data. */
   /* Keyed per RUN, not per agent (overlap-safe, 2026-08-11 audit #5): every runtime event carries
      runId, so two overlapping runs at one dock each keep their own proven-work tally — the old
      per-agent slot let run 2's start wipe run 1's tools, and run 1's end delete run 2's tally, so a
@@ -11233,6 +11212,7 @@ const World = (() => {
     // LineWatch pairs starts to their exact placement. Two runs by one agent can finish out of order;
     // use that recorded bay/line, falling back to the legacy queue only when no run record exists.
     const work = dockWorkForRun(p);
+    if (!work || !(work.dockId || work.lineId)) return;
     const runDock = work && work.dockId ? work.dockId : null;
     if (work && !lineOfWork(work)) {
       dockLineTakeMatching(cAid, work);
@@ -11266,8 +11246,8 @@ const World = (() => {
     // LINE WATCH: the bay this dead run was AT is known from its confirmed start (linewatch pairing); the oldest
     // placement entry is the fallback (it can be a stale entry left by an earlier failed run)
     const lr = (watch && run && run.runId) ? watch.run(run.runId) : null;
-    const w0 = dockWorkPeek(aid);
-    const w = (lr && lr.dockId) ? { dockId: lr.dockId, lineId: lr.lineId } : w0;
+    const w = lr || dockWorkPeek(aid);
+    if (!w || !(w.dockId || w.lineId)) return;
     const t = outboundBeltTile(aid, w && w.dockId ? w.dockId : null);
     const clean = s => String(s || '').replace(/\bspend\b/ig, 'run resources').replace(/\bdollars?\b/ig, 'limits');
     if (t) convey.enqueueAt(t.x, t.y, { outbound: true, box: 'slag', postmortem: (diag && (clean(diag.title) + ' - ' + clean(diag.fix))) || 'unproductive run',
@@ -11404,13 +11384,11 @@ const World = (() => {
      an app-level worker that stands at its own spot in the spawn room and visibly WORKS (lit + typing pose)
      while its REAL run is in flight. It reuses the crew render path entirely; the hero is never touched. */
   // a distinct walkable standing spot, fanned out from the spawn-room centre so summoned crew don't stack.
-  function workerFoot() {
-    const t = spawnTileLocal();
+  function workerFoot(aid) {
+    const desk = aid && typeof deskPropFor === 'function' && deskPropFor(aid), seat = desk && deskSeat(desk), t = seat ? { x: seat.tx, y: seat.ty + 1 } : spawnTileLocal();
     const ring = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, -2], [3, 1], [-3, 1], [1, 3], [-1, -3], [3, -2]];
     const seen = new Set(crew.filter(b => b.summoned).map(b => { const tt = tileOf(b.px, b.py); return tt.x + ',' + tt.y; }));
-    // The hero occupies the ring too. Omitting it made the first summoned worker take [0,0]
-    // directly underneath the hero; hover/click then resolved the hero first and the specialist
-    // was impossible to address on the floor even though its roster/body existed.
+    // Reserve the hero's tile so a specialist never spawns under another body.
     if (agent && !agent.unplaced) { const ht = tileOf(bodyPosX(agent), bodyPosY(agent)); seen.add(ht.x + ',' + ht.y); }
     for (let i = 0; i < ring.length; i++) {
       const tx = t.x + ring[i][0], ty = t.y + ring[i][1];
@@ -11440,7 +11418,7 @@ const World = (() => {
       if (a.skin && typeof DATA !== 'undefined' && DATA.SKINS && DATA.SKINS[a.skin]) ex.skin = a.skin;
       return;
     }
-    const f = geo ? workerFoot() : { x: 0, y: 0 };                        // pre-geo: parked at origin, re-footed on first syncCrewFromPlan
+    const f = geo ? workerFoot(a.id) : { x: 0, y: 0 };                        // pre-geo: parked at origin, re-footed on first syncCrewFromPlan
     const b = makeCrewBody(a.id, a.name || a.id, a.color || crewColor(a.id), f.x, f.y, a.skin);
     b.summoned = true; b.wakeAt = (typeof performance !== 'undefined') ? performance.now() : fnow;   // a small materialize ripple (the wall clock: a spawn lands between frames)
     b.idleUntil = fnow + U.irnd(1400, 3200);                              // hold a beat after materializing, then it strolls
@@ -11525,12 +11503,30 @@ const World = (() => {
     const now0 = (typeof performance !== 'undefined') ? performance.now() : fnow;
     if (!agentId || (agent && agentId === agent.id)) {
       setActivity(kind);                                                  // HERO: byte-identical single-agent path (the seize itself is in tick)
-      if (kind === 'task' || kind === 'thinking') summonGlance(agent, now0);   // C-Beat1: AFTER the activity flips to task — observers (crew) may glance at the summoned hero (K3 never blocks the seize)
+      if (kind === 'task' || kind === 'thinking') summonGlance(agent, now0);
+      if(typeof CrewLife !== 'undefined' && kind==='task' && agent && !awaitPrompt)deckLife.noticeMachine(agent.id,now0);
       return;
     }
     const b = crew.find(x => x.agentId === agentId);
     if (!b) return;                                                       // not yet spawned (e.g. summon mid-flight) — nothing to animate
+    // In-place casual "hello" while working a walk-up conveyor BAY: keep working at the BAY instead of teleporting back to desk
+    if (kind === 'talk' && b.working && b.taskViaConveyor) { b.dir = 'south'; return; }
     const working = (kind === 'task' || kind === 'thinking');
+
+    if(typeof CrewLife !== 'undefined'){
+      if(kind==='talk') {
+        if(!b.working && !crewIsAwaiting(b) && (!b._addressed || b.seated || b.social))deckLife.comeToAttention(b,now0);
+        return;
+      }
+      if(working){
+        if(b.working&&!crewIsAwaiting(b)){b.workUntil=now0+3600000;return;}
+        if(!crewIsAwaiting(b))deckLife.offDutyCut(b,now0,true);
+        b._addressed=false;
+      }else{
+        if(agentRunsLive(b.agentId)>0)return;
+        if(b._addressed||b.working)deckLife.standDown(b,now0);
+      }
+    }
     b.working = working; b.sitting = false; b.dir = working ? 'north' : 'south';   // face away = "at work"; stepCrew seats it at its desk if it has one, else it stands here
     b.workRetryAt = 0;
     if (working) { b.target = null; b.pathPts = null; seizeFromIdle(b); }   // drop any in-flight stroll AND any couch/leisure latch so stepCrew re-paths straight to the chair (J4)
@@ -11539,7 +11535,8 @@ const World = (() => {
     else { b.workUntil = 0; clearCrewAwait(b, null, false); if (b.say && /working/.test(b.say.text || '')) b.say = { text: '', until: 0 }; }
     if (working && crewIsAwaiting(b)) { b.awaitResumeWork = true; b.working = false; b.say = { text: '', until: 0 }; }
     if (working) gripeNoCompute(b);      // G0.7: sat down to work in a computeless room — one honest complaint, then silence
-    if (working) summonGlance(b, now);   // C-Beat1: AFTER the work-seize (K3 summon-wins) — OTHER idle in-sight bodies 50% glance at the newly-summoned `b`
+    if (working) summonGlance(b, now);
+    if(typeof CrewLife !== 'undefined' && working && !crewIsAwaiting(b))deckLife.noticeMachine(b.id,now);
   }
 
   // the WATCHABLE HANDOFF: the lead delegated to worker `toId`. 'spawned' lights the worker (chat.js does NOT
@@ -11550,11 +11547,13 @@ const World = (() => {
     if (!to || to === agent) return;
     const now = (typeof performance !== 'undefined') ? performance.now() : fnow;
     if (phase === 'done') {
-      to.working = false; to.workUntil = 0; to.dir = 'south';
+      if (typeof CrewLife !== 'undefined' && agentRunsLive(to.agentId) === 0) deckLife.standDown(to, now);
+      if (typeof CrewLife === 'undefined' || !agentRunsLive(to.agentId)) { to.working = false; to.workUntil = 0; to.dir = 'south'; }
       const L = summonLinks.find(k => k.toId === toId && !k.tEnd);
       if (L) L.tEnd = now;
       return;
     }
+    if(typeof CrewLife !== 'undefined'){if(!to.working)deckLife.offDutyCut(to,now,true);to._addressed=false;}
     to.working = true; to.sitting = false; to.dir = 'north'; to.target = null; to.pathPts = null; seizeFromIdle(to);   // re-path straight to its desk if it has one (stepCrew), else stand; drop any leisure latch (J4)
     to.workUntil = now + 3600000; if (!to.wakeAt || now - to.wakeAt > 1500) to.wakeAt = now;
     if (!PLATES_ON) sayAt(to, 'on it…');
@@ -11601,7 +11600,7 @@ const World = (() => {
     const GROW = 450, PULSE = 900, BACK = 900, FADE = 700;
     for (let i = summonLinks.length - 1; i >= 0; i--) {
       const k = summonLinks[i];
-      const from = k.fromId ? (bodyForAgent(k.fromId) || agent) : agent, to = bodyForAgent(k.toId);
+      const from = k.fromBayId ? RoomScope.bayLinkOrigin(geo, T, k) : k.fromId ? (bodyForAgent(k.fromId) || agent) : agent, to = bodyForAgent(k.toId);
       const age = now - k.t0, endAge = k.tEnd ? now - k.tEnd : 0;
       if (!from || !to || (k.tEnd && endAge > BACK + FADE)) { summonLinks.splice(i, 1); continue; }
       if (!k.tEnd && age > 5000 && !runStartByAgent.has(k.toId)) k.tEnd = now;   // the worker is no longer running: never a line to nothing
@@ -11611,13 +11610,13 @@ const World = (() => {
       ctx.save();
       ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
       ctx.globalAlpha = 0.5 * alpha; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.2; strokePartial(pts, Math.min(1, age / GROW));   // the floor channel
-      ctx.globalAlpha = 0.85 * alpha; ctx.strokeStyle = k.tEnd ? (k.endCol || '#7fd6a4') : col; ctx.lineWidth = 0.8;
+      ctx.globalAlpha = 0.85 * alpha; ctx.strokeStyle = k.tEnd ? (k.endCol || '#9aa3ad') : col; ctx.lineWidth = 0.8;
       ctx.setLineDash([2, 2]); ctx.lineDashOffset = -now / 160; strokePartial(pts, Math.min(1, age / GROW)); ctx.setLineDash([]);
       // the summon pulse: lead → worker, right after the link lands
       const pt = (age - GROW * 0.5) / PULSE;
       if (pt > 0 && pt < 1) { const p = polyAt(pts, pt); ctx.globalAlpha = alpha; ctx.fillStyle = '#e8f2ff'; ctx.fillRect(Math.round(p.x) - 1.5, Math.round(p.y) - 1.5, 3, 3); ctx.strokeStyle = col; ctx.lineWidth = 0.6; ctx.strokeRect(Math.round(p.x) - 2.5, Math.round(p.y) - 2.5, 5, 5); }
-      // the result riding home: worker → lead
-      if (k.tEnd && endAge < BACK) { const p = polyAt(pts, 1 - endAge / BACK), rc = k.endCol || '#7fd6a4'; ctx.globalAlpha = 1; ctx.fillStyle = rc; ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 4); ctx.fillStyle = U.shade(rc, 0.45); ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 1); }
+      // the result riding home: worker → lead, only for a run whose end was reported (a lost or dropped worker brings nothing back)
+      if (k.tEnd && k.endCol && !k.fromBayId && endAge < BACK) { const p = polyAt(pts, 1 - endAge / BACK), rc = k.endCol; ctx.globalAlpha = 1; ctx.fillStyle = rc; ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 4); ctx.fillStyle = U.shade(rc, 0.45); ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 4, 1); }
       ctx.restore();
     }
   }
@@ -11650,18 +11649,18 @@ const World = (() => {
   function gripeNoCompute(b) {
     if (!b || !b.agentId) return;
     if (computeOkFor(b.agentId)) { b.noComputeGriped = false; return; }
-    if (b.noComputeGriped) return;
+    if (b.noComputeGriped || crewIsAwaiting(b)) return;   // one that waits for you does not mutter over it
     b.noComputeGriped = true;
     sayAt(b, U.pick(SELF_NOCOMPUTE));
   }
   // is a BAY prop's bound agent actively working (so the bay lights up)?
-  function bayLit(p, now) {
-    if (!p.agentId) return false;
-    // (multi-bay) an agent crewing several bays lights the bay its CURRENT work is at — never all of them
-    if (multiDock(p.agentId)) { const d = activeDock.get(p.agentId) || (routingPlan.entryDock && routingPlan.entryDock[p.agentId]); if (d && d !== p.id) return false; }
-    if (agent && p.agentId === agent.id) return !!agent.working;
-    const b = crew.find(x => x.agentId === p.agentId);
-    return !!(b && !crewIsAwaiting(b) && b.workUntil > now);
+  function bayLit(p) {
+    if (p.preview) return false;
+    if (p.agentId && geo?.homeBays?.[p.agentId]===p.id) {
+      const body=bodyForAgent(p.agentId);
+      if (body?.working && body.operatorPost?.id===p.id && body.operatorPost.seat) return true;
+    }
+    return !!p.agentId && (operators ? !!operators.at(p.agentId, p.id) : !!watch && watch.status(p.id, lwNow()).state === 'working');
   }
   // a payload box reached an open end: route it to the bound agent's bay (the SAME bay the box rode to, per the
   // plan) and light THAT body. No bay / unrouted -> the hero receives it, exactly as before (never stalls).
@@ -11670,9 +11669,7 @@ const World = (() => {
     if (p.outbound) {
       lastOutboxFlash = fnow;   // box reached the OUTBOX -> flash the chute
       noteOutboxSink(bx.x, bx.y);   // SEND TO: a hand-off held for this OUTBOX's crate may fly now
-      // A CRATE SINKING HERE IS A PICTURE, NOT A RECORD (2026-10-12): a direct COMMS order to the agent crewing a line's last BAY
-      // rides a crate down that line's belt too, so it books nothing — no FIRST SHIP, and the finish-the-line card stays. Both
-      // answer to the sidecar's shipment record instead (noteFirstShip, from the executor's terminal receipt).
+      // A crate sinking here is a picture. Only a recorded line result counts as shipped.
       // slag is NOT a satisfying delivery — skip the relaxed exhale; the post-mortem already fired at run.end
       if (p.box !== 'slag' && agent && !agent.unplaced && activity === 'idle') {   // EXHALE: watch the reply leave, satisfied, then relax (downtime clock resets)
         const ob = geo && geo.props && geo.props.find(q => q.t === 'outbox');
@@ -11722,9 +11719,13 @@ const World = (() => {
     return (b && b.color) ? String(b.color) : null;
   }
   // tool name → terse HUD glyph: mcp__foo__bar → FOO::BAR, web.search → WEB.SEARCH, else UPPERCASED.
-  function tickerTool(name) {
+  function tickerTool(name, live = true) {
     let n = String(name || '').trim();
     if (!n) return 'TOOL';
+    if (/^agy[_.]/.test(n) && typeof ToolWords !== 'undefined') {
+      const verb = ToolWords.verb(n, live ? 'live' : 'base');
+      if (verb) return verb.toUpperCase();
+    }
     const m = /^mcp__(.+?)__(.+)$/.exec(n);
     if (m) n = m[1] + '::' + m[2];
     return n.replace(/[_-]+/g, '.').toUpperCase();
@@ -11812,7 +11813,7 @@ const World = (() => {
     U.bus.on('agent.run.start', p => {
       if (!p || !p.agentId) return;
       const trig = String(p.trigger || '').toLowerCase();
-      const tag = (trig === 'schedule') ? ' · ROUTINE' : (trig === 'manual') ? ' · RUN NOW' : (trig === 'event') ? ' · EVENT' : (trig === 'nightshift') ? ' · AUTONOMY' : '';
+      const tag = (trig === 'schedule') ? ' · SCHEDULE' : (trig === 'manual') ? ' · RUN NOW' : (trig === 'event') ? ' · EVENT' : (trig === 'nightshift') ? ' · AUTONOMY' : '';
       pushTicker(tickerName(p.agentId) + ' ▸ RUN INITIATED' + tag, '', tickerSuit(p.agentId));
     });
     U.bus.on('agent.tool_call', p => {
@@ -11910,6 +11911,11 @@ const World = (() => {
     // Ordinary stage deliveries do not spawn duplicates. The executor's exact terminal receipt
     // releases productive work held for a JOINER-capable line, once the job reached its OUTBOX.
     U.bus.on('workitem.delivered', p => { releaseJoinedProduct(p); noteFirstShip(p); });
+    // Text packets travel only after a verified delivery.
+    U.bus.on('workitem.delivered', p => {
+      const packet = typeof Workstation !== 'undefined' && Workstation.delivered(p, routingPlan, geo, watch, shippedRunIds);
+      if (packet) { dockLineTakeMatching(packet.agentId, watch.run(packet.runId)); emitProductCrate(packet.agentId, packet, packet.dockId); }
+    });
     U.bus.on('workitem.superseded', p => { if (p && p.workitemId && convey) convey.dropWorkitem(p.workitemId); });
     // queue.status drives BOTH the numeric backpressure gauge (chanQueues) and the FloorStats backlog fold.
     U.bus.on('queue.status', p => { if (p && p.queueId != null) chanQueues.set(p.queueId, Math.max(0, p.depth | 0)); if (floor) floor.onEvent('queue.status', p); });
@@ -12031,7 +12037,13 @@ const World = (() => {
     // construction server-initiated (schedule/event/nightshift today) and takes the pose — the old
     // schedule|event whitelist silently dropped trigger 'nightshift', so a self-initiated task ran while the
     // body wandered idle (2026-07-18: the app asserting idle over a provably live run).
-    U.bus.on('agent.run.start', p => { if (p && p.agentId && p.trigger && p.trigger !== 'directive') { serverLit.add(p.agentId); if (agent && p.agentId === agent.id) agent.taskViaConveyor = true; setActivityFor(p.agentId, 'task'); } });
+    U.bus.on('agent.run.start', p => {
+      if (!p?.agentId || !p.trigger || p.trigger === 'directive' || p.internal) return;
+      serverLit.add(p.agentId);
+      if (operators) operators.begin(p);
+      if (typeof RoomScope !== 'undefined') RoomScope.markConveyorRun?.(p, null, null, true, summonLinks);
+      setActivityFor(p.agentId, 'task');
+    });
     U.bus.on('agent.run.end', p => { if (p && p.agentId && !noteRunEnd(p.agentId, p.runId) && serverLit.has(p.agentId)) { serverLit.delete(p.agentId); setActivityFor(p.agentId, 'idle'); } });
     // M-mem.4 → notification diet (2026-08-18): auto-compaction no longer toasts — it is loop plumbing,
     // not news. The bottom-bar CTX gauge still flashes its mint "compacted" echo (StationUI listens to
@@ -12053,32 +12065,32 @@ const World = (() => {
       // no verdict, as its session keeps it (review 6.2) — never "routine failed". Review r7: cron.result says 'stopped' and carries the
       // fire's own code (runOutcome); an older station said 'failed' beside a reason whose LEADING word is the stop's ('cancelled', or
       // 'cancelled (stale-lease)' — resolving the whole suffixed string read it as no run reason at all and toasted a failure)
-      const why = String(p.reason || '');
+      const why = String(p.reason || ''), routine = () => { const name = typeof AutoSessions !== 'undefined' && AutoSessions.nameOf ? AutoSessions.nameOf(p.jobId) : ''; return name ? 'schedule “' + name + '”' : 'schedule'; };
       const lead = why.split(' (')[0];
       const stopped = p.outcome === 'stopped' || p.runOutcome === 'stopped'
         || (p.outcome === 'failed' && !p.runOutcome && typeof RunOutcome !== 'undefined' && RunOutcome.resolve({ reason: lead }).outcome === 'stopped');
       // the auto-pause rides its own field (pausedAfter): said as the pause, beside the failure's own reason
       const pausedAfter = Number(p.pausedAfter) || 0;
-      const failedWhy = pausedAfter > 0 ? why.replace(/ \(paused: consecutive-failures x\d+\)/, '') + ' — paused after ' + pausedAfter + ' failures in a row' : why;
+      const failedWhy = words => pausedAfter > 0 ? (words || why.replace(/ \(paused: consecutive-failures x\d+\)/, '')) + ' — paused after ' + pausedAfter + ' failures in a row' : words || why;
       // review r8: cron.result's 'failed' covers every fire that did not succeed — its runOutcome (an older station's: the reason's leading word)
       // says which. A question is no failure (it toasted "✕ routine failed — clarifying"), a cut reply or a limit did not finish, and only a
       // FAILED fire is "✕ routine failed"; an auto-pause rides beside each, as itself
       const fireOc = stopped || p.outcome !== 'failed' || typeof RunOutcome === 'undefined' ? '' : RunOutcome.isOutcome(p.runOutcome) ? p.runOutcome : RunOutcome.ofWord(lead).outcome;
       const pausedNote = pausedAfter > 0 ? ' — paused after ' + pausedAfter + ' fires in a row that did not succeed' : '';
-      if (stopped) hudNote('■ routine stopped before it finished', '', { go: ses }, 'cronDigest');
-      else if (fireOc === 'asked') hudNote('▲ routine asked a question — answer it in its session' + pausedNote, 'warn', { kind: 'needs', go: ses });
-      else if (fireOc && fireOc !== 'failed') hudNote('⚠ routine did not finish — ' + RunOutcome.line({ outcome: fireOc, failureCode: p.failureCode || '' }) + pausedNote, 'warn', { kind: 'alert', go: ses });
+      if (stopped) hudNote('■ ' + routine() + ' stopped before it finished', '', { go: ses }, 'cronDigest');
+      else if (fireOc === 'asked') hudNote('▲ ' + routine() + ' asked a question — answer it in its session' + pausedNote, 'warn', { kind: 'needs', go: ses });
+      else if (fireOc && fireOc !== 'failed') hudNote('⚠ ' + routine() + ' did not finish — ' + RunOutcome.line({ outcome: fireOc, failureCode: p.failureCode || '' }) + pausedNote, 'warn', { kind: 'alert', go: ses });
       // B1 carry-over (stabilization plan C0-5): a fire StarNet's spend check paused or refused (failureCode spend_history_unavailable: spend
       // history incomplete) is no broken routine. It stays on its schedule (cron-store markRun), so every fire ends here until the spend item
       // is settled, and "✕ routine failed — error" named neither the pause nor its way out: it says both (COUNT AS, and where it is)
-      else if (p.outcome === 'failed' && p.failureCode === 'spend_history_unavailable') hudNote('✕ routine failed — paused by the spend check: StarNet’s spend history is incomplete. Settle it with COUNT AS in SETTINGS › USAGE; the routine stays on its schedule', 'warn', { kind: 'alert', go: ses });
-      else if (p.outcome === 'failed') hudNote('✕ routine failed' + (failedWhy ? ' — ' + failedWhy : ''), 'warn', { kind: 'alert', go: ses });
+      else if (p.outcome === 'failed' && p.failureCode === 'spend_history_unavailable') hudNote('✕ ' + routine() + ' failed — paused by the spend check: StarNet’s spend history is incomplete. Settle it with COUNT AS in SETTINGS › USAGE; the schedule stays on', 'warn', { kind: 'alert', go: ses });
+      else if (p.outcome === 'failed') (typeof AutoSessions !== 'undefined' && AutoSessions.failureWords ? AutoSessions.failureWords(p) : { then: tell => tell('') }).then(words => hudNote('✕ ' + routine() + ' failed' + (failedWhy(words) ? ' — ' + failedWhy(words) : ''), 'warn', { kind: 'alert', go: ses }));   // its plain reason, as its chat and SCHEDULES say it
       // (2026-11-30) a fire that FINISHED but was not allowed some of its actions (cron.result's refused / refusedTools: the lead run's calls a
       // gate refused or withheld, cron-driver finishFire) is no "routine completed": it says how many and which, in the words its ROUTINES row
       // uses (RunOutcome.notAllowedSaid), as a warning that always shows; one bell entry per routine (key), not one per fire
-      else if (p.outcome === 'ok' && Number(p.refused) > 0 && typeof RunOutcome !== 'undefined' && typeof RunOutcome.notAllowedSaid === 'function') hudNote('⚠ routine finished, but ' + RunOutcome.notAllowedSaid(p.refused, p.refusedTools), 'warn', { kind: 'alert', go: ses, key: 'cron-not-allowed:' + String(p.jobId || '') });
+      else if (p.outcome === 'ok' && Number(p.refused) > 0 && typeof RunOutcome !== 'undefined' && typeof RunOutcome.notAllowedSaid === 'function') hudNote('⚠ ' + routine() + ' finished, but ' + RunOutcome.notAllowedSaid(p.refused, p.refusedTools), 'warn', { kind: 'alert', go: ses, key: 'cron-not-allowed:' + String(p.jobId || '') });
       // its result is in the routine's own session (and HISTORY under AUTOMATE › ROUTINES), never in DELIVERABLES › TO REVIEW
-      else if (p.outcome === 'ok') hudNote('◷ routine completed', 'good', { go: ses }, 'cronDigest');
+      else if (p.outcome === 'ok') hudNote('◷ ' + routine() + ' completed', 'good', { go: ses }, 'cronDigest');
     });
     // REWIND: the rare, important "we rolled the workspace back" beat. checkpoint.created is frequent + quiet
     // (the workbench already pulses on shell), so only the restore is toasted.
@@ -12363,25 +12375,24 @@ const World = (() => {
     if (typeof PollGate !== 'undefined' && PollGate.every) PollGate.every(() => { if (!bridgePaused) fetchSnapshot(); }, { ms: 30000, immediate: false });
     else setInterval(() => { if (!bridgePaused) fetchSnapshot(); }, 30000);
   }
-  /* E2: fetch the authoritative live-state snapshot on every SSE (re)open and reconcile the paired-state maps.
-     404/failure-tolerant: the endpoint is owned by the lifecycle lane and may not exist here — any non-OK/throw
-     just falls through to the TTL net. Uses apiUrl() (desktop-origin safe) + the harness fetch monkey-patch adds
-     the auth header for /api/ URLs, matching every other frontend fetch. */
+  // The 30s snapshot doubles as our end-to-end health check, including a deadline on reading its body.
+  // A replaced stream cannot restore (or invalidate) the current connection.
   function fetchSnapshot() {
-    if (typeof fetch === 'undefined') return;
-    const source = chanES;
-    try {
-      fetch(apiUrl('/api/state/snapshot'), { cache: 'no-store' })
-        .then(r => { if (!r.ok) return null; return r.json(); })
-        .then(snap => {
-          if (!snap || source !== chanES || bridgePaused) return;
-          try { reconcileFromSnapshot(snap); bridgeRecovering = false; } catch (_) {}
-          motionWake();   // STILL: run clocks, glyphs, queues and lit bodies the snapshot rewrote are drawn on the next vsync
-          // a background worker's ask this page never heard (a reload, a dropped bridge) is filed from the same snapshot
-          try { if (typeof Chat !== 'undefined' && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); } catch (e) { console.warn('[bridge] background asks reconcile failed', e); }
-        })
-        .catch(() => {});   // endpoint absent / offline: TTL net covers it
-    } catch (_) {}
+    const source = chanES, atRequest = new Set();
+    if (!source || bridgePaused || fetchSnapshot.pending === source) return;
+    fetchSnapshot.pending = source;
+    const current = () => source === chanES && !bridgePaused;
+    for (const runs of liveRunsByAgent.values()) for (const id of runs.keys()) atRequest.add(id);
+    return Harness.api.get('/api/state/snapshot', { timeoutMs: 8000 })
+      .then(snap => {
+        if (!current()) return;
+        if (!snap || !Array.isArray(snap.runs)) throw new Error('invalid station snapshot');
+        reconcileFromSnapshot(snap, atRequest); bridgeRecovering = snap.storageReady === false;
+        motionWake();
+        try { if (typeof Chat !== 'undefined' && Chat.reconcileBackgroundAsks) Chat.reconcileBackgroundAsks(snap); } catch (e) { console.warn('[bridge] background asks reconcile failed', e); }
+      })
+      .catch(() => { if (current()) { bridgeRecovering = true; motionWake(); } })
+      .finally(() => { if (fetchSnapshot.pending === source) fetchSnapshot.pending = null; });
   }
   // the live backlog total — FloorStats owns it (tested), with the chanQueues sum as a fallback if
   // FloorStats isn't loaded. Both the numeric gauge and the physical jam read this one source.
@@ -12708,10 +12719,10 @@ const World = (() => {
      new camera API left out. */
   const WAKE_API = new Set(['init', 'setStageOccluded', 'frameReviewRoom', 'loadStation', 'spawn', 'spawnAgent', 'despawnAgent', 'setSkin', 'relabel', 'setActivityFor', 'dropRun',
     'focusBody', 'lockBody', 'restoreCamera', 'setOverlays', 'setChatFocus', 'chatFocusPing', 'setActivity', 'wakeIn',
-    'beginAwakening', 'playArrival', 'cancelArrival', 'setWakeProgress', 'igniteSpark', 'armKindle', 'kindleHold', 'camPushIn',
-    'camCreep', 'camPunch', 'camPullBack', 'awakenTurn', 'truthPulse', 'beginFlood', 'collapseFlood', 'endAwakening',
+    'beginAwakening', 'playArrival', 'cancelArrival', 'setWakeProgress', 'camPushIn',
+    'camCreep', 'camPullBack', 'awakenTurn', 'truthPulse', 'endAwakening',
     'releaseAwakening', 'say', 'focusAgent', 'refit', 'resumeBridge', 'rebake', 'invalidatePropShadows', 'setXp', 'pulseLevelUp',
-    'noteStepTest']);
+    'noteStepTest', 'setFocusRoom']);
   function wakeOnCall(api) {
     for (const k of Object.keys(api)) {
       const f = api[k];
@@ -12729,7 +12740,7 @@ const World = (() => {
     // a bay's live state — the lamp's own fold (WORKING only once the sidecar confirmed the run), with how long it has held
     bayLive: id => { const w = lineWatch(); if (!w || !id) return null; const t = lwNow(), s = w.status(id, t); return Object.assign({}, s, { forMs: s.since != null ? Math.max(0, t - s.since) : null }); },
     _dbgLineWatch: () => ({ setDraw: on => { lwDrawOff = !on; return !lwDrawOff; }, watch: watch ? watch.snapshot() : null, stats: lineStats, status: id => (watch ? watch.status(id, lwNow()) : null),
-      crates: () => (convey ? convey.peekBoxes().filter(b => b.payload && !b.payload.ghost).map(b => { const v = CRATE_DIRV[b.dir] || [0, 0]; const wx = (b.x + 0.5) * T + (b.prog - 0.5) * T * v[0], wy = (b.y + 0.5) * T + (b.prog - 0.5) * T * v[1] - 1; return { id: b.id, box: b.payload.box || null, workitemId: b.payload.workitemId || null, runId: b.payload.runId || null, sx: wx * scale + panX, sy: wy * scale + panY }; }) : []),
+      crates: () => (convey ? convey.peekBoxes(T).filter(b => b.payload && !b.payload.ghost).map(b => { const wx=b.wx, wy=b.wy-1; return { id: b.id, box: b.payload.box || null, workitemId: b.payload.workitemId || null, runId: b.payload.runId || null, sx: wx * scale + panX, sy: wy * scale + panY }; }) : []),
       bays: () => (routingPlan && routingPlan.dockBays ? routingPlan.dockBays.filter(d => d.agentId).map(d => { const b = bayPlateBox(d); return { propId: d.propId, agentId: d.agentId, sx: b.cx * scale + panX, sy: (d.y + (d.h || 1) / 2) * T * scale + panY, lampX: (b.left + b.width - 4.75) * scale + panX, lampY: (b.top - 0.9) * scale + panY }; }) : []),
       plates: () => (routingPlan && routingPlan.lines && geo ? routingPlan.lines.map(l => { const ip = geo.props.find(q => q.id === (l.intakes && l.intakes[0])); return ip ? { lineId: l.lineId, sx: (ip.x + (ip.w || 1) / 2) * T * scale + panX, sy: ip.y * T * scale + panY } : null; }).filter(Boolean) : []),
       dpr: window.devicePixelRatio || 1 }),
@@ -12768,9 +12779,9 @@ const World = (() => {
        the compiled plan's BLOCKING errors — plus `pending` (the floor changed since its last compile, e.g. while
        BUILD MODE holds the world frozen), WITHOUT recompiling or posting: a read must never be what sends a half-built
        floor to the router. `station: false` = no floor loaded (nothing is known). */
-    planStatus: () => Object.assign({ station: !!station, pending: !!(station && (geoDirty || !geo)),
+    displayPoint: toWorld, planStatus: () => Object.assign({ station: !!station, pending: !!(station && (geoDirty || !geo)),
       errors: (routingPlan && routingPlan.errors ? routingPlan.errors : []).filter(e => !e.warn), hash: routingPlan ? routingPlan.hash : null }, planPoster.state()),
-    loadStation, spawn, spawnAgent, despawnAgent, setSkin, relabel, setActivityFor, agentRunsLive, dropRun: dropRunFromPage, focusBody, lockBody, cameraMode, cameraState, restoreCamera, setFrameCap, yieldToUi, setOverlays, setCinecamIdle, setCinecamRest, setIdleRenderer, idleRendererOn: () => idleRenderer, setChatFocus, chatFocusPing, start, stop, setActivity, wakeIn, beginAwakening, playArrival, cancelArrival, setWakeProgress, igniteSpark, armKindle, kindleHold, camPushIn, camCreep, camPunch, camPullBack, awakenTurn, truthPulse, beginFlood, collapseFlood, endAwakening, releaseAwakening, awakeningHeld, say, focusAgent, getActivity: () => activity, getUse: () => (agent ? agent.usingProp : null), setOnClick, setOnArcade, setOnOutbox, setOnMissionBoard, setOnTrophyCase, setOnPluginTerminal, setOnDesk, setOnGear, setOnBayAssign, setOnIntakeFeed, setOnIntakeSample, refit, pauseBridge, resumeBridge, linkState, _dbgSeedRun, _dbgAgeRun, _dbgReconcile, _dbgSweep, _dbgSendTo, _dbgLinkState, _dbgDropBridge, _dbgCurveState, _dbgLoseCurveContext, _dbgLoseCanvases, _dbgCanvasLoss, _dbgKillStageContext, _dbgStageState, _dbgBeltLegibility, _dbgPropClientPoint, _dbgDeskClientPoint, _dbgSleep, _dbgUseProp, _dbgArrive, _dbgLeisure,
+    loadStation, spawn, spawnAgent, despawnAgent, setSkin, relabel, setActivityFor, agentRunsLive, dropRun: dropRunFromPage, focusBody, lockBody, cameraMode, cameraState, restoreCamera, setFrameCap, yieldToUi, setOverlays, setCinecamIdle, setCinecamRest, setIdleRenderer, idleRendererOn: () => idleRenderer, setChatFocus, chatFocusPing, start, stop, setActivity, wakeIn, beginAwakening, playArrival, cancelArrival, setWakeProgress, camPushIn, camCreep, camPullBack, awakenTurn, truthPulse, endAwakening, releaseAwakening, awakeningHeld, say, focusAgent, getActivity: () => activity, getUse: () => (agent ? agent.usingProp : null), setOnClick, setOnArcade, setOnOutbox, setOnMissionBoard, setOnTrophyCase, setOnPluginTerminal, setOnRoomClick, setFocusRoom, setOnDesk, setOnGear, setOnBayAssign, setOnIntakeFeed, setOnIntakeSample, refit, pauseBridge, resumeBridge, linkState, _dbgSeedRun, _dbgAgeRun, _dbgReconcile, _dbgSweep, _dbgSendTo, _dbgLinkState, _dbgDropBridge, _dbgCurveState, _dbgLoseCurveContext, _dbgLoseCanvases, _dbgCanvasLoss, _dbgKillStageContext, _dbgStageState, _dbgBeltLegibility, _dbgPropClientPoint, _dbgDeskClientPoint, _dbgSleep, _dbgUseProp, _dbgArrive, _dbgLeisure,
     // AGENT GROWTH: XpStore pushes pre-computed Xp.compute() snapshots here; pulseLevelUp fires
     // the addressed body's gold ring. The colony headline is the top-bar STATION chip.
     setXp: (agentId, a) => {
@@ -13111,10 +13122,14 @@ const World = (() => {
       const d = station.doc() || {};
       return {
         belts: d.belts ? Object.keys(d.belts).length : 0,
-        connectors: d.props ? d.props.filter(p => p && p.t === 'connector_portal').length : 0,
+        connectors: d.props ? d.props.filter(p => p && p.t === 'connector_portal' && p.connectorId).length : 0,
         // tiles on a COMPLETE intake→bound-bay route (the same energized set the renderer draws) — the
         // st:belt quest completes on THIS, not on belts laid, so it can never reward a dead line.
-        liveRoute: beltLiveSet ? Object.keys(beltLiveSet).length : 0
+        // A saved, fitted route connects real workstations too. Drafts, one-off
+        // handoffs, archived lines and workflows waiting for space do not count.
+        liveRoute: (beltLiveSet ? Object.keys(beltLiveSet).length : 0) ||
+          (d.meta?.workflows?.length && typeof WorkRoutes !== 'undefined' && typeof Pipeline !== 'undefined' &&
+           WorkRoutes.routes(station,Pipeline).some(r=>r.row.mode==='saved' && r.fits) ? 1 : 0)
       };
     },
     // the live station document (read-only) — the station-quest generator reads props[] to detect the

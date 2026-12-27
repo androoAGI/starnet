@@ -88,7 +88,7 @@
   const ul = document.getElementById('crew');
   const left = document.getElementById('left');
   const vseam = document.getElementById('crew-vresizer');
-  const crewSearch = document.getElementById('crew-search-wrap');
+  const crewSearch = document.getElementById('ws-search');
   // NEEDS YOU (needsyou.js) rides between the roster and SESSIONS — it replaced the old #ws-attention button
   const needs = document.getElementById('ws-needs');
 
@@ -158,7 +158,7 @@
     const spare = (left.getBoundingClientRect().bottom - ul.getBoundingClientRect().top - belowList() - needsH) / z - WS_FLOOR;
 
     // Search temporarily opens a deliberately shut roster, then restores the saved split on close.
-    const searching = crewSearch && !crewSearch.hidden;
+    const searching = crewSearch && crewSearch.value.trim();
     const cap = crewCap(cuts, { railH: left.clientHeight, spare: spare, rows: searching && wantRows === 0 ? null : wantRows });
     // A SHUT roster must measure zero, and `max-height: 0` alone does not get there: #crew's
     // 1px/3px padding (panelchrome §4) is outside the capped box, so the closed list still painted
@@ -185,7 +185,7 @@
     const watchRows = () => { if (!rowSize) return; rowSize.disconnect(); ul.querySelectorAll('.crew-row').forEach(r => rowSize.observe(r)); };
     new MutationObserver(() => { watchRows(); schedule(); }).observe(ul, { childList: true });
     watchRows();
-    if (crewSearch) new MutationObserver(schedule).observe(crewSearch, { attributeFilter: ['hidden'] });
+    if (crewSearch) crewSearch.addEventListener('input', schedule);
     // NEEDS YOU appearing, gaining or losing an ask, or expanding "N more" — a ResizeObserver, not a hidden-attribute
     // watch: needsyou.js re-sets `hidden` on every 1s tick while the list is empty, and that would re-fit every second
     if (needs && typeof ResizeObserver === 'function') new ResizeObserver(schedule).observe(needs);
@@ -340,22 +340,26 @@
     }, true);
   }
 
-  hideBtn.addEventListener('click', () => {
-    set(true);
+  // pressed from the keyboard (a click without a mouse has detail 0), the key that undoes it has the keyboard next
+  hideBtn.addEventListener('click', (e) => {
+    set(true); if (e.detail === 0) showTab.focus();
     try { if (typeof SFX === 'object' && SFX.close) SFX.close(); } catch (_) {}
   });
-  showTab.addEventListener('click', () => {
-    set(false);
+  showTab.addEventListener('click', (e) => {
+    set(false); if (e.detail === 0) hideBtn.focus();
     try { if (typeof SFX === 'object' && SFX.click) SFX.click(); } catch (_) {}
   });
 
-  /* ---------- the CREW seam: drag the rail wider / narrower ----------
-     Mirrors chatresize.js exactly (visual px, rAF-coalesced writes, per-machine persistence,
-     double-click to reset) with one difference: COMMS is allowed to swallow the stage whole,
-     the rail is NOT. The rail is a fixed-content column — a Commander widens it to read long
-     session titles, not to hide the station — so it stops at WMAX, and never at a width that
-     would leave the stage thinner than STAGE_MIN. */
-  const WKEY = 'starnet.crewrail.w';
+  /* ---------- the CREW seam: drag the panel wider and it says more ----------
+     (Andrew 12-23: "if its dragged far the user can see more details of the sessions of each agent etc, similar to the overview
+     but built right in by just dragging", then of the mock: "We need to do it exactly like this".)
+     Up to FREE the seam stops wherever it is let go, as it always did. Past that the panel glides to the nearest STOP:
+       mid   every chat of an open agent carries its last reply
+       wide  each agent is a row and each chat a card, with the station still in view beside them
+       full  the same, over the whole station; COMMS stays open
+     The layout itself follows the panel's real width (crewrail.js asks layout()), never the stop: one width, one look.
+     Visual px, rAF-coalesced writes and per-machine persistence as in chatresize.js. */
+  const WKEY = 'starnet.crewrail.w', SKEY = 'starnet.crewrail.stop', HKEY = 'starnet.crewrail.here';
   const seam = document.getElementById('crew-resizer');
   const game = document.getElementById('screen-game');
   if (!seam || !game) return;
@@ -363,74 +367,234 @@
   // visual px, like --crew-w / --chat-w: the grid holds the cabinet at its designed size at every
   // TEXT SIZE (app.css `#screen-game.active` counter-zooms every frame dimension), so a dragged
   // width means the same thing at HUGE as it does at NORMAL.
-  // WMIN is the rail's DESIGNED width, not an arbitrary floor: the ask was "move the left panel
-  // farther", i.e. more room, and every fixed label in the rail (the SESSIONS/PROJECTS + NEW strip
-  // most of all) was laid out against 232. Letting the drag go under it only bought a squeezed
-  // rail — so the seam widens and returns, and never narrows past the design.
-  const PAD = 11, GAP = 9, WMIN = 232, WMAX = 400, STAGE_MIN = 220, CHAT_DEFAULT = 360;
-  function maxWidth() {
-    const chat = parseInt(getComputedStyle(game).getPropertyValue('--chat-w'), 10) || CHAT_DEFAULT;
-    const room = window.innerWidth - (PAD * 2) - (GAP * 2) - chat - STAGE_MIN;
-    return Math.max(WMIN, Math.min(WMAX, room));
+  // WMIN is the rail's DESIGNED width, not an arbitrary floor: every fixed label in it was laid out against 232.
+  const PAD = 11, GAP = 9, WMIN = 232, NORMAL = 400, FREE = 430, STAGE_MIN = 220, CHAT_DEFAULT = 360, CHAT_MIN = 300;
+  const MID = 470, MEDIUM = 560, WIDE = 680, CARDS = 690, CARDS_MAX = 840, CARDS_STAGE = 240, SHUT = 130;
+  const railBox = document.getElementById('left');
+  const zoom = () => (typeof U !== 'undefined' && U.uiZoom ? U.uiZoom() : 1);
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (_) { return null; } },
+    set: (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (_) {} } };
+  // At 1000px and under the columns are hard-coded (app-features.css) and the phone has a drawer: no seam, no wide layout.
+  const deskMQ = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1001px)') : null;
+  const desk = () => !deskMQ || deskMQ.matches;
+
+  // What the panel, the station and COMMS share: the window less the cabinet's own frame, which a laptop draws slimmer.
+  function shared() {
+    const s = getComputedStyle(game), z = zoom(), px = v => parseFloat(v) * z;
+    const frame = px(s.paddingLeft) + px(s.paddingRight) + 2 * px(s.columnGap);
+    return Math.round(window.innerWidth - (frame > 0 ? frame : PAD * 2 + GAP * 2));
   }
-  const clamp = w => Math.max(WMIN, Math.min(maxWidth(), w));
-  function applyW(w) { game.style.setProperty('--crew-w', clamp(w) + 'px'); }
+  // The width the Commander gave COMMS, else the design's own. In a window too small to hold it, or beside the cards, COMMS is
+  // narrower for now; its own width still counts (chatresize.js knows it).
+  const chatWidth = () => (typeof CommsWidth === 'function' && CommsWidth()) || parseInt(store.get('starnet.chatw'), 10) || CHAT_DEFAULT;
+  // Everything left of COMMS. A COMMS so wide that no card fits beside it gives way, down to its own minimum (chatresize.js
+  // hands the width back when the panel narrows): the drag always reaches the cards.
+  function full() {
+    const all = shared();
+    return Math.max(WMIN, all - chatWidth(), Math.min(CARDS, all - CHAT_MIN));
+  }
+  // The free range keeps the station in view. It is the whole range the seam used to have.
+  const freeMax = () => Math.max(WMIN, Math.min(FREE, shared() - chatWidth() - STAGE_MIN));
+  const cards = f => Math.max(CARDS, Math.min(CARDS_MAX, f - CARDS_STAGE));
+  function stops() {
+    const f = full(), room = shared() - chatWidth(), out = [{ kind: '', w: Math.min(NORMAL, freeMax()) }];
+    for (const [kind, w] of [['mid', MEDIUM], ['wide', cards(f)], ['full', f]]) {
+      const at = room - w < SHUT ? { kind: 'full', w: f } : { kind, w };   // a sliver of station is no station: cover it
+      if (at.w - out[out.length - 1].w > 50) out.push(at);
+    }
+    return out;
+  }
+  const nearest = w => stops().reduce((a, b) => Math.abs(b.w - w) < Math.abs(a.w - w) ? b : a);
+  const layout = w => !desk() || w < MID ? '' : w < WIDE ? 'mid' : 'wide';
 
-  // restore a saved width (re-clamped to the current window)
-  try { const s = parseInt(localStorage.getItem(WKEY), 10); if (s) applyW(s); } catch (_) {}
+  let stop = store.get(SKEY) || '';           // the stop it rests on, '' in the free range
+  const saved = () => parseInt(store.get(WKEY), 10) || 0;   // the free width to come back to, 0 = the designed one
+  const width = () => Math.round(railBox.getBoundingClientRect().width) || parseInt(getComputedStyle(game).getPropertyValue('--crew-w'), 10) || WMIN;
+  function setW(w) {
+    if (w) game.style.setProperty('--crew-w', Math.round(w) + 'px'); else game.style.removeProperty('--crew-w');
+    say(w || width());
+  }
+  function rest(kind, w) {
+    stop = kind;
+    store.set(SKEY, kind);
+    if (!kind) store.set(WKEY, w ? String(Math.round(w)) : '');
+    store.set(HKEY, '');
+    fitted = frameNow();
+  }
+  // The width a choice has in THIS window. A smaller window never hides the station by itself: cards that would cover it
+  // fold to the last replies, then to the names, and come back with the window. Only "full" means to cover it,
+  // and "over" (Session Overview in a window with no room for both) does so until there is room.
+  function widthOf(kind) {
+    const f = full(), room = shared() - chatWidth();
+    if (!desk()) kind = '';
+    if ((kind === 'wide' || kind === 'over') && room - cards(f) >= SHUT) return cards(f);
+    if ((kind === 'full' || kind === 'over') && f >= MID) return f;
+    if (kind && room - MEDIUM >= SHUT) return MEDIUM;
+    return saved() ? Math.max(WMIN, Math.min(freeMax(), saved())) : 0;
+  }
+  // Beside a COMMS dragged to another width the panel stays at the width it had, which is not always the one its stop has
+  // there. That width is remembered for exactly this window and this COMMS (HKEY), so a restart brings back what was on screen.
+  let fitted = '';
+  const shows = () => railBox.getClientRects().length > 0;
+  const frameNow = () => desk() + ' ' + shared() + ' ' + chatWidth();
+  const kept = now => { const at = store.get(HKEY) || ''; return at.startsWith(now + ' ') ? parseInt(at.slice(now.length), 10) || 0 : 0; };
+  const fit = () => {
+    if (dragging) return;
+    cancelAnimationFrame(anim);
+    const now = frameNow();
+    fitted = shows() ? now : '';
+    setW(kept(now) || widthOf(stop));
+  };
+  // Choosing a room, EXPAND and a new TEXT SIZE announce a resize too, though the window is the same: the panel stays as it is.
+  // Folded away it has no width to judge: it is looked at again when it comes back (the observer below).
+  const refit = () => { if (shows() && (fitted !== frameNow() || width() > full())) fit(); };
 
-  let dragging = false, pendingW = null, moveRaf = 0;
+  /* What the drag shows: a plate on the seam names what the panel will say at this width, and a line stands at every stop
+     still ahead, the one it would land on lit. Both hang on the seam, so they move with it and cost no measuring. */
+  const plate = document.createElement('span');
+  plate.className = 'crew-say';
+  plate.setAttribute('aria-hidden', 'true');
+  const lines = [0, 1, 2].map(() => { const l = document.createElement('i'); l.className = 'crew-stop'; l.setAttribute('aria-hidden', 'true'); return l; });
+  seam.append(plate, ...lines);
+  const words = (w, f) => f - w < SHUT && w >= WIDE ? 'Cards, full width' : { '': 'Chat names', mid: 'Last replies', wide: 'Chat cards' }[layout(w)];
+  function say(w) {
+    const f = full(), text = words(w, f);
+    if (seam.getAttribute('aria-valuetext') !== text) seam.setAttribute('aria-valuetext', text);
+    seam.setAttribute('aria-valuemin', String(WMIN)); seam.setAttribute('aria-valuemax', String(f)); seam.setAttribute('aria-valuenow', String(Math.round(w)));
+    if (!dragging) return;
+    if (plate.textContent !== text) plate.textContent = text;
+    plate.classList.toggle('crew-say-left', window.innerWidth - w < chatWidth() + 260);
+    const all = stops(), next = w > freeMax() ? nearest(w) : all[0], z = zoom();
+    lines.forEach((l, i) => {
+      const s = all[i + 1];
+      l.hidden = !s || s.w < w + 6;
+      if (l.hidden) return;
+      l.style.left = ((s.w - w) / z + 5) + 'px';
+      l.classList.toggle('crew-stop-at', s.w === next.w);
+    });
+  }
+
+  let dragging = false, moved = false, grab = 0, downX = 0, pendingW = null, moveRaf = 0, anim = 0;
+  const still = () => document.hidden || (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  function glide(to, done) {
+    cancelAnimationFrame(anim);
+    const end = () => { setW(to || 0); if (done) done(); };
+    const from = width(), goal = to || designed();
+    if (still() || Math.abs(goal - from) < 2) { end(); return; }
+    const t0 = performance.now(), ms = 220;
+    const step = t => {
+      const p = Math.max(0, Math.min(1, (t - t0) / ms));
+      if (p >= 1) { end(); return; }
+      setW(from + (goal - from) * (1 - Math.pow(1 - p, 3)));
+      anim = requestAnimationFrame(step);
+    };
+    anim = requestAnimationFrame(step);
+  }
+  // the width with no choice made (app.css, comms-layout.css): what the last frame of a glide back has to meet
+  function designed() {
+    const lap = typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 861px) and (max-width: 1440px), (min-width: 861px) and (max-height: 740px)').matches;
+    return lap ? Math.max(200, Math.min(WMIN, window.innerWidth * .176)) : WMIN;
+  }
+  function go(s, done) { rest(s.kind, s.kind ? 0 : s.w); glide(s.w, done); }
+  function back() { rest('', saved()); glide(widthOf('')); }
+  // Session Overview: the same chats, as cards. The station stays in view where the window has room for both.
+  function open(done) {
+    if (!desk()) return;   // a phone's drawer has no cards, and its width is not the one to come back to
+    const all = stops();
+    if (layout(width()) === 'wide') { if (done) done(); return; }
+    const s = all.find(s => s.kind === 'wide') || all[all.length - 1];
+    go(s.kind === 'full' ? { kind: 'over', w: s.w } : s, done);   // it covers the station because this window has no room for both
+  }
+  // COMMS was given another width by its own seam. The panel stays, unless its cards would leave a sliver of station (they
+  // cover it, as they do when the panel itself is dragged there) or COMMS needs the room back.
+  function beside() {
+    if (!shows()) return;
+    const w = width(), left = shared() - chatWidth() - w;
+    if (left < -2 || (layout(w) === 'wide' && left < SHUT && (left > 2 || (stop !== 'full' && stop !== 'over')))) { go(nearest(w)); return; }
+    if ((stop === 'full' || stop === 'over') && left >= SHUT) rest(layout(w) || 'wide');   // the station was let back in: a later window keeps it in view
+    fitted = frameNow();
+    store.set(HKEY, Math.abs(w - (widthOf(stop) || designed())) < 2 ? '' : fitted + ' ' + w);
+    say(w);
+  }
+  const click = (k) => { try { if (typeof SFX === 'object' && SFX[k]) SFX[k](); } catch (_) {} };
+
   // one width write per frame: each write re-lays the grid and resizes the stage canvas, so batching
   // to rAF keeps the resize cadence in step with paint (world.js observes #stage-wrap).
   function flushMove() {
     moveRaf = 0;
-    if (pendingW != null) { applyW(pendingW); pendingW = null; }
-  }
-  function onMove(e) {
-    if (!dragging) return;
-    // the rail's left edge is the grid's padding, so its width is the cursor minus that.
-    pendingW = e.clientX - PAD;
-    if (!moveRaf) moveRaf = requestAnimationFrame(flushMove);
-    e.preventDefault();
-  }
-  function onUp(e) {
-    if (!dragging) return;
-    dragging = false;
-    if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
-    if (pendingW != null) { applyW(pendingW); pendingW = null; }   // land the position the rAF hadn't flushed
-    document.body.classList.remove('col-resizing');
-    try { seam.releasePointerCapture(e.pointerId); } catch (_) {}
-    const cur = getComputedStyle(game).getPropertyValue('--crew-w').trim();
-    try { if (cur) localStorage.setItem(WKEY, parseInt(cur, 10)); } catch (_) {}
-    try { if (typeof SFX === 'object' && SFX.click) SFX.click(); } catch (_) {}
+    if (pendingW != null) { setW(Math.max(WMIN, Math.min(full(), pendingW))); pendingW = null; }
   }
   seam.addEventListener('pointerdown', e => {
-    dragging = true;
+    if (e.button) return;
+    cancelAnimationFrame(anim);
+    const w = width();
+    dragging = true; moved = false; downX = e.clientX; grab = e.clientX - w; pendingW = null;
     document.body.classList.add('col-resizing');
+    seam.classList.add('crew-held');
     try { seam.setPointerCapture(e.pointerId); } catch (_) {}
+    say(w);
+    e.preventDefault();
+    // Whoever was typing goes on typing. With the keyboard nowhere, the arrows go on from here; crew-hand: that focus came
+    // from the hand, so the grip rests when it leaves.
+    const at = document.activeElement;
+    if (!at || at === document.body || at === seam) { seam.classList.add('crew-hand'); seam.focus({ preventScroll: true }); }
+  });
+  seam.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    if (Math.abs(e.clientX - downX) > 3) moved = true;
+    if (!moved) return;
+    pendingW = e.clientX - grab;
+    if (!moveRaf) moveRaf = requestAnimationFrame(flushMove);
     e.preventDefault();
   });
-  seam.addEventListener('pointermove', onMove);
-  seam.addEventListener('pointerup', onUp);
-  seam.addEventListener('pointercancel', onUp);
+  function drop(e) {
+    if (!dragging) return;
+    if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+    flushMove();   // land the position the rAF hadn't flushed
+    dragging = false;
+    document.body.classList.remove('col-resizing');
+    seam.classList.remove('crew-held');
+    try { seam.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (!moved) return;
+    const w = width();
+    if (w <= freeMax()) rest('', w); else go(nearest(w));
+    click('click');
+  }
+  seam.addEventListener('pointerup', drop);
+  seam.addEventListener('pointercancel', drop);
 
-  // double-click the seam to snap the rail back to its designed width
+  // double-click: out of the cards and back to the names; from the names, back to the designed width
   seam.addEventListener('dblclick', () => {
-    game.style.removeProperty('--crew-w');
-    try { localStorage.removeItem(WKEY); } catch (_) {}
-    try { if (typeof SFX === 'object' && SFX.close) SFX.close(); } catch (_) {}
+    if (!stop) store.set(WKEY, '');
+    back();
+    click('close');
+  });
+  seam.tabIndex = 0;
+  seam.addEventListener('blur', () => seam.classList.remove('crew-hand'));
+  seam.addEventListener('keydown', e => {
+    seam.classList.remove('crew-hand');
+    if (e.altKey || e.ctrlKey || e.metaKey || (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft')) return;
+    e.preventDefault();
+    const w = width(), all = stops();
+    const s = e.key === 'ArrowRight' ? all.find(x => x.w > w + 4) : all.reverse().find(x => x.w < w - 4) || (w > WMIN + 4 ? { kind: '', w: WMIN } : null);
+    if (s) go(s);
   });
 
-  // a shrinking window (or a widened COMMS) can leave a stored width too wide — re-clamp. The width to come back to is
-  // the Commander's SAVED one: re-clamping the current width left a window that narrowed and widened again with the rail
-  // stuck at its narrowest (seen 2026-11-28: a round trip through HUD MODE, which folds the window to a 400px panel,
-  // brought a 307px rail back at 232)
-  window.addEventListener('resize', () => {
-    let saved = 0;
-    try { saved = parseInt(localStorage.getItem(WKEY), 10) || 0; } catch (_) {}
-    const cur = saved || parseInt(getComputedStyle(game).getPropertyValue('--crew-w'), 10);
-    if (cur) applyW(cur);
-  });
+  // A smaller or larger window: the width to come back to is the Commander's own choice, never the last fitted one (seen
+  // 2026-11-28: a round trip through HUD MODE, which folds the window to a 400px panel, brought a 307px rail back at 232).
+  // Heard before chatresize.js (capture), so the panel is out of the way when COMMS takes its own width again.
+  window.addEventListener('resize', refit, true);
+  // A hidden station screen has no boxes: the restore below cannot measure it, so the first time it is shown it is fitted again.
+  if (typeof ResizeObserver === 'function') {
+    let shown = false;
+    new ResizeObserver(() => {
+      const now = shows();
+      if (now && !shown) refit();
+      shown = now;
+    }).observe(railBox);
+  }
+  if (stop || saved()) fit();
+  window.CrewWidth = { open, back, layout, beside, able: desk };
 
   // SESSIONS / PROJECTS that don't fit (Andrew 10-25 circled the + key sitting on PROJECTS): pipglass.css spaces the tabs
   // by the strip's width, but a width rule only guesses at the words. This reads the real thing — any tab cut at its own

@@ -28,6 +28,7 @@
    Rows 1-3 read source text and run first; the store is loaded after them, so a tree without it (trunk) reports what it
    lacks instead of stopping at the require. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -40,7 +41,7 @@ const keyEnvOf = id => (Reg.getProviderProfile(id) || {}).keyEnv || [];
 /* ---- 1. the shell's side ---- */
 const TAURI = path.join(__dirname, '..', 'src-tauri', 'src');
 const rs = fs.readFileSync(path.join(TAURI, 'credentials.rs'), 'utf8');
-const main = fs.readFileSync(path.join(TAURI, 'main.rs'), 'utf8');
+const main = readTauriSource();
 // a Rust table (up to its '];') or function (up to its closing brace at column 0), from its head
 const block = (text, head, label) => {
   const at = text.indexOf(head);

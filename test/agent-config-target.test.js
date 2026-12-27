@@ -28,14 +28,14 @@ const m = appjs.match(/function applyAgentConfig\(patch, agentId\) \{[\s\S]*?\n 
 A.ok(m, 'applyAgentConfig(patch, agentId) found in app.js — the target id is part of the signature');
 // no signature, no behaviour to test: report the one real failure instead of crashing the runner on an
 // empty extraction (which is exactly what a revert to the id-less applyAgentConfig(patch) would do).
-if (!m) A.report('agent-config-target.test');
+if (!m) { A.report('agent-config-target.test'); process.exit(); }
 const SRC = m[0];
 
 // build a two-agent station focused on `focusId`; returns the callable + the live objects + side-effect spies.
 // composeSystemPrompt models the ONE structural thing that matters here: an orchestrator's prompt embeds the
 // live crew's roles (real rosterClause + rosterRole, which read each specialist's purpose), so a stale lead
 // prompt is observable. recomposeOrchestrators mirrors app.js's own focused-follows behaviour.
-function station(focusId) {
+function station(focusId, dock) {
   const mk = (id, name) => ({ id, name, role: id === 'agent' ? 'orchestrator' : 'specialist',
     purpose: '', systemPrompt: 'SYS:' + id + ':', docs: { identity: 'ID-' + id, purpose: '', manual: '', context: '' } });
   const agents = new Map([['agent', mk('agent', 'NOVA')], ['scout', mk('scout', 'SCOUT')]]);
@@ -64,11 +64,13 @@ function station(focusId) {
     function el() { return null; }
     function syncChannels() { spy.syncChannels++; }
     function pushRoster() { spy.pushRoster++; }
+    function noteEffortSource() {}
     function persist() { spy.persist++; }
+    const ModelDock = CTX.dock, Harness = CTX.dock && CTX.dock.harness, focusWire = a => ({ model: a.model, provider: a.provider });
     const Chat = { setSystem(s) { spy.chatSystem.push(s); } };
     ${SRC}
     return applyAgentConfig;
-  `)({ agents, spy, focusId });
+  `)({ agents, spy, focusId, dock });
   return { apply, hero: agents.get('agent'), scout: agents.get('scout'), spy };
 }
 
@@ -119,6 +121,20 @@ function station(focusId) {
   A.eq(s.scout.workshop, true, 'the away-workshop grant is per-agent');
   A.eq(s.hero.model, undefined, 'the focused agent\'s transport is not retargeted by a bystander edit');
   A.eq(s.hero.approvalMode, undefined, 'nor its approval posture');
+}
+
+/* ---------- E2. the level an agent chose (12-23): /reasoning names it, /model takes it along ---------- */
+{
+  const sent = [], moved = [];
+  const dock = { harness: { setModel: m => sent.push(m), setReasoningEffort: e => sent.push(e), normalizeReasoningEffort: String },
+    moveEffort: (a, was, id, p, named) => { moved.push([a.id, was.model, id, p, named]); a.reasoningEffort = a.effortChoice; } };
+  const s = station('scout', dock);
+  Object.assign(s.scout, { model: 'plain', provider: 'openrouter' });
+  s.apply({ reasoningEffort: 'high' });
+  A.eq([s.scout.reasoningEffort, s.scout.effortChoice, s.hero.effortChoice], ['high', 'high', undefined], '/reasoning is that agent\'s own choice, and nobody else\'s');
+  s.scout.reasoningEffort = 'none';
+  s.apply({ model: 'thinker' });
+  A.eq([moved, sent], [[['scout', 'plain', 'thinker', 'openrouter', undefined]], ['high', 'thinker', 'high']], '/model in the chat settles the level on the new model, and the next message carries it');
 }
 
 /* ---------- F. LIVE side effects belong to the focused agent only ---------- */

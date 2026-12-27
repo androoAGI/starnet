@@ -7,6 +7,7 @@
      · the desktop wiring: module, managed state, commands, the tray's HUD Mode / Open StarNet paths,
        and the HUD's restore floor mirroring the main window's builder. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const { readSidecarSource, sidecarFunctionSource } = require('./helpers/source');
 const fs = require('fs');
 const path = require('path');
@@ -19,6 +20,21 @@ const names = { agent: { name: 'NOVA', color: '#4af' }, researcher: { name: 'ORI
 const who = id => names[id] || null;
 const T0 = 1_800_000_000_000;
 
+// ---- a workflow's later step is named by the work, never by the instructions the station wrote for it ----
+{
+  const Pipe = require('../frontend/app/pipeline.js');
+  const sent = 'PIPELINE HANDOFF — you are stage 2 of a work line on this station.\n\nThe original request was:\nWrite the weekly brief\n\nThe upstream stage (NOVA) produced:\nThree facts.\n\nDo ONLY your part — x';
+  A.ok(Pipe.isHandoff(sent), 'the words under test are the station\'s own framing');
+  A.eq(H.jobWords(sent), 'Workflow step 2: Write the weekly brief', 'the card names the step and what was asked');
+  A.eq(H.jobWords(sent.replace(/\s+/g, ' ')), 'Workflow step 2: Write the weekly brief', 'also when the record kept it on one line');
+  A.eq(H.jobWords('PIPELINE HANDOFF — you are stage 3 of a work line on this station. The orig'), 'Workflow step 3', 'and when the record cut it short');
+  A.eq(H.jobWords('Explain the PIPELINE HANDOFF — you are stage 2 text'), 'Explain the PIPELINE HANDOFF — you are stage 2 text', 'the Commander\'s own words stay');
+  A.eq(H.taskOfRun('r1', [{ id: 's1', runIds: ['r1'], title: 'x', history: [{ role: 'user', content: sent }] }]).task, 'Workflow step 2: Write the weekly brief', 'a live step too');
+  const row = { runId: 'r2', agentId: 'agent', title: sent, status: 'done', reason: 'done', startedAt: T0 - 9000, endedAt: T0 - 5000, streamId: 's1' };
+  const f = H.createFeed(); H.applySnapshot(f, { runs: [], prompts: [], queues: [] }, T0);
+  const card = H.workItems({ feed: f, finished: [row], now: T0 }).find(x => x.runId === 'r2');
+  A.eq(card && card.task, 'Workflow step 2: Write the weekly brief', 'and a finished one');
+}
 // ---- HUD QA 2026-09-30: controls only where they work, truthful endings ----
 {
   const f = H.createFeed();
@@ -55,7 +71,7 @@ const T0 = 1_800_000_000_000;
   const js = fs.readFileSync(path.join(ROOT, 'frontend/app/hudmode.js'), 'utf8');
   A.ok(!js.includes('No result was recorded') && js.includes("'Its reply isn’t shown here.'") && js.includes("'Its reply is in the conversation.'"),
     'a finished card with no reply on this page says where the reply is, never that there was none');
-  A.ok(js.includes("setText(v.clock, down ? 'NO LINK'") && js.includes("v.node.dataset.state = down ? 'fault' : tile.state;"), 'the widget stops its clocks and says NO LINK when the station stops answering');
+  A.ok(js.includes("setText(v.clock, down ? 'NO LINK'") && js.includes("v.node.dataset.state = down ? 'fault'"), 'the widget stops its clocks and says NO LINK when the station stops answering');
   A.ok(js.includes('if (S.followId === id && S.followKey === key && cameraOn(id)) return;'), 'a follow the world could not take (or dropped) is retried, never marked done');
   A.ok(js.includes("if (S.busy) { S.exitAfter = true;") && js.includes("invoke('starnet_hud_status').then(v => (v && v.active ? invoke('starnet_hud_set', { active: false }) : null))") && js.includes('else exit(); };'),
     'leaving is never dropped: during entry it runs right after, and a page that lost the HUD still hands the window back');
@@ -306,7 +322,7 @@ const T0 = 1_800_000_000_000;
 {
   const f = H.createFeed();
   H.onRunStart(f, { agentId: 'agent', runId: 'e1', trigger: 'schedule', model: 'm' }, T0);
-  A.eq(H.view(f, who, T0).live[0].trigger, 'ROUTINE', 'a scheduled run is labelled a routine');
+  A.eq(H.view(f, who, T0).live[0].trigger, 'SCHEDULE', 'a scheduled run is labelled a schedule');
   H.onRunError(f, { agentId: 'agent', runId: 'e1', message: 'boom', transient: false }, T0 + 10);
   H.onRunEnd(f, { agentId: 'agent', runId: 'e1', reason: 'error', turns: 1, usd: 0 }, T0 + 20);
   let v = H.view(f, who, T0 + 30);
@@ -350,17 +366,18 @@ const T0 = 1_800_000_000_000;
   ];
   const finished = [
     { runId: 'old1', agentId: 'researcher', reason: 'done', title: 'Find three papers', streamId: 'ws2', endedAt: T0 - 120_000, toolTrace: [{ callId: 'a', name: 'web_search' }, { callId: 'b', name: 'web_search' }, { callId: 'c', name: 'mcp__github__get_issue' }] },
-    { runId: 'self0', agentId: 'agent', reason: 'done', title: 'Assistant reply (context only)', internal: true, endedAt: T0 - 10_000 },
+    { runId: 'self0', agentId: 'agent', reason: 'done', title: 'Assistant reply (context only)', internal: true, housekeeping: true, endedAt: T0 - 10_000 },   // the two flags as GET /api/runs sends them
+    { runId: 'sched1', agentId: 'researcher', reason: 'done', title: 'Price watch', streamId: 'cron-pw', surface: 'autonomous', trigger: 'schedule', internal: true, housekeeping: false, endedAt: T0 - 180_000 },
     { runId: 'wrun0', agentId: 'coder', reason: 'cancelled', title: 'dup of the worker', endedAt: T0 - 60_000 },
     { runId: 'live1', agentId: 'agent', reason: 'done', title: 'stale row of a live run', endedAt: T0 - 1 },
     { runId: 'ask1', agentId: 'agent', reason: 'done', clarifying: true, deliveryText: 'Which account?', title: 'Pay the bill', streamId: 'ws3', startedAt: T0 - 40_000, endedAt: T0 - 30_000 },
     { runId: 'test1', agentId: 'agent', reason: 'done', stepTest: true, endedAt: T0 - 5 }
   ];
   const items = H.workItems({ feed: f, workers, finished, agents, streams, now: T0, briefs: [{ status: 'clarifying', streamId: 'ws3', questions: [{ askedAt: T0 - 35_000 }] }] });
-  A.eq(items.map(x => x.key), ['run:cron1', 'done:ask1', 'run:live1', 'worker:w1', 'worker:w0', 'done:old1'],
-    'needs-you first (a prompt, a question left for you), then working oldest-first, then finished newest-first; self-talk, step tests, stale and old work left out; every run once');
+  A.eq(items.map(x => x.key), ['run:cron1', 'done:ask1', 'run:live1', 'worker:w1', 'worker:w0', 'done:old1', 'done:sched1'],
+    'needs-you first (a prompt, a question left for you), then working oldest-first, then finished newest-first; self-talk, step tests, stale and old work left out, a finished schedule kept; every run once');
   const [cron, ask, live, worker, stopped, old] = items;
-  A.eq([cron.state, cron.status, cron.task, cron.name, cron.time], ['ask', 'Needs your OK', 'Scheduled routine', 'ORION', '1m 30s'], 'a routine waiting on a permission prompt');
+  A.eq([cron.state, cron.status, cron.task, cron.name, cron.time], ['ask', 'Needs your OK', 'Schedule', 'ORION', '1m 30s'], 'a routine waiting on a permission prompt');
   A.eq([live.state, live.status, live.task, live.streamId, live.canSteer, live.canStop], ['live', 'Using WEB.SEARCH', 'Summarise today\'s inbox', 'ws1', true, true],
     'a live run names its tool and the Commander\'s own words from the conversation that owns it; it can be steered and stopped');
   A.eq([worker.kind, worker.status, worker.task, worker.canSteer, worker.generation, worker.directions], ['worker', 'Working', 'Fix the flaky test', true, 2, ['Direction applied: use the fixture']],
@@ -375,9 +392,27 @@ const T0 = 1_800_000_000_000;
   A.eq(H.workItems({ feed: lone, now: T0 }).map(x => [x.name, x.task]), [['GHOST', 'Message from Telegram']], 'no conversation on this page: the run says where it came from, under the agent\'s id');
   // the summary line
   A.eq(H.feedSummary(items, f, true), { text: '2 NEED YOU · 2 WORKING', tone: 'ask' }, 'summary counts what needs you and what is working');
+  // A GROUP CHAT'S APPROVAL OR QUESTION (12-22): the station's snapshot lists only COMMS prompts, so an agent waiting for a yes in a group read
+  // "Working". The page's own group list (GroupChat) names those chats; the snapshot is untouched
+  {
+    const g = H.createFeed();
+    H.applySnapshot(g, { runs: [{ runId: 'gr1', agentId: 'agent', startedAt: T0 - 9000, streamId: 'grp1', source: 'group' }, { runId: 'other', agentId: 'coder', startedAt: T0 - 5000, streamId: 'ws1' }], prompts: [], queues: [] }, T0);
+    const grps = streams.concat([{ id: 'grp1', title: 'Launch plan', agentId: 'agent', conversationMode: 'group', history: [] }, { id: 'grp2', title: 'Night plan', agentId: 'coder', conversationMode: 'group', history: [] }]);
+    const see = groups => H.workItems({ feed: g, agents, streams: grps, now: T0, groups });
+    const waits = see([{ id: 'grp1', approvals: 1, questions: 0 }]);
+    A.eq(waits.map(x => [x.key, x.state, x.status]), [['run:gr1', 'ask', 'Needs your OK'], ['run:other', 'live', 'Working']], 'the group run that waits for a yes says so, first; the other keeps working');
+    A.eq([waits[0].canSteer, waits[0].streamId], [false, 'grp1'], 'it is answered in its chat, not steered');
+    A.eq(H.feedSummary(waits, g, true), { text: '1 NEEDS YOU · 1 WORKING', tone: 'ask' }, 'and the state word and its count follow');
+    A.eq(see([{ id: 'grp1', approvals: 0, questions: 1 }])[0].status, 'Asks you a question', 'a question is a question, not an OK');
+    const ended = see([{ id: 'grp2', approvals: 0, questions: 1 }]);
+    A.eq(ended.map(x => [x.key, x.state, x.status, x.task, x.streamId]).filter(x => /^group/.test(x[0])), [['group:grp2', 'ask', 'Asked you a question', 'Night plan', 'grp2']], 'a question whose run is over still waits: its chat has a card');
+    A.eq(H.feedSummary(ended, g, true).text, '1 NEEDS YOU · 2 WORKING', 'counted once');
+    A.eq(see([{ id: 'nowhere', approvals: 1, questions: 0 }]).map(x => x.key), see([]).map(x => x.key), 'a chat this page does not hold draws nothing');
+    A.ok([/groups: groupAsks\(\)/, /GroupChat\.attentionIds\(\)/, /GroupChat\.stateOf\(/].every(r => r.test(read('frontend/app/hudmode.js'))), 'the HUD reads the page\'s group list on every draw');
+  }
   // the same station with no record holding that question open (answered since, or a read that failed): it is history
   const unread = H.workItems({ feed: f, workers, finished, agents, streams, now: T0 });
-  A.eq(unread.map(x => [x.key, x.state]), [['run:cron1', 'ask'], ['run:live1', 'live'], ['worker:w1', 'live'], ['done:ask1', 'asked'], ['worker:w0', 'stopped'], ['done:old1', 'done']],
+  A.eq(unread.map(x => [x.key, x.state]), [['run:cron1', 'ask'], ['run:live1', 'live'], ['worker:w1', 'live'], ['done:ask1', 'asked'], ['worker:w0', 'stopped'], ['done:old1', 'done'], ['done:sched1', 'done']],
     'with no record holding its question open, a run that ended asking sorts with finished work under its plain lamp');
   A.eq(H.feedSummary(unread, f, true), { text: '1 NEEDS YOU · 2 WORKING', tone: 'ask' }, '…and is never counted as needing you');
   A.eq(H.feedSummary([], H.createFeed(), null), { text: '…', tone: 'dim' }, 'before the first answer: nothing claimed');
@@ -424,7 +459,7 @@ const T0 = 1_800_000_000_000;
     && /#hud-activity \.ph-card\[data-state="asked"\] \.ph-agent::before \{\s*background: radial-gradient\([^;]*var\(--gold, #e9c46a\) 48%[^;]*;\s*\}/.test(css)
     && !/\[data-state="asked"\] \{/.test(css),
     'an answered question keeps the question\'s gold word and lamp (a question never wears a stop\'s look), unlit, without the gold edge of work that waits on you');
-  A.ok(js.includes("const open = get('/api/task-briefs?status=clarifying&limit=100').then(j => arr(j && j.briefs), () => null);")
+  A.ok(js.includes("const open = get('/api/task-briefs?status=clarifying&limit=100')")
     && js.includes('S.briefs = b; S.histOk = true;') && js.includes('briefs: S.briefs, agents: roster()')
     && js.includes("U.bus.on('agent.run.start', p => { onRunStart(S.feed, p, now()); if (S.active) { render(); historySoon(); } });"),
     'the history poll reads the record beside it (a failed read claims none and fails nothing), and a new turn reads it again soon');
@@ -525,6 +560,8 @@ const T0 = 1_800_000_000_000;
   A.eq(H.widgetTiles([older, ended, lately], 'agent', agents).tiles[0].step, 'Asked you a question · 20m ago', 'the idle agent\'s LAST finish is its newest end…');
   A.eq(H.widgetTiles([older, lately], 'agent', agents).tiles[0].step, 'Completed · 1h ago', '…never the oldest question the deck puts first');
   A.eq(H.widgetTiles([], 'nobody', []).tiles, [], 'no roster, no tile');
+  A.eq([H.widgetTiles([older, lately], 'agent', agents).tiles[0].asks, H.widgetTiles([], 'agent', agents).tiles[0].asks], [older.state === 'ask', false], 'an idle agent\'s strip knows whether a question is still open');
+  A.ok(/tile\.asks \? 'NEEDS YOU' : 'ALL QUIET'/.test(require('fs').readFileSync(require('path').join(__dirname, '../frontend/app/hudmode.js'), 'utf8')), 'and never says ALL QUIET over one');
   A.eq([H.fmtClock(42_000), H.fmtClock(725_000), H.fmtClock(3_723_000), H.fmtClock(-1)], ['0:42', '12:05', '1:02:03', ''], 'run clock');
 }
 
@@ -566,7 +603,7 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
   const js = read('frontend/app/hudmode.js');
   A.ok(/World\.stop\(\)/.test(js) && /World\.start\(\)/.test(js), 'the world renderer stops in the HUD and resumes on exit');
   const has = (src, ...parts) => parts.every(p => src.includes(p));
-  A.ok(has(js, "fetch('/api/state/snapshot'"), 'live work is the authoritative run snapshot');
+  A.ok(has(js, "hudRead('/api/state/snapshot'"), 'live work is the authoritative run snapshot');
   A.ok(has(js, "get('/api/subagents')", "get('/api/runs?agent=*&limit=40')"), 'delegated and finished work are the worker ledger and the run history');
   A.ok(has(js, "'/api/subagents/steer'", "'/api/subagents/interrupt'", "'/api/run/steer'", "'/api/cancel'"),
     'every card can be steered and stopped through the routes the station already has');
@@ -602,7 +639,7 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
   A.ok(css.includes('#screen-game.active > #stage-wrap {') && css.includes('#stage-wrap .cam-hud { display: none !important; }'), 'the widget shows the world alone: no camera frame, no station controls');
   A.ok(css.includes('html:not(.hud-mode) #chat-panel :is(.hud-ctl, .hud-nav) { display: none !important; }'), 'back in the full station the COMMS panel shows none of the HUD controls');
   A.ok(css.includes('html.hud-mode body #toast-stack { left: 8px !important; right: 8px !important; bottom: 8px !important; width: auto !important; }')
-    && /const bar = box\('bottombar'\), stage = box\('stage-wrap'\);\s*if \(!bar \|\| !stage\) return;/.test(read('frontend/app/stationui.js')),
+    && /const bar = box\('bottombar'\), stage = box\('stage-wrap'\) \|\| rail;\s*if \(!bar \|\| !stage\) return;/.test(read('frontend/app/stationui.js')),
     'a toast sits inside the HUD window (the rack seats on the bottom bar, which the HUD hides; a 356px card ran off a 254px agent cam)');
   A.ok(css.includes('grid-template-rows: minmax(120px, 1fr) auto !important;') && !/#stage-wrap \{[^}]*width: 300px/.test(css), 'the widget picture fills its window (no fixed 300x190 box)');
   A.ok(js.includes("root.addEventListener('resize', onWindowResize);") && js.includes('S.widgetUser = { w, h }') && js.includes('S.widgetUser = prefs.widget || null;') && js.includes('|| S.widgetUser) return;'),
@@ -619,7 +656,10 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
     'World.setOverlays gates the in-world readout block (default on: the station frame is unchanged)');
   A.ok(has(read('src-tauri/src/hud_mode.rs'), 'width: Option<f64>', 'fn folded_width', 'keep_right'), 'the desktop window hugs the widget in width too, keeping its corner');
   A.ok(has(js, "el('section', 'project-home hud-activity')", "el('details', 'ph-card')"), 'ACTIVITY is the project activity feed markup (so it wears the project feed\'s glass)');
-  A.ok(!css.includes('#chat-panel > h3 { display: none') && !css.includes('#chat-input {'), 'COMMS keeps its designed header and composer inside the HUD');
+  const chatRules = [...css.matchAll(/#chat-input\s*\{([^}]*)\}/g)];
+  A.ok(!css.includes('#chat-panel > h3 { display: none') && chatRules.length === 1 &&
+    chatRules[0][1].split(';').every(rule => !rule.trim() || /^\s*(padding-block|line-height|max-height):/.test(rule)),
+    'COMMS keeps its header and composer styling, allowing only compact input geometry in the HUD');
   A.ok(!/background: var\(--ph\)\s*;/.test(css) && !css.includes('0 0 0 2px var(--ph-dim)'), 'no retired CRT chrome: no solid phosphor bar, no phosphor ring');
   {
     // Andrew 11-28: the HUD wears the station's own look. COMMS is VECTOR's already (the classes on <html>); the HUD's own
@@ -655,18 +695,8 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
     // a round trip through the HUD (a window folded to a 400px panel and back) brings the crew rail back at the width the
     // Commander chose, never the narrow one the panel forced (seen 11-28: 307px came back at 232)
     const lr = read('frontend/app/leftrail.js');
-    const onResize = /window\.addEventListener\('resize', \(\) => \{\n([\s\S]*?)\n  \}\);/.exec(lr);
-    A.ok(!!onResize, 'the crew rail re-clamps on resize');
-    if (onResize) {
-      const run = (saved, cur) => {
-        const got = [];
-        new Function('localStorage', 'getComputedStyle', 'game', 'WKEY', 'applyW', onResize[1])(
-          { getItem: k => (k === 'starnet.crewrail.w' ? saved : null) }, () => ({ getPropertyValue: () => cur }), {}, 'starnet.crewrail.w', w => got.push(w));
-        return got;
-      };
-      A.eq(run('307', '232px'), [307], 'the rail comes back at the Commander\'s saved width once the window widens again');
-      A.eq(run(null, '280px'), [280], 'a rail nobody sized re-clamps where it is');
-    }
+    // (its round trip runs in crew-wide.test.js, on the real seam)
+    A.ok(lr.includes("window.addEventListener('resize', refit, true);") && lr.includes("const saved = () => parseInt(store.get(WKEY), 10) || 0;"), 'the crew rail is fitted again on resize, from the saved width');
   }
   const side = readSidecarSource();
   A.ok(has(side, "source: 'interactive', streamId: streamId || '', internal: internal, blocksGroup: true }", 'if (r.internal) row.internal = true;') && has(js, 'r.internal || workerRuns.has'),
@@ -700,7 +730,7 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
 
 // ---- desktop wiring ----
 {
-  const main = read('src-tauri/src/main.rs');
+  const main = readTauriSource();
   const hud = read('src-tauri/src/hud_mode.rs');
   A.ok(/\nmod hud_mode;\n/.test(main), 'hud_mode module is declared');
   A.ok(/app\.manage\(hud_mode::HudState::default\(\)\);/.test(main), 'HUD state is managed');
@@ -723,4 +753,127 @@ A.eq([H.fmtAgo(47 * 3_600_000), H.fmtAgo(50 * 3_600_000), H.fmtAgo(21 * 86_400_0
   A.ok(!caps.permissions.some(p => /always-on-top|set-size|set-position/.test(String(p))), 'the renderer gets no new raw window powers; the shell owns HUD geometry');
 }
 
-A.report();
+// Drive the real polls and widget with a deterministic transport. Include a
+// request that never resolves, even when aborted, and a stalled JSON body.
+async function verifyLinkRecovery() {
+  const js = read('frontend/app/hudmode.js');
+  const node = () => ({
+    dataset: {}, style: { removeProperty() {} }, classList: { toggle() {} },
+    setAttribute(k,v) { this[k] = v; }, removeAttribute(k) { delete this[k]; },
+    append() {}, insertBefore() {}, remove() {}
+  });
+  const widget = { map: new Map(), rows: node(), more: node() };
+  const S = { active: true, feed: H.createFeed(), view: 'widget', widget, histOk: true };
+  let respond, signal, stamp = 30000, confirming = false;
+  const timers = new Set();
+  const ctx = {
+    S, AbortController, READ_MS: 7000, now: () => stamp, arr: v => Array.isArray(v) ? v : [],
+    root: { setTimeout: (fn, ms) => { A.ok(ms === 7000 || (confirming && ms === 1000), 'bounded HUD request'); timers.add(fn); return fn; }, clearTimeout: fn => timers.delete(fn) },
+    deskConfirm: { deskTime: () => ({open:confirming ? 1 : 0, spentMs:0}) },
+    fetch: async (url, opts) => { signal = opts.signal; return respond(url); },
+    askWords: H.askWords, applySnapshot: H.applySnapshot, snapshotFailed: H.snapshotFailed,
+    widgetTiles: H.widgetTiles, fmtClock: H.fmtClock, roster: () => [], onLineId: () => 'a',
+    el: node, follow() {}, fitWidget() {}, setText: (n,t) => { n.textContent = t; },
+    render() { S.widgetItems = H.workItems({feed: S.feed, now: stamp}); ctx.renderWidget(); }
+  };
+  const src = ['hudRead','poll','pollHistory','renderWidget'].map(k => A.fnBody(js, 'function ' + k + '(')).join('\n');
+  const client = read('frontend/app/harness.js');
+  const start = client.indexOf('  async function requestJson('), end = client.indexOf('\n  // ONE fold point', start);
+  A.ok(start > 0 && end > start && !/\bfetch\s*\(/.test(js), 'HUD requests use the station JSON client');
+  Object.assign(ctx, ctx.root);
+  require('node:vm').runInNewContext(client.slice(start, end) + '\nconst Harness={api};\n' + src, ctx);
+  const good = () => ({ ok:true, status:200, json: () => ({ runs: ['a','b','c','d'].map(id => ({agentId:id, runId:id, startedAt:5000})) }) });
+  const expire = () => { for (const f of [...timers]) { timers.delete(f); f(); } };
+  const offline = () => {
+    A.ok([...widget.map.values()].every(v => v.clock.textContent === 'NO LINK' && v.node['aria-label'].includes('NO LINK') && !/running|quiet/i.test(v.node['aria-label'])),
+      'offline clocks and accessible labels agree');
+    A.ok(widget.more.hidden && !widget.more.textContent && !widget.more['aria-label'], 'no stale overflow count');
+  };
+  respond = good;
+  await ctx.poll();
+  A.eq([widget.map.size, widget.more.textContent], [3, '+1 MORE WORKING'], 'four live agents');
+  const retained = [...S.widgetItems, { state:'ask', running:false, status:'Needs you', asked:{text:'Old countdown'} }];
+  for (const [snapshot, history] of [[null,null],[true,null],[null,true],[false,true],[true,false]]) {
+    const view = H.activityView(retained, {snapOk:snapshot}, history);
+    const failed = snapshot === false || history === false;
+    A.eq(view.summary.text, failed ? 'NO LINK' : '…', 'no Activity title count before both reads are verified');
+    A.ok(view.items.every(row => !['ask','live'].includes(row.state) && !row.time && !row.asked &&
+      !/working|needs you/i.test(row.status + ' ' + row.task)), 'no retained clocks, live count or approval claim on re-entry');
+  }
+  const current = H.activityView(retained, S.feed, true);
+  A.eq(current.summary.text, '1 NEEDS YOU · 4 WORKING', 'counts resume only when both reads are fresh');
+  A.ok(current.items === retained, 'the pending display leaves the original items intact');
+  let resolveOld;
+  respond = () => new Promise(resolve => { resolveOld = resolve; });
+  confirming = true;
+  const stuck = ctx.poll();
+  await Promise.resolve();
+  stamp += ctx.READ_MS;
+  expire();
+  await stuck;
+  A.ok(signal.aborted && !S.fetching, 'deadline frees the poll slot even while a desk confirmation is open');
+  confirming = false;
+  expire();
+  offline();
+  respond = () => ({ok:false, status:503, json:()=>({runs:[]})});
+  await ctx.poll();
+  offline();
+  respond = () => ({ok:true, status:200, json:()=>({ok:false, runs:[]})});
+  await ctx.poll();
+  offline();
+  respond = good;
+  await ctx.poll();
+  resolveOld({ok:true, status:200, json: () => ({runs:[]})});
+  await new Promise(done => setImmediate(done));
+  A.ok(S.feed.snapOk && S.feed.runs.size === 4 && !widget.more.hidden && widget.more['aria-label'] === '1 more agent working. Open activity', 'recovery ignores late responses and announces one additional agent');
+  respond = () => ({ ok:true, status:200, json: () => new Promise(() => {}) });
+  const stalled = ctx.pollHistory();
+  await new Promise(done => setImmediate(done));
+  expire();
+  await stalled;
+  offline();
+  for (const bad of [{records:[]}, {records:{}, runs:[]}, {ok:false, records:[], runs:[]}]) {
+    respond = () => ({ok:true, status:200, json:()=>bad});
+    await ctx.pollHistory();
+    A.ok(S.histOk === false, 'incomplete history is never shown as current');
+    offline();
+  }
+  respond = url => ({ ok:true, status:200, json: () => url.includes('briefs') ? {} : {records:[], runs:[]} });
+  await ctx.pollHistory();
+  A.ok(S.histOk && S.briefs === null, 'missing optional briefs do not claim an empty list or fail history');
+  respond = url => url.includes('briefs') ? Promise.reject(new Error('offline')) : {status:200, json:()=>({records:[], runs:[]})};
+  await ctx.pollHistory();
+  A.ok(S.histOk && S.briefs === null, 'failed optional read leaves history available and questions unknown');
+  respond = () => ({ ok:true, status:200, json: () => ({records:[], runs:[], briefs:[]}) });
+  await ctx.pollHistory();
+  A.ok(!timers.size && !S.fetchingHist && S.histOk && !widget.more.hidden, 'history body timeout releases and recovers');
+}
+{
+  const css = read('frontend/css/hudmode.css');
+  const compact = css.slice(css.indexOf('@media (max-height: 520px)'), css.indexOf('/* ==== THE SILVER DEVICE'));
+  A.ok(compact.includes('html.hud-mode:not(.hud-folded)') && /#chat-log\s*\{[^}]*min-height:\s*80px/.test(compact) &&
+    /\.model-dock-toggle\s*\{[^}]*flex:\s*1 1 62px/.test(compact) && /#chat-input\s*\{[^}]*max-height:\s*60px/.test(compact),
+    'short HUD reserves a readable transcript, a compact toolbar and a scrollable composer');
+  A.ok(/@media \(max-height: 410px\)[\s\S]*?#screen-game\.active\s*\{[^}]*overflow-y: auto !important/.test(compact),
+    'a shorter chat window scrolls the frame so the last controls stay reachable');
+}
+
+// ---- Ctrl+P: the station has nothing to print, and the browser engine's print page covered it until CANCEL (12-24) ----
+{
+  const { page, event } = require('./helpers/page-dom.js');
+  const { window, document } = page('<textarea id="chat"></textarea><button id="b">x</button>');
+  Object.assign(window, { document, navigator: {}, setTimeout: () => 0, setInterval: () => 0, clearTimeout() {}, clearInterval() {} });
+  new Function('globalThis', 'module', read('frontend/app/hudmode.js'))(window, undefined);   // the page's own start: wire() puts its keys on this window
+  A.ok(window.HudMode, 'the module runs on the small page');
+  let seen = 0; document.addEventListener('keydown', () => { seen++; });
+  const held = (sel, keys) => { const e = event('keydown', Object.assign({ key: 'p', code: 'KeyP', keyCode: 80, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false }, keys)); (sel ? document.querySelector(sel) : document.body).dispatchEvent(e); return e.defaultPrevented; };
+  for (const at of ['#chat', '#b', null]) A.eq([held(at, { ctrlKey: true }), held(at, { metaKey: true }), held(at, { ctrlKey: true, shiftKey: true, key: 'P' }), held(at, { ctrlKey: true, key: 'з' })], [true, true, true, true], 'no print page from ' + (at || 'the page'));
+  A.eq([held('#chat', {}), held('#chat', { shiftKey: true, key: 'P' }), held('#chat', { altKey: true, ctrlKey: true })], [false, false, false], 'the letter itself is typed as ever');
+  A.eq(seen, 15, 'and every other listener still hears the keys');
+}
+
+// A pending promise alone cannot hold Node open. Fail if a wedged poll
+// leaves this test waiting instead of making the deadline assertion.
+const watchdog = setTimeout(() => { throw new Error('HUD poll never released'); }, 5000);
+verifyLinkRecovery().finally(() => clearTimeout(watchdog))
+  .then(() => A.report(), err => { console.error(err); process.exitCode = 1; });

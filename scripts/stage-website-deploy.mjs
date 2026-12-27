@@ -13,29 +13,43 @@
  * directory also means a file deleted from website/ actually disappears from the upload rather
  * than lingering from a previous deploy.
  *
+ * APP STAGING (Wave 1A): website/app/ tracks ONLY the two embed-only assets (demo-boot.js, demo.css).
+ * All runtime app files under website-deploy/app/ are staged directly from frontend/ (or --frontend-dir
+ * when pairing trunk marketing pages with a release tag's frontend) with index.html transformed via
+ * embedIndexHtml() from scripts/sync-website-app.mjs.
+ *
  * TO PUBLISH PRICING: flip PRICING_LIVE in website/site.js. That is the whole change — this script
  * READS that flag and holds nothing back once it is true.
  *
- * It used to be two edits kept in step by a comment ("delete it from HELD_BACK, in the same commit
- * that flips PRICING_LIVE"), and the failure that comment describes is real: a live page with hidden
- * links, or visible links to an unpublished page, are both worse than either state alone. But two
- * things a human keeps in step are two things a human can forget, and this one is only ever touched
- * on launch day by someone doing nine other things. So the flag is now the single source of truth and
- * disagreement is structurally impossible rather than merely discouraged.
- *
  * Usage:
- *   node scripts/stage-website-deploy.mjs          # stage, then print the deploy command
- *   node scripts/stage-website-deploy.mjs --check  # list what would be held back; write nothing
+ *   node scripts/stage-website-deploy.mjs                        # stage, then print the deploy command
+ *   node scripts/stage-website-deploy.mjs --check                # list what would be held back; write nothing
+ *   node scripts/stage-website-deploy.mjs --frontend-dir <path>  # stage app/ from a specific frontend tree
  */
 import { readdirSync, mkdirSync, copyFileSync, rmSync, statSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shouldStage } from './stage-frontend-dist.mjs';
+import { WEBSITE_ONLY, embedIndexHtml } from './sync-website-app.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = join(ROOT, 'website');
 const OUT = join(ROOT, 'website-deploy');
 const CHECK = process.argv.includes('--check');
+
+function resolveFrontendDir() {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--frontend-dir' && argv[i + 1]) return resolve(argv[i + 1]);
+    if (argv[i].startsWith('--frontend-dir=')) return resolve(argv[i].slice('--frontend-dir='.length));
+  }
+  return join(ROOT, 'frontend');
+}
+const FRONTEND_SRC = resolveFrontendDir();
+if (!existsSync(join(FRONTEND_SRC, 'index.html'))) {
+  console.error('frontend source missing index.html: ' + FRONTEND_SRC);
+  process.exit(1);
+}
 
 /* Is the paid tier announced? website/site.js is the one place that decides, because it is the file
    that decides whether a visitor can SEE a link to pricing. Read it rather than keeping a second
@@ -104,20 +118,46 @@ const CREDITS_WORDS = /credit|stripe|gateway|billing|subscription/i;
 
 const PROJECT = 'starnet-site';
 
-function walk(dir, acc = []) {
+function walk(dir, base = dir, acc = []) {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, acc);
-    else acc.push(relative(SRC, full).split(sep).join('/'));
+    if (statSync(full).isDirectory()) walk(full, base, acc);
+    else acc.push(relative(base, full).split(sep).join('/'));
   }
   return acc;
 }
 
-const all = walk(SRC);
-// The generated source mirror stays verbatim. Its deploy artifact uses the same
-// runtime-art rule as the desktop, including the required calibration texture.
+// Keep marketing pages + embed-only assets from website/; source all other app/* files directly from frontend/.
+const siteAll = walk(SRC).filter(f => !f.startsWith('app/') || WEBSITE_ONLY.has(f.slice(4)));
+for (const only of WEBSITE_ONLY) {
+  if (!siteAll.includes('app/' + only)) {
+    console.error('website/app/' + only + ' is missing — the embed cannot boot without it.');
+    process.exit(1);
+  }
+}
+const frontendRels = walk(FRONTEND_SRC);
+for (const rel of frontendRels) {
+  if (WEBSITE_ONLY.has(rel)) {
+    console.error('frontend/' + rel + ' collides with a website-only embed file.');
+    process.exit(1);
+  }
+}
+const frontendAppEntries = frontendRels.map(rel => 'app/' + rel);
+const fromFrontend = new Set(frontendAppEntries);
+const all = [...siteAll, ...frontendAppEntries];
+
+// Verify index.html transforms cleanly (no third-party fonts, embed tags anchored ahead of app scripts).
+let embeddedIndexHtml;
+try {
+  embeddedIndexHtml = embedIndexHtml(readFileSync(join(FRONTEND_SRC, 'index.html'), 'utf8'));
+} catch (err) {
+  console.error('stage-website-deploy: ' + err.message);
+  process.exit(1);
+}
+
+// The deploy artifact uses the same runtime-art rule as the desktop, including the required calibration texture.
 const isHeldBack = f => HELD_BACK.has(f) || HELD_BACK_PREFIXES.some(prefix => f.startsWith(prefix)) ||
-  (f.startsWith('app/') && !shouldStage(f.slice(4)));
+  (fromFrontend.has(f) && !shouldStage(f.slice(4)));
 const held = all.filter(isHeldBack);
 const shipping = all.filter(f => !isHeldBack(f));
 
@@ -164,15 +204,21 @@ for (const [target, source] of Object.entries(SUBSTITUTIONS)) {
 if (existsSync(OUT)) rmSync(OUT, { recursive: true });
 for (const rel of shipping) {
   const dest = join(OUT, rel.split('/').join(sep));
-  const from = SUBSTITUTIONS[rel] || rel;
   mkdirSync(dirname(dest), { recursive: true });
-  copyFileSync(join(SRC, from.split('/').join(sep)), dest);
-  if (SUBSTITUTIONS[rel]) console.log('substituted: ' + rel + ' <- ' + from);
+  if (rel === 'app/index.html') {
+    writeFileSync(dest, embeddedIndexHtml, 'utf8');
+  } else if (fromFrontend.has(rel)) {
+    copyFileSync(join(FRONTEND_SRC, rel.slice(4).split('/').join(sep)), dest);
+  } else {
+    const from = SUBSTITUTIONS[rel] || rel;
+    copyFileSync(join(SRC, from.split('/').join(sep)), dest);
+    if (SUBSTITUTIONS[rel]) console.log('substituted: ' + rel + ' <- ' + from);
+  }
 }
 
 /* frontend/index.html loads the class catalog from /shared/specialties.js so the browser and sidecar
-   consume one authority. website/app is a generated frontend mirror, but shared/ lives outside that mirror;
-   stage the exact authoritative bytes explicitly or the static preview silently boots with an empty catalog. */
+   consume one authority. shared/ lives outside frontend/; stage the exact authoritative bytes
+   explicitly or the static preview silently boots with an empty catalog. */
 const sharedCatalogSource = join(ROOT, 'shared', 'specialties.js');
 const sharedCatalogDest = join(OUT, 'shared', 'specialties.js');
 mkdirSync(dirname(sharedCatalogDest), { recursive: true });

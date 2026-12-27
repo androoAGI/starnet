@@ -13,7 +13,9 @@
      · the ledger outlives the run's teardown (bounded), and the run's durable record carries it, so a page that lost
        its memory can ask GET /api/run/steer?runId= after the run is gone — and after a station restart;
      · a retried POST of the same noteId is never buffered (or folded) twice;
-     · a note without an id (/steer, channel steers, background-exit wakes) keeps the exact old shape and behavior. */
+     · a note without an id (/steer, channel steers, background-exit wakes) keeps the exact old shape and behavior;
+     · a run an outside agent (Antigravity) has reads nothing while it works (0.17 B12): a tracked note is held and says it goes
+       next, an untracked one is refused with the reason. */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
 const A = require('./_assert.js');
@@ -39,6 +41,9 @@ function setup() {
     const b = SB.makeSteerBuffers({ maxPending: 8, maxNoteChars: 2000 });
     A.eq(typeof b.status, 'function', 'the buffer answers which notes a run read (status)');
     A.eq(typeof b.ledgerOf, 'function', 'and hands the run record its ledger (ledgerOf)');
+    A.eq(b.post('edge', 'a'.repeat(2001), true).status, 400, 'oversized notes are refused before queuing');
+    A.eq(b.pending('edge'), 0, 'no shortened prefix was accepted');
+    A.eq(b.post('edge', 'a'.repeat(2000), true).status, 200, 'notes at the limit still work');
     const p1 = b.post('r1', 'use the blue folder', true, 'sn1');
     A.eq([p1.status, p1.body], [200, { ok: true, pending: 1, noteId: 'sn1' }], 'a note with an id is accepted and named back');
     const p2 = b.post('r1', 'from /steer', true);
@@ -68,6 +73,25 @@ function setup() {
     const s = SB.makeSteerBuffers({ maxLedger: 2 });
     s.post('a', 'x', true, 'n1'); s.post('b', 'x', true, 'n2'); s.post('c', 'x', true, 'n3');
     A.eq([s.status('a'), !!s.status('b'), !!s.status('c')], [null, true, true], 'the ledger keeps at most maxLedger runs');
+  }
+
+  // ── 1b. a run that reads nothing ──
+  {
+    const b = SB.makeSteerBuffers({ maxPending: 2 });
+    b.readsNothing('r1', 'Antigravity');
+    A.eq(b.post('r1', 'also tweet it', true, 'sn1').body, { ok: true, pending: 1, noteId: 'sn1', next: true }, 'a page\'s note is held, and the page is told it goes next, not at the next step');
+    const plain = b.post('r1', 'from /steer', true);
+    A.eq([plain.status, plain.body], [409, { ok: false, applied: false, outside: 'Antigravity', error: 'Antigravity reads nothing while it works; send this as a new message when it is done' }],
+      'a note nobody would send later is refused, with the reason (was: 200, and the words were dropped)');
+    A.eq(b.post('r1', 'also tweet it', true, 'sn1').body, { ok: true, pending: 1, noteId: 'sn1', duplicate: true, next: true },
+      'a retried POST (its first answer was lost) is still held once, and is told the same: it goes next');
+    for (let i = 2; i <= 32; i++) A.eq(b.post('r1', 'more', true, 'sn' + i).status, 200, 'note ' + i + ' waits too: nothing drains here, so the short step buffer is not the limit');
+    A.eq(b.post('r1', 'more', true, 'sn33').status, 409, 'past what the ledger keeps, a note stays with the page (never 429: that one is retried every second)');
+    A.eq(b.status('r1').notes.sn1, 'pending', 'until the run ends it is waiting');
+    A.eq(b.ledgerOf('r1')[0], { id: 'sn1', applied: false }, 'the run record says it was not read');
+    A.eq(b.drop('r1'), [], 'the teardown has no lost words to log');
+    A.eq([b.status('r1').ended, b.status('r1').notes.sn1], [true, 'unapplied'], 'the page may send it as the next message, or give it back');
+    A.eq(b.post('r1', 'x', true).body, { ok: true, pending: 1 }, 'the mark goes with the run');
   }
 
   // ── 2. the REAL loop decides read vs unread ──

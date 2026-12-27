@@ -10,10 +10,10 @@ const ui = read('frontend/app/stationui.js');
 
 // ---- 1. the setting: default on, rendered in DISPLAY, wired, applied live, carried by backups ----------
 A.ok(/function defaults\(\) \{ return \{[^}]*\bhints: true\b/.test(ui), 'HINTS defaults to on (existing users keep today\'s help)');
-A.ok(/<input type="checkbox" id="set-hints" ' \+ \(s\.hints \? 'checked' : ''\) \+ '> HINTS <span class="dim">— explain station terms when you hover them<\/span>/.test(ui),
+A.ok(/<input type="checkbox" id="set-hints" ' \+ \(s\.hints \? 'checked' : ''\) \+ '> HINTS <span class="dim">Explain station terms when you hover them<\/span>/.test(ui),
   'a HINTS checkbox with a one-line purpose is rendered in Settings');
-const display = ui.indexOf("id=\"set-stationdock\""), crt = ui.indexOf('// CRT — its own section', display), row = ui.indexOf('id="set-hints"');
-A.ok(display > 0 && row > display && row < crt, 'it sits in LOOK & SOUND › DISPLAY (after STATION DOCK, before CRT)');
+const display = ui.indexOf("id=\"set-sessionrow\""), crt = ui.indexOf('// CRT — its own section', display), row = ui.indexOf('id="set-hints"');
+A.ok(display > 0 && row > display && row < crt, 'it sits in LOOK & SOUND › DISPLAY (after CHAT ROWS IN SEARCH, before CRT)');
 A.ok(/bind\('#set-hints', 'hints'\)/.test(ui), 'the checkbox saves through the same bind() as SCREEN FLICKER / TERMINAL AUDIO');
 A.ok(/document\.body\.classList\.toggle\('no-hints', !s\.hints\)/.test(ui), 'applySettings() toggles body.no-hints live (no reload)');
 A.ok(/if \(!s\.hints && typeof Hint === 'object' && Hint\.hide\) Hint\.hide\(\)/.test(ui), 'switching it off clears a bubble already on screen');
@@ -31,9 +31,11 @@ A.ok(/else if \(k === 'flicker' \|\| k === 'sound' \|\| k === 'hints'\) bool\(k\
 
 // every bottom-bar dock trigger speaks through the glossary, so HINTS quiets the whole dock (CREW too)
 const triggers = read('frontend/index.html').match(/<button class="bb-grp"[^>]*>/g) || [];
-A.ok(triggers.length >= 5, 'the bottom-bar dock triggers are located');
-A.ok(triggers.every(t => /data-hint="[a-z]+"/.test(t)), 'every dock trigger (CREW, WORK, BUILD, APPS, SYSTEM) carries a glossary hint');
-A.ok(/<button class="bb-grp" data-hint="crew"/.test(read('frontend/index.html')), 'CREW uses the core "crew" glossary term');
+A.eq(triggers.length, 6, 'six direct dock buttons');
+const gloss = read('frontend/app/glossary.js');
+const hints = triggers.map(t => (t.match(/data-hint="([a-z]+)"/) || [])[1]);
+A.eq(hints, ['crew', 'work', 'refit', 'connect', 'apps', 'system'], 'each dock button uses its own hint in display order');
+for (const name of hints) A.ok(new RegExp('^\\s+' + name + ':', 'm').test(gloss), 'the glossary defines ' + name);
 
 // on the dock the glossary bubble is the only hover, so it wears the station tip's themed nameplate (not gold)
 const dockHint = (read('frontend/css/interface.css').match(/body > \.hint-bubble\.dock-tip \{([^}]*)\}/g) || []).join(' ');

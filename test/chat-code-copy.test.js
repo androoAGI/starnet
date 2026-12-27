@@ -7,9 +7,10 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const root = path.join(__dirname, '..');
-const src = fs.readFileSync(path.join(root, 'frontend/app/chat.js'), 'utf8');
+const src = readFrontendFile('frontend/app/chat.js');
 const css = fs.readFileSync(path.join(root, 'frontend/css/comms.css'), 'utf8');
 
 function extract(name) {

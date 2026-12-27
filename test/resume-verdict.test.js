@@ -407,7 +407,7 @@ function page(script, opts) {
       Save: { has: () => true, load: () => doc(), isFuture: () => false, loadStatus: () => ({ version: 0 }) },
       CloudSave: undefined, Dialogue: undefined, StationUI: undefined, U: { esc: s => String(s) }, SFX: { click() {}, boot() {}, open() {}, bad() {} },
       stopCodexPoll() {}, stopStarnetLinkPoll() {}, stopStarnetBalancePoll() {}, migrateLegacyReasoning() {},
-      savedStationProv: d => (d && d.agent && d.agent.provider) || (d && d.prov) || '',
+      savedStationProv: d => (d && d.agent && d.agent.provider) || (d && d.prov) || '', savedStationEffort: d => (d && d.agent && d.agent.reasoningEffort) || (d && d.reasoningEffort) || '',
       showFutureSaveGate: () => L('showFutureSaveGate'), startCreation: () => L('startCreation'),
       providerNeedsBaseUrl: p => p === 'custom', isOAuthProviderId: () => false, providerSignupUrl: () => 'https://example.invalid', esc: s => s, codexConnected: false,
       defaultModelFor: () => '', updateHint() {}, refusedPageLine: () => '',

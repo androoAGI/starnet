@@ -4,26 +4,9 @@
    build mode never jumps the sky. Originally a single hardcoded deep-space field; now a small
    REGISTRY of backdrops the commander picks (station-wide, persisted in the StationUI store).
 
-   THE LAW OF THIS FILE, in order of importance:
-
-   1. THE VOID IS THE DEFAULT. It was frozen byte-identical from 2026-07-14 until 2026-09-05, when
-      Andrew asked for it to be improved in place (structured nebulas, stepped twinkle, sparkle).
-      Its CHARACTER is still the law: sparse cold points on real black, faint distant gas, no
-      parallax, the same drift. Never decorate it with bodies.
-      On 2026-07-14 a galaxy + ringed planet were added to it and Andrew had them reverted
-      (514386de: "keep the sky to starfield + nebulas + band + meteor"). That call stands.
-      Richer space lives in THE NURSERY, which is opt-in. Never decorate the default.
-      Corollary, learned the hard way on 2026-07-24: a NEW backdrop must not be the default
-      plus decoration either. The first attempt at richer space reused this file's own
-      nebula/dust/twinkle recipe and added bodies on top, and read exactly as what it was —
-      "just the void with planets". A backdrop earns its place by INVERTING the default's
-      signature, not by extending it.
-   2. A BACKDROP IS NOT A WALLPAPER. Anything at a finite distance below the station MUST
-      parallax with the camera, or the eye reads "picture behind a picture" instantly. Deep
-      space is the one honest exception — it has no near reference, so THE VOID's depths are
-      0/0 and it stays nailed to the screen exactly as before.
-   3. THE CAMERA NEVER TILTS. Every backdrop is a thing seen from directly above, at altitude.
-      No horizon, no sun in frame, no "up". The station floats; you look past it, straight down.
+   The normal world and Build use the orbital and aerial art in AuroraSky.
+   This registry owns persisted IDs, labels, weather, and the original procedural
+   renderer, which remains available in workers and when images cannot load.
 
    Structure:
      - shared helpers: seeded PRNG, star tints, wrapped puff stamps, toroidal tile draw
@@ -271,14 +254,10 @@ const SpaceBG = (() => {
   }
 
   /* ------------------------------------------------------------- BACKDROP: THE VOID ---- */
-  /* FROZEN (law 1). Interstellar deep space: nebulas → dust → twinkle bands → weather. Depths
-     are 0/0 — it does not parallax, because deep space genuinely has no near reference and
-     this is the look that shipped and was signed off. Do not add bodies to it; DEEP FIELD is
-     where richer space goes. */
-
+  /* The procedural default is the original sparse deep-space field. */
   const VOID_BG = {
     label: 'THE VOID',
-    blurb: 'Interstellar. Nebulas, dust, and the long dark.',
+    blurb: 'An orbital crescent over distant clouds of dust.',
     base: '#040302',                       // the dispatcher clears to this before draw()
     // px/sec drift per depth layer, far → near (old single layer was 8; old bands 3/8/15).
     SPD: { neb: 1.2, dust: 3, mid: 8, near: 15 },
@@ -900,7 +879,7 @@ const SpaceBG = (() => {
 
   const GALAXY_BG = {
     label: 'ANDROMEDA',
-    blurb: 'Hard blue pixels, a spiral in frame, and the field streaming past.',
+    blurb: 'A blue spiral, a hot core and distant clusters.',
     base: '#000000',
     PAL: {
       NAVY: [0, 14, 74], BLUE: [0, 58, 184], CYAN: [30, 148, 212], WHITE: [200, 228, 245],
@@ -1153,7 +1132,7 @@ const SpaceBG = (() => {
 
   const BELT_BG = {
     label: 'THE BELT',
-    blurb: 'A meteor shower, flown through. Small rocks, fast embers, the odd fireball.',
+    blurb: 'Sunlit rock, fast embers and the occasional fireball.',
     base: '#000000',
     PAL: {
       DEEP: [72, 8, 16], RED: [196, 26, 22], ORANGE: [255, 108, 24], YELLOW: [255, 208, 96], HOT: [255, 244, 200],
@@ -1511,7 +1490,7 @@ const SpaceBG = (() => {
 
   const OCEAN_BG = {
     label: 'OCEAN',
-    blurb: 'Open water, a long way down. Sun on the swell.',
+    blurb: 'Sunlit reefs and open shipping lanes, a long way down.',
     base: '#05101c',
     FRAMES: 4, FRAME_MS: 340,
 
@@ -1698,7 +1677,7 @@ const SpaceBG = (() => {
 
   const CITY_BG = {
     label: 'NIGHT CITY',
-    blurb: 'Somewhere with power. A grid of light, far below.',
+    blurb: 'Harbor lights and the last crossing into the city.',
     base: '#06050a',
     PAL: {
       GROUND: [10, 9, 15], PARK: [6, 12, 9], WATER: [3, 6, 16], ROOF: [22, 21, 30],
@@ -2028,6 +2007,7 @@ const SpaceBG = (() => {
      that never recovers. World owns the detection (see its canvas-loss recovery); this is the
      hand-back. Cheap by design — dropping the key is all it takes, the next draw rebuilds. */
   function invalidate() {
+    if (typeof AuroraSky !== 'undefined') AuroraSky.release();
     const previous = st;
     st = null; builtId = ''; builtW = 0; builtH = 0; pendKey = '';
     if (typeof BackdropBake !== 'undefined') { BackdropBake.cancel('sky'); BackdropBake.release(previous); }
@@ -2054,6 +2034,7 @@ const SpaceBG = (() => {
       return v;
     };
     wipe(st);
+    if (typeof AuroraSky !== 'undefined') n += AuroraSky._dbgLosePixels();
     return n;
   }
 
@@ -2062,6 +2043,13 @@ const SpaceBG = (() => {
      behaves as if the camera sat at the origin (which is exactly THE VOID's behaviour). */
   function draw(ctx, w, h, now, cam) {
     const id = resolve(curId);
+    if (typeof AuroraSky !== 'undefined' && AuroraSky.sky(ctx, w, h, now, cam, reduceMotion(), id)) {
+      if (id !== 'city' && id !== 'ocean' && !reduceMotion()) {
+        drawMeteor(ctx, w, h, now);
+        drawBolide(ctx, w, h, now);
+      }
+      return;
+    }
     ctx.fillStyle = BACKDROPS[id].base || '#040302'; ctx.fillRect(0, 0, w, h);
     if (!w || !h) return;
 
@@ -2099,6 +2087,10 @@ const SpaceBG = (() => {
      ambient and never reported. The clock is the caller's (the frame's own `now`, the same one draw() is given). */
   function nextChange(now) {
     const id = resolve(curId);
+    if (typeof AuroraSky !== 'undefined' && AuroraSky.rendering(id)) {
+      // The slow bridge traffic, wakes and glints can share the ambient cadence.
+      return (id === 'city' || id === 'ocean' || reduceMotion()) ? Infinity : weatherNext(now);
+    }
     if (builtId !== id || !st || pendKey) return now;
     const f = BACKDROPS[id].nextChange;
     return f ? f(now, st) : Infinity;
@@ -2109,7 +2101,10 @@ const SpaceBG = (() => {
      not force a rebuild. */
   function setBackdrop(id) {
     const next = resolve(id);
-    if (next !== curId) { curId = next; pendKey = ''; }
+    if (next !== curId) {
+      if (typeof AuroraSky !== 'undefined') invalidate();
+      curId = next; pendKey = '';
+    }
     return curId;
   }
   const getBackdrop = () => curId;
@@ -2166,5 +2161,7 @@ const SpaceBG = (() => {
   }
 
   return { draw, nextChange, setBackdrop, getBackdrop, list, paintSample, invalidate, _dbgLosePixels, bake,
-    _dbgBakeState: () => ({ ready: !!st && builtId === resolve(curId), id: builtId, width: builtW, height: builtH }), DEFAULT_ID };
+    _dbgBakeState: () => typeof AuroraSky !== 'undefined' && AuroraSky.rendering(curId)
+      ? { ...AuroraSky._dbgState(), id: curId }
+      : { ready: !!st && builtId === resolve(curId), id: builtId, width: builtW, height: builtH }, DEFAULT_ID };
 })();

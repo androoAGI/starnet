@@ -24,10 +24,9 @@
   function mount(el, arrange) {
     el.innerHTML =
       '<h4 class="ms-h">PHONE ACCESS <span class="dim">— your station, from your phone</span></h4>' +
-      '<p class="set-about">Pair a phone and it can see your crew, send tasks, answer approvals and open what your agents made, from anywhere. ' +
-      'Everything between the phone and this computer is encrypted end to end: the StarNet relay in the middle passes sealed messages it cannot read. ' +
-      'A newly paired phone stays switched off until you approve it here, checking that its code matches the one your phone shows, and it starts out asking before every step that needs an OK. Untick ALWAYS ASK to let a phone work with the same permissions as this desk (an agent on full access then acts without asking from your phone too). Standing grants and full access are only ever set here, at the desk.</p>' +
-      '<label class="set-row"><input type="checkbox" id="rmt-on"> REMOTE ON <span class="dim" id="rmt-on-note">— checking…</span></label>' +
+      '<p class="set-about">Send tasks, approve requests and view results on your phone. Messages are encrypted end to end.</p>' +
+      '<p class="set-about">Match the codes before approving a new phone here. ALWAYS ASK starts on. Turning it off lets agents use their desk permissions, including Full Access without prompts. Only this desk can grant Full Access or standing approvals.</p>' +
+      '<label class="set-row"><input type="checkbox" id="rmt-on"> REMOTE ACCESS <span class="dim" id="rmt-on-note">checking…</span></label>' +
       '<p class="set-about" id="rmt-link"></p>' +
       '<div class="set-save"><button class="bb sm" id="rmt-pair" type="button" disabled>PAIR A PHONE</button></div>' +
       '<div id="rmt-pairbox" hidden></div>' +
@@ -39,13 +38,13 @@
     const $ = (id) => el.querySelector('#' + id);
     let snap = null, pairTimer = null, poll = null, pairing = null;
 
-    function say(text, bad) { const m = $('rmt-msg'); if (!m) return; m.textContent = text || ''; m.classList.toggle('bad', !!bad); }
+    function say(text, bad) { const m = $('rmt-msg'); if (!m) return; m.textContent = text || ''; m.classList.toggle('bad', !!bad); m.classList.toggle('info', !bad); }
 
-    function paint() {
+    function paint(poll) {
       if (!snap) return;
       $('rmt-on').checked = !!snap.enabled;
       const relay = snap.relay || null;
-      let note = snap.enabled ? '— paired phones can reach this station' : '— off: no phone can reach this station';
+      let note = snap.enabled ? 'On. Paired phones can reach this station.' : 'Off. No phone can reach this station.';
       $('rmt-on-note').textContent = note;
       let link;
       if (!snap.enabled) link = '';
@@ -54,14 +53,14 @@
       else if (relay.state === 'connecting') link = '○ Relay: connecting to ' + esc(relay.url) + '…';
       else link = '✕ Relay: <b>offline</b>' + (relay.lastError ? ' — ' + esc(relay.lastError) : '') + '. Retrying on its own.';
       if (snap.station && snap.enabled) link += (link ? '<br>' : '') + 'This station’s code: <b>' + esc(snap.station.fingerprint) + '</b> (a phone shows the same code when it pairs).';
-      $('rmt-link').innerHTML = link;
-      $('rmt-link').hidden = !link;
+      const line = $('rmt-link');
+      if (line._link !== link) line.innerHTML = line._link = link;
+      line.hidden = !link;
       $('rmt-pair').disabled = !snap.enabled || !(relay ? relay.state === 'online' : snap.listening);
 
       const box = $('rmt-devices');
       const live = new Set((snap.connected || []).filter(c => c.live || (Date.now() - c.lastAt) < 60000).map(c => c.deviceId));
-      if (!snap.devices || !snap.devices.length) { box.innerHTML = '<span class="dim">No phones paired.</span>'; return; }
-      box.innerHTML = snap.devices.map(d =>
+      const rows = !snap.devices || !snap.devices.length ? '<span class="dim">No phones paired.</span>' : snap.devices.map(d =>
         '<div class="set-row rmt-dev" data-dev="' + esc(d.id) + '">' +
           '<span class="dot' + (live.has(d.id) ? ' on' : '') + '"></span> ' + esc(d.name) +
           ' <span class="dim">— ' + (live.has(d.id) ? 'connected now' : (d.lastSeenAt ? 'last seen ' + esc(ago(Date.now() - d.lastSeenAt)) : 'never connected')) +
@@ -70,6 +69,8 @@
           ' <label class="dim" title="This phone asks before every step that needs an OK, even for agents on full access"><input type="checkbox" data-askfirst="' + esc(d.id) + '"' + (d.askFirst ? ' checked' : '') + '> ALWAYS ASK</label>') +
           ' <button class="bb xs danger" type="button" data-remove="' + esc(d.id) + '">REMOVE</button>' +
         '</div>').join('');
+      if (poll && box._rows === rows) return;   // the 5 s look brought nothing new: a key in a row keeps its focus
+      box.innerHTML = box._rows = rows;
       box.querySelectorAll('[data-askfirst]').forEach(cb => {
         cb.onchange = async () => {
           const id = cb.getAttribute('data-askfirst'), on = cb.checked;
@@ -95,7 +96,7 @@
     }
 
     async function refresh() {
-      try { snap = await api('/api/remote'); paint(); }
+      try { snap = await api('/api/remote'); paint(true); }
       catch (e) { say('Could not read Remote status: ' + e.message, true); }
     }
 
@@ -127,7 +128,7 @@
         '<div class="rmt-pair">' +
           (qr ? '<div class="rmt-qr" role="img" aria-label="Pairing code for your phone">' + qr + '</div>' : '') +
           '<div class="rmt-pair-text">' +
-            '<p class="set-about">Scan this with your phone’s camera. It opens StarNet Remote and pairs this one phone. On an iPhone it first shows you how to put StarNet on your Home Screen, so it works like an app.</p>' +
+            '<p class="set-about">Scan to pair this phone. On iPhone, add StarNet to your Home Screen first.</p>' +
             '<p class="set-about">Station code: <b>' + esc(p.fingerprint) + '</b> — your phone will show the same.</p>' +
             '<p class="set-about dim" id="rmt-exp"></p>' +
             '<div class="set-save"><button class="bb xs" type="button" id="rmt-copy">COPY LINK</button><button class="bb xs" type="button" id="rmt-cancel">CANCEL</button></div>' +
@@ -155,7 +156,7 @@
     };
 
     refresh();
-    poll = setInterval(() => { if (!el.isConnected) { clearInterval(poll); closePairing(); return; } if (!pairing) refresh(); }, 5000);
+    poll = setInterval(() => { if (!el.isConnected) { clearInterval(poll); closePairing(); return; } if (!pairing && !el.querySelector('[data-armed]')) refresh(); }, 5000);   // redrawing the rows would take an open SURE? away
   }
 
   root.RemoteDevices = { mount };

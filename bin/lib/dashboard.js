@@ -22,6 +22,7 @@ const os = require('node:os');
 const http = require('node:http');
 const readline = require('node:readline');
 const core = require('./cli-core.js');
+const { TaskIntent } = require('../../frontend/app/fork.js');
 const RunOutcome = require('../../frontend/app/runoutcome.js');   // TYPED OUTCOMES: a goal step is judged only when it SUCCEEDED
 const providerRegistry = require('../../sidecar/providers/registry.js');   // effortDialReachesRuns: the one answer COMMS reads too
 const { makeStation, costText, ONCE_ONLY_TOOLS } = require('./station-model.js');
@@ -307,6 +308,7 @@ function runDashboard(station, opts) {
     // tools only for a task, decided the way the page decides it (the agent's last reply lets a bare "yes" to its offer count)
     const prior = [...model.logOf(agentId)].reverse().find(e => e.k === 'agent');
     const body = { model: a.model, provider: a.provider || undefined, agentId, streamId, rosterSystem: true, client: 'terminal', isTask: core.isTaskText(text, prior && prior.text), messages: [{ role: 'user', content: text }] };
+    if (so.goalContinuation) body.goalContinuation = true;
     if (ui.project) body.projectRoot = ui.project.root;   // the trusted project this terminal was started in
     // the agent's own effort dial (its save; /reasoning sets it): without it every run here ran at the provider's default
     if (a.reasoningEffort) body.reasoningEffort = a.reasoningEffort;
@@ -425,12 +427,22 @@ function runDashboard(station, opts) {
       flash('trusted · the crew works in ' + folderLib.shortPath(r.json.root, 60) + ' (it is under PROJECTS in the app too)', 'ok', 6000);
     } else flash('the folder was not trusted: ' + ((r.json && r.json.reason) || r.error || 'HTTP ' + r.status), 'bad', 9000);
   }
-  async function answerQuestion(text) {
+  let answerDraft = null;
+  const sameQuestion = (q, current) => current?.question && q.promptId === current.promptId && q.runId === current.runId;
+  async function answerQuestion(text, raw) {
     const q = model.front();
     if (!q || !q.question) return;
-    const r = await client.request('POST', '/api/consent/answer', { runId: q.runId, promptId: q.promptId, answer: text, receipt: true, via: 'terminal' });
-    if (r.ok && r.json && r.json.ok) model.apply('permission.response', { promptId: q.promptId, decision: 'once', via: 'terminal' }, now());
-    else flash('that question is no longer waiting');
+    const issue = TaskIntent.answerIssue(text);
+    if (issue) {
+      if (raw) { ui.input = raw; answerDraft = q; }
+      return flash(issue);
+    }
+    const r = await client.request('POST', '/api/consent/answer', { runId: q.runId, promptId: q.promptId, answer: text, receipt: true, via: 'terminal' }).catch(() => null);
+    if (r?.ok && r.json?.ok) model.apply('permission.response', { promptId: q.promptId, decision: 'once', via: 'terminal' }, now());
+    else {
+      if (raw && !ui.input && !ui.wake && !inputOverflow && sameQuestion(q, model.front())) { ui.input = raw; answerDraft = q; }
+      flash(r?.json?.error || 'The station did not confirm that answer.');
+    }
     paint();
   }
   async function stopAgent(agentId) {
@@ -449,7 +461,8 @@ function runDashboard(station, opts) {
     if (!(pr.ok && pr.status === 200 && pr.json)) throw new Error(pr.error || 'HTTP ' + pr.status);
     const provs = (pr.json.providers || []).filter(p => p && p.id && p.configured);
     const lists = await Promise.all(provs.map(async p => {
-      const r = await get('/api/models/' + encodeURIComponent(p.id), 20000);
+      // ANTIGRAVITY: the user's own agy's live list (`agy models`); it is one agent's brain, which is what /model sets
+      const r = await get(p.id === 'antigravity' ? '/api/auth/antigravity/models' : '/api/models/' + encodeURIComponent(p.id), p.id === 'antigravity' ? 60000 : 20000);
       return { p, models: (r.ok && r.status === 200 && r.json && Array.isArray(r.json.models)) ? r.json.models : [] };
     }));
     const items = [];
@@ -499,7 +512,8 @@ function runDashboard(station, opts) {
       }
     } else if (r.ok && r.status === 200 && r.json && r.json.ok) {
       a.model = String(r.json.model); a.provider = String(r.json.provider);
-      flash(a.name + ' now runs on ' + a.provider + ' · ' + a.model + ' (from its next message)', 'ok', 6000);
+      const kept = r.json.save !== 'not-saved';   // no app open and its save did not take it: the app may bring its own back
+      flash(a.name + ' now runs on ' + a.provider + ' · ' + a.model + ' (from its next message)' + (kept ? '' : ', but the app\'s save did not take it (' + (r.json.saveError || 'refused') + '), so the app may bring its own model back when it opens'), kept ? 'ok' : 'am', kept ? 6000 : 12000);
     } else flash('the model did not change: ' + ((r.json && r.json.error) || r.error || (r.status === 404 ? 'this station is older than /model' : 'HTTP ' + r.status)), 'bad', 9000);
     loadRoster().then(paint, () => {});
   }
@@ -510,8 +524,8 @@ function runDashboard(station, opts) {
   const connectIO = () => stIO || (stIO = require('./station-io.js').makeStationIO(client));
   async function connectFacts() {
     const ok = r => !!(r && r.ok && r.status === 200 && r.json);
-    const [pr, cr, cl, ol] = await Promise.all([get('/api/providers', 10000), get('/api/credits?history=0', 20000),
-      get('/api/auth/claude-cli/status', 15000), get('/api/models/ollama', 6000)]);
+    const [pr, cr, cl, ol, ag] = await Promise.all([get('/api/providers', 10000), get('/api/credits?history=0', 20000),
+      get('/api/auth/claude-cli/status', 15000), get('/api/models/ollama', 6000), get('/api/auth/antigravity/status', 45000)]);
     let credits = { state: 'absent' };
     if (ok(cr) && cr.json.configured) credits = { state: cr.json.linkStatus === 'unavailable' ? 'saved' : 'linked', balanceUsd: typeof cr.json.balanceUsd === 'number' ? cr.json.balanceUsd : null };
     else { const lk = await get('/api/credits/linkable', 10000); if (ok(lk) && lk.json.available) credits = { state: 'linkable' }; }
@@ -519,6 +533,7 @@ function runDashboard(station, opts) {
       read: ok(pr), error: pr.error || 'HTTP ' + pr.status,
       configured: new Set(ok(pr) ? (pr.json.providers || []).filter(p => p && p.configured).map(p => p.id) : []),
       credits, claude: ok(cl) && typeof cl.json.installed === 'boolean' ? cl.json : null,
+      agy: ok(ag) && typeof ag.json.installed === 'boolean' ? ag.json : null,
       ollama: ok(ol) && Array.isArray(ol.json.models) && ol.json.models.length > 0
     };
   }
@@ -571,8 +586,10 @@ function runDashboard(station, opts) {
     let out = { ok: false, msg: '' };
     try {
       for (;;) {
-        out = connect.flowOf(p.id) === 'key' || connect.flowOf(p.id) === 'custom' ? await connectKey(p, run) : await connectSignIn(p);
+        out = connect.flowOf(p.id) === 'key' || connect.flowOf(p.id) === 'custom' ? await connectKey(p, run) : connect.flowOf(p.id) === 'agy' ? await connectAgy(p, run) : await connectSignIn(p);
         if (out.ok || run.cancelled || !out.retry) break;
+        if (p.id === 'antigravity' && out.msg) await wakeIO.say([{ text: out.msg, cps: 70 }], { who: 'STARNET' });
+        if (run.cancelled) break;
         // a sign-in that did not land: its reason stays on screen until you choose
         const a = await wakeIO.ask({ options: [{ label: 'Try again', value: 'again' }, { label: 'Close', value: 'close', skip: true }] });
         if (run.cancelled || a.value !== 'again') break;
@@ -582,7 +599,8 @@ function runDashboard(station, opts) {
     connecting = null; ui.wake = null; ui.input = ''; modelsCache = null;
     const a = model.state.agents.get(ui.focus);
     if (out.ok) sayHere('/connect', [out.msg + ' /model picks one of its models' + (a ? ' for ' + a.name : '') + '.'], true, 'CONNECT');
-    else if (run.cancelled) flash('nothing was connected', 'dim', 4000);
+    else if (run.cancelled) flash(p.id === 'antigravity' ? 'sign-in cancelled' : 'nothing was connected', 'dim', 4000);
+    else if (p.id === 'antigravity') sayHere('/connect', [out.msg || 'Could not confirm Antigravity sign-in.'], false, 'CONNECT');
     else sayHere('/connect', [p.name + ' is not connected' + (out.msg ? ': ' + out.msg : said ? ': ' + said.text : '.')], false, 'CONNECT');
   }
   async function connectSignIn(p) {
@@ -606,6 +624,31 @@ function runDashboard(station, opts) {
     }
     const ok = await aw.signIn(connect.brainOf(p.id));
     return ok ? { ok: true, msg: p.name + ' is connected.' } : { ok: false, retry: true };
+  }
+  /* ANTIGRAVITY: agy signs itself in (`agy acp --login` opens Google's page in the browser; agy keeps the sign-in, StarNet never
+     sees it) through the station's /api/auth/antigravity routes, the app card's own. Use /model to choose it for the Overseer or any crew member. */
+  async function connectAgy(p, run) {
+    const say = t => wakeIO.say([{ text: t, cps: 70 }], { who: 'STARNET' });
+    const done = { ok: true, msg: 'Antigravity is signed in. Choose it in /model for your Overseer or a crew member. It runs on your Google plan.' };
+    const st = connectIO();
+    run.cancelAgy = () => st.post('/api/auth/antigravity/cancel', {}, 10000);
+    try {
+      const s = await st.post('/api/auth/antigravity/start', {}, 60000);
+      if (run.cancelled) return { ok: false };
+      const j = (s && s.json) || {};
+      if (j.status === 'connected') return done;
+      if (j.status !== 'pending') return { ok: false, retry: j.code !== 'agy_not_installed', msg: j.error || (s && s.error) || 'the sign-in did not start' };
+      await say('finish the Google sign-in in your browser — Antigravity keeps it, StarNet never sees it');
+      for (;;) {
+        await new Promise(r => setTimeout(r, 1500));
+        if (run.cancelled) return { ok: false };
+        const q = await st.post('/api/auth/antigravity/poll', {}, 60000);
+        if (run.cancelled) return { ok: false };
+        const qj = (q && q.json) || {};
+        if (qj.status === 'pending' || !q || !q.json) continue;   // a blip keeps waiting
+        return qj.status === 'connected' ? done : { ok: false, retry: true, msg: qj.error || 'Antigravity is still not signed in' };
+      }
+    } finally { delete run.cancelAgy; }
   }
   async function connectKey(p, run) {
     const say = t => wakeIO.say([{ text: t, cps: 70 }], { who: 'STARNET' });
@@ -674,7 +717,7 @@ function runDashboard(station, opts) {
     { name: 'flow', aliases: ['flows'], desc: 'list workflows · /flow run <name> <text> sends one job down one', argsHint: '[run <name> <text>]' },
     { name: 'stat', desc: 'the STAT page: the station\'s level, spend, crew and work' },
     { name: 'crew', desc: 'the CREW page: every agent on one line' },
-    { name: 'work', desc: 'the WORK page: workflows, routines, the away shift' },
+    { name: 'work', desc: 'the WORK page: workflows, schedules, away jobs' },
     { name: 'floor', desc: 'the FLOOR: the whole crew in one room, handoffs flying desk to desk' },
     { name: 'comms', desc: 'back to the conversation' },
     { name: 'split', desc: 'talk to more agents at once — a pane each, side by side, each scrolling on its own (/split close · /split off)', argsHint: '<agent> …' },
@@ -723,14 +766,15 @@ function runDashboard(station, opts) {
   }
   async function loadRoutines() {
     const r = await get('/api/cron', 10000);
-    if (!(r.ok && r.status === 200 && r.json)) { ui.pageData.cron = { error: 'the routines could not be read (' + (r.error || 'HTTP ' + r.status) + ') — their state is unknown' }; return; }
+    if (!(r.ok && r.status === 200 && r.json)) { ui.pageData.cron = { error: 'the schedules could not be read (' + (r.error || 'HTTP ' + r.status) + ') — their state is unknown' }; return; }
     try { CronHuman = CronHuman || appModule('cronhuman.js'); } catch (_) { CronHuman = null; }
     const nameOf = id => { const a = model.state.agents.get(String(id || '')); return a ? a.name : ''; };
     const jobs = (Array.isArray(r.json.jobs) ? r.json.jobs : []).filter(j => j && j.id).map(j => {
       const shown = String(j.scheduleDisplay || j.schedule || '');
-      const next = Date.parse(j.nextRunAt) || Number(j.nextRunAt) || 0;
+      // nextFireAt: what the station will really start (null while scheduling is off, or while the schedule waits for a person); an older one sends no such field
+      const at = Object.prototype.hasOwnProperty.call(j, 'nextFireAt') ? j.nextFireAt : j.nextRunAt, next = Date.parse(at) || Number(at) || 0;
       return { name: String(j.name || j.id), when: (CronHuman ? CronHuman.describeDisplay(shown) : shown) || 'no schedule', agent: nameOf(j.agentId),
-        enabled: j.enabled !== false, inFlight: !!j.inFlight, next: next > now() ? 'in ' + require('./station-model.js').fmtShort(next - now()) : '' };
+        enabled: j.enabled !== false, inFlight: !!j.inFlight, waits: String(j.waits || ''), next: next > now() ? 'in ' + require('./station-model.js').fmtShort(next - now()) : '' };
     });
     ui.pageData.cron = { enabled: !!r.json.enabled, halted: !!r.json.halted, jobs };
   }
@@ -741,7 +785,7 @@ function runDashboard(station, opts) {
     const d = r.ok && r.status === 200 && r.json && r.json.ok && r.json.directive;
     ui.pageData.away = d && d.type === 'say'
       ? { agent: a.name, title: String(d.title || ''), lines: (Array.isArray(d.lines) ? d.lines : String(d.text || '').split('\n')).map(String).filter(l => l.trim()) }
-      : { agent: a.name, error: 'the away shift could not be read (' + ((r.json && r.json.error) || r.error || 'HTTP ' + r.status) + ')' };
+      : { agent: a.name, error: 'the away jobs could not be read (' + ((r.json && r.json.error) || r.error || 'HTTP ' + r.status) + ')' };
   }
   function loadPage() {
     if (ui.page === 'stat') return loadUsage().catch(() => {});
@@ -905,7 +949,7 @@ function runDashboard(station, opts) {
         if (!ui.page && act.id === ui.focus && !ui.picker && !ui.wake) return openMenu(act.id);
         return ui.wake ? undefined : openChat(act.id);
       case 'pane': setFocus(act.id); return paint();
-      case 'needs': { const q = model.front(); if (q) openChat(q.agentId); return; }
+      case 'needs': { const q = model.front(); return q ? openChat(q.agentId) : openPage('work'); }
       case 'model': return openModelPicker('');
       case 'menu': return menuKey(act.key);
       case 'key': if (!answerKey(act.key)) paint(); return;
@@ -926,7 +970,17 @@ function runDashboard(station, opts) {
   const mouseReader = mouse.makeReader(onMouse, () => onKey('\x1b', { name: 'escape', sequence: '\x1b' }));
 
   // ---- input ------------------------------------------------------------------------------------------------
+  const INPUT_LIMIT = 20000;
+  const overflowMessage = 'Message too long. Press Esc to clear the line and enter up to 20,000 characters. Nothing was sent.';
+  let inputOverflow = false;
+  function appendInput(ch) {
+    if (ui.input.length + ch.length <= INPUT_LIMIT) { ui.input += ch; return; }
+    // A bounded buffer cannot recover dropped characters. Lock the prefix until cleared.
+    inputOverflow = true;
+    if (!ui.pasting) flash(overflowMessage);
+  }
   function historyStep(d) {
+    if (answerDraft) return flash('Finish the answer or press Esc to clear it first.');
     const h = ui.history;
     if (!h.length) return;
     if (ui.histAt == null) { if (d > 0) return; ui.histDraft = ui.input; ui.histAt = h.length; }
@@ -938,14 +992,25 @@ function runDashboard(station, opts) {
   }
   function submit(raw) {
     const text = String(raw || '').trim();
+    if (inputOverflow || String(raw || '').length > INPUT_LIMIT) {
+      ui.input = raw;
+      return flash(overflowMessage);
+    }
     ui.overlay = null;
     if (text) ui.page = '';   // what you send is answered in COMMS: the page gives way to it
     ui.histAt = null; ui.histDraft = ''; ui.histEdited = false;
     slashReset();
-    if (!text) return;
-    if (ui.history[ui.history.length - 1] !== text) { ui.history.push(text); if (ui.history.length > 200) ui.history.shift(); }
+    if (!text) { answerDraft = null; return; }
     const q = model.front();
-    if (q && q.question && text[0] !== '@' && text[0] !== '/') return answerQuestion(text);
+    if (answerDraft && !sameQuestion(answerDraft, q)) {
+      ui.input = raw;
+      return flash('That question changed. Press Esc to clear the old answer. Nothing was sent.');
+    }
+    if (answerDraft || (q && q.question && text[0] !== '@' && text[0] !== '/')) {
+      answerDraft = null;
+      return answerQuestion(text, raw);
+    }
+    if (ui.history[ui.history.length - 1] !== text) { ui.history.push(text); if (ui.history.length > 200) ui.history.shift(); }
     if (text[0] === '/') return command(text);
     let target = ui.focus, body = text;
     const m = /^@(\S+)\s*([\s\S]*)$/.exec(text);
@@ -1065,14 +1130,14 @@ function runDashboard(station, opts) {
     const on = /^(on|enable|enabled|arm)$/.test(raw), off = /^(off|disable|disabled|disarm)$/.test(raw);
     if (on || off) {
       const r = await client.request('POST', '/api/cron/arm', { enabled: on }, { timeoutMs: 10000 });
-      return say(r.ok && r.status === 200 && r.json ? 'Routines scheduler ' + (r.json.enabled ? 'enabled' : 'disabled') + '.' : 'Could not update the routines scheduler (' + (r.error || 'HTTP ' + r.status) + ').', r.ok && r.status === 200);
+      return say(r.ok && r.status === 200 && r.json ? 'Schedules are ' + (r.json.enabled ? 'on' : 'off') + '.' : 'Could not turn schedules on or off (' + (r.error || 'HTTP ' + r.status) + ').', r.ok && r.status === 200);
     }
-    if (raw) return say('/cron takes on or off — /routine lists, adds, pauses and deletes routines.', false);
+    if (raw) return say('/cron takes on or off — /routine lists, adds, pauses and deletes schedules.', false);
     const r = await get('/api/cron');
-    if (!(r.ok && r.status === 200 && r.json)) return say('Could not read the routines scheduler (' + (r.error || 'HTTP ' + r.status) + ') — its real state is unknown.', false);
+    if (!(r.ok && r.status === 200 && r.json)) return say('Could not read whether schedules are on (' + (r.error || 'HTTP ' + r.status) + ') — that is unknown for now.', false);
     const j = r.json, jobs = Array.isArray(j.jobs) ? j.jobs : [];
-    const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'routine') + (job.enabled === false ? ' [paused]' : ''));
-    say('Routines: scheduler ' + (j.halted ? 'stopped (E-STOP)' : j.enabled ? 'on' : 'off') + ', ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') +
+    const bits = jobs.slice(0, 5).map((job, i) => (i + 1) + '. ' + (job.name || job.id || 'schedule') + (job.enabled === false ? ' [' + (job.done || 'paused') + ']' : job.waits ? ' [' + job.waits + ']' : ''));
+    say('Schedules: scheduler ' + (j.halted ? 'stopped (E-STOP)' : j.enabled ? 'on' : 'off') + ', ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') +
       (bits.length ? ' - ' + bits.join(' | ') : '.') + (j.halted ? ' Use /cron on to resume.' : ' Use /cron on or /cron off to arm/disarm.'));
   }
   /* THE APP'S COMMANDS, HERE (Andrew 10-24: "they should also be able to use any command they would use in starnet"). Each
@@ -1138,7 +1203,10 @@ function runDashboard(station, opts) {
     const r = await client.request('POST', '/api/slash/dispatch', { input: '/' + c.name, agentId: ui.focus || 'agent', client: 'terminal' }, { timeoutMs: 20000 });
     const d = r.ok && r.status === 200 && r.json && r.json.ok && r.json.directive;
     if (!(d && d.type === 'insert' && d.text)) return sayHere('/blueprint', ['The station did not hand back /' + c.name + '\'s text (' + ((r.json && r.json.error) || r.error || 'HTTP ' + r.status) + ').'], false);
-    ui.input = String(d.text).slice(0, 4000);
+    const blueprint = String(d.text);
+    if (blueprint.length > INPUT_LIMIT) return flash('Blueprint exceeds 20,000 characters. Nothing was loaded.');
+    if (ui.input || inputOverflow) return flash('The prompt changed. Clear it before loading a blueprint.');
+    ui.input = blueprint;
     slashReset();
     flash('loaded blueprint /' + c.name + ' into the prompt — fill in its blanks, then press enter', 'ok', 8000);
   }
@@ -1179,7 +1247,7 @@ function runDashboard(station, opts) {
     if (!runId) return sayHere('/steer', ['Nothing is running to steer in this conversation. Start a task first, or /queue <text> to stage it for the next run.'], false);
     const r = await client.request('POST', '/api/run/steer', { runId, text }, { timeoutMs: 10000 });
     if (r.ok && r.status === 200 && r.json && r.json.ok) return sayHere('/steer', ['Steering the live run — it folds your note in on its next step: ' + text]);
-    if (r.status === 404 || r.status === 409) { queueText(ui.focus, 'Steering note for the current task: ' + text); return sayHere('/steer', ['That run already ended — your note is queued to go with the next message.']); }
+    if (r.status === 404 || r.status === 409) { queueText(ui.focus, 'Steering note for the current task: ' + text); return sayHere('/steer', [(r.json && r.json.outside ? r.json.outside + ' reads nothing while it works' : 'That run already ended') + ' — your note is queued to go with the next message.']); }
     sayHere('/steer', ['The station did not take the steer (' + ((r.json && r.json.error) || r.error || 'HTTP ' + r.status) + ').'], false);
   }
   // /copy: the agent's last reply onto the clipboard — the terminal's own (OSC 52) and the system's (clip / pbcopy / wl-copy)
@@ -1222,7 +1290,7 @@ function runDashboard(station, opts) {
   }
   // /reasoning, /fast: the agent's effort dial, saved on the station (POST /api/agent/model: the app's own page when one is
   // open, else the roster), and sent with every message from here
-  const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+  const REASONING_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
   // the dial reaches an agent's messages only on a route whose runs are given it (the provider registry's
   // effortDialReachesRuns, read by COMMS too): Claude Code runs them on its own default, so no line promises a change there
   // ...unless the station wires that route (STARNET_CLI_EFFORT, W3.8; the registry's effortDialWiring): '' | 'picked' | 'all',
@@ -1264,7 +1332,8 @@ function runDashboard(station, opts) {
     a.reasoningEffort = want;
     const reaches = effortReaches(a);
     sayHere(cmd, ['Reasoning effort: ' + cur + ' → ' + want + ' for ' + a.name + '.' + (reaches ? ' Takes effect on your next message.' : '')
-      + (cmd === '/fast' ? ' /reasoning ' + (REASONING_LEVELS.indexOf(cur) >= 0 ? cur : 'medium') + ' puts it back.' : '') + effortNote(a)]);
+      + (cmd === '/fast' ? ' /reasoning ' + (REASONING_LEVELS.indexOf(cur) >= 0 ? cur : 'medium') + ' puts it back.' : '')
+      + (r.json.save === 'not-saved' ? ' The app\'s save did not take it (' + (r.json.saveError || 'refused') + '), so the app may bring its own effort back when it opens.' : '') + effortNote(a)]);
   }
   async function reasoningCommand(args) {
     const raw = String(args || '').trim().toLowerCase();
@@ -1427,6 +1496,8 @@ function runDashboard(station, opts) {
     // one retry timer per goal at a time (stop() clears it): never a timer kept per retry for the life of the terminal
     const retry = ms => { if (!g.retry) g.retry = setTimeout(() => { g.retry = null; kickGoal(sid); }, ms); };
     if (busyOn(g.agentId, sid) || g.expectCont || g.contRun) return retry(1500);   // a step still running: the next waits for it
+    const no = GoalLoop.inputError('goal', g.s.goal, (model.state.agents.get(g.agentId) || {}).provider);   // it moved to an agent that cannot work a goal
+    if (no) { GoalLoop.pause(g.s, 'Antigravity has this conversation'); return sayGoal(g.agentId, '⏸ session goal paused. ' + no); }
     const q = model.front();
     if (q && q.agentId === g.agentId) {
       const wait = 'your answer to ' + ((model.state.agents.get(g.agentId) || {}).name || 'its') + '\'s ask';
@@ -1436,7 +1507,8 @@ function runDashboard(station, opts) {
     const prompt = GoalLoop.continuationPrompt(g.s);
     if (!prompt) return;
     g.expectCont = true;
-    send(g.agentId, prompt, '/goal · step ' + (g.s.turnsUsed + 1) + ' of ' + g.s.maxTurns, sid, { onFail: why => goalStepRefused(sid, g, why) });
+    g.stepRevision = g.s.revision;
+    send(g.agentId, prompt, '/goal · step ' + (g.s.turnsUsed + 1) + ' of ' + g.s.maxTurns, sid, { goalContinuation: true, onFail: why => goalStepRefused(sid, g, why) });
   }
   // the station never started a step (no model, a refusal such as a spend cap, the connection lost): the goal pauses and
   // says why — the app's goalStall — never "active" with nothing coming
@@ -1447,25 +1519,30 @@ function runDashboard(station, opts) {
     GoalLoop.pause(g.s, 'the last step was refused: ' + why);
     sayGoal(g.agentId, '⏸ session goal paused: the last step was refused (' + why + ') — /goal resume to try again.', false);
   }
-  async function judgeGoalTurn(sid, reply) {
-    const g = goals.get(sid);
-    if (!g || !GoalLoop.isActive(g.s)) return;
+  async function judgeGoalTurn(sid, g, reply) {
+    if (goals.get(sid) !== g || !GoalLoop.isActive(g.s)) return;
+    if (g.stepRevision !== g.s.revision) return kickGoal(sid);
     if (!String(reply || '').trim()) {
       GoalLoop.pause(g.s, 'the last step ended without a reply');
       return sayGoal(g.agentId, '⏸ session goal paused: the last step ended without a reply — /goal resume to continue.', false);
     }
     g.judging = true;
+    const revision = g.s.revision, criteria = JSON.stringify(g.s.subgoals);
     let raw = '';
     try {
       const a = model.state.agents.get(g.agentId) || {};
       stationIO = stationIO || require('./station-io.js').makeStationIO(client);
       const res = await stationIO.chat({ agentId: g.agentId, model: a.model, provider: a.provider, effort: a.reasoningEffort, keepEffort: true, system: GoalLoop.judgeSystem(), directive: GoalLoop.judgeUser(g.s, reply, { now: new Date().toISOString() }), ms: 120000 });
       raw = res && !res.error ? String(res.text || '') : '';
-    } finally { g.judging = false; }
+    } catch (_) { raw = ''; }
+    finally { g.judging = false; }
     // re-read: a /goal pause or clear, or a message of yours, may have landed while the judge thought
     const g2 = goals.get(sid);
-    if (!g2 || !GoalLoop.isActive(g2.s)) return;
-    const d = GoalLoop.evaluate(g2.s, GoalLoop.parseVerdict(raw), { now: now() });
+    if (g2 !== g || !GoalLoop.isActive(g2.s)) return;
+    if (g.s.revision !== revision) return kickGoal(sid);
+    const decision = criteria === JSON.stringify(g.s.subgoals) ? GoalLoop.review(raw, reply)
+      : { verdict: 'blocked', reason: 'Your criteria changed during the goal check.' };
+    const d = GoalLoop.evaluate(g2.s, decision, { now: now() });
     const away = d.shouldContinue && streamOf(g2.agentId) !== sid;   // judged while another conversation is shown
     if (d.message) sayGoal(g2.agentId, d.message + (away ? ' (an earlier conversation\'s goal: its next step waits until that conversation is shown again — /resume opens it)' : ''), d.verdict !== 'paused');
     if (d.shouldContinue) kickGoal(sid);
@@ -1501,7 +1578,7 @@ function runDashboard(station, opts) {
           return sayGoal(g.agentId, '⏸ session goal paused: ' + stall + ' — /goal resume to continue.', false);
         }
         const reply = model.logOf(g.agentId).filter(e => e.k === 'agent' && e.runId === String(p.runId)).map(e => e.text).join('\n');
-        setTimeout(() => { judgeGoalTurn(sid, reply).catch(() => {}); }, 0);
+        judgeGoalTurn(sid, g, reply).catch(() => goalStepRefused(sid, g, 'the goal check failed'));
       } else if (!g.expectCont && !g.judging) setTimeout(() => kickGoal(sid), 0);   // the turn that was running when the goal was set: now the loop starts
     }
   }
@@ -1524,10 +1601,12 @@ function runDashboard(station, opts) {
     const elsewhere = waiting ? ' (' + (waiting === 1 ? 'A session goal set in an earlier conversation waits' : waiting + ' session goals set in earlier conversations wait') + ' — no step goes until that conversation is shown again; /resume opens it.)' : '';
     if (!raw || low === 'status') return sayHere('/goal', [GoalLoop.statusLine(cur) + (cur ? '' : elsewhere)]);
     if (low === 'pause') {
-      if (!cur || cur.status === 'cleared') return sayHere('/goal', ['No session goal to pause in this conversation.' + elsewhere]);
+      if (!GoalLoop.hasGoal(cur)) return sayHere('/goal', ['No session goal to pause in this conversation.' + elsewhere]);
       GoalLoop.pause(cur, 'you paused it');
       return sayHere('/goal', [busyOn(id, sid) ? '⏸ session goal paused — the step already running finishes, and no next step starts. /goal resume to continue.' : '⏸ session goal paused. /goal resume to continue.']);
     }
+    const error = GoalLoop.inputError('goal', raw, a.provider);
+    if (error) { if (low !== 'resume') ui.input = '/goal ' + raw; return sayHere('/goal', [error], false); }
     if (low === 'resume') {
       if (!cur || cur.status !== 'paused') return sayHere('/goal', ['No paused session goal to resume.']);
       GoalLoop.resume(cur); g.waitSaid.clear();
@@ -1549,20 +1628,11 @@ function runDashboard(station, opts) {
     kickGoal(sid);
   }
   function subgoalCommand(args) {
-    if (!goalLib()) return sayHere('/subgoal', ['Session goals could not load (the app\'s goalloop.js is not beside this starnet).'], false);
-    const g = goals.get(streamOf(ui.focus)), cur = g && g.s;
-    const raw = String(args || '').trim(), low = raw.toLowerCase();
-    if (!raw) { const subs = (cur && cur.subgoals) || []; return sayHere('/subgoal', [subs.length ? 'Subgoals: ' + subs.map((t, i) => (i + 1) + '. ' + t).join(' | ') : 'No subgoals set. Use /subgoal <text> once a session goal is set.']); }
-    if (!cur || !GoalLoop.hasGoal(cur)) return sayHere('/subgoal', ['Set a goal first with /goal <text>, then add criteria with /subgoal.'], false);
-    if (low === 'clear') { cur.subgoals = []; return sayHere('/subgoal', ['Cleared subgoals.']); }
-    const rm = /^remove\s+(\d+)$/i.exec(raw);
-    if (rm) {
-      const i = Number(rm[1]) - 1;
-      if (i >= 0 && i < cur.subgoals.length) return sayHere('/subgoal', ['Removed subgoal: ' + cur.subgoals.splice(i, 1)[0]]);
-      return sayHere('/subgoal', ['No subgoal #' + rm[1] + '.'], false);
-    }
-    const added = GoalLoop.addSubgoal(cur, raw);
-    sayHere('/subgoal', [added ? 'Added subgoal #' + cur.subgoals.length + '. The loop will now require: ' + added : 'Could not add that subgoal.'], !!added);
+    if (!goalLib()) return sayHere('/subgoal', ["Session goals could not load (the app's goalloop.js is not beside this starnet)."], false);
+    const g = goals.get(streamOf(ui.focus));
+    const result = GoalLoop.editSubgoals(g && g.s, args);
+    if (result.keepDraft) ui.input = '/subgoal ' + String(args || '').trim();
+    return sayHere('/subgoal', [result.message], !result.refused);
   }
 
   /* /yolo, /personality: the agent's approval mode and personality, on the station's own routes (POST /api/agent/approval,
@@ -1585,8 +1655,10 @@ function runDashboard(station, opts) {
      wait, in the reply) is what the terminal says, and takes. null when this was not that answer. */
   const unconfirmed = (r, a) => {
     const j = r && r.json;
-    if (!(r && r.status === 409 && j && j.unanswered)) return null;
+    if (!(r && r.status === 409 && j && (j.unanswered || j.inForce))) return null;
     if (j.gone) return { gone: true, line: 'The StarNet app did not confirm in time, and ' + a.name + ' is no longer on the station\'s roster.' };
+    // the app answered that its save was refused, and the station already runs on the change
+    if (j.inForce) return { st: j.station || {}, lead: 'The StarNet app could not save it (' + j.error + '), so it may be undone when the app restarts.' };
     return { st: j.station || {}, lead: 'The StarNet app did not confirm in time — it may still be applying it.' };
   };
   let pendingYolo = null;   // a bare station's /yolo challenge waiting for the code its own console printed
@@ -1781,7 +1853,10 @@ function runDashboard(station, opts) {
     const w = ui.wake;
     // /connect: esc leaves it, whatever it is waiting on (a sign-in in flight is cancelled on the station)
     if (w.connect && k.name === 'escape') {
-      if (connecting) connecting.cancelled = true;
+      if (connecting && !connecting.cancelled) {
+        connecting.cancelled = true;
+        if (connecting.cancelAgy) connecting.cancelAgy();
+      }
       ui.input = ''; w.ff = true;
       if (w.ask) wakeIO.cancelAsk({ value: 'back', skip: true });
       return true;
@@ -1874,6 +1949,17 @@ function runDashboard(station, opts) {
     if (k.ctrl && k.name === 'c') return quit(false);
     if (k.ctrl && k.name === 'l') { redrawAll(); return; }
     ui.quitArmed = 0;
+    if (inputOverflow) {
+      if (k.name === 'paste-start') ui.pasting = true;
+      if (k.name === 'paste-end') ui.pasting = false;
+      if (ui.pasting) return;
+      if (k.name !== 'escape') {
+        if (['paste-end', 'return', 'enter', 'backspace'].includes(k.name)) flash(overflowMessage);
+        return;
+      }
+      inputOverflow = false; answerDraft = null; ui.input = ''; slashReset(); ui.flash = null;
+      return paint();
+    }
     if (F_PAGES[k.name] && !ui.pasting) return openPage(F_PAGES[k.name]);
     if (ui.picker) return pickerKey(str, k);
     // the agent menu: its letters act on it (with nothing typed), esc closes it, any other key closes it and goes on
@@ -1888,14 +1974,14 @@ function runDashboard(station, opts) {
     if (k.name === 'escape' && ui.wake && ui.wake.connect) { wakeKey(str, k); return paint(); }
     if (k.name === 'escape') {
       if (tui.slashMenu(ui)) { ui.slashHidden = ui.input; slashReset(); return paint(); }   // esc hides the "/" menu first (what you typed stays)
-      ui.input = ''; slashReset(); ui.overlay = null; ui.scroll = 0; ui.page = ''; return paint();
+      answerDraft = null; ui.input = ''; slashReset(); ui.overlay = null; ui.scroll = 0; ui.page = ''; return paint();
     }
     // a PASTE is text (bracketed paste, ESC[?2004h): its newlines stay in the message — nothing is sent or answered mid-paste
     if (k.name === 'paste-start') { ui.pasting = true; return; }
     if (k.name === 'paste-end') { ui.pasting = false; return paint(); }
     if (ui.pasting) {
-      if (k.name === 'return' || k.name === 'enter') { if (ui.input.length < 20000) ui.input += '\n'; return schedulePaint(); }
-      if (typeof str === 'string' && str) { const ch = str.replace(/[\x00-\x09\x0b-\x1f\x7f]/g, ''); if (ch && ui.input.length < 20000) ui.input += ch; }
+      if (k.name === 'return' || k.name === 'enter') { appendInput('\n'); return schedulePaint(); }
+      if (typeof str === 'string' && str) appendInput(str.replace(/[\x00-\x09\x0b-\x1f\x7f]/g, ''));
       return schedulePaint();
     }
     if (ui.wake && wakeKey(str, k)) return paint();
@@ -1937,7 +2023,7 @@ function runDashboard(station, opts) {
       return paint();
     }
     if (k.name === 'return' || k.name === 'enter') { const t = ui.input; ui.input = ''; submit(t); return paint(); }
-    if (k.name === 'backspace') { ui.input = ui.input.slice(0, -1); slashReset(); if (ui.histAt != null) ui.histEdited = true; return paint(); }
+    if (k.name === 'backspace') { ui.input = ui.input.slice(0, -1); if (!ui.input) answerDraft = null; slashReset(); if (ui.histAt != null) ui.histEdited = true; return paint(); }
     if (k.sequence && /^\x1b\[[?\d;]*[ct]$/.test(k.sequence)) return;   // a late reply to the startup probe
     if (typeof str !== 'string' || !str || k.ctrl || k.meta || str.charCodeAt(0) === 27) return;
     const ch = str.replace(/[\x00-\x1f\x7f]/g, '');
@@ -1955,7 +2041,7 @@ function runDashboard(station, opts) {
     if (!ui.input && q && !settled && (/^[ynva]$/i.test(ch) || (q.question && /^[1-6]$/.test(ch)))) flash((typing ? 'mid-word' : q.question ? 'a question just came in' : 'an ask just came in') + ' — your key was typed, not taken as the answer: empty the line, then ' + (q.question ? 'pick a number' : 'press y / n'), 'am', 5000);
     if (answerable && /^[ynva]$/i.test(ch) && answerKey(ch.toLowerCase())) return;
     if (answerable && q && q.question && /^[1-6]$/.test(ch) && q.question.options[Number(ch) - 1]) { answerQuestion(q.question.options[Number(ch) - 1]); return; }
-    if (ui.input.length < 4000) ui.input += ch;
+    appendInput(ch);
     slashReset();
     if (ui.histAt != null) ui.histEdited = true;
     // a "/" for an agent whose commands are not read yet (its skills are its own): read them now

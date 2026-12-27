@@ -51,4 +51,18 @@ const normalizeSnapshot = Function(A.fnBody(worldSrc, 'function normalizeSnapsho
   A.eq(D._liveRowsFor(null, 'agent'), null, 'an unreadable snapshot stays unknown (null), never an empty "proven idle" list');
 }
 
+// ---- desk window: finished work. A history row's `internal` also marks scheduled and overnight work; only `housekeeping` is an errand ----
+{
+  const D = require('../frontend/app/deskscreen.js');
+  const rows = [
+    { runId: 'title-1', agentId: 'agent', internal: true, housekeeping: true },
+    { runId: 'sched-1', agentId: 'agent', internal: true, housekeeping: false, trigger: 'schedule' },
+    { runId: 'step-1', agentId: 'agent', internal: false, housekeeping: false, stepTest: true },
+    { runId: 'chat-1', agentId: 'agent', internal: false, housekeeping: false },
+    { runId: 'other-1', agentId: 'copywriter', internal: false, housekeeping: false }
+  ];
+  A.eq((D._workRowsFor ? D._workRowsFor(rows, 'agent') : []).map(r => r.runId), ['sched-1', 'chat-1'], 'the desk\'s last work is the scheduled run, not the chat before it');
+  A.ok(!D._workRowsFor || D._workRowsFor(null, 'agent') === null, 'an unreadable record stays unknown');
+}
+
 A.report('internal-run-not-working.test');

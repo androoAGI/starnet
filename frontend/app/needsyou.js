@@ -15,7 +15,9 @@
      /api/plugins, re-read every minute), builds that need a keep/discard decision (GET /api/workshop/pending via
      WorkshopStore.pendingAll — DELIVERABLES' NEEDS A DECISION), a quest an agent says is done (QuestLedgerStore.pendingAttests),
      and goal-loop results waiting on review (LoopsReview.waiting — the loops watcher's own GET /api/loops). TO REVIEW (an
-     optional rating pile) and PROPOSALS (optional, in QUESTS) are not waits and are never listed.
+     optional rating pile) and PROPOSALS (optional, in QUESTS) are not waits and are never listed;
+   - a schedule that does not run until you act (the steps of its workflow changed, a charge is to be settled, …): the station's own word on
+     its row of GET /api/cron (scheduler-state.js waitRow), read with every other page that lists schedules (QuerySpine 'cron').
    - (org P01) a wait with NO live source — above all a background conversation whose finished reply asked you a question
      ("NOVA has a question for you", chat.js) — is the station's own stored wait (StationUI.storedWaits: unsettled, and not
      one a live source above already shows). It is a row here until it settles the way the bell entry always did (its
@@ -105,11 +107,22 @@ const NeedsYou = (() => {
      session, where its keep/discard card is; DELIVERABLES › NEEDS A DECISION only when that session cannot be had) · a quest
      an agent says is done → Confirm / Not yet · goal-loop results → Open (GOAL LOOPS).
      A background worker's ask is already an approval row through Channels: it is never added twice. */
-  const WAIT_KINDS = new Set(['approval', 'question', 'group', 'stepin', 'attest', 'extension', 'build', 'loop', 'asked']);
+  const WAIT_KINDS = new Set(['approval', 'question', 'group', 'stepin', 'attest', 'extension', 'build', 'loop', 'held', 'asked']);
   // (a stored wait — 'asked' — blocks no running conversation: it sorts with the station's other waits, never above an ask)
-  const WAIT_RANK = { approval: 0, question: 0, group: 0, stepin: 1, attest: 2, build: 2, loop: 2, extension: 2, asked: 2 };
+  const WAIT_RANK = { approval: 0, question: 0, group: 0, stepin: 1, attest: 2, build: 2, loop: 2, held: 2, extension: 2, asked: 2 };
   const STEPIN_WHY = { login: 'sign in', '2fa': 'enter a sign-in code', captcha: 'get past a human check', payment: 'confirm a payment', other: 'help with a page' };
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+  // the schedules that wait, from the read SCHEDULES and the widgets share; one that failed keeps the last answer
+  let waiting = [];
+  function readSchedules(snap) {
+    const d = snap && snap.hasData && !snap.error && !snap.pending && snap.data;
+    if (!d || !Array.isArray(d.jobs) || (d.degraded && !d.jobs.length)) return;
+    const next = d.jobs.filter(j => j && j.id && j.waits && j.enabled !== false).map(j => ({ id: String(j.id), name: String(j.name || 'a schedule'), agentId: j.agentId || 'agent', waits: j.waits, all: j.limitsUnread === true, why: j.waitsWhy || '', at: ['WORK', 'USAGE'].includes(j.waitsAt) ? j.waitsAt : 'SCHEDULES', line: String(j.dockId || '').slice(0, 27) }));
+    if (JSON.stringify(next) === JSON.stringify(waiting)) return;
+    waiting = next;
+    render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();
+  }
+  const heldJobs = () => (typeof CrewJobs !== 'undefined' && CrewJobs.items ? CrewJobs.items().filter(j => j && j.held) : []);
   function blockingWaits(out, now) {
     if (typeof StepIn !== 'undefined' && StepIn.live) {
       for (const h of StepIn.live()) {
@@ -129,8 +142,20 @@ const NeedsYou = (() => {
       for (const l of LoopsReview.waiting()) {
         if (!l || !l.id || !(l.count > 0)) continue;
         out.push({ key: 'loop:' + l.id, kind: 'loop', who: nameOf(l.agentId || 'agent'), aid: l.agentId || 'agent',
-          what: 'has ' + plural(l.count, 'result', 'results') + ' waiting on your review from "' + String(l.name || 'a goal loop') + '"', where: 'GOAL LOOPS', since: Number(l.since) || 0 });
+          what: 'has ' + plural(l.count, 'result', 'results') + ' waiting on your review from "' + String(l.name || 'a goal') + '"', where: 'UNTIL COMPLETE', since: Number(l.since) || 0 });
       }
+    }
+    // a workflow job HELD for the person's decision (CrewJobs: the crew panel's own rows; no time: the record keeps none)
+    for (const j of heldJobs()) {
+      out.push({ key: 'held:' + j.jobId, kind: 'held', job: j.key, who: nameOf(j.agentId), aid: j.agentId, what: 'has a workflow job waiting for you: "' + j.title + '"',
+        rail: { verb: 'has a workflow job waiting', text: j.title }, where: 'WORK', since: 0 });
+    }
+    // …and a schedule that waits: one row each, whose door is the window its way out is in. Lost spending limits hold them all at once: that
+    // has its one line in NOTIFICATIONS (easy-usage.js limitsLost), and each schedule says it in SCHEDULES.
+    for (const j of waiting) {
+      if (j.all) continue;
+      out.push({ key: 'schedule:' + j.id, kind: 'held', schedule: j, who: nameOf(j.agentId), aid: j.agentId, what: 'has a schedule waiting for you: "' + j.name + '" (' + j.waits + ')', tip: j.why,
+        rail: { verb: j.waits, text: j.name }, where: j.at, since: 0 });
     }
     refreshFeeds(false, now);
     // no time: the sidecar's pending lists carry none, so the row shows no age rather than a guessed one
@@ -146,9 +171,9 @@ const NeedsYou = (() => {
      deleted it (adopt refuses the tombstone). Read only: the session is adopted by the click, never by a render. */
   function buildPlace(m) {
     const W = typeof WorkshopStore !== 'undefined' ? WorkshopStore : null;
-    if (!W || typeof W.ensureSession !== 'function' || !has(App, 'openWorkstream')) return 'DELIVERABLES';
+    if (!W || typeof W.ensureSession !== 'function' || !has(App, 'openWorkstream')) return 'FILES & REVIEWS';
     const sid = W.sessionIdOf ? W.sessionIdOf(m.runId) : 'workshop-' + m.runId;
-    if (Workstreams.isDeleted && Workstreams.isDeleted(sid)) return 'DELIVERABLES';
+    if (Workstreams.isDeleted && Workstreams.isDeleted(sid)) return 'FILES & REVIEWS';
     const ws = Workstreams.get ? Workstreams.get(sid) : null;
     if (ws) return titleOf(ws);
     return W.sessionTitleOf ? W.sessionTitleOf(m) : String(m.title || 'a build');
@@ -164,7 +189,7 @@ const NeedsYou = (() => {
   const SESSION_ASKS = new Set(['approval', 'question', 'group']);
   function storedRows(out) {
     if (typeof StationUI === 'undefined' || !StationUI || typeof StationUI.storedWaits !== 'function') return;
-    const covered = new Set(out.filter(i => i.wsId && SESSION_ASKS.has(i.kind)).map(i => String(i.wsId)));
+    const covered = new Set(out.filter(i => i.wsId && (SESSION_ASKS.has(i.kind) || i.open)).map(i => String(i.wsId)));
     for (const n of StationUI.storedWaits() || []) {
       if (!n || !n.id) continue;
       const goWs = n.go && n.go.ws ? String(n.go.ws) : '';
@@ -183,6 +208,29 @@ const NeedsYou = (() => {
         who, aid, what: what || 'is waiting on you', where: ws ? titleOf(ws) : 'NOTIFICATIONS', since: Number(n.t) || 0 });
     }
   }
+  /* A QUESTION STILL OPEN IN ITS CHAT. While its run waits, an agent's question is a live ask. Once that run is over (StarNet was closed, its
+     time ran out) the station still holds the question (GET /api/task-briefs) and the chat offers it again (chat.js restoreTaskQuestion),
+     but no list said so: the crew read IDLE under an open question. One row per chat until it is answered, whether or not it was opened:
+     opening it answers nothing. (A group and a delegated worker have rows of their own.) A run going in that chat has taken the answer along (or asks live), so its row leaves at once. */
+  let unanswered = [];
+  function openQuestions(out) {
+    unanswered = unanswered.filter(b => !(typeof Channels !== 'undefined' && Channels.isBusy && Channels.isBusy(b.streamId)) && !(typeof RemoteSessions !== 'undefined' && RemoteSessions.live(b.streamId)));   // its run lives (here, or in another window): a question it waits on is a live ask, above
+    for (const b of unanswered) {
+      const ws = Workstreams.get(b.streamId), q = b.questions.find(x => x && !x.answer);
+      if (!ws || ws.archived || ws.worker || ws.conversationMode === 'group' || out.some(i => i.wsId === ws.id && SESSION_ASKS.has(i.kind))) continue;
+      out.push({ key: 'open:' + b.id, kind: 'asked', open: true, wsId: ws.id, who: nameOf(ws.agentId || b.agentId), aid: ws.agentId || b.agentId, what: 'asks ' + q.text, where: titleOf(ws), since: Number(q.askedAt) || 0 });
+    }
+  }
+  const asking = agentId => { const own = []; if (unanswered.length) openQuestions(own); return own.some(i => i.aid === agentId); };   // its crew card says so too (crewcards.js)
+  const readQuestions = () => typeof Harness === 'undefined' || !Harness.api ? null : Harness.api.get('/api/task-briefs?status=clarifying&limit=100').then(j => {
+    if (!j || !Array.isArray(j.briefs)) return;
+    const next = j.briefs.filter(b => b && b.streamId && b.key === 'stream:' + b.streamId && !/^cron-/.test(b.streamId) && (b.questions || []).some(q => q && !q.answer));
+    if (JSON.stringify(next.map(b => [b.id, b.updatedAt])) === JSON.stringify(unanswered.map(b => [b.id, b.updatedAt]))) return;
+    const here = Workstreams.activeId && Workstreams.activeId(), on = list => JSON.stringify(list.filter(b => b.streamId === here).map(b => [b.id, b.updatedAt])), moved = on(next) !== on(unanswered);
+    unanswered = next; lastShape = ''; render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges();
+    const own = typeof Channels !== 'undefined' && Channels.runIdOf && Channels.runIdOf(here);   // this page's own run is going there: it asked, or took the answer along
+    if (moved && !own && typeof Chat !== 'undefined' && Chat.refreshFromStation) Chat.refreshFromStation(Workstreams.get(here));   // asked or answered in another window: the chat on screen follows
+  }).catch(() => null);
   const settleStored = i => !!(i && i.kind === 'asked' && typeof StationUI !== 'undefined' && StationUI.settleStoredWait && StationUI.settleStoredWait(i.storedId));
   // re-read the sidecar-backed waits (builds, extensions) when a minute has passed, or now (force). A failed read keeps the
   // last answer: an unreachable station is not "nothing waiting". A forced re-read asked for while a read is already on its
@@ -200,11 +248,15 @@ const NeedsYou = (() => {
     if (typeof document !== 'undefined' && document && document.hidden && !force) return null;
     feedsAt = now;
     const json = url => fetch(url, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    readQuestions();
     const builds = typeof WorkshopStore !== 'undefined' && WorkshopStore.pendingAll ? WorkshopStore.pendingAll().catch(() => null) : Promise.resolve(null);
-    feedsLoading = Promise.all([builds, json('/api/hooks'), json('/api/plugins')]).then(([b, h, p]) => {
+    // a failed run's row leaves when its schedule ran well since or was deleted, wherever that happened (AutoSessions.overtaken)
+    const schedules = items(now).some(i => i.kind === 'routine') && typeof AutoSessions !== 'undefined' && AutoSessions.refresh ? AutoSessions.refresh() : null;
+    feedsLoading = Promise.all([builds, json('/api/hooks'), json('/api/plugins'), schedules]).then(([b, h, p]) => {
       const before = JSON.stringify(feeds);
       if (Array.isArray(b) && (typeof WorkshopStore === 'undefined' || !WorkshopStore.pendingAllOk || WorkshopStore.pendingAllOk())) feeds.builds = b.filter(m => m && m.runId);
       if (h && p && Array.isArray(h.pending || []) && Array.isArray(p.plugins)) feeds.extensions = (h.pending || []).length + p.plugins.filter(x => x && x.pending).length;
+      if (schedules) { render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges(); }
       if (JSON.stringify(feeds) !== before) { lastShape = ''; render(); if (typeof StationUI !== 'undefined' && StationUI.badges) StationUI.badges(); }
     }).then(() => { feedsLoading = null; }, () => { feedsLoading = null; });
     return feedsLoading;
@@ -249,7 +301,7 @@ const NeedsYou = (() => {
           what: st && st.approvals ? 'has an approval waiting' : 'has a question waiting', where: titleOf(ws), since: 0 });
       }
     }
-    storedRows(out);   // after the live asks: a conversation they already list is never a second row
+    openQuestions(out); storedRows(out);   // after the live asks: a conversation they already list is never a second row
     const ov = typeof Overseer !== 'undefined' && Overseer.snapshot ? Overseer.snapshot() : null;
     for (const w of ((ov && ov.workers) || [])) {
       if (!w || !['error', 'refused', 'stale'].includes(w.status) || !w.parentStreamId) continue;
@@ -259,17 +311,22 @@ const NeedsYou = (() => {
       const tip = typeof Delegated !== 'undefined' && Delegated.tipOf ? Delegated.tipOf(w) : '';   // the sidecar's own sentence, on hover
       out.push({ key, kind: 'failed', oc: workerOc(w), wsId: parent.id, workerWsId: w.streamId || '', who: nameOf(w.agentId), aid: w.agentId, what: reasonOf(w), tip, where: titleOf(parent), since: at });
     }
+    const held = new Set(heldJobs().map(j => j.wsId).filter(Boolean));   // the scheduled run of a held job: that job's row is its one row
     for (const ws of Workstreams.list()) {
+      if (held.has(ws.id) || (typeof CrewJobs !== 'undefined' && CrewJobs.decided && CrewJobs.decided(ws))) continue;   // …or it was decided, wherever that was
       // review r8: a routine whose fire did not SUCCEED and was no stop — failed (lastRunOk false), or asked / cut short / limited / refused /
       // held (no verdict, its outcome the word: autosessions recordOutcome) — each said in its own words, never "failed" for a question
       const kind = ws.lastRunOk === false ? 'failed' : (ws.lastRunOk == null && ws.lastRunReason && typeof RunOutcome !== 'undefined') ? RunOutcome.ofWord(ws.lastRunReason).outcome : '';
       if (!/^cron-/.test(String(ws.id)) || !kind || kind === 'stopped' || kind === 'succeeded' || !(Workstreams.unread && Workstreams.unread(ws))) continue;
-      const name = (ws.automation && ws.automation.name) || ws.title || 'routine';
+      // it ran well since, or its schedule is gone — a question it asked still waits for its answer
+      if (kind !== 'asked' && typeof AutoSessions !== 'undefined' && AutoSessions.overtaken && AutoSessions.overtaken(ws)) continue;
+      if (kind !== 'asked' && ws.automation && waiting.some(j => j.id === ws.automation.id)) continue;   // its schedule waits: that is its one row, and running it again would be refused
+      const name = (ws.automation && ws.automation.name) || ws.title || 'schedule';
       const tip = fireWhyOf(ws);   // B1: a fire the spend check paused names its way out (COUNT AS) on the row's hover line
       // its door is the fire's own session (open() below: App.openWorkstream), named as the SESSIONS rail names it, as every session row's
       // is. "in ROUTINES" named a place that is no door any more (AUTOMATE › SCHEDULES is the routines' window, where cron-store's
       // auto-pause note sends the Commander to re-enable one) and not where the row goes (B1 carry-over, stabilization plan C0-5)
-      out.push({ key: 'routine:' + ws.id, kind: 'routine', oc: kind, wsId: ws.id, who: nameOf(ws.agentId), aid: ws.agentId, what: 'routine "' + name + '" ' + (kind === 'failed' ? 'failed' : kind === 'asked' ? 'asked you a question' : 'did not finish — ' + RunOutcome.line({ outcome: kind })), routineName: name,
+      out.push({ key: 'routine:' + ws.id, kind: 'routine', oc: kind, wsId: ws.id, who: nameOf(ws.agentId), aid: ws.agentId, what: 'schedule "' + name + '" ' + (kind === 'failed' ? 'failed' : kind === 'asked' ? 'asked you a question' : 'did not finish — ' + RunOutcome.line({ outcome: kind })), routineName: name,
         ...(tip ? { tip } : {}), where: titleOf(ws), since: Number(ws.lastActiveAt) || 0, routineId: (ws.automation && ws.automation.id) || '' });
     }
     blockingWaits(out, now);
@@ -295,15 +352,15 @@ const NeedsYou = (() => {
      request and every key there) — and it keeps only what is safe in one tap with nothing more to read: Deny (refusing
      needs no detail), Retry a failed routine, Dismiss failed work. Nothing is approved, answered or confirmed from the
      rail, so it never has to judge whether its line shows the whole request. */
-  function keysFor(i) {
-    const k = (act, label, cls, off) => '<button type="button" class="ny-key' + (cls ? ' ' + cls : '') + '" data-ny-act="' + act + '" data-ny-key="' + esc(i.key) + '"' + (off ? ' disabled' : '') + '>' + label + '</button>';
-    const sending = !!(i.p && answering.has(String(i.p.promptId))) || answering.has(i.key);
-    if (i.kind === 'approval') return k('deny', 'Deny', 'deny', sending);
-    if (i.kind === 'routine' && i.routineId && i.oc !== 'asked') return k('retry', 'Retry', 'primary');   // a question wants its answer, not a rerun (review 8.1)
-    if (i.kind === 'failed') return k('dismiss', 'Dismiss', 'quiet');
-    if (i.kind === 'asked' && i.noDoor) return k('dismiss', 'Dismiss', 'quiet');   // no conversation to open: only its Dismiss
-    return '';
+  function keyFor(i) {
+    const sending = !!(i.p && answering.has(String(i.p.promptId))) || answering.has(i.key), again = sending ? 'Running' : 'Retry';
+    if (i.kind === 'approval') return { act: 'deny', label: 'Deny', cls: 'deny', off: sending };
+    if (i.kind === 'routine' && i.routineId && i.oc !== 'asked') return { act: 'retry', label: again, cls: 'primary', off: sending };   // a question wants its answer, not a rerun (review 8.1)
+    if (i.kind === 'failed') return { act: 'dismiss', label: 'Dismiss', cls: 'quiet' };
+    if (i.kind === 'asked' && i.noDoor) return { act: 'dismiss', label: 'Dismiss', cls: 'quiet' };   // no conversation to open: only its Dismiss
+    return null;
   }
+  const keysFor = i => { const k = keyFor(i); return k ? '<button type="button" class="ny-key ' + k.cls + '" data-ny-act="' + k.act + '" data-ny-key="' + esc(i.key) + '"' + (k.off ? ' disabled' : '') + '>' + k.label + '</button>' : ''; };
   // the row's line, the ask first so a clamp never cuts it: "wants to …", "asks …", "keep or discard · <build>",
   // "23 builds to keep or discard · <the oldest build>", "routine failed · <its name>" (the whole sentence, 'routine "…"
   // failed', stays its tip, its door's name and its bell row)
@@ -314,8 +371,8 @@ const NeedsYou = (() => {
   const END_OF_TONE = { bad: 'failed', ask: 'asked', stop: 'stopped' };
   const endOf = i => i.oc ? (typeof RunOutcome !== 'undefined' ? (END_OF_TONE[RunOutcome.look(i.oc).tone] || 'unfinished') : (i.oc === 'interrupted' ? 'unfinished' : i.oc))
     : (i.kind === 'routine' || /^failed\b/.test(String(i.what))) ? 'failed' : 'stopped';
-  const routineVerb = i => endOf(i) === 'asked' ? 'routine asked you' : endOf(i) === 'unfinished'
-    ? 'routine did not finish' + (typeof RunOutcome !== 'undefined' ? ' (' + RunOutcome.look(i.oc).word + ')' : '') : 'routine failed';
+  const routineVerb = i => endOf(i) === 'asked' ? 'schedule asked you' : endOf(i) === 'unfinished'
+    ? 'schedule did not finish' + (typeof RunOutcome !== 'undefined' ? ' (' + RunOutcome.look(i.oc).word + ')' : '') : 'schedule failed';
   function lineHtml(i) {
     if (i.rail) return '<span class="ny-verb">' + esc(i.rail.verb) + '</span> · ' + esc(i.rail.text);
     if (i.kind === 'routine' && i.routineName) return '<span class="ny-verb">' + esc(routineVerb(i)) + '</span> · ' + esc(i.routineName);
@@ -325,14 +382,14 @@ const NeedsYou = (() => {
      (the row's edge colour and its line's own verb say it on sight). A group says which of its waits it is; an agent's
      builds say how many; a worker or a routine says whether it failed, asked, did not finish or was stopped, as its own line does. */
   const KIND_LABEL = { approval: 'Approval', question: 'Question', asked: 'Question', stepin: 'Step-in', attest: 'Quest done?',
-    loop: 'Goal loop', extension: 'Extensions' };
+    loop: 'Goal', held: 'Workflow', extension: 'Extensions' };
   const END_LABEL = { failed: { failed: 'Work failed', asked: 'Question', unfinished: 'Work did not finish', stopped: 'Work stopped' },
-    routine: { failed: 'Routine failed', asked: 'Routine asked a question', unfinished: 'Routine did not finish', stopped: 'Routine stopped' } };
+    routine: { failed: 'Schedule failed', asked: 'Schedule asked a question', unfinished: 'Schedule did not finish', stopped: 'Schedule stopped' } };
   function kindLabel(i) {
     if (i.kind === 'group') return /approval/.test(String(i.what)) ? 'Approval' : 'Question';
     if (i.kind === 'build') return (i.n > 1 ? i.n + ' builds' : 'Build') + ' to review';
     if (END_LABEL[i.kind]) return END_LABEL[i.kind][endOf(i)];
-    return KIND_LABEL[i.kind] || 'Waiting';
+    return i.schedule ? 'Schedule' : KIND_LABEL[i.kind] || 'Waiting';
   }
   // a build's door is its own session, named for the build its line already names: the card says that place once
   // ...and so is a routine fire's (its session is titled for the routine its line names)
@@ -371,17 +428,18 @@ const NeedsYou = (() => {
     { id: 'stepin', one: 'Step-in', many: 'Step-in' },
     { id: 'builds', one: 'Build to review', many: 'Builds to review' },
     { id: 'quests', one: 'Quest to confirm', many: 'Quests to confirm' },
-    { id: 'loops', one: 'Goal loop', many: 'Goal loops' },
+    { id: 'loops', one: 'Goal to review', many: 'Goals to review' },
+    { id: 'jobs', one: 'Workflow to review', many: 'Workflows to review' },
     { id: 'extensions', one: 'Extensions', many: 'Extensions' },
     { id: 'waiting', one: 'Waiting', many: 'Waiting' },
     { id: 'failed' }
   ];
   const FAMILY_OF = { approval: 'approvals', question: 'questions', asked: 'questions', stepin: 'stepin', build: 'builds', attest: 'quests',
-    loop: 'loops', extension: 'extensions', failed: 'failed', routine: 'failed' };
+    loop: 'loops', held: 'jobs', extension: 'extensions', failed: 'failed', routine: 'failed' };
   // a group chat sits with what it waits on: an approval, else a question; a worker or a routine that ended ASKING sits with the
   // questions (review 8.1: "asked" is never failed)
   const familyOf = i => i.kind === 'group' ? (/approval/.test(String(i.what)) ? 'approvals' : 'questions')
-    : (END_LABEL[i.kind] && endOf(i) === 'asked') ? 'questions' : FAMILY_OF[i.kind] || 'waiting';
+    : (END_LABEL[i.kind] && endOf(i) === 'asked') ? 'questions' : i.schedule ? 'waiting' : FAMILY_OF[i.kind] || 'waiting';
   // what broke says what it was: Failed, Did not finish, Stopped — or the ones its rows hold ("Failed or stopped")
   const END_GROUP = [['failed', 'Failed'], ['unfinished', 'Did not finish'], ['stopped', 'Stopped']];
   function byKind(rows) {
@@ -524,6 +582,21 @@ const NeedsYou = (() => {
   function openDoor(i) {
     const ui = typeof StationUI !== 'undefined' ? StationUI : null;
     if (i.kind === 'stepin') { if (typeof StepIn !== 'undefined' && StepIn.open) StepIn.open(i.handoffId); return true; }
+    if (i.schedule) {
+      const j = i.schedule;
+      if (j.at === 'WORK' && typeof WorkflowsWindow !== 'undefined' && WorkflowsWindow.openLine) WorkflowsWindow.openLine(j.line);
+      else if (j.at === 'USAGE' && ui && ui.openTerm) ui.openTerm('settings', 'budget');   // the charge to settle, or the limit that is reached
+      else if (typeof AutomationWindow !== 'undefined' && AutomationWindow.manage) AutomationWindow.manage('routines', j.id);
+      return true;
+    }
+    if (i.kind === 'held') {
+      // the review the crew panel's row opens; a job that moved on says so in the same words
+      const say = m => { if (ui && ui.notify) ui.notify(m, 'warn'); };
+      CrewJobs.open(i.job).then(ok => {
+        if (!ok) say('That run changed. Check its latest status in Work.');
+      }).catch(() => say('Could not open that run. Try again in Work.'));
+      return true;
+    }
     if (!ui || !ui.openTerm) return true;
     if (i.kind === 'extension') ui.openTerm('connectors', 'extensions');
     else if (i.kind === 'attest') ui.openTerm('quests', 'available');   // the attest confirm lives on NOW (PASS leads the log since 10-19)
@@ -578,19 +651,22 @@ const NeedsYou = (() => {
       render(); if (has(App, 'refreshRail')) App.refreshRail(); return;
     }
     if (kind === 'retry' && i.routineId) {
+      if (answering.has(i.key)) return;   // one press, one run: the key stays locked in every list until the station answered
+      answering.add(i.key);
       // (the label fits the key column whole, with no "…": VT323 draws it as one flat bar)
       if (btn) { btn.disabled = true; btn.textContent = 'Running'; }
       try {
         // detached: the rerun is the routine's own job. Its lines ride the page's ONE run stream (Harness.streamPost), never a
         // connection of their own held for the whole run — a few Retries must not leave Approve/Deny without one.
         const r = await Harness.streamPost('/api/cron/run', { id: i.routineId, detach: true });
+        if (r.status === 404) { if (typeof AutoSessions !== 'undefined' && AutoSessions.refresh) await AutoSessions.refresh(); throw new Error('its schedule was deleted, so there is nothing to run again'); }
         if (!r.ok) throw new Error((r.j && r.j.error) || (r.status ? 'HTTP ' + r.status : 'the station could not be reached'));
         if (typeof Workstreams !== 'undefined' && Workstreams.markRead) Workstreams.markRead(i.wsId);   // the new run is what counts now
         if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('Running ' + i.what.replace(/ failed$/, '') + ' again', 'good');
       } catch (e) {
         if (btn) { btn.disabled = false; btn.textContent = 'Retry'; }
         if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('Could not rerun it: ' + ((e && e.message) || e), 'warn');
-      }
+      } finally { answering.delete(i.key); }
       lastShape = ''; render(); if (has(App, 'refreshRail')) App.refreshRail();
     }
   }
@@ -602,6 +678,7 @@ const NeedsYou = (() => {
       const row = e.target && e.target.closest ? e.target.closest('.ny-item[data-ny-key]') : null;
       if (row) { const i = items().find(x => x.key === row.dataset.nyKey); open(i); }
     });
+    if (typeof QuerySpine !== 'undefined' && QuerySpine.subscribe) QuerySpine.subscribe('cron', readSchedules);
     if (typeof U !== 'undefined' && U.bus && U.bus.on) {
       // an ask arrives or is answered anywhere (here, its card, the phone, a timeout): the list follows at once — and so do
       // NOTIFICATIONS › NEEDS YOU and the bell, on the SAME settle (org live walk 10-14: Approve cleared the rail at once while
@@ -616,6 +693,9 @@ const NeedsYou = (() => {
       // (org P01) a STEP-IN opens or ends, a build lands: the list follows at once (a build is a sidecar read: re-read now)
       U.bus.on('browser.handoff', follow);
       U.bus.on('workshop.built', () => { refreshFeeds(true); });
+      U.bus.on('agent.run.end', readQuestions);
+      // a schedule that ran well settles its earlier failures (AutoSessions.overtaken): ask for its record now, not a minute later
+      U.bus.on('cron.result', p => { if (p && p.outcome !== 'failed' && items().some(i => i.kind === 'routine')) refreshFeeds(true); });
     }
   }
   /* (org P01) for NOTIFICATIONS › NEEDS YOU, which renders this same list: the line it reads, Open / Dismiss by key, and a
@@ -632,8 +712,10 @@ const NeedsYou = (() => {
     if (i.kind === 'failed') dismiss(key); else settleStored(i);
     lastShape = ''; render(); return true;
   }
+  // the one safe key a wait has beside its door (Deny, Retry): NOTIFICATIONS shows it too, and presses it here
+  function press(key) { const i = items().find(x => x.key === key), k = i && keyFor(i); return k && !k.off ? act(k.act, key) : null; }
   function canDismiss(i) { return !!i && (i.kind === 'failed' || (i.kind === 'asked' && !!i.noDoor)); }
   const listShape = list => (list || items()).map(i => i.key + '\u0001' + i.what + '\u0001' + i.where).join('\u0002');
-  return { items, render, openKey, dismissKey, canDismiss, lineOf, listShape, refreshFeeds, _internals: { html, age, keysFor, fitRows, railRows, byKind, familyOf, dismissed, feeds: () => feeds } };
+  return { items, render, kindLabel, openKey, dismissKey, canDismiss, keyFor, press, lineOf, listShape, refreshFeeds, readQuestions, asking, _internals: { html, act, age, keysFor, fitRows, railRows, byKind, familyOf, dismissed, feeds: () => feeds } };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = NeedsYou;

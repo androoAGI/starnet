@@ -4,8 +4,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const source = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'stationui.js'), 'utf8');
+const source = readFrontendFile('frontend/app/stationui.js');
 const start = source.indexOf('  function agCommand(a) {');
 const end = source.indexOf('\n  function agGrowth(a) {', start);
 

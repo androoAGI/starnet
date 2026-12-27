@@ -4,7 +4,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./_assert.js');
-const source = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
+const source = readFrontendFile('frontend/app/chat.js');
 const merge = new Function('return (' + require('./helpers/turnmerge').source('mergeCanonicalHistory') + ')')();
 const user = { role: 'user', content: 'Write and verify', sourceRunId: 'run-1' };
 const first = { role: 'assistant', content: 'Written.', sourceRunId: 'run-1', rowId: 2 };

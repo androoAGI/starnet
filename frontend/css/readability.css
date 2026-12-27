@@ -98,7 +98,7 @@ body #terms .con-rail-item[aria-selected="true"] .con-rail-label { color: var(--
 body #terms .set-theme { padding-block: 5px; }
 body #terms .set-bd-name { line-height: 1.2; white-space: normal; }
 body #terms .set-bd { min-height: 65px; }
-body #terms :is(.cf-body,.cf-editarea) { overflow-wrap: anywhere; }
+body #terms :is(.cf-body,.cf-editarea) { overflow-wrap: anywhere; color: var(--text); }
 /* Secondary consoles use the same label/detail hierarchy as COMMS and the
    shared window roles. These named roles escaped the earlier reading floor. */
 body #terms :is(.settings-jumps button,.con-intent,.cc-filter) {
@@ -137,6 +137,11 @@ body .refit-dock :is(.refit-tool,.refit-propcat,.refit-input,.bb,.refit-ability-
  .refit-equipment-info,.refit-details-toggle,.refit-access-chip b), body #refit-kit-toggle {
   font-size: var(--sn-type-compact) !important;
 }
+/* The Conveyors page in the two tones of the Props page beside it: a name bright, a count or a key cap in the help tone. */
+body .refit-dock :is(.refit-hotname,.refit-handkey > span,.refit-lineshelf-tog):not(.active *,[aria-pressed="true"] *) { color: var(--ph-bright); }
+body .refit-overlay :is(.refit-sel-name small,.station-build-section-head p,.station-build-note,.refit-sel-act kbd,.wf-start-n:not(.ok,.warn,.on),.wf-panel .row > .val.ro,h4.wf-sub), body .refit-dock :is(.refit-hotkey,.refit-handkey > kbd,.refit-linegroup:not(.refit-lineshelf-tog),.refit-lineshelf-tog small,.refit-floor-item small,.refit-linetile:not(.nofit,.laidfit) .refit-linetile-stat,.refit-keyrow > span):not(.active *,[aria-pressed="true"] *) {
+  color: color-mix(in srgb, var(--ph) 33%, #ddd4c9); opacity: 1;
+}
 body .refit-dock :is(.refit-access-head label,.refit-searchnote,.refit-ability-intro,.refit-placement-note) {
   font-size: var(--sn-type-meta) !important; color: var(--text); opacity: .9;
 }
@@ -162,6 +167,7 @@ body :is(.gc-nm,.gc-person,.wh-destination,.ov-vchip,.ov-field input,.cc-field i
 }
 body .gc-picker :is(.gc-help,.gc-empty,.gc-error) { font-size: var(--sn-type-control) !important; line-height: 1.45; }
 body :is(#station-tip,.hint-card,.wr-add-label) { font-size: var(--sn-type-meta) !important; line-height: 1.35; }
+body:not(.hud-mode) #station-tip:not(.glass-tip) { font-size: 16px !important; line-height: 1.3; }   /* a hover note is read, like the dock's */
 /* Camera text stays a restrained overlay, without adding a bar over the picture. */
 body #stage-wrap :is(.cam-label,.cam-rec,.cam-feed,.cam-mode,.cam-cine) {
   font-size: var(--sn-type-meta) !important; letter-spacing: .5px; opacity: .9;
@@ -170,3 +176,17 @@ body #stage-wrap :is(.cam-label,.cam-rec,.cam-feed,.cam-mode,.cam-cine) {
   body #left .ws-tab { padding-inline: 3px; letter-spacing: .3px; }
   body #model-dock .model-dock-efforts { flex-wrap: wrap; }
 }
+/* One tone for help text in every window: the one SETTINGS, QUESTS and an agent's RECORD use. In --ph-dim it reached a contrast of 2.5 to 3.7
+   on a dark panel. Words that carry a state (gold, green, red) and words on a lit key keep their own colour. */
+body #terms .term:not(.settings-console) :is(.dim,.con-sec-desc,.set-about,.set-sub-k,.ky-empty,.con-sec-body summary,.fb-empty > span,.empty-state > span:not(.es-glyph),.fm-cover > p,.ez-line:not(.is-value),
+ .mkt-lbl-hint,.mkt-opt,.mkt-intake-skip:not(.sel),.mkt-r-pv,.mkt-r-pv-sub,.sp-frequency,.sp-lbl,.sp-tz,.sp-hint,.sk-lib-intro,.sk-lib-sum,.sk-tag:not(.on,.want,.held,.stale),.sk-stat:not(.on,.want),.sk-attr:not(.sk-held),.mc-url,.mc-note,.mc-prov,.mc-scope,.mc-used,.mc-trust,
+ .cf-group-summary,.ag-del-why,.ag-setup-lbl,.stat-lbl,.ag-foot-row,.ag-can-do,.ag-item-nm,.ag-item-st:not(.working,.asks),
+ .q-journal-eyebrow,.qd-next-goal,.qd-next-why,.ws-queue-help,.ob-dim,.ds-screen:not([data-state="ask"]) .ds-st,.ds-brief-k,.ds-pos,.dlv-pill.off):not(.bb *,.on *,.warn,.err,.bad) {
+  color: color-mix(in srgb, var(--ph) 33%, #ddd4c9) !important; opacity: 1;
+}
+body #terms .term :is(.pc-rh,.pc-dots,.pc-q,.sp-lbl,.sp-colon,.mkt-detail-note,.mkt-name-count:not(.over),.lp-pend-b,.ds-off span,.ds-off small,.mkt-launch-note,.mkt-launch-form .mkt-lbl,.ag-tool-count,.ag-cmd-lbl,.ag-stage-lbl,.mc-form label,pre.cf-body.empty):not(.sel *) {
+  color: color-mix(in srgb, var(--ph) 33%, #ddd4c9) !important; opacity: 1;
+}
+body #terms .term .ag-item-st:not(.working,.asks) { opacity: .75; }
+body #terms .term .mc-note b { color: var(--text); }
+body #terms .ob .ob-addr > .ob-url::placeholder { color: var(--text); opacity: .7; }

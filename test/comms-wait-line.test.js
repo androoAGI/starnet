@@ -52,7 +52,7 @@ A.eq(waitNoteText(run([['provider.retry', { attempt: 1, maxAttempts: 6, reason: 
 A.eq(waitNoteText(run([['provider.retry', { attempt: 2, reason: 'timeout', delayMs: 0, model: 'm' }]])),
   'retry 2 now (timeout) — m', 'no sleep wired -> "now"; no budget -> no "/N"');
 A.eq(waitNoteText(run([['agent.waiting', { phase: 'retry_backoff', sinceMs: 30000, model: 'm' }]])),
-  'retry backoff, 30s so far — m', 'a backoff beat with no retry seen (e.g. after a reload) claims only what it says');
+  'waiting to retry, 30s so far — m', 'a backoff beat with no retry seen (e.g. after a reload) claims only what it says');
 A.eq(waitNoteText(run([['agent.waiting', { phase: 'first_byte', sinceMs: 15000 }]])), 'waiting for 15s on the model', 'no model named -> "the model"');
 A.eq(waitNoteText(run([['agent.waiting', { phase: 'connect', sinceMs: 15000, model: 'm' }]])), 'connecting for 15s to m', 'connect phase');
 A.eq(waitNoteText(null), '', 'no note -> empty line (the slot hides)');
@@ -83,7 +83,7 @@ A.eq(waitNoteText(null), '', 'no note -> empty line (the slot hides)');
   n = foldWaitNote(n, 'agent.waiting', { runId: 'r', phase: 'first_byte', sinceMs: 45000, model: 'qwen2.5-7b-instruct' });
   A.eq(waitNoteText(n), 'waiting for 45s on qwen2.5-7b-instruct', 'a beat without a limit shows none (never carried over)');
   const r = foldWaitNote(null, 'provider.retry', { attempt: 3, maxAttempts: 6, reason: 'timeout', delayMs: 4000, waitedMs: 1600, patienceMs: 105600, model: 'm' });
-  A.eq(waitNoteText(r), 'retry 3/6 in 4s (timeout) · up to 1:40 more backoff — m', 'a ladder rung says how much backoff its patience still allows');
+  A.eq(waitNoteText(r), 'retry 3/6 in 4s (timeout) · up to 1:40 more waiting — m', 'a ladder rung says how much backoff its patience still allows');
   A.eq(waitNoteText(foldWaitNote(null, 'provider.retry', { attempt: 6, maxAttempts: 6, reason: 'timeout', delayMs: 60000, waitedMs: 45600, patienceMs: 105600, model: 'm' })),
     'retry 6/6 in 1:00 (timeout) — m', 'the last rung, with nothing left after it, adds nothing');
   A.eq(waitNoteText(foldWaitNote(null, 'provider.retry', { attempt: 1, maxAttempts: 1, reason: 'unreachable', delayMs: 400, waitedMs: 0, patienceMs: 105600, model: 'm' })),
@@ -97,7 +97,7 @@ for (const [evs, lead] of [
   [[['provider.retry', { attempt: 3, maxAttempts: 6, reason: 'overloaded', delayMs: 30000, model: 'anthropic/claude-sonnet-4.6' }]], 'retry 3/6 in 30s (overloaded)'],
   [[['agent.waiting', { phase: 'first_byte', sinceMs: 35000, model: 'anthropic/claude-sonnet-4.6' }]], 'waiting for 35s'],
   [[['agent.waiting', { phase: 'connect', sinceMs: 15000, model: 'anthropic/claude-sonnet-4.6' }]], 'connecting for 15s'],
-  [[['agent.waiting', { phase: 'retry_backoff', sinceMs: 30000, model: 'anthropic/claude-sonnet-4.6' }]], 'retry backoff, 30s so far']
+  [[['agent.waiting', { phase: 'retry_backoff', sinceMs: 30000, model: 'anthropic/claude-sonnet-4.6' }]], 'waiting to retry, 30s so far']
 ]) {
   const line = waitNoteText(run(evs));
   A.ok(line.startsWith(lead) && line.endsWith(' claude-sonnet-4.6') && !line.includes('anthropic/'), 'facts lead, the bare model id trails: ' + line);
@@ -106,11 +106,11 @@ for (const [evs, lead] of [
 
 /* ---------- 3. wiring (source lock) ---------- */
 const rp = A.fnBody(src, 'function renderPresence(');
-A.ok(/presenceCurTool\s*\?\s*shortName\(presenceCurTool\)\s*:\s*waitNoteText\(presenceWaitNote\(\)\)/.test(rp),
-  'the presence card .cp-tool slot shows the running tool, else the wait line');
+A.ok(/presenceCurTool\s*\?\s*toolSaid\(presenceCurTool, presenceCurArgs, 'live'\)\s*:\s*waitNoteText\(presenceWaitNote\(\)\)/.test(rp),
+  'the presence card .cp-tool slot shows the running tool (in words: "Reading notes.md", comms-say-once), else the wait line');
 A.ok(/paused[\s\S]*waitNoteText/.test(rp), 'an approval pause still outranks the wait line');
 A.ok(/classList\.toggle\('wait-note',\s*!presenceCurTool\s*&&\s*!!t\)/.test(rp), 'the wait line (never a tool name) takes the wrapping .wait-note class');
-A.ok(/paused-note'\);\s*tool\.classList\.remove\('wait-note'\)/.test(rp), 'a pause drops .wait-note');
+A.ok(/tool\.textContent = '';\s*tool\.classList\.remove\('has', 'wait-note'\)/.test(rp), 'a pause drops .wait-note and its words');
 const ptl = A.fnBody(src, 'function paintToolLine(');
 A.ok(/paintToolLine\(tool, t, presenceCurTool \? null : presenceWaitNote\(\)\)/.test(rp) && /waitModelLabel\(note\)/.test(ptl) && /className = 'cp-model'/.test(ptl),
   'the model id is drawn as one .cp-model token (never broken at a hyphen); a tool name stays plain text');
@@ -141,5 +141,17 @@ A.ok(/waitNotes\.size\s*>\s*24/.test(ww), 'the per-run note map is bounded');
 A.ok(/wireWaitNotes\(\);/.test(src.replace(/function wireWaitNotes\(/, '')), 'wireWaitNotes() is called at COMMS init');
 A.ok(!/Date\.now\(\)/.test(A.fnBody(src, 'function waitNoteText(')) && !/Date\.now\(\)/.test(A.fnBody(src, 'function foldWaitNote(')),
   'no local clock: the line never extrapolates beyond what the events said');
+
+/* ---------- the Work page says the same words for a step (r6bad-9, 12-24) ---------- */
+{
+  const waitNotes = new Map(); let now = 1000;
+  const said = new Function('waitNotes', 'waitNoteText', 'Date', grab('function retrySaid(') + '\nreturn retrySaid;')(waitNotes, waitNoteText, { now: () => now });
+  const note = foldWaitNote(null, 'provider.retry', { runId: 'r', attempt: 3, maxAttempts: 6, reason: 'unreachable', delayMs: 5000, model: 'x/pretend-1' });
+  waitNotes.set('r', Object.assign(note, { at: 1000 })); waitNotes.set('slow', Object.assign(foldWaitNote(null, 'agent.waiting', { runId: 'slow', phase: 'connect', sinceMs: 15000, model: 'x/pretend-1' }), { at: 1000 }));
+  A.eq([said('r'), said('slow'), said('none')], [waitNoteText(note), '', ''], 'a retry in the chat\'s own words; an ordinary wait and an unknown run say nothing there');
+  now = 4000; A.eq(said('r'), 'retry 3/6 in 2s (unreachable) — pretend-1', 'it counts down to its own time');
+  now = 6000; A.eq(said('r'), '', 'and is gone when that time is over: no event says what the call does after it');
+  A.ok(/next\.at = Date\.now\(\); waitNotes\.set\(rid, next\)/.test(src) && /return \{ init, load, paintTitle, retrySaid,/.test(src), 'the notes carry the time they came, and the page can ask');
+}
 
 A.report('comms-wait-line');

@@ -50,7 +50,8 @@ A.eq(PS.spec('industrial_toolcaddy').stack,true,'caddy supports floor and tablet
 // generated workstation chair uses the same cardinal art as its operator.
 for(const id of ['desk','desk2','seatchair']) {
   clean=false;A.eq(PS.facings(id),[0],id+': old pack retains south-only behavior');
-  clean=true;A.eq(PS.facings(id),[0,1,2,3],id+': remaster offers four authored directions');
+  // the plain desk's north view was retired (12-09: its chair faced the backs of its own screens)
+  clean=true;A.eq(PS.facings(id),id==='desk'?[0,1,3]:[0,1,2,3],id+': remaster offers its authored directions');
   A.eq(PS.viewAt(id,1).mirror,1,id+': west is mirrored east, never a spun elevation');
   A.eq(PS.viewAt(id,3).turned,0,id+': east art is not rotated twice');
 }
@@ -58,7 +59,7 @@ for(const id of ['bay','outbox','intake','console','consoleL','workbench']) A.eq
 const requested=[];
 global.IndustrialTextures.workstation=(ctx,x,y,w,h,face='s')=>{requested.push(face);return true;};
 global.IndustrialTextures.chair=(ctx,x,y,w,h,face='s')=>{requested.push(face);return true;};
-for(const id of ['desk','desk2','seatchair']) for(const [r,face] of [[0,'s'],[1,'e'],[2,'n'],[3,'e']]){
+for(const id of ['desk','desk2','seatchair']) for(const [r,face] of [[0,'s'],[1,'e'],[2,id==='desk'?'s':'n'],[3,'e']]){
   requested.length=0;PS.setCtx({save(){},restore(){},translate(){},scale(){}});PS.setNow(2400);
   PS.draw({t:id,x:0,y:0,w:id==='seatchair'?1:2,h:1,r},false);
   A.eq(requested,[face],id+': routes facing '+r+' to the matching source');

@@ -63,6 +63,15 @@ const ord = D.beliefs(po, 'style').map(b => b.text);
 A.eq(ord, ['third', 'first', 'second'], 'beliefs() sorts pinned-first, then oldest-first (deterministic)');
 
 /* ---------- seedFromDocs: once-per-doc, first-seed-wins ---------- */
+const exploring = D.fresh();
+D.seedFromDocs(exploring, { purpose: D.EXPLORING }, 1000);
+D.seedFromDocs(exploring, { purpose: D.EXPLORING }, 2000, { resync: true });
+A.eq(exploring.dims.goals, [], 'exploring never supplies a goal for the post-task planner, even after reload');
+A.ok(!exploring.seededFrom.purpose, 'a later mission can still seed the dossier');
+D.seedFromDocs(exploring, { purpose: 'Finish my short story.' }, 3000, { resync: true });
+A.eq(exploring.dims.goals.map(b => b.text), ['Finish my short story.'], 'the first real purpose lands once');
+D.seedFromDocs(exploring, { purpose: D.EXPLORING }, 4000, { resync: true });
+A.eq(exploring.dims.goals[0].text, 'Finish my short story.', 'the placeholder cannot overwrite a real mission');
 const s1 = D.fresh();
 D.seedFromDocs(s1, { context: 'Builds AI tooling', purpose: 'Make the harness great', manual: 'Be concise' }, 1000);
 A.eq(s1.dims.identity[0].text, 'Builds AI tooling', 'context.md seeds the identity dimension');
@@ -180,6 +189,66 @@ A.eq(new Set(fixed.dims.identity.map(b => b.id)).size, 4, 'a post-hydrate add ne
   A.eq(d3.dims.goals.length, 1, 'seedFromDocs dedupes an identical pre-written belief (no double line)');
   A.eq(d3.dims.goals[0].weight, 'synth', 'the grounded belief survives; the seed adds nothing');
   A.ok(d3.seededFrom.purpose, 'the doc still counts as seeded (first-seed-wins holds)');
+
+  // Resuming the interview can replace a mission seeded on an earlier boot.
+  for (const first of ['Earlier mission', 'My weekly report']) {
+    const prior = D.fresh();
+    D.seedFromDocs(prior, {purpose:first}, 100);
+    D.setPinned(prior, 'goals', prior.dims.goals[0].id, true, 101);
+    const answer = prior.dims.goals[0].id;
+    A.eq(D.purposeSeedId(prior), answer, 'the interview reuses the source of any existing plan');
+    D.upsert(prior, 'goals', {id:D.purposeSeedId(prior), text:'My weekly report', source:'onboarding', weight:'stated'}, 102);
+    A.eq(D.purposeSeedId(prior), null, 'never overwrite a stated answer as a doc seed');
+    D.seedFromDocs(prior, {purpose:'My weekly report'}, 103, {resync:true});
+    const next = D.hydrate(prior);
+    D.seedFromDocs(next, {purpose:'My weekly report'}, 104, {resync:true});
+    A.eq(next.dims.goals.map(g=>[g.id,g.text,g.weight,g.pinned]), [[answer,'My weekly report','stated',true]],
+      'resumed setup keeps the explicit goal and pin once, including after reload');
+  }
+
+  // A plan may already refer to the seed before the interview resumes. Exercise
+  // both actual stores through a reload, including the check that retires lost goals.
+  const fs = require('node:fs'), vm = require('node:vm'), storage = new Map();
+  const stores = vm.runInNewContext(['dossierstore', 'goalstore'].map(name =>
+    fs.readFileSync(require.resolve('../frontend/app/' + name), 'utf8')).join('\n;\n') + '\n;({DossierStore,GoalStore})', {
+    Goals: require('../frontend/app/goals'), Dossier: D,
+    localStorage: {getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v)}
+  });
+  const {DossierStore, GoalStore} = stores;
+  const docs = {purpose:'My weekly report'};
+  DossierStore.init({docs,canonical:true});
+  GoalStore.init();
+  const plan = GoalStore.confirm(GoalStore.pendingDecomposition(), ['Collect stories', 'Edit the weekly report', 'Review and send']);
+  const confirmedId = DossierStore.upsert('goals', {text:docs.purpose, source:'onboarding', weight:'stated'}, {purposeAnswer:true});
+  DossierStore.syncDocs(docs, {canonical:true});
+  DossierStore.init({docs, dossier:JSON.parse(JSON.stringify(DossierStore.serialize())), canonical:true});
+  GoalStore.init();
+  GoalStore.syncDrift();
+  A.ok(plan && plan.id && confirmedId === plan.sourceBeliefId, 'the interview confirms the existing source of the plan');
+  A.eq(GoalStore.activeGoal()?.id, plan.id, 'a linked plan survives setup and reload');
+  A.eq(DossierStore.beliefs('goals').length, 1, 'same mission appears once after setup');
+
+  // A different answer (or a quick-setup chip) must not borrow the old
+  // plan's source. Otherwise the new mission is already "planned" forever.
+  for (const viaChip of [false, true]) {
+    storage.clear();
+    DossierStore.init({docs, canonical:true});
+    GoalStore.init();
+    const original = GoalStore.confirm(GoalStore.pendingDecomposition(), ['Collect stories', 'Edit the weekly report', 'Review and send']);
+    DossierStore.setPinned('goals', original.sourceBeliefId, true);
+    const changed = {purpose:'Organize my receipts'};
+    if (!viaChip) DossierStore.upsert('goals', {text:changed.purpose, source:'onboarding', weight:'stated'}, {purposeAnswer:true});
+    DossierStore.syncDocs(changed, {canonical:true});
+    DossierStore.init({docs:changed, dossier:JSON.parse(JSON.stringify(DossierStore.serialize())), canonical:true});
+    GoalStore.init();
+    GoalStore.syncDrift();
+    const [previous, current] = DossierStore.beliefs('goals');
+    A.eq(GoalStore.activeGoal()?.id, original.id, 'a different mission does not retire a saved plan');
+    A.eq([previous.id,previous.text,previous.pinned], [original.sourceBeliefId,docs.purpose,true], 'old plan still points to its own pinned mission');
+    A.eq(DossierStore.beliefs('goals').length, 2, 'each distinct mission appears once after reload');
+    A.eq([current?.text,current?.weight], [changed.purpose,viaChip?'seed':'stated'], 'the new mission retains its origin');
+    A.eq(GoalStore.pendingDecomposition()?.text, changed.purpose, 'the new mission can get its own plan');
+  }
 
   // hydrate: a valid weight round-trips; a legacy record without one infers honestly.
   const h = D.hydrate({ dims: { goals: [{ id: 'cd_1', text: 'kept', weight: 'seed' }], pain: [{ id: 'cd_2', text: 'legacy typed' }], stack: [{ id: 'cd_3', text: 'legacy observed', source: 'study', observedAt: 5 }] } });

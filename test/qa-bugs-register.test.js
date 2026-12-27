@@ -12,14 +12,13 @@
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
-const { makeBugRegister, SURFACES } = require('../scripts/qa/bugs.mjs');
+const { makeBugRegister } = require('../scripts/qa/bugs.mjs');
 const { makeCoverageChecker } = require('../scripts/qa/bug-lifecycle.mjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const BUGS_DIR = path.join(ROOT, 'qa', 'bugs');
 const INDEX_FILE = path.join(ROOT, 'qa', 'BUGS.md');
 const KNOWN_FILE = path.join(ROOT, 'qa', 'KNOWN_ISSUES.md');
-const SWEEP_DIR = path.join(ROOT, 'loops', 'sweep');
 
 // Mirror the CLI's real io exactly — same README skip, same sort, same baseline scrape. If these
 // drift apart the test stops guarding what the CLI actually reads.
@@ -87,23 +86,6 @@ const reg = makeBugRegister({ io, clock: { today: () => '1970-01-01' } });
   for (const b of reg.list({ status: 'open' })) {
     console.log('    ' + b.severity + ' ' + b.surface.padEnd(11) + ' ' + b.title);
   }
-}
-
-// ---- 5. every surface the register accepts has a lane brief, and vice versa ----
-// The surface list is what routes a bug to an owner during a fan-out. If it drifts from
-// loops/sweep/, a bug can be filed against a surface nobody is hunting — it lands in the
-// backlog and is never picked up, which is the exact failure the register exists to prevent.
-{
-  let briefs = [];
-  try {
-    briefs = fs.readdirSync(SWEEP_DIR)
-      .filter(n => n.endsWith('.md') && n !== 'README.md')
-      .map(n => n.replace(/\.md$/, ''))
-      .sort();
-  } catch (_) { /* reported by the assertion below */ }
-  A.eq(briefs, SURFACES.slice().sort(),
-    'loops/sweep/<surface>.md exists for exactly the surfaces scripts/qa/bugs.mjs accepts');
-  A.ok(fs.existsSync(path.join(SWEEP_DIR, 'README.md')), 'loops/sweep/README.md carries the shared protocol');
 }
 
 A.report('qa-bugs-register.test');

@@ -132,7 +132,7 @@ for (const raw of [
 }
 // ---- the service REFUSED the station's link: relink, never top up ----
 {
-  const v = friendlyError("Managed credits are unavailable — your StarNet account refused this station's link (it was unlinked, or belongs to another account). Relink it under SETTINGS → AI & MODELS → STARNET MANAGED (or use your own provider key).");
+  const v = friendlyError("Managed credits are unavailable — your StarNet account refused this station's link (it was unlinked, or belongs to another account). Relink it under SETTINGS → AI & MODELS → STARNET CREDITS (or use your own provider key).");
   A.eq(v.kind, 'managed_credit_link', 'a refused link is its own kind');
   A.ok(/relink/i.test(v.userMessage) && !/out of|top up/i.test(v.userMessage), 'it points at relinking, never at a top-up: ' + v.userMessage);
   A.eq(v.action, 'store', 'the door is AI & MODELS, where the STARNET card relinks');
@@ -493,7 +493,7 @@ for (const raw of [
   // xAI rejected the key (400) / has no credits (403): say so, not "no model is connected"
   const rejected = friendlyError(Object.assign(new Error('openai-compatible http 400 - {"code":"invalid-argument","error":"Incorrect API key provided. You can obtain an API key from https://console.x.ai."}'), { status: 400 }));
   A.eq(rejected.kind, 'auth', 'xAI bad key -> auth');
-  A.ok(/rejected the API key/i.test(rejected.userMessage), 'a rejected key is described as rejected (got: ' + rejected.userMessage + ')');
+  A.ok(/rejected (?:the|your) API key/i.test(rejected.userMessage), 'a rejected key is described as rejected (got: ' + rejected.userMessage + ')');
   const broke = friendlyError(Object.assign(new Error('openai-compatible http 403 - {"code":"The caller does not have permission to execute the specified operation","error":"Your newly created team doesn\'t have any credits yet. You can purchase credits on https://console.x.ai/team/x."}'), { status: 403 }));
   A.eq(broke.kind, 'billing', 'xAI no credits -> billing');
   A.ok(/out of credit/i.test(broke.userMessage), 'the billing copy says the account is out of credit');
@@ -536,6 +536,9 @@ for (const raw of [
   A.eq(friendlyError(new Error('sidecar HTTP 409 — spend history is unavailable, so a pool cannot be resumed — see SETTINGS › USAGE')).kind, 'spend_unknown',
     'the resume refusal reads the same way');
   A.eq(friendlyError('spend_history_unavailable').kind, 'spend_unknown', 'the bare failure code reads the same way');
+  // the saved limits themselves could not be read (12-24): its own words, with the code or without it (a schedule's record)
+  const lostLimits = 'Your saved spending limits could not be read, so this did not start. Set them again in SETTINGS › USAGE and press SAVE LIMITS.';
+  for (const v of [friendlyError(lostLimits), friendlyError(new Error('run failed'), 0, { code: 'spend_limits_unread' })]) A.eq([v.kind, v.action, v.userMessage], ['limits_unread', 'budget', lostLimits], 'lost limits: what happened and where to set them, never "spend history"');
   // the door opens SETTINGS straight on USAGE (the same openTerm(key, section) the other doors use)
   const btn = actionButton(interrupted);
   A.ok(btn && /USAGE/.test(btn.label), 'the door names USAGE (got: ' + (btn && btn.label) + ')');
@@ -767,8 +770,8 @@ const wrongServerCase = (async () => {
     return sandbox.__F;
   };
   const COPIES = [
-    ['NODE page', require('../frontend/app/friendlyerror.js')], ['NODE mirror', require('../website/app/app/friendlyerror.js')],
-    ['BROWSER page', inBrowser('frontend/app/friendlyerror.js')], ['BROWSER mirror', inBrowser('website/app/app/friendlyerror.js')]
+    ['NODE page', require('../frontend/app/friendlyerror.js')],
+    ['BROWSER page', inBrowser('frontend/app/friendlyerror.js')]
   ];
   const ONE = 'Work is incomplete: fs_write was held by the Task Brief gate and never ran.';
   const TWO = 'Work is incomplete: fs_write, shell_exec were held by the Task Brief gate and never ran.';
@@ -832,6 +835,24 @@ const wrongServerCase = (async () => {
     ['billing', 'billing'], 'insufficient_quota 429 is still billing');
   A.eq([friendlyError(Object.assign(new Error('codex http 429 — The usage limit has been reached'), { status: 429 })).kind, BROWSER('codex http 429 — The usage limit has been reached', 429).kind],
     ['quota_exhausted', 'quota_exhausted'], 'usage_limit_reached 429 is still quota_exhausted');
+}
+
+// WHOSE ACCOUNT IS OUT OF CREDIT (prerun-refusals lane, Andrew 12-11): a key on the generic adapter ('openai-compatible http 402')
+// names the run's own route (agent.run.end failureProvider) instead of 'your provider'; the error's own words still win, and a
+// plan, StarNet or an unnamed route never borrows a name
+{
+  const generic = 'openai-compatible http 402 - Insufficient credits';
+  const say = p => friendlyError(generic, 402, { provider: p }).userMessage;
+  A.eq(say('openai'), 'Your OpenAI account is out of credit — top it up, then try again.', 'an OpenAI key names OpenAI');
+  A.eq(say('xai'), 'Your xAI account is out of credit — top it up, then try again.', 'an xAI key names xAI');
+  A.eq([say(''), say('custom'), say('starnet'), say('codex')].every(m => /^Your provider account is out of credit/.test(m)), true, 'no route, a custom endpoint, StarNet or a plan keeps the neutral words');
+  A.ok(/^Your OpenRouter account/.test(friendlyError('openrouter http 402 - Insufficient credits', 402, { provider: 'openai' }).userMessage), 'the words the error carries beat the route hint');
+  const rej = p => friendlyError('openai-compatible http 401 - Incorrect API key provided', 401, { provider: p }).userMessage;
+  A.ok(/^xAI rejected your API key — check it/.test(rej('xai')) && /^OpenAI rejected your API key/.test(rej('openai')), 'a rejected key names its provider');
+  A.ok([rej(''), rej('custom'), rej('starnet')].every(m => /^The provider rejected the API key/.test(m)), 'an unnamed route keeps the neutral words');
+  const fs5 = require('fs'), path5 = require('path'), chat = fs5.readFileSync(path5.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+  const harness = fs5.readFileSync(path5.join(__dirname, '..', 'frontend', 'app', 'harness.js'), 'utf8');
+  A.ok(/code: errorCode, provider: errorProvider \}/.test(chat) && /if \(payload\.failureProvider\) errorProvider = /.test(harness), 'COMMS hands the run\'s route to the words');
 }
 
 wrongServerCase.then(() => A.report('friendlyerror.test'), e => { A.ok(false, 'the wrong-server case threw: ' + (e && e.stack)); A.report('friendlyerror.test'); });

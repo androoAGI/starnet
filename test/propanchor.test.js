@@ -141,4 +141,71 @@ A.ok(!(PropSprites.spec('crate').use), 'storage crate is NOT a leisure prop');
 for(const [r,face] of [[0,'south'],[1,'east'],[2,'north'],[3,'west']]){
   A.eq(PA.frontOf({r,m:true}),face,'mirrored facing '+r+' follows horizontal artwork flip');
 }
+// Builder warnings inspect projected floor geometry without changing a save.
+{
+  const Advice = require('../frontend/app/placementadvice.js');
+  const WM = require('../frontend/app/worldmodel.js');
+  const seats = require('../frontend/app/deskseats.js');
+  const kit = { art: PropSprites, anchor: PA, seats, machine: type => type === 'bay' };
+  const stamp = (t, x, y, w=1, h=1, extra={}) => ({ t, x, y, w, h, ...extra });
+  const s = WM.create();
+  const note = (...ps) => Advice.check(s.projectGeometry(), ps, s, kit);
+  const front = 'KEEP THE WORKSTATION FRONT CLEAR';
+  A.eq(note(stamp('desk',5,10,3)), front, 'front against wall');
+  A.eq(note(stamp('desk',5,9,3)), '', 'standalone room with clear desk');
+  const right = stamp('desk2',17,3,1,3,{r:1});
+  const turned = { ...kit, seats:{ ...seats, turns:()=>true } };
+  A.eq(Advice.check(s.projectGeometry(),[right],s,turned),front,'turned desk needs its east seat');
+  A.eq(Advice.check(s.projectGeometry(),[{...right,m:1}],s,turned),'','mirrored desk faces inside');
+  A.ok(s.addRoom({kind:'lab',rect:{x1:24,y1:0,x2:41,y2:10}}).ok,'second room');
+  A.ok(s.placeHallway({rect:{x1:18,x2:23,y1:4,y2:5}}).ok,'two-tile opening');
+  A.eq(note(stamp('crate',17,4)), '', 'one tile of the door is walkable');
+  A.eq(note(stamp('crate',17,4),stamp('crate',17,5)), 'BLOCKS THE DOOR · LEAVE A TILE OPEN', 'row closes the opening');
+  const placed=s.addProp(stamp('desk',3,3,3));
+  A.ok(placed.ok,'legal workstation');
+  const saved=JSON.stringify(s.serialize());
+  A.eq(note(stamp('crate',3,4,3)),front,'closing the last approach');
+  A.eq(note(stamp('crate',3,4,2)),'','still one free approach');
+  A.eq(note(stamp('rug',3,4,3)),'','floor decor stays walkable');
+  A.eq(note(stamp('crate',13,0,1,11)),'NO PATH FROM DOOR TO DESK FRONT','sealed off one aisle away');
+  A.eq(note(stamp('crate',13,0,1,10)),'','alternate path');
+  A.eq(note(stamp('desk',3,2,3,1,{id:placed.id})), '', 'move frees the old footprint for the front');
+  const bay=stamp('bay',4,6,2,2);
+  A.eq(note(bay),'NO BELT LINK · CONNECT AFTER PLACING','workflow equipment with no connection');
+  const linked={...s.projectGeometry(),links:[{from:{prop:'p1'},to:{prop:'p2'},path:[]}]};
+  A.eq(Advice.check(linked,[{...bay,id:'p1'}],s,kit),'','machine already has a link');
+  A.eq(JSON.stringify(s.serialize()),saved,'advice never mutates a station');
+  A.ok(s.addProp(stamp('crate',3,4,3)).ok,'intentional build stays legal');
+  A.eq(note(stamp('crate',7,8)),'','pre-existing blockage never follows unrelated previews');
+
+  const lounge=WM.create();
+  A.ok(lounge.addProp(stamp('stool',5,4)).ok,'place a stool');
+  const geo=lounge.projectGeometry(), shelf=stamp('bookshelf',5,5,2);
+  let probes=0;
+  const art={spec:PropSprites.spec,hitTest(){probes++;return true;}};
+  const overlap=()=>Advice.check(geo,[shelf],lounge,{...kit,art});
+  A.eq(overlap(),'MAY HIDE STOOL','deep silhouette overlap');
+  const count=probes;
+  overlap();
+  A.ok(count>0&&probes===count,'stationary preview reuses the previous verdict');
+  art.hitTest=(p,x,y)=>p.t==='stool'||y<(p.y-0.5)*geo.TILE;
+  A.eq(Advice.check(geo,[shelf],lounge,{...kit,art,revision:1}),'','ordinary perspective overlap after an art reload');
+}
+
+{
+  const WM = require('../frontend/app/worldmodel'), Advice = require('../frontend/app/placementadvice');
+  const s=WM.create(),kit={art:PropSprites,anchor:PA,seats:require('../frontend/app/deskseats'),machine:()=>false};
+  const a=s.addProp({t:'duty_console_w',x:3,y:3,w:3,h:2});
+  const c={t:'podchair',x:6,y:4,w:1,h:1,r:1};
+  const note=p=>Advice.check(s.projectGeometry(),[p],s,kit);
+  A.eq(note(c),'','the actual seat is allowed beside the console');
+  A.ok(note({...c,r:3}).includes('POD CHAIR'),'chair facing away warrants a warning');
+  const b=s.addProp({t:'duty_console_e',x:7,y:3,w:3,h:2});
+  A.ok(s.assignDesk(a.id,'a').ok,'staff the first desk');
+  A.eq(s.assignDesk(b.id,'b').error,'NO_SEAT','two consoles cannot share a seat');
+  A.ok(s.addProp({t:'crate',x:6,y:5,w:1,h:1}).ok,'obstruct the south approach');
+  const g=s.projectGeometry(), seat=PA.dutyLayout(g)[0];
+  A.eq([seat.tx+g.origin.tx,seat.ty+g.origin.ty],[6,3],'use the other side of the chair');
+  A.ok(note({t:'crate',x:6,y:3,w:1,h:1}).includes('POD CHAIR'),'warn when closing the final approach');
+}
 A.report('propanchor.test');

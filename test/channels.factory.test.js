@@ -45,6 +45,7 @@ function host() {
   ]);
   const snap = { agentId: 'writer', provider: 'custom', model: 'stale-connect-model', key: 'fixture-custom', system: 'STALE-CONNECT-SYSTEM' };
   const scope = {
+    TriggerSources: require('../sidecar/routing/trigger-sources.js'),
     agentRoster, RunWire, codexTokens: null, CODEX_DEFAULT_MODEL: 'unused', ENV: () => '',
     normalizeProvider: p => String(p || 'openrouter'), normalizeProviderId: p => ['custom','openrouter'].includes(p) ? p : '',
     registryProviderUsesCodex: () => false, chatModelId: (_p,m) => m,

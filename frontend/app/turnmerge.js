@@ -17,12 +17,14 @@
      bindStart(rows, start, runId, sent)     binds the run.start echo { turnId, directiveRowId } to the user row this send
                                              named (sent.turnId): sets its sourceRunId (when missing) and directive rowId
                                              (when missing), and re-keys it to a differing echoed turnId while it has no
-                                             rowId (the station answered it as a new turn). Mutates only that row. A send
-                                             that named no turn (a recovery continuation) binds nothing.
+                                             rowId (the station answered it as a new turn). A retry the station took also marks
+                                             the replies of the try it replaces `replaced` (shown, never sent again: windowRows).
+                                             Mutates only those rows. A send that named no turn (a recovery continuation) binds nothing.
                                              -> { index, rekeyed, turnId }: turnId = the turn the run answers (the echo,
                                              else the sent one)
      ofTurn(row, { turnId, sourceRunId })    a copy of a reply / partial / stopped / hop row naming its turn and run (a
                                              field the row already holds is kept)
+     ownOnly(shown, read)                    true when a read of an open chat holds nothing but the page's own finished runs
      deliverableOf(row)                      the one adapter from a canonical file row to the page's deliverable record
                                              { title, kind, runId, t, agentId, root, rowId }; null for anything else
      splitSteer(rows)                        a reply that embeds '[steering] ' lines (the trunk save shape) becomes, in place, its prose parts
@@ -79,6 +81,7 @@
       if (echoed && echoed !== row.turnId && !isRowId(row.rowId)) { row.turnId = echoed; result.rekeyed = true; }
       if (runId && !row.sourceRunId) row.sourceRunId = String(runId);
       if (start && isRowId(start.directiveRowId) && !isRowId(row.rowId) && row.turnId === echoed) row.rowId = start.directiveRowId;
+      if (sent.retryOf && result.turnId === sent.retryOf) for (const old of list.slice(i + 1)) if (old && old.role === 'assistant') old.replaced = true;
       return result;
     }
     return result;
@@ -234,8 +237,8 @@ function legacyMerge(local, turns) {
     return merged;
   }
 
-  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText']);
-  const PRESENTATION = ['stopNote', 'projectRoot', 'supersededStatus'];
+  const MERGE_FIELDS = new Set(['rowId', 'streamId', 'idFrom', 'supersededStatus', 'typedText', 'ended', 'replaced', 'legacy']);   // legacy: this merge's own mark on an old row
+  const PRESENTATION = ['stopNote', 'projectRoot', 'supersededStatus', 'ended'];
   const textOf = r => String(r && r.content != null ? r.content : '');
   const objectRow = r => !!r && typeof r === 'object' && !Array.isArray(r);
   const dialogue = r => objectRow(r) && !r.sys && !r.error && !r.stopped && !r.steerEcho && !r.foreign && !r.truncated && (r.role === 'user' || r.role === 'assistant');
@@ -310,6 +313,20 @@ function legacyMerge(local, turns) {
     for (const k of ['error', 'stopped', 'stopNote']) if (row[k] !== undefined) out[k] = row[k];
     return out;
   }
+  /* HOW A RUN ENDED STAYS WITH WHAT IT SAID (12-23). The station keeps the words of a run that failed or was stopped, as it keeps any
+     reply's, but not that it ended so: only the page's own row knows. Taken for the run's answer, those words retired that row, and a chat
+     opened again showed a cut-off reply with no reason and no Try again. So a failure's line stays (it has words of its own), and a stop
+     goes with the station's copy of what it cut short, as `ended` { stopNote, stopWord }: the words are there once. Words of a failed run
+     that only the page has stay too. A later run's answer still retires them all. */
+  const sameRunAs = (a, b) => !!runOf(a) && runOf(a) === runOf(b);
+  const endedOf = row => { const out = {}; for (const k of ['stopNote', 'stopWord']) if (row[k] !== undefined) out[k] = row[k]; return out; };
+  // the station's rows of a run hold every word of the page's copy (it can be a few words behind when it stops), white space and notes aside
+  function holds(stationRows, row) {
+    const bare = r => textOf(r).replace(/(?:^|\n)\[steering\] [^\n]*\n?/g, '').replace(/\s+/g, '');
+    let rest = bare(row);
+    for (const part of stationRows.map(bare)) { if (part && rest.startsWith(part)) rest = rest.slice(part.length); else if (part.startsWith(rest)) rest = ''; }
+    return !rest;
+  }
   function groupMatches(a, b, stream) {
     if (streamOf(a, stream) !== streamOf(b, stream)) return false;
     return hasTurn(a) ? a.turnId === b.turnId : !!runOf(a) && runOf(a) === runOf(b);
@@ -378,6 +395,11 @@ function legacyMerge(local, turns) {
      row. When a reload (or a phone) finds the station's row with no echo or streamed '[steering]' line of the same wire in the
      same run, the echo is made from the station's row. The frozen legacyMerge keeps user/assistant rows only, so this runs
      in front of it and the station's steer rows leave its input. */
+  function outcomeApi() {
+    if (typeof RunOutcome !== 'undefined') return RunOutcome;
+    if (typeof require === 'function') { try { return require('./runoutcome.js'); } catch (_) { return null; } }
+    return null;
+  }
   function steeringApi() {
     try { if (typeof module !== 'undefined' && module.exports && typeof require === 'function') return require('./steering-message.js'); } catch (_) {}
     return typeof globalThis !== 'undefined' && globalThis.SteeringMessage ? globalThis.SteeringMessage : null;
@@ -463,6 +485,9 @@ function legacyMerge(local, turns) {
     const live = new Set((identity.liveRunIds || []).map(String));
     const finishedAnswers = row => spine.filter(e => !e.collided && dialogue(e.row) && !e.row.synthId && e.row.role === 'assistant' && textOf(e.row).trim() && !live.has(runOf(e.row)) && groupMatches(row, e.row, stream));
     const localRows = filterLocal(local, identity, (name, row, proof) => count(name, row, null, proof));
+    // words of a run that failed which its station rows do not have: the station went away before it could keep them
+    const failedRuns = new Set(localRows.filter(r => r.error && !r.sys && r.role === 'assistant').map(runOf).filter(Boolean));
+    const unsaved = (row, answers) => !row.stopped && failedRuns.has(runOf(row)) && !holds(answers.map(e => e.row).filter(r => sameRunAs(row, r)), row);
     const latestUser = [...localRows].reverse().find(r => isUser(r) && dialogue(r));
     const retained = [], seenKeys = new Map(), seenUsers = new Map(), steering = new Set();
     // A bound directive wins H1 even if its optimistic twin preceded it in the save.
@@ -516,12 +541,13 @@ function legacyMerge(local, turns) {
         if (twin) { bind(twin, row, false); count('attachment_twin', row, twin.row); continue; }
       }
       const provisional = !row.sys && !row.foreign && !row.steerEcho && !row.truncated;
-      const answers = provisional && !disavowed && !isRowId(row.rowId) && row.role === 'assistant' ? finishedAnswers(row) : [];
+      const answers = provisional && !disavowed && !isRowId(row.rowId) && row.role === 'assistant' ? finishedAnswers(row).filter((e, _i, all) => !(sameRunAs(row, e.row) && (row.error || unsaved(row, all)))) : [];
       if (answers.length) {
         const last = answers[answers.length - 1], status = statusOf(row);
         // Prior stop evidence belongs under supersededStatus, never on the accepted answer's active status.
         last.row = presentation(last.row, Object.assign({}, row, { stopNote: undefined }));
         if (Object.keys(status).length) last.row.supersededStatus = Object.assign({}, last.row.supersededStatus, status);
+        if (row.stopped && sameRunAs(row, last.row) && holds(answers.map(e => e.row).filter(r => sameRunAs(row, r)), row)) last.row.ended = endedOf(row);
         count('provisional_answer', row, last.row); continue;
       }
       const synthetic = sameStream && kind === 'error' && spine.find(e => streamOf(e.row, stream) === stream && e.row.synthId && runOf(row) && runOf(e.row) === runOf(row));
@@ -565,6 +591,82 @@ function legacyMerge(local, turns) {
 
   function merge(local, station, opts) { const out = mergeState(local, station, opts); return { rows: out.rows, report: out.report }; }
 
+  /* Before turns had ids the page kept a message with the run it started and nothing else, and the station's row of that message has
+     the same run and the same words. Neither merge matched the two, so an October chat showed each message twice, the copy out of
+     place (12-22, a copy of a real station). The station's row stays; a copy that carries a file or typed text is never dropped. */
+  function withoutOldCopies(rows) {
+    const said = row => isUser(row) && !row.sys && row.sourceRunId ? String(row.sourceRunId) + '\u0000' + String(row.content == null ? '' : row.content) : '';
+    const kept = new Set(rows.filter(row => isUser(row) && isRowId(row.rowId)).map(said));
+    return rows.filter(row => !(said(row) && kept.has(said(row)) && !isRowId(row.rowId) && !row.turnId && !row.kind && row.typed == null && row.typedText == null
+      && !(Array.isArray(row.attachments) && row.attachments.length)));
+  }
+  /* The rollback merge matches a reply by its exact words, so a page a few words behind the station when its run ended showed that reply
+     twice. The station's row stays; a copy that carries a file is never dropped. */
+  function withoutCutCopies(rows) {
+    const cut = rows.filter(r => objectRow(r) && r.role === 'assistant' && !r.sys && runOf(r) && (r.error || r.stopped));
+    if (!cut.length) return rows;
+    const gone = new Map();
+    for (const row of rows) {
+      if (!objectRow(row) || row.role !== 'assistant' || row.sys || row.error || row.foreign || row.idFrom === 'collision' || isRowId(row.rowId) || !cut.some(r => sameRunAs(row, r)) || (row.attachments || []).length) continue;
+      const kept = rows.filter(r => dialogue(r) && r.role === 'assistant' && isRowId(r.rowId) && sameRunAs(row, r) && textOf(r).trim());
+      if (kept.length && holds(kept, row)) gone.set(row, kept[kept.length - 1]);
+    }
+    if (!gone.size) return rows;
+    const ends = new Map(); for (const [row, last] of gone) if (row.stopped) ends.set(last, endedOf(row));
+    return rows.filter(r => !gone.has(r)).map(r => ends.has(r) ? Object.assign({}, r, { ended: ends.get(r) }) : r);
+  }
+  /* A NOTE GOES WITH ITS TURN (12-23). The page files a note a run read as an echo row that names the run and nothing else, so an undo,
+     which takes back rows by their id and turn, left it: the desk drew it on under "Undid the turn.", the phone's conversation showed it
+     and its list quoted it. withoutTurn is the undo: the rows `gone` names, and the notes of a run that has no message left. */
+  const talk = r => objectRow(r) && !r.sys && !r.steerEcho && (r.role === 'user' || r.role === 'assistant');
+  const runsOf = rows => new Set((Array.isArray(rows) ? rows : []).filter(talk).map(runOf).filter(Boolean));
+  function withoutTurn(input, gone) {
+    const rows = Array.isArray(input) ? input : [], kept = rows.filter(r => !gone(r)), over = runsOf(rows.filter(r => gone(r))), left = runsOf(kept);
+    return kept.filter(r => !(objectRow(r) && r.steerEcho && over.has(runOf(r)) && !left.has(runOf(r))));
+  }
+  // the notes an older undo left in a save: once the station has answered, a note whose run has no message left here or there, and is not
+  // working now, is dropped (a note that has the station's own row id is proved by that id). A chat saved before messages carried
+  // a run name or an id cannot tell: under such a message the note stays
+  function withoutLooseNotes(rows, station, identity) {
+    if (!identity || !rows.some(r => objectRow(r) && r.steerEcho)) return rows;
+    const runs = new Set([...runsOf(rows), ...runsOf(station), ...(identity.liveRunIds || []).map(String)]);
+    let named = true;
+    return rows.filter(r => {
+      if (talk(r)) named = !legacyRow(r);
+      return !(objectRow(r) && r.steerEcho && runOf(r) && !isRowId(r.rowId) && !runs.has(runOf(r)) && named);
+    });
+  }
+  // what the station said of the ids a save names: its undone rows, and the ones its record of this chat does not hold (such a row keeps its
+  // words and loses its id: it never holds up the rest)
+  function withProof(streamId, identity, proof) {
+    const unproved = (proof.unproved || []).map(id => JSON.stringify([streamId, id]));
+    return Object.assign({ streamId }, identity, { retracted: proof.retracted, collided: ((identity && identity.collided) || []).concat(unproved) });
+  }
+  // the last step of every read, the desk's and a phone's: a key the station disavowed lends nothing, a message is there once, and a note
+  // stands only while its turn does
+  function settled(rows, station, identity) { return withoutLooseNotes(withoutCutCopies(withoutOldCopies(demoteRows(Array.isArray(rows) ? rows : [], station, identity))), station, identity); }
+  /* A NOTE SITS WHERE THE AGENT READ IT. A filed note lands at its run's end, ahead of the turns the station's transcript
+     adds when the conversation is read back, so the merge leaves it after the agent's reply to it. Each note moves to just
+     after the last row of its own run stamped no later than the note (the run's middle turns carry the station's time of
+     writing, the note the time it was read). A run with no stamped row before it leaves it where it is. The station's own steer
+     row for a note (kind 'steer', turn identity commit 10) is never moved: it sits where the run wrote it, at its own row id
+     among the station's rows, and the merge has already replaced this page's echo of the same note with it (by the note's id,
+     else by the run's words); only an echo with no station row yet is placed here. Pure. */
+  function placeNotes(rows) {
+    const list = Array.isArray(rows) ? rows.slice() : [];
+    const tsOf = r => Number(r && r.ts) || 0;
+    for (const note of list.filter(r => r && r.steerEcho && r.sourceRunId && tsOf(r) > 0)) {
+      const from = list.indexOf(note);
+      list.splice(from, 1);
+      let at = -1;
+      for (let j = 0; j < list.length; j++) {
+        const r = list[j];
+        if (r && String(r.sourceRunId || '') === String(note.sourceRunId) && tsOf(r) > 0 && tsOf(r) <= tsOf(note)) at = j;
+      }
+      list.splice(at >= 0 ? at + 1 : from, 0, note);
+    }
+    return list;
+  }
   async function reconcile(local, response, opts) {
     const o = opts || {}, reply = response || {}, station = Array.isArray(reply.turns) ? reply.turns : [];
     const identity = reply.identity && reply.identity.v === 2 ? reply.identity : null;
@@ -612,7 +714,7 @@ function legacyMerge(local, turns) {
     const diff = compare(legacy, next.rows);
     if (identity && mode !== 'legacy' && !diff.same) note({ event: 'merge-divergence', classes: [...new Set(diff.classes.concat(next.report.classes))], onlyLegacy: diff.onlyA, onlyNew: diff.onlyB });
     const out = mode === 'id' ? { rows: next.rows, report: next.report } : { rows: legacy, report: { classes: mode === 'shadow' ? diff.classes : [], counts: {}, healed: [], mode } };
-    out.rows = demoteRows(out.rows, station, identity);
+    out.rows = settled(out.rows, station, identity);
     for (const [row, removal] of dropped) recordProof(out.report, removal.name, row, null, removal.proof);
     return out;
   }
@@ -628,24 +730,36 @@ function legacyMerge(local, turns) {
     return { title: d.path, kind: d.media, runId: row.sourceRunId, t: row.ts, agentId: d.workspace, root: d.root, rowId: row.rowId };
   }
 
+  /* ownOnly(shown, read) — does a read of an open chat bring nothing but what this page has just run itself? A reply the page streamed has no
+     rowId until a read binds one; when the station's rows of that run end in the same words, that run stands on screen with its steps, and
+     only a row of somebody else (another window, a phone, an undo) is a reason to draw the chat again. */
+  function ownOnly(shown, read) {
+    const text = m => String(m.content == null ? '' : m.content).trim(), reply = m => m && m.role === 'assistant' && m.sourceRunId && text(m);
+    const ran = new Set(shown.filter(m => reply(m) && !m.rowId && read.some(r => reply(r) && r.sourceRunId === m.sourceRunId && text(m).endsWith(text(r)))).map(m => m.sourceRunId));
+    const rest = rows => JSON.stringify(rows.filter(m => m && (m.role === 'user' || !ran.has(m.sourceRunId))).map(m => [m.role, m.content]));
+    return ran.size > 0 && rest(shown) === rest(read);
+  }
+
   /* A STEERED REPLY, SPLIT AT ITS NOTES (turn identity, commit 10; A2-REB-1). The trunk save shape of a reply a note steered is ONE
      assistant row whose text holds the run's '\n[steering] <note>\n' echoes between its paragraphs (the token stream carried them).
      Replayed as it is, the model would read the Commander's words as its own: so in a window each such row becomes, in place, its
      non-blank prose parts as assistant messages with every note a user '[steering] <note>' message between them, exactly as the
      station's own replay shapes a steer row. The split (chat.js renderHistory's regex) is the only thing done to the text: no part is
      trimmed or reworded. A derived message is not a durable row, so it carries no rowId and no idFrom; the note rows are kind
-     'steer', so a retry still ends on the directive (HistoryFit.endOnUserTurn). Every other row is returned as it is. */
+     'steer', so a retry still ends on the directive (HistoryFit.endOnUserTurn). A failure's line is left out; every other row is
+     returned as it is. */
   const STEER_LINES = /(?:^|\n)\[steering\] ([^\n]*)\n?/;
   const STEER_START = /(?:^|\n)\[steering\] /;
   function splitSteer(input) {
-    const rows = Array.isArray(input) ? input : [], out = [];
+    const rows = Array.isArray(input) ? input : [], out = [], S = steeringApi();
     for (const row of rows) {
+      if (objectRow(row) && row.error && row.role === 'assistant') continue;   // a failure's line is the page's own words, never the agent's (a phone's send hands its rows here unfiltered)
       if (!objectRow(row) || row.role !== 'assistant' || row.sys || typeof row.content !== 'string' || !STEER_START.test(row.content)) { out.push(row); continue; }
       const base = Object.assign({}, row); delete base.rowId; delete base.idFrom;
       const parts = row.content.split(STEER_LINES);   // [prose, note, prose, note, …, prose]
       for (let i = 0; i < parts.length; i++) {
         if (i % 2 === 1) {
-          if (!parts[i].trim()) continue;
+          if (!parts[i].trim() || (S && S.unread(parts[i]))) continue;   // the station's count of notes no run read is nobody's words
           const note = { role: 'user', kind: 'steer', content: '[steering] ' + parts[i] };
           for (const k of ['ts', 'sourceRunId', 'turnId', 'streamId']) if (row[k] !== undefined) note[k] = row[k];
           out.push(note);
@@ -656,7 +770,8 @@ function legacyMerge(local, turns) {
   }
 
   function windowRows(input, options) {
-    const rows = Array.isArray(input) ? input : [], o = options || {};
+    // `replaced`: a try the station took back for a retry (turn-view.js). The chat still shows it, the station's own replay leaves it out, so does this
+    const rows = (Array.isArray(input) ? input : []).filter(row => !(row && row.replaced)), o = options || {};
     // a canonical system-kind row (a file row, from commit 10) is display only: the rollback window never carries one either
     if (o.window === 'legacy') return rows.filter(row => !(row && (row.truncated || row.sys || row.error || (row.role === 'system' && TurnKinds.SYSTEM_KINDS.indexOf(row.kind) >= 0))));
     const ctx = { finalRuns: new Set(rows.filter(row => TurnKinds.isFinalDeliveryRow(row)).map(row => String(row.sourceRunId || ''))) };
@@ -666,5 +781,62 @@ function legacyMerge(local, turns) {
         ? Object.assign({}, row, { role: 'user', content: String(row.content || '').startsWith('[steering] ') ? row.content : '[steering] ' + String(row.content || '') }) : row));
   }
 
-  return { pendingRow, newTurnId, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
+  /* What a chat draws for a row under the user's role that the station itself sent: { step: 2 } for the hand-off that opens a
+     workflow's second step, { hidden: true } for a screen capture, a group's shared context or the station's own prompt, null for a
+     message somebody wrote. 12-22, a copy of a real station: 98 saved chats showed such text as the Commander's words. */
+  function stationSent(row) {
+    if (!isUser(row) || row.typed != null || row.from) return null;
+    const cell = TurnKinds.classify(row).cell, step = cell === 'hop' && /^\D{0,60}\bstage (\d+)/.exec(String(row.content || ''));
+    return step ? { step: Number(step[1]) } : TurnKinds.MATRIX[cell].display === false ? { hidden: true } : null;
+  }
+
+  /* WHAT A CHAT DRAWS, as rows: the one rule behind a phone's conversation and its chat list, with the desk's own recognizers
+     (stationSent, TurnKinds.goalOf, SteeringMessage: chat.js renderHistory). 12-23: the phone's list showed a screen capture its
+     conversation hid, a goal step stood there as words you typed, and a note sent while a reply was written read as the agent's prose.
+       · a message somebody wrote, a reply, a file, a status line: the row as it is
+       · the station's own text under the user's role: left out, or one line of its own { station: 'step' | 'goal' }
+       · a note sent mid-run, a row of its own or inside the reply it landed in: the message it was, in its place; what the station
+         itself said on that wire is { station: 'note' }
+       · how a run ended without finishing is { station: 'ended' }, in the words of the desk's own line (chat.js endLogLine): a stop or a
+         failure under what was said until then, or alone; the station's last line of a run; the line an error left. They read as the
+         agent's own message on a phone, and a stop did not show at all (12-23)
+     A part of a reply is no durable row, so it carries no rowId (a page cursor must never point into the middle of one). */
+  function shownRows(input) {
+    const out = [], S = steeringApi();
+    const line = (row, station, content) => { const r = Object.assign({}, row, { role: 'user', sys: false, station, content }); for (const k of ['typed', 'typedText', 'attachments', 'steerEcho']) delete r[k]; return r; };
+    const note = (row, wire) => {
+      const m = S && S.decode(wire), said = !m && S ? S.stationLine(wire) : '';
+      if (said) return line(row, 'note', said);
+      const r = Object.assign({}, row, { role: 'user', sys: false, kind: 'steer', content: m ? m.text : wire });
+      if (m) r.attachments = m.attachments;
+      return r;
+    };
+    const ended = (row, content) => { const r = Object.assign({}, row, { role: 'system', sys: false, station: 'ended', content }); for (const k of ['rowId', 'idFrom', 'kind', 'attachments']) delete r[k]; return r; };
+    const endOf = row => {
+      const e = row.stopped && row.stopNote ? row : row.ended && row.ended.stopNote ? row.ended : null; if (!e) return null;
+      const O = outcomeApi(), tone = e.stopWord && O ? O.look(O.ofWord(e.stopWord)).tone : 'stop';
+      return ended(row, (tone === 'bad' ? '✕ ' : tone === 'stop' ? '⏹ ' : tone === 'ask' ? '▲ ' : '⚠ ') + e.stopNote);
+    };
+    const said = (row, parts) => { if (textOf(row).trim()) out.push(...parts); const e = endOf(row); if (e) out.push(e); };
+    for (const row of Array.isArray(input) ? input : []) {
+      if (!objectRow(row)) continue;
+      if (row.sys && row.synthId && textOf(row).trim()) { out.push(ended(row, textOf(row))); continue; }
+      if (row.role === 'assistant' && !row.sys && row.error && /^[⚠✕■]/.test(textOf(row))) { out.push(Object.assign({}, row, { station: 'ended' })); continue; }
+      if (wireOf(row) || row.steerEcho || (row.role === 'system' && row.kind === 'steer')) {
+        const wire = wireOf(row) || textOf(row).replace(/^\[steering\] /, '');
+        if (wire.trim()) out.push(note(row, wire));
+        continue;
+      }
+      const sent = stationSent(row), goal = sent ? null : TurnKinds.goalOf(row);
+      if (sent) { if (sent.step) out.push(line(row, 'step', 'Step ' + sent.step + ' of the workflow')); continue; }
+      if (goal != null) { out.push(line(row, 'goal', '↻ Continuing toward your session goal — ' + goal.replace(/\s+/g, ' ').trim())); continue; }
+      if (row.role !== 'assistant' || row.sys) { out.push(row); continue; }
+      if (!STEER_START.test(textOf(row))) { said(row, [row]); continue; }
+      const base = Object.assign({}, row); delete base.rowId; delete base.idFrom;
+      said(row, textOf(row).split(STEER_LINES).flatMap((part, i) => !part.trim() ? [] : [i % 2 ? note(base, part) : Object.assign({}, base, { content: part })]));
+    }
+    return out;
+  }
+
+  return { pendingRow, newTurnId, stationSent, shownRows, settled, withoutTurn, withProof, placeNotes, sendIds, bindStart, ofTurn, legacyMerge, legacyWithIdentity, merge, reconcile, ownOnly, stationRow, idsOf, localKind, sameTurn, compare, windowRows, splitSteer, deliverableOf };
 });

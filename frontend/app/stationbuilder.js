@@ -28,6 +28,7 @@
   const MIN_W = 12, MIN_H = 7, MAX_TRIES_IN_ROOM = 600;
   const norm = s => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const clone = o => JSON.parse(JSON.stringify(o));
+  const { facingToward, sideFacing, twinOf, DRAWN_FACING, facingOf, besideSide } = typeof PieceFacing !== 'undefined' ? PieceFacing : require('./piecefacing.js');   // which way a piece faces (moved out 12-11)
   const refuse = (error, extra) => Object.assign({ ok: false, error }, extra || {});
   const titleCase = s => String(s || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
   /* a ROOM's name: 24 characters at most, cut at a word (rc walk 10-14: a line named "Launch Post Draft & Review" got the room
@@ -162,7 +163,8 @@
     if (o) for (const pid of b.ids) {
       const p = probe.propById(pid);
       if (!p || p.block === false) continue;
-      if (!g.path(o.x - g.origin.tx, o.y - g.origin.ty, p.x - g.origin.tx, p.y + p.h - g.origin.ty)) return refuse('a machine there could not be walked up to');
+      const front = spec.deskId && p.t === 'bay' ? probe.propById(spec.deskId) : p;
+      if (!g.path(o.x - g.origin.tx, o.y - g.origin.ty, front.x - g.origin.tx, front.y + front.h - g.origin.ty)) return refuse('a machine there could not be walked up to');
     }
     return { ok: true, probe, ids: b.ids };
   }
@@ -251,6 +253,7 @@
     }
     const rs = spec.restyle;
     if (rs) {
+      if (rs.interior && !st.setFinish(rs.roomId, {interior:rs.interior}).ok) return refuse('the room details could not be fitted');
       if (rs.deck) { const r = st.setDeck(rs.roomId, rs.deck); if (!r || !r.ok) return refuse('the floor could not be laid'); }
       if (rs.walls) { const r = st.setWalls(rs.roomId, rs.walls); if (!r || !r.ok) return refuse('the walls could not be put up'); }
       if (rs.name) { const r = st.renameRoom(rs.roomId, rs.name); if (!r || !r.ok) return refuse('the room could not be renamed'); }
@@ -277,7 +280,8 @@
       const r = st.addRoom({ kind: spec.room.kind, name: spec.room.name, rect: spec.room.rect });
       if (!r || !r.ok) return refuse('the room could not be added there' + (r && r.msg ? ' (' + r.msg + ')' : ''));
     }
-    const s = st.stampBlueprint(bp.id, spec.ox, spec.oy, spec.opts || {});
+    const s = spec.deskId ? (WM.assembleWorkstation && WM.assembleWorkstation(st, spec, bp))
+      : st.stampBlueprint(bp.id, spec.ox, spec.oy, spec.opts || {});
     if (!s || !s.ok) return refuse('the line could not be placed there' + (s && s.msg ? ' (' + s.msg + ')' : ''));
     for (const d of spec.desks || []) { const r = st.addProp({ t: d.t, x: d.x, y: d.y, w: d.w, h: d.h, r: 0, block: true }); if (!r || !r.ok) return refuse('a desk could not be placed by the line'); }
     // A shelf blueprint is one compiled line, even two_doors with its two entrances. The first
@@ -670,6 +674,7 @@
           if (!staysInside(x, y) || !live.canPlaceBlueprint(bp.id, x, y).ok) continue;
           if (++tries > MAX_TRIES_IN_ROOM) continue outer;
           const s = Object.assign({}, base, { room: null, roomId: target.id, ox: x, oy: y });
+          if (env.workstationDesk && bp.id === 'front_desk') s.deskId = env.workstationDesk;
           const t = tryPlacement(doc, bp, s, env, before);
           if (t.ok) { placed = t; spec = s; break outer; }
         }
@@ -1038,7 +1043,7 @@
      Rooms do not move or resize: the refusal says to remove one and build it again where it should be. */
   const EDIT_KEYS = ['remove', 'refurnish', 'clear', 'add', 'seat', 'move', 'staff', 'refit', 'rearrange', 'retheme'];
   const EDIT_HOW = 'An edit is one of: { remove: a room or [rooms] }, { remove: { room, pieces } }, { remove: { line } }, { refurnish: { room, style, name } }, { clear: a room }, { add: { room, pieces } }, { seat: { agent, room } }, { move: { room, beside, side } }, { staff: { line, steps } }, { retheme: a palette }. Rooms do not resize: remove one and build it again the size it should be.';
-  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench|microscope_desk|crt_testbench|df_desk|tech_desk|hwtest_desk|news_proof_desk|senior_desk|nurse_desk|analyst_desk|inspect_bench|admin_desk|supervisor_desk|reactor_console|o2_console|telemetry_console|vitals_console|engineer_console|helm_console|copilot_console)$/, KEEP_T = /^(airlock)$/;
+  const SEAT_T = /^(desk|desk2|console|consoleL|pixelrig|bench|workbench|microscope_desk|crt_testbench|df_desk|tech_desk|hwtest_desk|news_proof_desk|senior_desk|nurse_desk|analyst_desk|inspect_bench|admin_desk|supervisor_desk|reactor_console|o2_console|telemetry_console|vitals_console|engineer_console|helm_console|copilot_console|duty_console_w|duty_console_e)$/, KEEP_T = /^(airlock)$/;
   // the zones a room or hallway opens onto
   function zoneNeighbours(st, id) {
     const g = st.projectGeometry(), ox = g.origin.tx, oy = g.origin.ty, out = new Set();
@@ -1623,6 +1628,8 @@
           if (want !== side) tt = twin;
           r = 0; mirror = false; twinNote = ', facing ' + (want === 1 ? 'west' : 'east');
         }
+        // a couch faces ONE way (north, drawn from behind): aimed at what is not north of it, it would sit with its back to it (Andrew 12-10)
+        if (o.toward != null && DRAWN_FACING[tt] != null) { const d = DRAWN_FACING[tt]; if (r !== d) return refuse('a ' + nm(tt) + ' faces only ' + ['south', 'west', 'north', 'east'][d] + ' (it is drawn from behind): set it ' + ['north', 'east', 'south', 'west'][d] + ' of what it faces, so that faces it'); r = 0; }
         // toward is an aim, not an order: a piece that cannot turn that way (a stool) stands as drawn, and the card says so
         if (o.toward != null && r && ((S.canRotate && !S.canRotate(tt)) || (S.facings && S.facings(tt).indexOf(r) < 0))) { r = 0; twinNote = ' (it does not turn that way, so it stands as drawn)'; }
         if (r && S.canRotate && !S.canRotate(tt)) return refuse('a ' + nm(tt) + ' does not turn');
@@ -1702,7 +1709,7 @@
         const left = (as.released || []).map(id => st.propById(id)).filter(Boolean);
         // a desk seats its agent in its own chair: a chair already standing on its seat would make two, so it goes
         const gone = [];
-        if (aid && isWorkstation(st, t.p.t)) { const row = seatRow(st.propById(t.p.id) || t.p, S), isSeat = isSeatPiece(env); for (const q of st.props().slice()) if (isSeat(q.t) && row.some(([x, y]) => x >= q.x && x < q.x + (q.w || 1) && y >= q.y && y < q.y + (q.h || 1))) { const rm = st.removeProp(q.id); if (rm && rm.ok) gone.push('the ' + nm(q.t) + ' at ' + at(q.x, q.y)); } }
+        if (aid && isWorkstation(st, t.p.t) && !seatsAt?.isDuty(t.p)) { const row = seatRow(st.propById(t.p.id) || t.p, S), isSeat = isSeatPiece(env); for (const q of st.props().slice()) if (isSeat(q.t) && row.some(([x, y]) => x >= q.x && x < q.x + (q.w || 1) && y >= q.y && y < q.y + (q.h || 1))) { const rm = st.removeProp(q.id); if (rm && rm.ok) gone.push('the ' + nm(q.t) + ' at ' + at(q.x, q.y)); } }
         return { ok: true, text: 'the ' + nm(t.p.t) + ' at ' + at(t.p.x, t.p.y) + (aid ? ' is ' + nameOf(env, aid) + '\'s' : ' has nobody') + (gone.length ? ' (' + gone.join(', ') + ' removed: the desk brings its own chair)' : '')
           + (left.length ? '; ' + nameOf(env, aid) + ' leaves its ' + left.map(q => nm(q.t) + ' at ' + at(q.x, q.y)).join(' and its ') : '') }; }
       case 'door': { const t = propRef(o.prop); if (!t.ok) return t; return did(st.setDoorState(t.p.id, String(o.state || '')), 'the airlock at ' + at(t.p.x, t.p.y) + ' ' + o.state); }
@@ -1899,8 +1906,8 @@
       shown = list.slice(0, 25).map(x => x.t).concat(named.map(x => x.t), over.length ? ['… and ' + over.length + ' more edits that change what stands (' + Object.keys(counts).map(k => counts[k] + ' ' + k).join(', ') + ')'] : [],
         rest.length > keep.length ? ['… and ' + (rest.length - keep.length) + ' more edits that add or name pieces'] : []);
     }
-    const summary = 'BUILD MODE, ' + ops.length + (ops.length === 1 ? ' edit' : ' edits') + ', in order: ' + shown.join('; ') + '.' + (warn.length ? ' Heads-up: ' + warn.join('; ') + '.' : '') + ' One UNDO in Build mode takes all of it back.';
-    return { ok: true, plan: { floorSig: sigOf(doc), resultSig: sigOf(probe.serialize()), spec: { kind: 'refit', ops: clone(ops), res: clone(resolved) }, summary, notes: warn, steps: [], line: null, where: 'a refit of ' + ops.length + (ops.length === 1 ? ' edit' : ' edits'), rooms: [],
+    const summary = 'BUILD MODE, ' + ops.length + (ops.length === 1 ? ' edit' : ' edits') + ', in order: ' + shown.join('; ') + '.' + (warn.length ? ' Heads-up: ' + warn.join('; ') + '.' : '') + ' One UNDO in Build mode takes all of it back.'; const RW = typeof RefitWords !== 'undefined' ? RefitWords : typeof require === 'function' ? require('./refitwords.js') : null;   // the approval card's words (12-08): edits counted by kind, then folded one per line
+    return { ok: true, plan: { floorSig: sigOf(doc), resultSig: sigOf(probe.serialize()), spec: { kind: 'refit', ops: clone(ops), res: clone(resolved) }, summary, headline: RW ? RW.headline(ops, list) + (warn.length ? ' Heads-up: ' + warn.join('; ') + '.' : '') + ' One UNDO in Build mode takes all of it back.' : null, edits: RW && ops.length > 3 ? shown : [], notes: warn, steps: [], line: null, where: 'a refit of ' + ops.length + (ops.length === 1 ? ' edit' : ' edits'), rooms: [],
       preview: previewOf(WM, doc, probe.serialize(), [], null) } };
   }
 
@@ -1942,7 +1949,7 @@
       }
       const pl = planRefit(doc, ops, env);
       if (pl.ok && pl.plan.spec) pl.plan.spec.stationPlan = Object.assign({}, (doc.meta || {}).stationPlan, { theme: id });
-      if (pl.ok) pl.plan.summary = 'Dress the whole station in the ' + th.name.toUpperCase() + ' palette (' + th.about + '): the floor, walls and hull of ' + roomsDressed + ' rooms and their hallways. Nothing that stands in them moves.';
+      if (pl.ok) pl.plan.summary = pl.plan.headline = 'Dress the whole station in the ' + th.name.toUpperCase() + ' palette (' + th.about + '): the floor, walls and hull of ' + roomsDressed + ' rooms and their hallways. Nothing that stands in them moves.';
       return pl;
     }
     const live = WM.create(clone(doc)), main = mainRoom(live), spawnId = (live.serialize().meta || {}).spawnRoomId, before = floorFacts(live, P), RS = env.RoomStyles;
@@ -2026,12 +2033,17 @@
         // a room still named for what it was (LOUNGE, ROOM 3) takes the name of what it becomes
         const auto = Object.keys(AUTO_NAME).some(k => AUTO_NAME[k] === room.name.replace(/ \d+$/, '')) || /^ROOM \d+$/.test(room.name);
         if (!name && auto && AUTO_NAME[sid] && AUTO_NAME[sid] !== room.name && !taken(AUTO_NAME[sid])) name = AUTO_NAME[sid];
-        const scratch = WM.create(clone(doc));
+        // Check approaches inside a detached module while the builder is still assembling it.
+        // Only this furniture probe gets a local starting tile. Real routing and edit checks stay global.
+        const draft = clone(doc);
+        if (!walkableRooms(live).has(room.id)) draft.meta.spawnRoomId = room.id;
+        const scratch = WM.create(draft);
         for (const p of old) scratch.removeProp(p.id);
-        const dr = dressRoom(scratch, env, room.id, sid);
+        const profile = env.furnishProfile === 'auto' ? null : env.furnishProfile;
+        const dr = dressRoom(scratch, env, room.id, sid, { profile });
         if (!dr.ok) return dr;
         if (!dr.props.length) return refuse(room.name + ' has no clear floor left for ' + rec.name + ' (its lines and agents\' desks stay where they are).');
-        spec = { kind: 'edit', removeProps: old.map(p => p.id), restyle: Object.assign({ roomId: room.id, deck: rec.deck, walls: rec.walls }, namedLook(env, sid, name || room.name), { name: name && name !== room.name ? name : null, paint: dr.paint }), props: dr.props };
+        spec = { kind: 'edit', removeProps: old.map(p => p.id), restyle: Object.assign({ roomId: room.id, deck: rec.deck, walls: rec.walls }, namedLook(env, sid, profile || name || room.name), env.furnishProfile ? { interior: env.furnishProfile } : {}, { name: name && name !== room.name ? name : null, paint: dr.paint }), props: dr.props };
         summary = 'Refurnish ' + room.name + ' as ' + rec.name.replace(/^(a|an) /i, m => m.toLowerCase()) + ': ' + (old.length ? 'its ' + old.length + (old.length === 1 ? ' piece' : ' pieces') + ' of furniture are cleared (' + shortList(env, old) + '), and it' : 'it')
           + ' is furnished as ' + rec.name.toLowerCase() + ', floor and walls too (' + shortList(env, dr.props) + ')' + (spec.restyle.name ? '; renamed ' + spec.restyle.name : '') + '. ' + lostGear(env, old.filter(p => !dr.props.some(q => q.t === p.t))) + 'Its workflow lines and agents\' desks stay; one UNDO in Build mode brings it back as it was.';
         where = 'the refurnishing of ' + room.name;
@@ -2206,7 +2218,7 @@
   // "a couch, a rug, two plants and a side table": the pieces a set really placed, in the props' own labels
   const pieceName = (env, t) => {
     const N = (env.RoomStyles && env.RoomStyles.NAMES) || {}, S = env.PropSprites, spec = S && S.spec ? S.spec(t) : null;
-    if (N[t]) return N[t];
+    if (t === 'bay') return t; if (N[t]) return N[t];   // station.plan uses bay, workstation already means desk
     return String((spec && spec.label) || t).toLowerCase().replace(/_/g, ' ').replace(/[\u2039\u203a]/g, ' ').replace(/\b(left|right)\b/g, ' ').replace(/ [a-z]$/, '').replace(/\s+/g, ' ').trim();
   };
   // "bookshelf" → "bookshelves", "stack of papers" → "stacks of papers"
@@ -3201,8 +3213,7 @@
       for (let k = 0; k < 3; k++) reserve.add((d.x + d.dx * k) + ',' + (d.y + d.dy * k));
       for (const s of [-1, 1]) for (let k = 0; k < 2; k++) reserve.add((d.x + d.dx * k + d.dy * s) + ',' + (d.y + d.dy * k + d.dx * s));
     }
-    // the feature wall is the south one when the only door is north, unless the centrepiece holds a couch: it is drawn from
-    // behind facing north, so mirrored it would turn its back on the TV
+    // Face a single north door unless that turns the couch away from its TV.
     const flip = onWall.north > 0 && !onWall.south && !(rec.centre || []).some(set => set.pieces.some(p => p[0] === 'couch'));
     // ...and a set mirrored north-south turns its chairs with it (a chair below its table faces up at it); a desk keeps its
     // facing, since its north view comes with a chair of its own
@@ -3228,7 +3239,11 @@
       // a LEFT/RIGHT twin against a side wall faces into the room (a heavy bag on the west wall faces east)
       { const sf = sideFacing(S, t), s0 = S.spec(t); if (sf != null && s0 && ((sf === 1 && x === R.x1) || (sf === 3 && x + s0.w - 1 === R.x2))) t = twinOf(S, t) || t; }
       // (deck paint laid to a size of its own: a floor guide is drawn round whatever group it marks)
-      let sp = S.spec(t); if (sp && size && sp.flat) sp = Object.assign({}, sp, { w: size.w | 0 || sp.w, h: size.h | 0 || sp.h });
+      let sp = S.spec(t);
+      // A booth, worktop or desk turned along a wall reserves its plan view.
+      // Upright machines keep their original box, just as in a manual turn.
+      if (sp && (r & 1) && S.footprintAt) sp = Object.assign({}, sp, S.footprintAt(t, r));
+      if (sp && size && sp.flat) sp = Object.assign({}, sp, { w: size.w | 0 || sp.w, h: size.h | 0 || sp.h });
       if (!sp || blocks(sp, x, y)) return false;
       const solid = sp.blocks !== false;
       // a desk needs its own seat row clear, and keeps it clear for what comes after
@@ -3279,7 +3294,7 @@
     };
     /* A STYLE WITH A RECIPE IS COMPOSED (stationdesign.js): groups, a rhythm on the back wall, the empty floor filled, light and an
        inlay. A room with no recipe (the conveyor hall, a room of accents) dresses as it always has. */
-    const SD = env.StationDesign || designModule(), recipe = SD && !(styleId && typeof styleId === 'object') ? (SD.variantOf ? SD.variantOf(styleId, (opts && opts.variant) || 0, rm && rm.name) : SD.RECIPES[styleId]) : null;
+    const SD = env.StationDesign || designModule(), recipe = SD && !(styleId && typeof styleId === 'object') ? (SD.variantOf ? SD.variantOf(styleId, opts?.variant || 0, opts?.profile || rm?.name) : SD.RECIPES[styleId]) : null;
     if (recipe) {
       const existing = st.props().filter(p => st.roomAt(p.x, p.y) === roomId);
       const made = SD.compose({ R, S, doors, occ, belts, reserve, add, blocks, placed, existing, twinOf, recipe: opts && opts.accent ? Object.assign({}, recipe, { accent: opts.accent }) : recipe, seed: SD.hash(rm.name) });
@@ -4080,7 +4095,10 @@
      faces, exactly as world.js deskSeat seats it: a remastered desk turned to a facing it has seats on that side (r: 1 west,
      2 north, 3 east; m swaps west and east), every other workstation on its south row. */
   const isWorkstation = (st, t) => !!(st && typeof st.capForProp === 'function' && st.capForProp(t) === 'computer');
+  const seatsAt = typeof PropAnchor !== 'undefined' ? PropAnchor : typeof require === 'function' ? require('./propanchor.js') : null;
   function seatRow(p, S) {
+    const c = seatsAt?.dutyChair(p);
+    if (c) return [[c.x,c.y]];
     const w = p.w || 1, h = p.h || 1, out = [], r = (p.r | 0) & 3;
     const turned = r && (p.t === 'desk' || p.t === 'desk2') && S && S.facings && S.facings(p.t).indexOf(r) >= 0;
     const side = !turned ? 0 : p.m && (r === 1 || r === 3) ? 4 - r : r;
@@ -4099,36 +4117,11 @@
     const seats = deskSeats(st, null, env && env.PropSprites), out = [];
     for (const q of st.props()) {
       if (q.block === false || isWorkstation(st, q.t)) continue;
-      for (let y = q.y; y < q.y + (q.h || 1); y++) for (let x = q.x; x < q.x + (q.w || 1); x++) { const d = seats.get(x + ',' + y); if (d && !out.some(o => o.piece.id === q.id)) out.push({ piece: q, desk: d }); }
+      for (let y = q.y; y < q.y + (q.h || 1); y++) for (let x = q.x; x < q.x + (q.w || 1); x++) { const d = seats.get(x + ',' + y); if (d && !(seatsAt?.isDuty(d) && seatsAt.fitsDutyChair(seatsAt.dutyChair(d),q)) && !out.some(o => o.piece.id === q.id)) out.push({ piece: q, desk: d }); }
     }
     return out;
   }
   const isSeatPiece = env => t => { const sp = env && env.PropSprites && env.PropSprites.spec ? env.PropSprites.spec(t) : null; return !!(sp && sp.use && sp.use.kind === 'seat'); };
-  // which way a piece at p faces toward target q (r: 0 south, 1 west, 2 north, 3 east)
-  function facingToward(p, q) {
-    const pw = p.w || 1, ph = p.h || 1, qw = q.w || 1, qh = q.h || 1;
-    const dx = (q.x + qw / 2) - (p.x + pw / 2), dy = (q.y + qh / 2) - (p.y + ph / 2);
-    // beside a side (a chair along a long table): face straight into that side, never along the table
-    const overX = p.x < q.x + qw && q.x < p.x + pw, overY = p.y < q.y + qh && q.y < p.y + ph;
-    if (overX && !overY) return dy > 0 ? 0 : 2;
-    if (overY && !overX) return dx > 0 ? 3 : 1;
-    return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 3 : 1) : (dy > 0 ? 0 : 2);
-  }
-  // a piece drawn facing one way that ships as a LEFT (‹) and a RIGHT (›) entry (recliner / recliner_r, telescope, camera
-  // rig, bench press …): 1 when it faces west, 3 east, else null; and its twin
-  function sideFacing(S, t) {
-    const c = S && S.CATALOG ? S.CATALOG.find(p => p.id === t) : null, l = c ? String(c.label || '') : '';
-    return !c || !twinOf(S, t) ? null : /‹/.test(l) ? 1 : /›/.test(l) ? 3 : null;
-  }
-  function twinOf(S, t) { const tw = /_r$/.test(t) ? t.slice(0, -2) : t + '_r'; return S && S.spec && S.spec(tw) ? tw : null; }
-  // which way a placed piece faces (r 0 south, 1 west, 2 north, 3 east): its r, or for a twin its side (flipped by m)
-  function facingOf(S, p) { const side = sideFacing(S, p.t); return side != null ? (p.m ? 4 - side : side) : (p.r | 0) & 3; }
-  // q stands right beside p along a side (not only a corner touching): the table a chair is pulled up to
-  function besideSide(p, q) {
-    const pw = p.w || 1, ph = p.h || 1, qw = q.w || 1, qh = q.h || 1;
-    const overX = p.x < q.x + qw && q.x < p.x + pw, overY = p.y < q.y + qh && q.y < p.y + ph;
-    return (overX && (p.y + ph === q.y || q.y + qh === p.y)) || (overY && (p.x + pw === q.x || q.x + qw === p.x));
-  }
   const isTableFor = (st, env) => q => { const sp = env && env.PropSprites && env.PropSprites.spec ? env.PropSprites.spec(q.t) : null; return !!((sp && sp.surface) || isWorkstation(st, q.t)); };
   // a seat right beside a table or desk and turned away from every one of them: turn it toward the first it can face
   function faceItsTable(st, env, id) {
@@ -4148,6 +4141,11 @@
       out.push('the ' + nm(b.piece.t) + ' at ' + at(b.piece.x, b.piece.y) + ' stands on the seat of the ' + nm(b.desk.t) + ' at ' + at(b.desk.x, b.desk.y) + ': a desk draws its own chair when an agent works it, so ' + (isSeat(b.piece.t) ? 'that makes two chairs. Take it up.' : 'its agent would have nowhere to sit. Move it.'));
     const here = st.props().filter(p => st.roomAt(p.x, p.y) === roomId), S = env && env.PropSprites;
     for (const c of here) {
+      if (DRAWN_FACING[c.t] != null) {   // a couch cannot turn: one with its back to the table beside it has to move
+        const d = facingOf(S, c), near = here.filter(q => q !== c && isTableFor(st, env)(q) && besideSide(c, q) && facingToward(c, q) === ((d + 2) & 3));   // BEHIND it, not a side table at its arm
+        if (near.length) out.push('the ' + nm(c.t) + ' at ' + at(c.x, c.y) + ' faces ' + ['south', 'west', 'north', 'east'][d] + ' (it is drawn from behind), with its back to the ' + nm(near[0].t) + ' beside it: move it to the ' + ['north', 'east', 'south', 'west'][d] + ' side of the ' + nm(near[0].t) + '.');
+        continue;
+      }
       if (!isSeat(c.t) || !(S && S.canRotate && S.canRotate(c.t))) continue;
       const near = here.filter(q => q !== c && isTableFor(st, env)(q) && besideSide(c, q));
       if (!near.length) continue;
@@ -4158,8 +4156,8 @@
     const DIRS = ['south', 'west', 'north', 'east'];
     for (const c of here) {
       const sp = S && S.spec ? S.spec(c.t) : null, kind = sp && sp.use && sp.use.kind;
-      // only where the facing is certain: a chair that turns, or a LEFT/RIGHT twin (the couch is drawn from behind)
-      if (!(kind === 'seat' && S.canRotate && S.canRotate(c.t)) && sideFacing(S, c.t) == null) continue;
+      // only where the facing is certain: a chair that turns, a LEFT/RIGHT twin, or a piece drawn one way (the couch faces north)
+      if (!(kind === 'seat' && S.canRotate && S.canRotate(c.t)) && sideFacing(S, c.t) == null && DRAWN_FACING[c.t] == null) continue;
       const f = facingOf(S, c), w = c.w || 1, h = c.h || 1, front = [];
       if (f === 0) for (let x = c.x; x < c.x + w; x++) front.push([x, c.y + h]); else if (f === 2) for (let x = c.x; x < c.x + w; x++) front.push([x, c.y - 1]);
       else if (f === 1) for (let y = c.y; y < c.y + h; y++) front.push([c.x - 1, y]); else for (let y = c.y; y < c.y + h; y++) front.push([c.x + w, y]);
@@ -4554,7 +4552,7 @@
   function catalogOf(env) {
     const WM = env.WorldModel, S = env.PropSprites, RS = env.RoomStyles;
     const pieces = ((S && S.CATALOG) || []).map(c => { const sp = S.spec(c.id) || {}, rule = (S.ruleFor && S.ruleFor(c.id)) || {}; const o = { t: c.id, name: String(c.label || c.id).toLowerCase(), w: c.w, h: c.h, cat: c.cat };
-      if (rule.mount) o.mount = rule.mount; if (sp.flat) o.flat = true; if (sp.stack) o.onTables = true; if (sp.surface) o.table = true; if (S.canRotate && S.canRotate(c.id)) o.turns = true; if (S.canMirror && S.canMirror(c.id)) o.flips = true; { const sf = sideFacing(S, c.id); if (sf != null) o.faces = sf === 1 ? 'west' : 'east'; } if (c.user) o.yours = true; if (MACHINE_T.test(c.id)) o.machine = true; return o; });
+      if (rule.mount) o.mount = rule.mount; if (sp.flat) o.flat = true; if (sp.stack) o.onTables = true; if (sp.surface) o.table = true; if (S.canRotate && S.canRotate(c.id)) o.turns = true; if (S.canMirror && S.canMirror(c.id)) o.flips = true; { const sf = sideFacing(S, c.id); if (sf != null) o.faces = sf === 1 ? 'west' : 'east'; else if (DRAWN_FACING[c.id] != null) o.faces = ['south', 'west', 'north', 'east'][DRAWN_FACING[c.id]]; } if (c.user) o.yours = true; if (MACHINE_T.test(c.id)) o.machine = true; return o; });
     const K = WM.ROOM_KINDS || {};
     return { pieces, roomTypes: Object.keys(K).filter(k => k !== 'corridor'), floorStyles: Object.keys(WM.FLOOR_STYLES || {}), floorMats: Object.keys(WM.FLOOR_MATERIALS || {}), wallMats: Object.keys(WM.WALL_MATERIALS || {}), hullMats: Object.keys(WM.HULL_MATERIALS || {}),
       roomStyles: RS && RS.ROOM_ORDER ? RS.ROOM_ORDER.slice() : [], bayRoles: Object.keys(WM.BAY_ROLES || {}), lines: catalog(WM).map(l => l.id), lineEdits: env.LineEdit && env.LineEdit.OPS ? Object.keys(env.LineEdit.OPS) : [],
@@ -4566,7 +4564,7 @@
     if (!t.ok) { const h = st.rooms().find(r => r.kind === 'corridor' && norm(r.name) === norm(ref)); if (!h) return t; t = { ok: true, room: h }; }
     const r = t.room, B = bboxOf(r), S = env.PropSprites, g = st.projectGeometry(), belts = st.serialize().belts || {};
     const here = st.props().filter(p => st.roomAt(p.x, p.y) === r.id);
-    const pieces = here.map(p => { const o = { id: p.id, t: p.t, name: pieceName(env, p.t), x: p.x, y: p.y, w: p.w || 1, h: p.h || 1 }; if (p.r) o.r = p.r; if (p.m) o.m = 1; if (sideFacing(S, p.t) != null) o.faces = facingOf(S, p) === 1 ? 'west' : 'east'; if (p.agentId) o.agent = nameOf(env, p.agentId); if (p.role) o.role = p.role; if (p.label) o.label = p.label; if (p.brief) o.brief = String(p.brief).slice(0, 120); if (p.hands) o.hands = p.hands; if (p.sendTo) o.sendTo = p.sendTo; if (p.limits) o.budget = { perDay: p.limits.maxUsdPerDay, perJob: p.limits.maxUsdPerMessage, stages: p.limits.maxHops }; if (p.projectRoot) o.folder = String(p.projectRoot).replace(/\\/g, '/').split('/').pop(); for (const k of ['routes', 'def', 'maxIter', 'when', 'done', 'esc', 'onSpent', 'timeoutMin', 'connectorId', 'pluginId']) if (p[k] != null) o[k] = p[k]; if (p.block === false) o.walkOver = true; return o; });
+    const pieces = here.map(p => { const o = { id: p.id, t: p.t, name: pieceName(env, p.t), x: p.x, y: p.y, w: p.w || 1, h: p.h || 1 }; if (p.r) o.r = p.r; if (p.m) o.m = 1; if (sideFacing(S, p.t) != null) o.faces = facingOf(S, p) === 1 ? 'west' : 'east'; else if (DRAWN_FACING[p.t] != null) o.faces = ['south', 'west', 'north', 'east'][facingOf(S, p)]; if (p.agentId) o.agent = nameOf(env, p.agentId); if (p.role) o.role = p.role; if (p.label) o.label = p.label; if (p.brief) o.brief = String(p.brief).slice(0, 120); if (p.hands) o.hands = p.hands; if (p.sendTo) o.sendTo = p.sendTo; if (p.limits) o.budget = { perDay: p.limits.maxUsdPerDay, perJob: p.limits.maxUsdPerMessage, stages: p.limits.maxHops }; if (p.projectRoot) o.folder = String(p.projectRoot).replace(/\\/g, '/').split('/').pop(); for (const k of ['routes', 'def', 'maxIter', 'when', 'done', 'esc', 'onSpent', 'timeoutMin', 'connectorId', 'pluginId']) if (p[k] != null) o[k] = p[k]; if (p.block === false) o.walkOver = true; return o; });
     const beltList = Object.keys(belts).map(k => { const [x, y] = k.split(',').map(Number); return [x, y, belts[k]]; }).filter(([x, y]) => st.roomAt(x, y) === r.id);
     const doors = doorTiles(st, g, r.id).map(d => [d.x, d.y]);
     const mark = {}; for (const p of here) for (let y = p.y; y < p.y + (p.h || 1); y++) for (let x = p.x; x < p.x + (p.w || 1); x++) mark[x + ',' + y] = MACHINE_T.test(p.t) ? 'M' : p.agentId ? 'A' : p.block === false ? '_' : '#';

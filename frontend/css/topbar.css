@@ -110,3 +110,39 @@
   #tb-station.lvup .tb-xp-fill,
   #tb-station .tb-xp-fill { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* The bell is its own target beside the connection readout. */
+#screen-game #topbar #tb-notifs {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  width: 32px; height: 32px; padding: 0; border-radius: 50%;
+  color: var(--ph-bright); background: rgba(var(--ph-rgb), .065);
+  border: 1px solid rgba(var(--ph-rgb), .32);
+  cursor: pointer; -webkit-app-region: no-drag;
+}
+#screen-game #topbar #tb-notifs:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--ph-bright); border-color: var(--ph); background: rgba(var(--ph-rgb), .18);
+}
+#screen-game #topbar #tb-notifs svg { width: 20px; height: 20px; pointer-events: none; color: inherit; stroke-width: 1.6; }
+#screen-game #topbar #tb-notifs:focus-visible { outline: 2px solid var(--ph-bright); outline-offset: 2px; }
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #topbar #tb-notifs {
+  background: var(--vx-knob); box-shadow: var(--deck-dial-shadow); border: 0; color: var(--vx-ink);
+  &:is(:hover,:focus-visible) { background: var(--vx-knob-hot); }
+  &[aria-expanded="true"] { color: var(--vx-ink-hot); background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow); }
+}
+#screen-game #topbar #nf-badge {
+  position: absolute; right: -5px; top: -3px; min-width: 17px; box-sizing: border-box;
+  padding: 1px 4px; border-radius: 9px; font-size: 15px; line-height: 1; text-align: center;
+  background: var(--ph-bright); color: #05080b; box-shadow: 0 0 0 2px #080b10; text-shadow: none;
+}
+@media (max-width: 520px) {
+  #screen-game #topbar #sig { display: none !important; }
+  #screen-game #topbar .tb-status { gap: 5px !important; }
+}
+@media (max-width: 365px) {
+  #screen-game #topbar #status-pill { letter-spacing: 0 !important; }
+  #screen-game #topbar .tb-stats { padding-inline: 4px !important; }
+}
+@media (pointer: coarse) {
+  #screen-game #topbar #tb-notifs { width: 38px; height: 38px; }
+  #screen-game #topbar #nf-badge { top: -1px; right: -2px; }
+}

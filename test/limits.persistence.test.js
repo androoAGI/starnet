@@ -93,6 +93,7 @@ async function scenario(action, failure) {
     const intended = action === 'runtime' ? { maxSubscriptionTokens: 9000000 } : action === 'reset' ? {} : { perDay: 7 };
     A.eq(JSON.parse(fs.readFileSync(target, 'utf8'))[action === 'runtime' ? 'knobs' : 'caps'], intended, label + ': successful reply matches durable main readback');
     A.eq(action === 'runtime' ? limitsRegistry.parseKnobs(JSON.parse(fs.readFileSync(target, 'utf8'))) : store.load().value, intended, label + ': independent restart reader sees the accepted state');
+    if (action === 'runtime') A.eq(JSON.parse(fs.readFileSync(target + '.bak', 'utf8')), JSON.parse(fs.readFileSync(target, 'utf8')), label + ': the backup holds the same limits, not the ones before them');
     // PER DAY $3 -> $7 (save, import) or -> the shipped $25 (reset) raises a limit: each attempt asked the desk first
     const raise = action === 'reset' ? 'limits:perDay=3>25' : 'limits:perDay=3>7';
     A.eq(asks.map(a => a.action + ' ' + a.scope), action === 'runtime' ? [] : ['budget-raise ' + raise, 'budget-raise ' + raise], label + ': a raise asks the desk on every attempt, a runtime knob never');

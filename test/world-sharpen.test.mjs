@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { findChrome, connectCDP, evalJS } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS } from '../scripts/lib/cdp.mjs';
 import { stopChrome } from './helpers/chrome-stop.mjs';
 
 const require = createRequire(import.meta.url);
@@ -95,6 +95,7 @@ function gpuProbe({ shaders: shaderText, cases: inputs }) {
   gl.uniform1i(gl.getUniformLocation(program, 'uTex'), 0);
   const uniform = (name, value) => gl.uniform1f(gl.getUniformLocation(program, name), value);
   uniform('uAberr', 0); uniform('uVig', 0);
+  uniform('uNight', inputs[0].night ? 1 : 0);
   const outputs = inputs.map(input => {
     const { width, height, bytes, amount, curve, over } = input;
     canvas.width = width; canvas.height = height; gl.viewport(0, 0, width, height);
@@ -116,7 +117,7 @@ let failed = false;
 try {
   const executable = findChrome(), port = await freePort();
   profile = mkdtempSync(join(tmpdir(), 'starnet-sharpen-parity-'));
-  chrome = spawn(executable, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--mute-audio',
+  chrome = spawn(executable, ['--headless=new', ...HOME_ONLY, '--no-first-run', '--no-default-browser-check', '--mute-audio',
     '--use-angle=swiftshader', '--enable-unsafe-swiftshader', `--remote-debugging-port=${port}`,
     `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
   cdp = await connectCDP(port);
@@ -146,6 +147,26 @@ try {
       assert.equal(output[oi + 3], 255, 'composited camera coverage stays opaque');
     }
   }
+  // Compare the complete packed Night Shift transfer curve with the shader
+  // on the same warp, also covering the sharpen-off early return.
+  const graded = cases.map(c => ({ ...c, packed: undefined, night: true }));
+  const night = await evalJS(cdp, '(' + gpuProbe.toString() + ')(' + JSON.stringify({ shaders, cases: graded }) + ')');
+  let tinted = 0;
+  for (const [i, input] of cases.entries()) {
+    const pixels = night.outputs[i];
+    for (let y=0; y<input.height; y++) for (let x=0; x<input.width; x++) {
+      const expected = expectedPixel(input,x,y);
+      const reference = expected.source < 0 ? expected.packed : R.nightPixel(expected.packed);
+      const offset = (y*input.width+x)*4;
+      for (let channel=0; channel<3; channel++) {
+        // CPU sharpening rounds before grading. GPU uses float throughout.
+        const actual = pixels[offset+channel], target = (reference >>> (channel*8)) & 255;
+        assert.ok(Math.abs(actual-target) <= 3, input.name+' Night Shift GPU '+actual+' vs CPU '+target);
+        if (actual !== result.outputs[i][offset+channel]) tinted++;
+      }
+    }
+  }
+  assert.ok(tinted>100, 'night transfer is active on the production GL program');
   assert.ok(changed > 100, 'fixtures exercise actual sharpening rather than only the zero/flat early return');
   console.log(`world-sharpen: ${cases.length} real WebGL cases, ${compared} RGB samples, max CPU/GPU error ${maxError}/255; no neighborhood overshoot. ${result.renderer}`);
 } catch (error) {

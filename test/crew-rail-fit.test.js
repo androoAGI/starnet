@@ -15,6 +15,7 @@
    dev/crew-fit-probe.mjs and dev/crew-fit-stress.mjs. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('fs');
 const path = require('path');
 const { crewCap, rowsAtHeight, ROWS_MIN, SHARE, WS_FLOOR } = require('../frontend/app/leftrail.js');
@@ -120,7 +121,7 @@ A.eq(rowsAtHeight([], 200), 0, 'an empty roster has no notch to land on');
 
 /* ---- 4. SOURCE-LOCK the seam: the handle, the persistence unit, the drag vocabulary ---- */
 const html = fs.readFileSync(path.join(__dirname, '../frontend/index.html'), 'utf8');
-const appcss = fs.readFileSync(path.join(__dirname, '../frontend/css/app.css'), 'utf8');
+const appcss = readAppCss();
 
 A.ok(/id="crew-vresizer"[^>]*class="row-resizer"/.test(html), 'the rail ships the CREW/SESSIONS seam');
 A.ok(/role="separator"[^>]*aria-orientation="horizontal"/.test(html), '…announced as a horizontal separator');
@@ -164,10 +165,10 @@ A.ok(/rowsAtHeight\(cuts, \(clientY[\s\S]{0,60}\/ zoomOf\(\)\)/.test(js), 'the d
   ul.querySelectorAll = () => rows;
   const left = el({ offsetParent: {}, clientHeight: 600, getBoundingClientRect: () => rect(0, 700) });
   const vseam = el({ getBoundingClientRect: () => rect(300, 300) });
-  const search = el({ hidden: true });
+  const search = el({ value: '' });
   let needsH = 0;
   const needs = el({ hidden: true, _cs: { marginTop: '8px', marginBottom: '4px' }, getBoundingClientRect: () => rect(0, needsH, needsH) });
-  const byId = { crew: ul, left, 'crew-vresizer': vseam, 'crew-search-wrap': search, 'ws-needs': needs };
+  const byId = { crew: ul, left, 'crew-vresizer': vseam, 'ws-search': search, 'ws-needs': needs };
   const frames = [], resized = [];
   const ctx = {
     document: { getElementById: id => byId[id] || null, body: el({}) },
@@ -212,7 +213,7 @@ A.ok(/rowsAtHeight\(cuts, \(clientY[\s\S]{0,60}\/ zoomOf\(\)\)/.test(js), 'the d
   ];
   ul.querySelectorAll = () => rows;
   const left = el({ offsetParent: {}, clientHeight: 600, getBoundingClientRect: () => rect(0, 700) });
-  const byId = { crew: ul, left, 'crew-vresizer': el({ getBoundingClientRect: () => rect(300, 300) }), 'crew-search-wrap': el({ hidden: true }), 'ws-needs': el({ hidden: true, getBoundingClientRect: () => rect(0, 0) }) };
+  const byId = { crew: ul, left, 'crew-vresizer': el({ getBoundingClientRect: () => rect(300, 300) }), 'ws-search': el({ value: '' }), 'ws-needs': el({ hidden: true, getBoundingClientRect: () => rect(0, 0) }) };
   const frames = [];
   vm.runInNewContext(js, {
     document: { getElementById: id => byId[id] || null, body: el({}) },
@@ -223,6 +224,24 @@ A.ok(/rowsAtHeight\(cuts, \(clientY[\s\S]{0,60}\/ zoomOf\(\)\)/.test(js), 'the d
   });
   while (frames.length) frames.shift()();
   A.eq(ul.style.getPropertyValue('--crew-cap'), '134px', 'a last row ending at 133.427px gets a 134px window, never the 133px offsetHeight rounds to');
+}
+
+/* ---- 7. HIDE AND SHOW BY KEYBOARD (12-24): the pressed key goes away with the press, so the key that undoes it has the keyboard ---- */
+{
+  let has = null;
+  const key = name => ({ hidden: false, on: {}, style: {}, setAttribute() {}, classList: { toggle() {} }, addEventListener(t, f) { this.on[t] = f; }, focus() { has = name; } });
+  const hide = key('hide'), show = key('show');
+  require('vm').runInNewContext(js, {
+    document: { getElementById: id => ({ 'crew-hide': hide, 'crew-show': show })[id] || null, body: key('body') },
+    requestAnimationFrame() {}, cancelAnimationFrame() {}, performance: { now: () => 0 },
+    window: { addEventListener() {} }, localStorage: { getItem: () => null, setItem() {}, removeItem() {} }
+  });
+  hide.on.click({ detail: 0 });
+  A.ok(show.hidden === false && has === 'show', 'CREW hidden from the keyboard: the way back has the keyboard');
+  show.on.click({ detail: 0 });
+  A.ok(show.hidden === true && has === 'hide', 'CREW brought back from the keyboard: its hide key has the keyboard');
+  has = null; hide.on.click({ detail: 1 }); show.on.click({ detail: 1 });
+  A.eq(has, null, 'a mouse press moves no keyboard focus');
 }
 
 A.report('crew-rail-fit');

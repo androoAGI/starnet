@@ -84,7 +84,7 @@ A.ok(providers.length >= 15 && providers.indexOf('codex') >= 0 && providers.inde
     A.eq(noted, reaches ? ['xhigh', 'max'] : [], p + ': ' + (reaches ? 'xhigh and max, and no other level, say they use more' : 'the dial never reaches a run here, so no level claims to use more'));
     for (const l of noted) A.ok(gloss(l, p).indexOf(OWN[l] + USAGE_NOTE) === 0, p + ' ' + l + ': the level\'s own words, then the usage note: ' + JSON.stringify(gloss(l, p)));
   }
-  A.eq(providers.filter(p => !registry.effortDialReachesRuns(p)), ['claude-cli'], 'the one route whose runs are never given the dial is the Claude CLI');
+  A.eq(providers.filter(p => !registry.effortDialReachesRuns(p)), ['claude-cli', 'antigravity'], 'the routes whose runs are never given the dial: the Claude CLI and Antigravity (agy picks its own effort over ACP)');
   A.eq(gloss('xhigh', 'openrouter'), 'very deep reasoning — uses noticeably more of your usage', 'xhigh, where the dial reaches');
   A.eq(gloss('max', 'codex'), 'maximum reasoning — slowest, most thorough — uses noticeably more of your usage', 'max, where the dial reaches');
   A.eq([gloss('xhigh', 'claude-cli'), gloss('max', 'claude-cli')], [OWN.xhigh, OWN.max], 'Claude CLI: no usage claim (its runs get no effort)');
@@ -108,13 +108,6 @@ A.ok(providers.length >= 15 && providers.indexOf('codex') >= 0 && providers.inde
   A.eq((tip.match(/<div class="mdt-/g) || []).length, 6, 'the tooltip has the same six rows (no new element)');
   A.eq((dock.match(/effortMeaning\(/g) || []).length, 2, 'the gloss is declared once and used once');
   A.ok(!/medium: 'balanced reasoning — the default'/.test(dock), 'medium\'s own words no longer carry the marker');
-}
-
-/* ---- E. THE WEBSITE MIRROR ------------------------------------------------------------------------------------------- */
-{
-  const a = fs.readFileSync(path.join(ROOT, 'frontend/app/modeldock.js'));
-  const b = (() => { try { return fs.readFileSync(path.join(ROOT, 'website/app/app/modeldock.js')); } catch (_) { return null; } })();
-  A.ok(!!b && a.equals(b), 'website/app/app/modeldock.js is byte-identical to frontend/app/modeldock.js');
 }
 
 A.report('dock-effort-wording.test');

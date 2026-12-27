@@ -7,7 +7,7 @@
        readout points at CONNECT › ABILITIES, never a SKILLS tab the dossier does not have;
      - the FIELD MANUAL's CONTROLS calls BUILD MODE key 9 by build.js's own label (CONVEYOR LINES), lists the APPS
        dock and the keys that work anywhere — each backed by a real handler in the app;
-     - the manual and the HELP chapter send waiting items to NEEDS YOU at the top of SESSIONS first;
+     - the manual and HELP point to requests under each agent in CREW and to the bell;
      - START FRESH is not listed under APP & BACKUP (it lives only on the boot recovery screen);
      - MY WORK's display words read TASKS / AGENT DOSSIER while the window keys stay `tasks` / `agents`;
      - BROWSER settings never promise "your own Chrome" (outputbrowser.js does not offer it);
@@ -45,14 +45,20 @@ A.ok(/your first agent; it leads and delegates/.test(entry('overseer')) && !/sta
   'the overseer is the first agent that leads and delegates: ' + entry('overseer'));
 A.ok(/CONNECT › ABILITIES/.test(entry('capability')) && !/SKILLS tab/.test(entry('capability')),
   'a capability readout points at ABILITIES, not a SKILLS tab: ' + entry('capability'));
-A.ok(/MY WORK › TASKS/.test(entry('workstream')) && /SESSIONS/.test(entry('workstream')) && !/TASK BOARD/.test(entry('workstream')),
-  'a workstream is a SESSION, and planned ones show on MY WORK › TASKS: ' + entry('workstream'));
+A.ok(/WORK › TASKS/.test(entry('workstream')) && /under its agent in CREW/.test(entry('workstream')) && !/TASK BOARD/.test(entry('workstream')),
+  'a workstream is a SESSION, and planned ones show on WORK › TASKS: ' + entry('workstream'));
 
 // ---- CONTROLS ----
 const key9 = (build.match(/id: 'line', key: '9', label: '([^']+)'/) || [])[1];
 A.eq(key9, 'CONVEYOR LINES', 'build.js names key 9 CONVEYOR LINES');
 A.ok(/\['9', 'Conveyor lines'\]/.test(tutorial) && !/\['9', 'Layouts'\]/.test(tutorial), 'CONTROLS names key 9 the way BUILD does');
-A.ok(/<div><b>APPS<\/b>/.test(tutorial), 'CONTROLS lists the APPS dock');
+const dockNames = ['CREW', 'WORK', 'BUILD', 'CONNECT', 'APPS', 'SYSTEM'];
+const map = tutorial.slice(tutorial.indexOf('class="fm-map fm-dock"')).split('</div></div>')[0];
+A.eq([...map.matchAll(/<div><b>([A-Z]+)<\/b>/g)].map(m => m[1]), dockNames, 'the manual lists all six buttons in order');
+const dock = read('frontend/index.html').split('<footer id="bottombar">')[1].split('</footer>')[0];
+A.eq([...dock.matchAll(/<button class="bb-grp"[^>]*><span class="bb-gi">[^<]*<\/span>([A-Z]+)/g)].map(m => m[1]), dockNames,
+  'the dock shows exactly the six names in the manual');
+A.ok(!/class="bb-menu"|aria-haspopup="menu"|data-group="apps" hidden/.test(dock), 'the buttons are direct and Apps stays visible before creation');
 // P30 polish: a key chip holds only keys — never context words ("Esc in COMMS") and never a '+' doing double duty as
 // joiner and key ("Ctrl + / Ctrl -"); the focus keys' sentences get their own one-column list; an odd dock card spans
 A.ok(!/\['Esc in COMMS'/.test(tutorial) && !/'Ctrl \+ \/ Ctrl -'/.test(tutorial), 'no context words or ambiguous joiners inside a key chip');
@@ -90,11 +96,11 @@ A.ok(!/\['Alt \+ H'/.test(tutorial), 'CONTROLS never lists Alt+H: no handler for
   A.ok(/e\.shiftKey && e\.key === 'F10'\)\) \{ e\.preventDefault\(\); const b = li\.getBoundingClientRect\(\); openProjectMenu\(/.test(read('frontend/app/app.js')), 'a project row\'s Shift+F10 opens its actions');
 }
 
-// ---- NEEDS YOU first ----
-A.ok(/NEEDS YOU at the top of SESSIONS lists every one still waiting \(also NOTIFICATIONS › NEEDS YOU\)/.test(manualSrc),
-  'the manual sends waiting approvals to NEEDS YOU at the top of SESSIONS first');
-A.ok(/<b>NEEDS YOU<\/b> at the top of SESSIONS lists every job waiting on you \(also <b>NOTIFICATIONS › NEEDS YOU<\/b>\)/.test(tutorial),
-  'the HELP chapter\'s WAITING entry names NEEDS YOU');
+// ---- Requests in Crew and in the bell ----
+A.ok(manualSrc.includes('Look under the agent in CREW. The bell lists all requests in NOTIFICATIONS › NEEDS YOU.'),
+  'the manual names the agent in CREW and the station-wide list in the bell');
+A.ok(tutorial.includes('Look under the agent in <b>CREW</b>. Choose <b>ALL ROOMS</b> to see everyone. The top-right bell lists all requests in <b>NOTIFICATIONS › NEEDS YOU</b>.') && read('frontend/app/easy-play.js').includes('Look under each agent in CREW for requests, live work and new replies. Choose ALL ROOMS for the whole crew.'),
+  'the HELP chapter\'s WAITING entry and quick answer name the room filter and Crew');
 
 // ---- START FRESH is a boot-screen door only ----
 const Places = require('../frontend/app/places.js');
@@ -116,10 +122,10 @@ A.ok(app && !/START FRESH/.test(app.about) && /ERASE EVERYTHING/.test(app.about)
 }
 
 // ---- MY WORK display words; keys unchanged ----
-A.ok(/const WORK_LABELS = \{ tasks: 'TASKS', deliverables: 'DELIVERABLES', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' \}/.test(station),
+A.ok(/const WORK_LABELS = \{ workflows: 'WORK', automation: 'AUTOMATIONS', commander: 'YOU', quests: 'QUESTS', tasks: 'TASKS', deliverables: 'FILES & REVIEWS', agents: 'AGENT DOSSIER', notifs: 'NOTIFICATIONS' \}/.test(station),
   'MY WORK\'s trail words read TASKS / AGENT DOSSIER, keyed by the unchanged window ids');
 A.ok(/tasks:\s+\['TASKS',\s+buildTasks,/.test(station) && /agents:\s+\['AGENT DOSSIER',\s+buildAgents,/.test(station), 'window titles: TASKS and AGENT DOSSIER');
-A.ok(/Manage planned tasks under MY WORK › TASKS/.test(station) && !/on the TASK BOARD and saved/.test(station), 'ABOUT names MY WORK › TASKS');
+A.ok(/Manage planned tasks under WORK › TASKS/.test(station) && !/on the TASK BOARD and saved/.test(station), 'ABOUT names WORK › TASKS');
 
 // ---- BROWSER promises only what it offers ----
 A.ok(!/or in your own Chrome/.test(station), 'BROWSER settings never promise "your own Chrome"');
@@ -133,34 +139,36 @@ for (const o of [undefined, { cancelSource: 'estop_by_run' }]) {
 }
 
 /* ---- org P05: "where do I paste my key?" has one answer per kind of key ----
-   SETTINGS' tip and dock subtitle say what is actually in there; ABILITIES' own copy names its real tabs; AI & MODELS'
+   The System button and Settings tip name their destinations; ABILITIES' own copy names its real tabs; AI & MODELS'
    API KEYS points service keys at CONNECT › ABILITIES › CONNECTED › API KEYS through the places.js target.
-   (UX night 2026-10-26, Andrew: CONNECT "more like the settings menu" — ONE flat list APPS / CONNECTED / SKILL MARKET /
+   (UX night 2026-10-26, Andrew: CONNECT "more like the settings menu" — ONE flat list SERVICES / CONNECTED / SKILL MARKET /
    SKILLS / TOOLS / EXTENSIONS; the old keys tab is the API KEYS block inside CONNECTED, reached by the same 'keys' section.) */
 {
   const rd = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const sys = rd('frontend/app/systems.js'), idx = rd('frontend/index.html'), con = rd('frontend/app/windows/connectors.js');
   const ui = rd('frontend/app/stationui.js'), places = rd('frontend/app/places.js');
   A.ok(/tip: 'Models, keys, permissions, spending & more'/.test(sys), 'SETTINGS dock tip names what Settings holds, and says there is more');
-  A.ok(/<small>models, keys, permissions, spending &amp; more<\/small>/.test(idx), 'the SETTINGS dock subtitle says the same line, on one line like its neighbours');
+  const top = idx.slice(idx.indexOf('<header id="topbar"'), idx.indexOf('</header>', idx.indexOf('<header id="topbar"')));
+  A.ok(top.includes('id="tb-notifs"') && top.includes('id="nf-badge"') && idx.split('id="nf-badge"').length === 2, 'only the top bar owns the notification count');
+  A.ok(/id="bb-system"[^>]+data-family="system"[^>]+title="Settings, updates and the Field Manual"/.test(idx)
+    && /id: 'settings', k: 'settings'/.test(ui), 'the System button names Settings and its tab leads to the settings window');
   A.ok(!/Keys, models, voice, data|keys, models, voice, data/.test(sys + idx), 'the old "keys, models, voice, data" line is gone');
   A.ok(!/in <b>MCP CONNECTORS<\/b>|in <b>KEYS<\/b>|in TOOLSETS:|'CATALOG' : 'MCP CONNECTORS'/.test(con), 'ABILITIES copy names no retired tab (MCP CONNECTORS, KEYS, TOOLSETS)');
   A.ok(!/SAVED API CONNECTIONS|CONNECTED SERVICES|BUILT-IN ABILITIES|label: 'CATALOG'/.test(con.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')), 'ABILITIES copy names none of the pre-flat-list tabs (SAVED API CONNECTIONS, CONNECTED SERVICES, BUILT-IN ABILITIES, CATALOG)');
-  A.ok(/Not listed\? Add it yourself in <b>CONNECTED<\/b>: a service by its address, or any platform’s API key\./.test(con), 'the APPS footer sends an unlisted platform to CONNECTED (a service by its address, or an API key)');
-  A.ok(/\{ id: 'catalog', label: 'APPS'/.test(con) && /\{ id: 'mcp', label: 'CONNECTED'/.test(con) && /\{ id: 'toolsets', label: 'TOOLS'/.test(con) && /id="ab-keys"><span class="sec-l">API KEYS</.test(con), 'the names it uses are the real rail labels, and API KEYS is a real block of CONNECTED');
-  // (live walk 10-14) the service-key door lands ON the API KEYS block — the place its sentence names — and the sign-in
-  // services are named at APPS, the neighbouring section of that same window
-  A.ok(/A key for any other service goes in CONNECT › ABILITIES › CONNECTED › API KEYS; Gmail, Notion and other sign-in services connect from APPS beside it\.<\/p>' \+\s*'<div class="mc-acts"><button type="button" class="bb sm" data-act="to-service-keys">▸ CONNECT › API KEYS<\/button><\/div>/.test(ui), 'API KEYS: one full-strength glass key to CONNECTED › API KEYS, outside the dimmed prose; Gmail/Notion named at APPS');
+  A.ok(/Not listed\? Add it yourself in <b>CONNECTED<\/b>: a service by its address, or any platform’s API key\./.test(con), 'the SERVICES footer sends an unlisted platform to CONNECTED (a service by its address, or an API key)');
+  A.ok(/\{ id: 'catalog', label: 'SERVICES'/.test(con) && /\{ id: 'mcp', label: 'CONNECTED'/.test(con) && /\{ id: 'toolsets', label: 'TOOLS'/.test(con) && /id="ab-keys"><span class="sec-l">API KEYS</.test(con), 'the names it uses are the real rail labels, and API KEYS is a real block of CONNECTED');
+  const menus = rd('frontend/app/easypanel.js');
+  A.ok(ui.includes('data-act="to-service-keys" data-tip="Connect › Abilities › Connected › API keys. For Gmail or Notion, open Services.">Other service keys ↗</button>') &&
+    menus.includes("intoGroup('key', '.model-service-keys')"), 'API keys keeps a direct door for other services, with the separate sign-in route on its tip');
   A.ok(!/data-act="to-service-catalog"|↗ CATALOG<\/button>/.test(ui), 'the old door to CATALOG (which the sentence never named as the key place) is gone');
   A.ok(!/Keys for Gmail, Notion and other services live in CONNECT › ABILITIES › (?:SAVED API CONNECTIONS|CONNECTED › API KEYS)/.test(ui), 'never the old wrong claim: an API key cannot connect Gmail or Notion');
   A.ok(/toServiceKeys\.addEventListener\('click', \(\) => \{ sfx\('click'\); openTerm\('connectors', 'keys'\); \}\)/.test(ui), 'the key opens the connectors keys section');
   A.ok(/connectors: \{ keys: \['mcp', '#ab-keys'\]/.test(ui), 'and the keys section lands on CONNECTED, scrolled to its API KEYS block');
   A.ok(/P\('api-connections', 'CONNECT › ABILITIES › CONNECTED › API KEYS', [^\n]*\{ term: 'connectors', section: 'keys' \}\)/.test(places), 'which is the places.js api-connections target');
-  A.ok(/P\('find-a-service', [^\n]*\{ term: 'connectors', section: 'catalog' \}\)/.test(places) && /\{ id: 'catalog', label: 'APPS'/.test(con), 'APPS, named for the sign-in services, is a real section of that window');
-  // (live walk 10-14) the STORE under the key keeps the section's spacing, never flush against the key
-  const setCss = rd('frontend/css/settings.css');
-  A.ok(/\.settings-console \.mc-acts \+ #credits-store:not\(:empty\) \{ margin-top: 18px; \}/.test(setCss) && /'<div id="credits-store"><\/div>';/.test(ui), 'the STORE sits 18px below the API KEYS key row');
-  // the named examples really are SIGN IN catalog connectors (the reason the door is APPS, not API KEYS)
+  A.ok(/P\('find-a-service', 'CONNECT › ABILITIES › SERVICES', [^\n]*\{ term: 'connectors', section: 'catalog' \}\)/.test(places) && /\{ id: 'catalog', label: 'SERVICES'/.test(con), 'SERVICES, named for the sign-in services, is a real section of that window');
+  A.ok(menus.includes("intoGroup('credits', '#credits-store')") && ui.includes('<div id="credits-store"></div>'),
+    'Linking and purchases belong with StarNet credits, separate from service keys');
+  // the named examples really are SIGN IN catalog connectors (the reason the door is SERVICES, not API KEYS)
   const cat = rd('sidecar/mcp/catalog.js');
   for (const id of ['gmail', 'notion']) A.ok(new RegExp("\\{ id: '" + id + "', [^\\n]*authType: 'oauth'").test(cat), id + ' is an oauth CATALOG connector');
   // the public "Connect a service" guide walks the same paths the app shows (P05 review): no retired window or tab name
@@ -170,6 +178,70 @@ for (const o of [undefined, { cancelSource: 'estop_by_run' }]) {
   // the other public pages that name the key place say the same thing (privacy names it as the place a key is saved)
   for (const f of ['website/docs/glossary.html', 'website/docs/providers.html', 'website/legal/privacy.html', 'website/legal/_privacy.nocredits.html', 'website/docs/skills.html', 'website/docs/guides/routines.html'])
     A.ok(!/SAVED API CONNECTIONS|CONNECTED SERVICES|BUILT-IN ABILITIES|SKILL LIBRARY|AGENT SKILLS|SKILL EXCHANGE|DISCOVER › SKILL MARKET/.test(rd(f)), f + ' names no pre-flat-list ABILITIES tab');
+}
+
+/* ---- the public help pages (0.17.0) ----
+   The pages still sent people to SETTINGS › SPENDING LIMITS after that page had become a card in USAGE. Two rules, both
+   read from the app's own source, so the next time a menu moves this goes red before a reader gets lost:
+     1. a menu path leads to a place in places.js, or to something shown on a place that has no pages of its own;
+     2. a name set in bold capitals is text in the app's own code (its comments do not count). */
+{
+  const files = dir => fs.readdirSync(path.join(root, dir), { withFileTypes: true })
+    .flatMap(e => e.isDirectory() ? files(dir + '/' + e.name) : [dir + '/' + e.name]);
+  const ENTITY = { amp: '&', rsaquo: '›', lsaquo: '‹', rarr: '→', nbsp: ' ', middot: '·', mdash: '—', ndash: '–', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', hellip: '…' };
+  const words = s => s.replace(/&(\w+);/g, (m, n) => ENTITY[n] || m).replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n))
+    .replace(/\\u([0-9a-fA-F]{4})/g, (m, n) => String.fromCharCode(parseInt(n, 16))).replace(/＋/g, '+');
+  const code = js => js.replace(/('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m, text) => text || ' ');
+  const screen = words(files('frontend/app').filter(f => f.endsWith('.js')).map(f => code(read(f))).join('\n')
+    + read('frontend/index.html').replace(/<!--[\s\S]*?-->/g, ''));
+  const shown = name => screen.includes(name);
+
+  // every place and every step on the way to it. places.js names two of them without the menu they are in
+  const steps = p => p.split(/\s*[›→]\s*/);
+  const known = new Set(), know = at => at.forEach((_, i) => known.add(at.slice(0, i + 1).join(' › ')));
+  A.ok(/crew: \{ label: 'CREW'[\s\S]*?label: 'QUESTS'[\s\S]*?connect: \{/.test(station), 'QUESTS is a tab of CREW');
+  A.ok(/btn\('templates','Templates'\)/.test(read('frontend/app/workflowstrip.js')), 'Templates is a button in WORK');
+  const menuOf = { QUESTS: ['CREW'], TEMPLATES: ['WORK'] };
+  for (const p of Places.PLACES) { const at = steps(p.words); know([...(menuOf[at[0]] || []), ...at]); }
+  const views = station.slice(station.indexOf('const questViews = ['), station.indexOf("body.classList.add('quests-content')"));
+  for (const v of views.matchAll(/\['\w+', '([A-Z ]+)'/g)) know(['CREW', 'QUESTS', v[1]]);
+  A.ok(known.has('CREW › QUESTS › GOALS') && known.has('SYSTEM › SETTINGS › USAGE'), 'the menus were read from the app');
+  const pages = at => [...known].some(k => k.startsWith(at + ' › '));
+  const leads = to => [...known].some(k => {   // a path may start part-way in: "SETTINGS › USAGE", "QUESTS › GOALS"
+    if (steps(k).pop() !== steps(to)[0]) return false;
+    const at = [...steps(k), ...steps(to).slice(1)], up = at.slice(0, -1).join(' › ');
+    return known.has(at.join(' › ')) || (at.length > 1 && known.has(up) && !pages(up) && shown(at[at.length - 1]));
+  });
+  for (const gone of ['SETTINGS › SPENDING LIMITS', 'SYSTEM › SETTINGS › SPENDING LIMITS', 'AUTOMATE › SCHEDULES', 'CONNECT › KEYS', 'CREW › ACHIEVEMENTS'])
+    A.ok(!leads(gone), 'the check refuses a path the app does not have: ' + gone);
+  A.ok(!shown('ADD A ROUTINE') && !shown('STAFF A BAY') && shown('SAVE SCHEDULE'), 'the check refuses a button the app does not have');
+
+  const STEP = "(?:[A-Z][A-Z&-]+|&)(?: (?:[A-Z][A-Z&-]+|&|A(?= [A-Z])))*", PATH = new RegExp(STEP + '(?:[| ]*[›→][| ]*' + STEP + ')+', 'g');
+  const LINE = /^(?:INBOX|JOINER|WORKSTATIONS?) /;   // the shape of a line on the floor, not a menu
+  // two names the page has to spell out: a button drawn from a list, and a title that ends in the logo
+  const drawn = { ENHANCED: /SCREEN_STYLES\.map\(v => \[v, v\.toUpperCase\(\)\]\)/.test(station), 'START WITH STARNET': /START WITH<\/span><span class="ov-wordmark"/.test(read('frontend/index.html')) };
+  let paths = 0, names = 0;
+  for (const f of [...files('website/docs').filter(f => f.endsWith('.html')), 'website/index.html', 'website/legal/privacy.html']) {
+    const html = read(f).replace(/<!--[\s\S]*?-->|<(script|style|svg)\b[\s\S]*?<\/\1>/g, ' ');
+    const text = words(html.replace(/<[^>]+>/g, '|')).replace(/\s+/g, ' ');
+    const lost = new Set();
+    for (const m of text.matchAll(PATH)) {
+      const at = m[0].replace(/[| ]*[›→][| ]*/g, ' › ');
+      if (LINE.test(at)) continue;
+      paths++; if (!leads(at)) lost.add(at);
+    }
+    if (f.startsWith('website/docs/')) for (const m of html.matchAll(/<b>([\s\S]*?)<\/b>/g)) {
+      const bold = words(m[1].replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+      if (/[a-z›→]/.test(bold)) continue;
+      for (const part of bold.split(' / ')) {
+        const name = part.replace(/^[^\p{L}\d+/]+/u, '').replace(/[:.,]$/, '');
+        if (!/[A-Z]{3}/.test(name)) continue;
+        names++; if (!shown(name) && !drawn[name]) lost.add(name);
+      }
+    }
+    A.ok(!lost.size, f + ' names only doors and buttons the app has: ' + [...lost].join(' | '));
+  }
+  A.ok(paths > 60 && names > 250, 'the pages were really read: ' + paths + ' paths, ' + names + ' names');
 }
 
 A.report('help-copy-matches-screen.test');

@@ -4,11 +4,12 @@
    Rust launcher is not easily unit-loaded from Node, so this test pins the important source invariants:
    known legacy roots are considered, migration is staged and verified, and activation runs before the sidecar. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const A = require('./_assert.js');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const src = fs.readFileSync(path.join(__dirname, '../src-tauri/src/main.rs'), 'utf8');
+const src = readTauriSource();
 
 A.ok(/fn\s+legacy_workspace_paths\s*\(/.test(src), 'desktop launcher declares legacy_workspace_paths');
 A.ok(/target_os\s*=\s*"macos"[\s\S]{0,260}?Library[\s\S]{0,120}?Application Support/.test(src), 'desktop migration scans the native macOS Application Support shelf');

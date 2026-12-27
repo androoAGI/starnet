@@ -376,6 +376,14 @@ const S = require('../frontend/app/study.js');
   A.ok(iStudyCard > 0 && /StudyStore\.retireTarget\(prop\)/.test(chatSrc.slice(iStudyCard, iStudyCard + 900)), 'the retire card resolves its ACTUAL target at render time');
   A.ok(/prop\.kind === 'retire' \? target\.text : prop\.text/.test(chatSrc.slice(iStudyCard, iStudyCard + 2600)), 'the retire card displays the stored belief that will be deleted');
   A.ok(/if \(!ok\) \{ settle\(/.test(chatSrc.slice(iStudyCard, iStudyCard + 5200)), 'a failed accept never flashes a success verdict (honest telemetry)');
+  // the card is drawn in whichever chat is open, and names the agent whose work it came from (a recruit of one minute noticed nothing)
+  {
+    let shown = null; const card = require('./helpers/source.js').functionSourceIn(chatSrc, 'studyCard');
+    const run = new Function('log', 'StudyStore', 'clearNudge', 'recWhy', 'recCite', 'recCard', 'runWho', 'name', 'beatCards', 'prop', 'who', card + '\nreturn studyCard(prop, who, "r1");');
+    run({}, { markShown() {} }, () => {}, s => s, s => s, spec => { shown = spec; return null; }, id => ({ agent: 'NOVA' })[id] || '', 'PROBE', null, { kind: 'add', dim: 'orders', text: 'evidence first', evidence: 'evidence first' }, 'agent');
+    A.eq(shown.eyebrow, 'NOVA NOTICED', 'the card names the agent that did the work, not the one whose chat is open');
+    A.ok(/^NOVA would remember this about your /.test(shown.note), 'and so does its small line: ' + shown.note);
+  }
   // rateWork mints taste through the SAME one beat.
   const iRate = chatSrc.indexOf('function rateWork');
   A.ok(iRate > 0 && /maybeTasteBeat\(/.test(chatSrc.slice(iRate, chatSrc.indexOf('const WORKRATE_COACH_KEY', iRate))), 'rateWork routes a ratings streak into the shared study beat (maybeTasteBeat)');

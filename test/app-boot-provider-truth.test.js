@@ -5,8 +5,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const src = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+const src = readFrontendFile('frontend/app/app.js');
 
 // PL-03: app.js owns the entry ordering, so it must hold every visible idle claim at CONNECTING
 // until World.linkState proves the EventSource bridge live. A just-created EventSource is not proof.

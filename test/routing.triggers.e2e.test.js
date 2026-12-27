@@ -3,7 +3,7 @@
    Boot pattern + content-driven mock provider per routing.sample.e2e.test.js (zero real spend, no keys). HOME /
    USERPROFILE point at a scratch folder so the folder jail ("inside your home folder") is exercised on every OS.
    Locks:
-     1. CRUD sits behind the launch-token gate; email is refused honestly; a folder outside home is refused;
+     1. CRUD sits behind the launch-token gate; mail needs an account; a folder outside home is refused;
      2. FOLDER: a file that was already there never fires; a new file fires ONE work item that rides the line —
         two real runs (entry dock + chain hop) recorded under the fire's own streamId, a kind:'trigger' crate at
         the routed dock stamped with the line, delivered to the OUTBOX; the trigger records fires/lastOutcome;
@@ -146,7 +146,7 @@ function twoStageFloor() {
   };
   let { child, port } = await boot(await allocatePort(), env, 20);
   let B = 'http://' + HOST + ':' + port;
-  let sse = null;
+  let sse = null, mailServer = null;
   try {
     let token = await bootToken(B, B);
     let headers = { 'Content-Type': 'application/json', 'X-StarNet-Token': token, Origin: B };
@@ -161,21 +161,22 @@ function twoStageFloor() {
     const lineId = Pipeline.lineOf(two.plan, 'research-agent');
     A.ok(!!lineId, 'the compiled floor names the line: ' + lineId);
     const email = await api('/api/routing/triggers', 'POST', { kind: 'email', lineId });
-    A.ok(email.status === 400 && /no mail connector/.test(email.j.error), 'an email trigger is refused honestly: ' + JSON.stringify(email.j));
+    A.ok(email.status === 400 && /connected Gmail/.test(email.j.error), 'an unbound email trigger is refused: ' + JSON.stringify(email.j));
     const out = await api('/api/routing/triggers', 'POST', { kind: 'folder', lineId, config: { path: outside } });
     A.ok(out.status === 400 && out.j.code === 'outside', 'a folder outside home + projects is refused: ' + JSON.stringify(out.j));
     const wsFolder = await api('/api/routing/triggers', 'POST', { kind: 'folder', lineId, config: { path: ws } });
     A.ok(wsFolder.status === 400, 'the station data folder is refused: ' + JSON.stringify(wsFolder.j));
     const g0 = await api('/api/routing/triggers');
-    A.ok(g0.j.ok && g0.j.email && g0.j.email.available === false && g0.j.kinds.indexOf('email') < 0, 'the listing says email is not available (and offers folder + webhook only)');
+    A.ok(g0.j.ok && g0.j.email && g0.j.email.available === false && g0.j.kinds.indexOf('email') < 0, 'an unconnected inbox is unavailable');
 
     sse = await startSseCollector(B + '/api/channels/events?' + require('./_httpToken.js').sseQuery(token));
 
     /* ---- 2. FOLDER ---- */
-    const cf = await api('/api/routing/triggers', 'POST', { kind: 'folder', lineId, name: 'Invoices', config: { path: drops, task: 'Summarize the invoice.' } });
+    const cf = await api('/api/routing/triggers', 'POST', { kind: 'folder', lineId, name: 'Invoices', config: { path: drops, task: 'Summarize the invoice.', conditions: [{field: 'name', op: 'endsWith', value: '.txt'}] } });
     A.eq(cf.status, 200, 'the folder trigger is created: ' + JSON.stringify(cf.j));
     const fid = cf.j.trigger.id;
     A.ok(cf.j.trigger.config.path && cf.j.trigger.blockedBy === null, 'it is armed (nothing blocks it): ' + cf.j.trigger.blockedBy);
+    fs.writeFileSync(path.join(drops, 'ignore.csv'), 'ignore this file');
     await sleep(1200);   // several polls: the pre-existing file must NOT fire
     A.eq((await list()).find(t => t.id === fid).fires, 0, 'the file already in the folder never fires');
     fs.writeFileSync(path.join(drops, 'invoice-42.txt'), 'INVOICE 42 — 3 widgets, $120');
@@ -196,7 +197,7 @@ function twoStageFloor() {
     A.ok(sse.events.some(e => e.name === 'workitem.delivered' && e.payload && e.payload.workitemId === (crate && crate.workitemId) && e.payload.finalQueueId === 'outbox'), 'the crate was delivered to the OUTBOX');
 
     /* ---- 3. WEBHOOK ---- */
-    const cw = await api('/api/routing/triggers', 'POST', { kind: 'webhook', lineId, name: 'Orders' });
+    const cw = await api('/api/routing/triggers', 'POST', { kind: 'webhook', lineId, name: 'Orders', config: { conditions: [{ field: 'json.order', op: 'equals', value: '7' }] } });
     A.eq(cw.status, 200, 'the webhook trigger is created');
     const wid = cw.j.trigger.id, key = cw.j.secret;
     A.ok(/^whk_/.test(key || '') && cw.j.secretShownOnce === true, 'the secret is answered once at create');
@@ -210,6 +211,11 @@ function twoStageFloor() {
     A.eq((await fetch(B + '/api/hooks/' + wid, { headers: { 'X-StarNet-Hook-Key': key } })).status, 403, 'a GET on the hook path still meets the launch-token gate');
     A.eq((await fetch(B + '/api/hooks/allow', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-StarNet-Hook-Key': key }, body: '{}' })).status, 403, 'the neighbouring /api/hooks/allow route is NOT opened by the hook seam');
     A.eq((await api('/api/routing/triggers')).j.triggers.find(t => t.id === wid).fires, 0, 'refused calls never fired');
+    const miss = await hook(wid, { 'X-StarNet-Hook-Key': key }, '', '{"order":8}');
+    A.ok(miss.status === 200 && miss.j.ignored && !miss.j.accepted, 'an authenticated but nonmatching webhook is ignored');
+    A.eq((await list()).find(t => t.id === wid).firesLastHour, 0, 'ignored events consume no rate capacity');
+    const invalid = await api('/api/routing/triggers/' + wid, 'PATCH', { config: { conditions: [{ field: 'subject', op: 'equals', value: '7' }] } });
+    A.eq(invalid.status, 400, 'an invalid edit cannot remove webhook filtering');
     const okHook = await hook(wid, { 'X-StarNet-Hook-Key': key });
     A.eq(okHook.status, 202, 'the right key -> 202 accepted: ' + JSON.stringify(okHook.j));
     A.ok(okHook.j && okHook.j.accepted === true && okHook.j.durable === true && /^job-[a-z0-9]{8,24}$/.test(okHook.j.jobId || ''), 'the 202 names the durable admitted job');
@@ -220,6 +226,7 @@ function twoStageFloor() {
     A.ok(wdone && wdone.lastOutcome.ok === true && wdone.lastOutcome.runs === 2, 'the webhook ran BOTH docks to the OUTBOX: ' + JSON.stringify(wdone && wdone.lastOutcome) + ' err=' + (wdone && wdone.lastError));
     A.eq(wdone && wdone.lastOutcome.jobId, okHook.j.jobId, 'the completed walk belongs to the accepted durable job');
     A.ok(mock.requests.some(rq => JSON.stringify(rq).indexOf('blue widget') >= 0), 'the webhook body reached the entry dock');
+    A.eq((await api('/api/routing/triggers/' + wid, 'PATCH', { config: { conditions: [] } })).status, 200, 'a rule can be explicitly cleared');
     const viaQuery = await hook(wid, null, '?key=' + encodeURIComponent(key), 'plain text ping slow-lane-probe');
     A.eq(viaQuery.status, 202, '?key= works for senders that can only set a URL');
     // (sweep 2026-09-25) a trigger's run is LIVE state: the reconnect snapshot lists it while it runs, or the floor's
@@ -234,9 +241,25 @@ function twoStageFloor() {
     A.ok(dis.status === 200 && dis.j.trigger.enabled === false, 'PATCH disables the webhook');
     A.eq((await hook(wid, { 'X-StarNet-Hook-Key': regen.j.secret })).status, 409, 'a disabled trigger refuses the right key with 409');
 
+    const imap = await require('./helpers/fake-gmail.js').startFakeImap({ messages: [] });
+    mailServer = imap;
+    env.STARNET_TEST_FAKE_IMAP_PORT = String(imap.port);
+    env.STARNET_TRIGGER_MAIL_POLL_MS = '1000';
+    env.NODE_OPTIONS = require('../scripts/lib/home-network.cjs').carry({ NODE_OPTIONS: '--require="' + path.join(__dirname, 'fixtures/gmail-imap-preload.cjs').replace(/\\/g, '/') + '"' }).NODE_OPTIONS;
+    function send(uid, from, subject) {
+      imap.state.messages.push({ uid, msgid: String(7000 + uid), thrid: '789', inbox: true, flags: [], labels: [],
+        raw: 'From: Vendor <' + from + '>\r\nSubject: ' + subject + '\r\n\r\nBuyer brief ' + uid });
+    }
+    send(1, 'orders@example.com', 'New order (old)');
     /* ---- 4. RESTART ---- */
     sse.close(); sse = null;
     await stop(child);
+    const folder = path.join(ws, 'connectors');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'state.json'), JSON.stringify({ version: 2, configs: [{
+      id: 'gmail-app-password', label: 'Inbox', url: require('../sidecar/mcp/transport.gmail-imap.js').ENDPOINT,
+      transport: 'http', enabled: true, token: 'me@example.com:abcdefghijklmnop'
+    }], oauth: { clients: {}, byId: {} } }));
     ({ child, port } = await boot(port, env, 20));
     B = 'http://' + HOST + ':' + port;
     token = await bootToken(B, B);
@@ -252,6 +275,31 @@ function twoStageFloor() {
     const f3 = await waitFor(async () => { const t = (await list()).find(x => x.id === fid); return t && t.fires === 2 && t.lastOutcome && /invoice-43/.test(t.lastOutcome.source || '') ? t : null; }, 30000, 'a new file after the restart');
     A.ok(f3 && f3.lastOutcome.ok, 'a file dropped after the restart fires and runs the line');
 
+    /* Mail is read over a real local IMAP socket. Only a new match starts both steps. */
+    const caps = (await api('/api/routing/triggers')).j;
+    A.ok(caps.email.available && caps.email.accounts.length === 1 && !JSON.stringify(caps).includes('abcdefghijklmnop'), 'configured mail, no secret exposed');
+    const accountId = caps.email.accounts[0].id;
+    const mail = await api('/api/routing/triggers', 'POST', { kind: 'email', lineId, config: { accountId, task: 'Prepare each order.',
+      match: 'all', conditions: [{ field: 'from', op: 'equals', value: 'orders@example.com' }, { field: 'subject', op: 'contains', value: 'New order' }] } });
+    A.ok(mail.status === 200 && !mail.j.secret, 'Gmail trigger saved without a webhook key: ' + JSON.stringify(mail.j));
+    const mid = mail.j.trigger.id;
+    const getMail = async () => (await list()).find(x => x.id === mid);
+    await waitFor(async () => (await getMail()).mailState.ready, 10000, 'Gmail baseline');
+    send(2, 'other@example.com', 'New order');
+    send(3, 'orders@example.com', 'Newsletter');
+    send(4, 'orders@example.com', 'NEW ORDER #004');
+    const delivered = await waitFor(async () => { const m = await getMail(); return m.lastOutcome && m; }, 20000, 'the matched Gmail workflow');
+    A.ok(delivered && delivered.fires === 1 && delivered.lastOutcome.ok && delivered.lastOutcome.runs === 2, 'one matching message runs both agents: ' + JSON.stringify(delivered));
+    const payloads = mock.requests.map(r => JSON.stringify(r)).filter(x => x.includes('Buyer brief'));
+    A.ok(payloads.some(x => x.includes('Buyer brief 4') && x.includes('Prepare each order.')) && !payloads.some(x => /Buyer brief [123]/.test(x)), 'only the new matching email reached a model');
+    await stop(child);
+    ({ child, port } = await boot(port, env, 20));
+    B = 'http://' + HOST + ':' + port;
+    token = await bootToken(B, B);
+    headers = { 'Content-Type': 'application/json', 'X-StarNet-Token': token, Origin: B };
+    await waitFor(async () => (await getMail()).mailState.ready, 10000, 'resumed inbox');
+    A.eq((await getMail()).fires, 1, 'restart preserves the mailbox cursor');
+    await api('/api/routing/triggers/' + mid, 'DELETE');
     /* ---- 5. DELETE ---- */
     const del = await api('/api/routing/triggers/' + wid, 'DELETE');
     A.ok(del.status === 200 && del.j.ok, 'DELETE removes the webhook trigger');
@@ -260,6 +308,7 @@ function twoStageFloor() {
   } finally {
     if (sse) sse.close();
     await stop(child);
+    if (mailServer) await mailServer.close();
     try { mock.server.close(); } catch (_) {}
     await sleep(150);
     try { fs.rmSync(root, { recursive: true, force: true }); } catch (_) {}

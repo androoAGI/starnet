@@ -126,12 +126,12 @@ const fresh = () => RunTable.makeRunTable({ now: () => clock.t, note: (tag, e) =
     { runId: 'hub', agentId: 'agent', source: 'telegram', startedAt: 5000, state: 'queued', streamId: 'tg' },
     { runId: 'hubbot', agentId: 'mira', source: 'telegram', startedAt: 5000, state: 'queued' },
     { runId: 'hubslack', agentId: 'agent', source: 'slack', startedAt: 5000, state: 'queued' },
-    { runId: 'hubline', agentId: 'writer', source: 'host', startedAt: 5000, state: 'queued' },
+    { runId: 'hubline', agentId: 'writer', source: 'host', startedAt: 5000, state: 'queued', lineId: 'line-1' },
     { runId: 'plain', agentId: 'agent', source: 'event', startedAt: 5000, state: 'queued' },
     { runId: 'bay', agentId: 'writer', source: 'host', startedAt: 5000, state: 'queued' },
     { runId: 'fg', agentId: 'mira', source: 'delegated', startedAt: 5000, state: 'queued', delegated: true },
     { runId: 'bg', agentId: 'sub-1', source: 'subagent', startedAt: 5000, state: 'queued', delegated: true },
-    { runId: 'exp', agentId: 'agent', source: 'telegram', startedAt: 5000, state: 'queued' },
+    { runId: 'exp', agentId: 'agent', source: 'telegram', startedAt: 5000, state: 'queued', lineId: 'line-2' },
     { runId: 'review', agentId: 'agent', source: 'overseer', startedAt: 5000, state: 'running', streamId: 'home' }
   ], 'live(): every run with a caller id, labelled by its caller, its legacy row or its shape; never an output-only repair or an id-less run');
   A.ok(!t.live().some(r => r.runId === 'chatcmpl-1-repair') && t.has('chatcmpl-1-repair'), 'the /v1 output-only repair is held (the drain counts it) but never listed');
@@ -295,11 +295,11 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
     const message = CORE.slice(at, from).match(/\bconst message = [^\n]+;/);   // the line-budget site hoists its private result's shared wording
     return (message ? message[0] + '\n' : '') + CORE.slice(from, i + 1) + ';';
   }
-  const NAMES = ['RunTable', 'emit', 'agentId', 'runId', 'trigger', 'model', 'runStartExtra', 'o', 'e', 'scan', 'checked', 'lim', 'concurrencyGate', 'refusal', 'agentModelBlocker', 'imageBlocker', 'ref', 'saved', 'providerId', 'oauthLabel', 'signInWhere'];
+  const NAMES = ['RunTable', 'emit', 'agentId', 'runId', 'trigger', 'model', 'runStartExtra', 'o', 'e', 'scan', 'checked', 'lim', 'concurrencyGate', 'refusal', 'agentModelBlocker', 'imageBlocker', 'ref', 'saved', 'providerId', 'oauthLabel', 'signInWhere', 'provider'];
   const scope = x => Object.assign({ RunTable, agentId: 'forge', runId: 'r-ref', trigger: 'schedule', model: 'test/model', runStartExtra: { dockId: 'bay-1', workitemId: 'wi-1' },
     o: { noAgent: false }, e: Object.assign(new Error('boom'), { reloginRequired: true }), scan: { error: 'blocked: an instruction in the output' }, checked: { wakeAgent: false, output: '' },
     lim: { maxUsdPerDay: 2 }, concurrencyGate: { max: () => 3 }, refusal: null, agentModelBlocker: 'Model unavailable for agent chat', imageBlocker: 'Image task blocked: this agent has no STUDIO.',
-    ref: 'weekly-digest', saved: null, providerId: 'ollama', oauthLabel: () => 'Grok (xAI)',
+    ref: 'weekly-digest', saved: null, providerId: 'ollama', oauthLabel: () => 'Grok (xAI)', provider: {},
     // 2026-11-22 (#193): a sign-in refusal names the account it was for (index.js signInWhere), after the base triple's own words
     signInWhere: (pid, account) => ' · ' + pid + ' account ' + (account || 1) }, x || {});
   const now = (marker, x) => { const s = scope(x); const out = recorder(); s.emit = out; new Function(...NAMES, DECL + '\n' + callAt(marker))(...NAMES.map(k => s[k])); return out.ev; };
@@ -329,7 +329,7 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
       emit('agent.run.end', { agentId, runId, reason: 'done', turns: 0, usd: 0 }); }],
     ['} else if (o.noAgent) {', { o: { noAgent: true } }, (emit, { agentId, runId, trigger, runStartExtra }) => {
       emit('agent.run.start', { agentId, runId, trigger: trigger, model: '', ...runStartExtra });
-      emit('agent.run.error', { agentId, runId, transient: false, message: 'script-only routine has no script', failureCode: 'routine_script_missing' });
+      emit('agent.run.error', { agentId, runId, transient: false, message: 'script-only schedule has no script', failureCode: 'routine_script_missing' });
       emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }],
     ['if (!agentLifecycle.canStart(agentId)) {', {}, (emit, { agentId, runId, trigger, model, runStartExtra }) => {
       emit('agent.run.start', { agentId, runId, trigger: trigger, model, ...runStartExtra });
@@ -354,12 +354,12 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
       emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }],
     ["resolved.tools.indexOf('skill.view') < 0) {", {}, (emit, { agentId, runId, trigger, model, runStartExtra }) => {
       emit('agent.run.start', { agentId, runId, trigger, model, ...runStartExtra });
-      emit('agent.run.error', { agentId, runId, transient: false, message: 'This routine requires saved skills, but its per-job toolset/station does not grant skill.view.', failureCode: 'routine_skill_unavailable' });
+      emit('agent.run.error', { agentId, runId, transient: false, message: 'This schedule requires saved skills, but its per-job toolset/station does not grant skill.view.', failureCode: 'routine_skill_unavailable' });
       emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }],
     ...[{ saved: null }, { saved: { id: 'weekly-digest' } }].map(x => (
       ['const verdict = saved ? skillGate.verify(saved) : null;', x, (emit, { agentId, runId, trigger, model, runStartExtra, ref, saved }) => {
         emit('agent.run.start', { agentId, runId, trigger, model, ...runStartExtra });
-        emit('agent.run.error', { agentId, runId, transient: false, message: !saved ? ('Required routine skill "' + ref + '" no longer exists.') : ('Required routine skill "' + ref + '" is withheld by the skill guard.'), failureCode: !saved ? 'routine_skill_missing' : 'routine_skill_withheld' });
+        emit('agent.run.error', { agentId, runId, transient: false, message: !saved ? ('Required schedule skill "' + ref + '" no longer exists.') : ('Required schedule skill "' + ref + '" is withheld by the skill guard.'), failureCode: !saved ? 'routine_skill_missing' : 'routine_skill_withheld' });
         emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }])),
     ...[Object.assign(new Error('Sign in with ChatGPT again'), { reloginRequired: true }), new Error('token endpoint 503')].map(err => (
       ['try { codexToken = await ensureCodexAccessToken(); }', { e: err }, (emit, { agentId, runId, trigger, model, runStartExtra, e }) => {
@@ -375,7 +375,7 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
         emit('agent.run.start', { agentId, runId, trigger: trigger, model, ...runStartExtra });
         emit('agent.run.error', { agentId, runId, transient: false, message: 'The model "' + model + '" does not support tool calls, so it can\'t run tasks. '
           + (providerId === 'ollama' ? 'Pick an installed model that lists "tools" (run `ollama show <model>` to check), or pull one, e.g. `ollama pull qwen3:8b`.'
-            : 'Pick a tool-capable model (e.g. anthropic/claude-sonnet-4.6 or openai/gpt-4o) on the connect screen.'), failureCode: 'model_no_tools' });
+            : 'Pick a model that can use tools on the connect screen.'), failureCode: 'model_no_tools' });
         emit('agent.run.end', { agentId, runId, reason: 'error', turns: 0, usd: 0 }); }])),
     ["runJournal.checkpoint(runId, { phase: 'initial'", { e: new Error('ENOSPC: no space left on device') }, (emit, { agentId, runId, trigger, model, runStartExtra, e }) => {
       emit('agent.run.start', { agentId, runId, trigger, model, ...runStartExtra });
@@ -673,6 +673,22 @@ const count = (ev, name, runId) => ev.filter(([n, p]) => n === name && p && p.ru
   A.eq(t.stopOwners('estop'), 7, 'legacy owner-attempt count remains membership based until the exact admissions release');
   for (const h of leases) h.release();
   A.eq([t.stopOwners('estop'), t.stopAll('estop'), t.size()], [0, 0, 0], 'released owners and cores leave no stop attempts or sticky state');
+}
+
+// ---- a run still on its way in when everything was stopped (0.17.0 review, 12-23) ----
+{
+  let at = 100; const t = RunTable.makeRunTable({ now: () => at }), stops = [];
+  const ask = (runId, askedAt) => { const ac = new AbortController(), run = t.admit({ runId }, { signal: ac.signal, stop: () => { stops.push(runId); ac.abort(); }, askedAt }); return { ac, run }; };
+  const calm = ask('calm', 90);
+  A.ok(!calm.ac.signal.aborted, 'a run asked for while nothing was ever stopped starts');
+  calm.run.release();
+  at = 200; t.stopAll('estop'); at = 210;
+  A.ok(ask('late', 150).ac.signal.aborted, 'a run asked for before the stop and admitted after it is stopped as it comes in');
+  A.ok(!ask('next', 205).ac.signal.aborted, 'one asked for after the stop runs');
+  A.ok(!t.admit({ runId: 'untold' }, { stop: () => stops.push('untold') }).entry.stopper, 'an owner that names no time is admitted as before');
+  at = 50;
+  A.ok(!ask('clock set back', 40).ac.signal.aborted, 'a clock set back behind the last stop never stops new work');
+  A.eq(stops, ['late'], 'only the one on its way was stopped');
 }
 
 A.report('run-table.test');

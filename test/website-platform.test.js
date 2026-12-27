@@ -180,16 +180,36 @@ const chromeUad = (arch, opts = {}) => ({
   A.eq(await runSite({ userAgent: UA.win, platform: 'Win32' }, ''),
     { windows: 'detected', arm: '', intel: '', which: false }, 'Windows: the Windows card is DETECTED');
 
+  // Release uploads can put updater signatures before the installers.
+  const release = site.slice(end,site.indexOf('/* ---------- copy buttons'));
+  for (const signedFirst of [true,false]) {
+    const repo = 'androoAGI/starnet-releases';
+    const prefix = 'https://github.com/' + repo + '/releases/download/v1.0.0/StarNet_1.0.0_';
+    const buttons = ['x64-setup.exe','aarch64.dmg','x64.dmg','missing.dmg'].map(suffix=>({href:'fallback',getAttribute:()=>suffix}));
+    const assets = ['x64-setup.exe.sig','x64-setup.exe','aarch64.dmg','x64.dmg','missing.dmg.sig']
+      .map(name=>({name:'StarNet_1.0.0_'+name,browser_download_url:prefix+name}));
+    if (!signedFirst) assets.reverse();
+    assets.unshift({name:'StarNet_1.0.0_missing.dmg'});
+    const document = { getElementById:()=>null, querySelectorAll:q=>q==='.dl-btn[data-asset]'?buttons:[] };
+    vm.runInNewContext(release, { document, RELEASES_REPO:repo, FALLBACK_VERSION:'0.16.0',
+      fetch:async()=>({ok:true,json:async()=>({assets,tag_name:'v1.0.0'})}) });
+    await new Promise(r=>setImmediate(r));
+    A.eq(buttons.map(b=>b.href),[prefix+'x64-setup.exe',prefix+'aarch64.dmg',prefix+'x64.dmg','fallback'],
+      'only installer URLs replace release links, signature first: '+signedFirst);
+  }
+
   // ---- the page itself
   const html = read('website/index.html');
   A.ok(/<script src="platform\.js\?v=\d+"><\/script>\s*<script src="site\.js/.test(html), 'index.html loads platform.js right before site.js');
   const arm = html.slice(html.indexOf('data-os="mac-arm"'), html.indexOf('data-os="mac-intel"'));
-  A.ok(/not supported on this type of Mac/.test(arm) && /href="#dl-mac-intel"/.test(arm), 'the Apple Silicon card says what macOS shows on an Intel Mac and links the Intel build');
+  A.ok(/not supported on this type of Mac/i.test(arm) && /href="#dl-mac-intel"/.test(arm), 'the Apple Silicon card says what macOS shows on an Intel Mac and links the Intel build');
   A.ok(/id="dl-mac-intel"/.test(html), 'the Intel card is the link target');
   const which = /<p class="dl-which" id="dl-mac-which" hidden>([^<]*)<\/p>/.exec(html);
   A.ok(which && /About This Mac/.test(which[1]) && /Chip Apple M/.test(which[1]) && /Processor &hellip; Intel/.test(which[1]),
     'the unknown-chip line is on the page, hidden until site.js needs it, with the About This Mac check');
-  A.ok(/macOS 11\+/.test(arm) && /Intel-based Macs &middot; macOS 11\+/.test(html), 'both Mac cards state the macOS 11 minimum (src-tauri minimumSystemVersion)');
+  A.ok(/macOS 11 or later/.test(arm) && /Intel processor, macOS 11 or later/.test(html), 'both Mac cards state the macOS 11 minimum (src-tauri minimumSystemVersion)');
+  const intel = html.slice(html.indexOf('id="dl-mac-intel"'));
+  A.ok(/update Safari to 16\.4 or later/.test(arm) && /update Safari to 16\.4 or later/.test(intel), 'both Mac cards state the Safari 16.4 floor, as docs/getting-started.html does');
   A.eq(JSON.parse(read('src-tauri/tauri.conf.json')).bundle.macOS.minimumSystemVersion, '11.0', 'the stated minimum matches the bundle');
   for (const asset of ['aarch64.dmg', 'x64.dmg']) A.ok(html.includes('data-asset="' + asset + '"'), 'the release still ships ' + asset);
 

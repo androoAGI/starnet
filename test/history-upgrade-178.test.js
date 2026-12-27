@@ -23,7 +23,7 @@ const A = require('./_assert.js');
 const Rig = require('./helpers/seal-rig.js');
 const Store = require('../sidecar/transcriptstore.js'), History = require('../sidecar/transcript-history.js');
 
-const ROOTS = ['frontend/app', 'website/app/app'];
+const ROOTS = ['frontend/app'];
 const SEGMENT = 700;
 const temp = path.resolve(os.tmpdir()), base = fs.mkdtempSync(path.join(temp, 'history-upgrade-178-'));
 if (path.dirname(base) !== temp) throw new Error('fixture directory escaped its temporary parent');

@@ -22,7 +22,7 @@ const placeNote = fn('placeNote', '  function note(');
 const note = fn('note', '\n  }\n');
 A.ok(/S\.note = \{ t: String\(t \|\| ''\), bad: !!bad, at: anchorKey\(anchor\), ts: Date\.now\(\) \};/.test(note) && /placeNote\(\);/.test(note), 'note() remembers the answer and the control it answers');
 A.ok(/const a = findAnchor\(n\.at\)/.test(placeNote) && /a\.closest\('\.wf-chips, \.wf-row, \.wf-toolong, \.wf-inserter \.h'\)/.test(placeNote), 'placeNote() puts it under the clicked control\'s own row');
-A.ok(/if \(a && map && map\.contains\(a\)\) \{ after\(map, 'top'\); return; \}/.test(placeNote) && /if \(a && foot && foot\.contains\(a\)\) \{ p\.classList\.add\('top'\); el\.insertBefore\(p, foot\); return; \}/.test(placeNote), '…under the line diagram for a +, just above the footer for a footer key');
+A.ok(/if \(a && map && map\.contains\(a\)\) \{ p\.classList\.add\('top'\); el\.insertBefore\(p, foot\); return; \}/.test(placeNote) && /if \(a && foot && foot\.contains\(a\)\) \{ p\.classList\.add\('top'\); el\.insertBefore\(p, foot\); return; \}/.test(placeNote), '…visible above the footer for actions from the route and footer');
 A.ok(/p\.setAttribute\('role', n\.bad \? 'alert' : 'status'\);/.test(placeNote), '…announced (a refusal is an alert)');
 const paintAll = fn('paintAll', '\n  }\n'), paintStrip = fn('paintStrip', '\n  /* THE LINE');
 A.ok(/placeNote\(\);/.test(paintAll) && /placeNote\(\);/.test(paintStrip), 'it survives the repaint an edit causes (re-placed after every paint)');
@@ -45,7 +45,7 @@ A.ok(/function refuse\(msg, anchor\) \{ H\.sfx\('bad'\); note\(msg, true, anchor
 /* ---------- the + and its inserter ---------- */
 A.ok(/if \(b\.dataset\.plusOff\) \{ refuse\(b\.dataset\.plusOff, b\); return; \}/.test(paintStrip), 'a disabled + clicked says why, in the panel');
 A.ok(/class="wf-plus off" aria-disabled="true" data-plus-at="' \+ i \+ '" data-plus-off="' \+ esc\(plusWhy\(chk\)\) \+ '" aria-label="' \+ esc\('Adding a step here is not possible: ' \+ plusWhy\(chk\)\) \+ '" data-tip="' \+ esc\(plusWhy\(chk\)\) \+ '"/.test(paintStrip), '…and on hover: the station tip carries the same reason (its label too, for a screen reader)');
-A.ok(/const plusWhy = chk => \(chk && chk\.msg\) \|\| 'a step cannot be added on this belt automatically — add a BAY by hand \(Conveyors › MACHINES › BAY\) and connect it with BELT';/.test(panel), 'a + with no reason of its own still names the way round');
+A.ok(/const plusWhy = chk => \(chk && chk\.msg\) \|\| 'a step cannot be added on this belt automatically — add a WORKSTATION by hand \(Conveyors › MACHINES › WORKSTATION\) and connect it with BELT';/.test(panel), 'a + with no reason of its own still names the way round');
 A.ok(/insertStep\(from, to, role, b, tidy\);/.test(paintStrip) && /armKey\('insertStep', from, \{ from, to, role \}\)/.test(paintStrip), 'a role chip is the anchor of its answer, and its second click (armed) tidies round the step');
 const ins = fn('inserterHTML', '\n  function nodeHTML(');
 A.ok(/armKey\('insertStep', from, \{ from, to, role: r \|\| null \}\)/.test(ins) && /'⌗ TIDY LINE TO FIT IT\?'/.test(ins), 'the armed role chip says what its second click does');

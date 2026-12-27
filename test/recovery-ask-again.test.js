@@ -18,7 +18,8 @@ const registry = require('../frontend/app/provider-registry.js');
 
 A.ok(/commanderAsked: true/.test(harness) && /prepareAutomaticRecovery\(row, opts\)/.test(harness), 'the client sends the Commander\'s yes only when the caller passes it');
 A.ok(/automatic && runRecoveryWasContinuation\(current\) && body\.commanderAsked !== true/.test(index), 'the continue route refuses an automatic retry of an interrupted continuation without the yes');
-A.ok(/canAutoContinue: canAutoContinueRunRecovery\(r\)/.test(index) && /canAskToContinue: canAskToContinueRunRecovery\(r\)/.test(index), 'the recovery listing names both states');
+// (subagent-crash-resume) a recorded worker run is offered for neither: its lead resumes it (WorkerContinuation.isWorkerRun)
+A.ok(/canAutoContinue: (!WorkerContinuation\.isWorkerRun\(r\) && )?canAutoContinueRunRecovery\(r\)/.test(index) && /canAskToContinue: (!WorkerContinuation\.isWorkerRun\(r\) && )?canAskToContinueRunRecovery\(r\)/.test(index), 'the recovery listing names both states');
 
 function make(rows, over) {
   const o = over || {};
@@ -52,6 +53,12 @@ const first = { runId: 'first-two', streamId: ws.id, agentId: ws.agentId, starte
   A.ok(/interrupted again/.test(t.lines[0]) && /billed by your model provider/.test(t.lines[0]), 'the line says it was interrupted again and that a retry is billed');
   A.eq(t.offered.length, 1, 'one choice is offered');
   A.eq(t.offered[0].items.map(i => i.value), ['continue', 'leave'], 'Continue / Leave it');
+
+  // 1b. its schedule started it again and that run was stopped by hand: the question says that, not that it was cut off a second time
+  t = make([Object.assign({}, again, { stoppedAgain: true, recoveryOf: '' })]);
+  A.eq([await t.fn(ws, true), t.offered.length, t.prepared.length + t.sent.length], ['asked', 1, 0], 'a run whose second try was stopped is asked about too');
+  A.ok(/^this task was cut off, and the run that its schedule started in its place was stopped before it did anything\. .*Continue it once more\?$/.test(t.lines[0]), 'in its own words: ' + t.lines[0]);
+  t = make([again]); await t.fn(ws, true);
 
   // 2. the same page asked again (another reconnect) → no second line or choice
   out = await t.fn(ws, true);

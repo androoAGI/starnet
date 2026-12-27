@@ -1,0 +1,48 @@
+/* The launcher shares the Apps window's glass and VECTOR keys with the app editor. */
+.term.apps-win .apps-tools,
+.term.apps-win .apps-error,
+.term.apps-win .app-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.term.apps-win .apps-tools,
+.term.apps-win .apps-error {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.term.apps-win .apps-tools .apps-h { margin: 0; }
+.term.apps-win .apps-error span { flex: 1 1 12em; }
+.term.apps-win .apps-list { gap: 6px; }
+.term.apps-win .app-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px;
+}
+.term.apps-win .app-row .app-row-name {
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  font-size: 18px;
+  padding-inline: 10px;
+}
+.term.apps-win .app-row .app-manage { padding-inline: 10px; }
+.term.apps-win .app-row-status,
+.term.apps-win .app-actions { grid-column: 1 / -1; }
+.term.apps-win .app-row-status {
+  padding: 0 3px;
+  font-size: 16px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.term.apps-win .app-actions { padding-top: 4px; }
+.term.apps-win .apps-new { margin: 0; }
+.term.apps-win .apps-examples { gap: 6px; }
+.term.apps-win .apps-new .apps-chip { padding-inline: 9px; }
+.term.apps-win .apps-msg:not(:empty) { margin-top: 10px; }
+/* keys are written in capitals, as in every other window; an app's own name and the examples keep their writing */
+:is(.term.apps-win, .term.plugin-app-win .app-bar) .apps-btn:not(.app-row-name, .apps-chip) { text-transform: uppercase; }

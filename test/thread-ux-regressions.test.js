@@ -110,6 +110,7 @@ function deliveryDom(pinned=false, count=4, scale=1, nativeAnchor=false) {
     setAttribute(){}
     contains(n){return this.children.includes(n);}
     querySelector(s){return s==='.tb-when'?this.children.find(n=>n.className==='tb-when'):null;}
+    querySelectorAll(){return [];}   // these rows carry no workflow key
     getBoundingClientRect(){const top=this===log?0:(log.children.indexOf(this)*20-log.scrollTop)*scale;return {top,bottom:top+20*scale,height:100*scale};}
   }
   log=new Node();log.scrollTop=40;log.offsetHeight=100;
@@ -345,7 +346,7 @@ test('a card settled by another surface says what was APPLIED and where it came 
   assert.equal(c.settledLabel({ decision: 'always', via: 'voice' }), '✓ always allowed by voice');
   assert.equal(c.settledLabel({ decision: 'once', via: 'needs-you' }), '✓ approved once from NEEDS YOU');
   assert.equal(c.settledLabel({ decision: 'deny', via: 'row' }), '✕ denied');
-  assert.equal(c.settledLabel({ decision: 'session' }), '✓ approved for this session from your phone', 'no via = the sidecar\'s remote (phone) answer');
+  assert.equal(c.settledLabel({ decision: 'session' }), '✓ approved for this task from your phone', 'no via = the sidecar\'s remote (phone) answer');
   assert.equal(c.settledLabel({ decision: 'once' }), '✓ approved once from your phone');
   assert.ok(/U\.bus\.emit\('permission\.response', \{ promptId: p\.promptId, decision: appliedDecision, via: via \|\| 'desk' \}\)/.test(chat), 'every local answer names its surface on the bus');
   assert.ok(/Chat\.answerConsent\(pending, ws, decision, 'voice'\)/.test(fs.readFileSync('frontend/app/voice-live.js', 'utf8')), 'voice answers say they were spoken');
@@ -378,7 +379,8 @@ test('a worker question is ONE hop away: revealAsk lands on its question card, r
   cards.push(mkCard('q-other'));   // another question's card is already showing: it is never the one revealed
   const log = { querySelectorAll: () => cards };
   const pend = [{ promptId: 'q1', tool: 'brief.ask', workerAgentId: 'MIRA' }, { promptId: 'p2', tool: 'fs.write' }];
-  const c = ctx(part(chat, '  function revealAsk(promptId) {', '  function pinLoadedHistoryAfterLayout('), {
+  const c = ctx(part(chat, '  function drawAskAgain(p) {', '  // one delegated toggle handler') + part(chat, '  function revealAsk(promptId) {', '  function pinLoadedHistoryAfterLayout('), {
+    holdAskedChip() {}, consentDeadline() {},
     log, activeWs: { id: 'ws1' }, Channels: { pendingAllOf: () => pend }, noteAskLanding() {},
     permissionRow: (p) => { drawn.push(p.promptId); cards.push(mkCard(String(p.promptId))); }, revealHistory: el => revealed.push(el.dataset.clarifyPrompt) });
   assert.equal(c.revealAsk('q1'), true, 'a missing card is drawn again from the open ask'); assert.deepEqual(drawn, ['q1']); assert.deepEqual(revealed, ['q1']);

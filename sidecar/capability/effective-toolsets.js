@@ -26,8 +26,8 @@ function effectiveToolsets({ registry, agentId, agent, placed = [], disabled = {
       context: lead ? 'interactive lead' : 'capability grants',
       profile: profile.id, profileLabel: profile.label,
       filesystemLabel: unrestricted ? 'Whole local computer' : remoteMachine ? 'Its own remote machine — no folder limit there, nothing on this computer' : profile.filesystemLabel,
-      approvalLabel: fullPower ? 'FULL ACCESS — no StarNet approval prompts' + (unrestricted || remoteMachine ? '' : ' inside ' + profile.label + ' reach') : 'ASK — standing grants apply',
-      revoke: source === 'environment' ? 'Clear SKYNET_FULL_ACCESS in the launch environment and restart.' : source === 'station' ? 'Turn off the station master bypass in Settings → Permissions; individual Full Access agents stay unrestricted.' : source === 'agent' ? 'Set this agent to ASK in its dossier.' : 'Revoke standing grants in Settings → Permissions.' },
+      approvalLabel: fullPower ? 'FULL ACCESS — skips routine approvals' + (unrestricted || remoteMachine ? '' : ' inside ' + profile.label + ' reach') : 'ASK — standing grants apply',
+      revoke: source === 'environment' ? 'Clear SKYNET_FULL_ACCESS in the launch environment and restart.' : source === 'station' ? 'Turn off the station override in Settings → Permissions. Individual approval and reach settings still apply.' : source === 'agent' ? 'Set this agent to ASK in its dossier.' : 'Revoke standing grants in Settings → Permissions.' },
     toolsets: toolsetRows(registry).map(r => {
       const enabled = disabled[r.id] !== false;
       const placedHere = !!(r.object && onFloor.has(r.object));
@@ -60,7 +60,7 @@ const AVAILABILITY_SIGNALS = [
   { id: 'spotify', fact: 'spotifyConnected', label: 'spotify_*', announce: true,
     tools: ['spotify_search', 'spotify_now_playing', 'spotify_playlists', 'spotify_play', 'spotify_pause', 'spotify_next', 'spotify_previous', 'spotify_queue'],
     why: 'Spotify is not connected',
-    enable: 'the Commander connects Spotify in ABILITIES > TOOLSETS' },
+    enable: 'the Commander connects Spotify in CONNECT › ABILITIES › TOOLS' },
   // Only the four that need a LIVE pty: status/read/stop still answer for recorded sessions, so they stay.
   { id: 'pty', fact: 'ptyRuntime', tools: ['terminal.start', 'terminal.write', 'terminal.resize', 'terminal.interrupt'], label: 'terminal_start/write/resize/interrupt', announce: true,
     why: 'the interactive terminal runtime (node-pty) is not installed or could not load in this StarNet install',

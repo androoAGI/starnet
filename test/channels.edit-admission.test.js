@@ -233,7 +233,17 @@ async function pendingEdit(f, words, date) {
     A.eq(saved, before, 'failed receipt leaves exact durable bytes unchanged');
     A.eq(state(ledger.receipt(idOf(21))), 'accepted', 'failed newer receipt restores the older accepted stamp in memory');
     A.ok(!ledger.receipt(idOf(22)), 'failed newer receipt leaves no replacement owner');
+    // an edit that takes the place of a message still waiting (replaces): both or neither
     refuse = false;
+    ledger.receive({ id: 'w1', channel: 'telegram', chatId: '7', message: { chatId: '7', messageId: '1', text: 'old' } });
+    ledger.receive({ id: 'w2', channel: 'telegram', chatId: '7', message: { chatId: '7', messageId: '2', text: 'later' } });
+    const correction = { id: 'w1|edited@5', channel: 'telegram', chatId: '7', message: { chatId: '7', messageId: '1', text: 'new', edited: true, editDate: 5 }, editCurrent: true, replaces: 'w1' };
+    const rows = () => ledger.pending('telegram').filter(r => r.chatId === '7').map(r => r.message.text);
+    refuse = true; A.throws(() => ledger.receive(correction), 'a correction that cannot be written is not acknowledged');
+    A.eq(rows(), ['old', 'later'], 'and the words it corrects keep their place');
+    refuse = false; ledger.receive(correction);
+    A.eq([rows(), JSON.parse(saved).receipts.filter(r => r.chatId === '7').map(r => r.message.text)], [['new', 'later'], ['new', 'later']], 'written, it has that place, in one write');
+    ledger.settle(['w1|edited@5', 'w2']);
     ledger.enqueue({ id: 'held-delivery', channel: 'telegram', chatId: '42', parts: ['held'] });
     // Use the actual bounded lane rule to prove admission is not minted for a deferred edit.
     ledger.close();

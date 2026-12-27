@@ -7,12 +7,13 @@ const A = require('./_assert.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 const ctx = vm.createContext({ Date: { now: () => 5000 } });
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../frontend/app/workstreams.js'), 'utf8'), ctx);
 const Workstreams = ctx.Workstreams;
 let busy = new Set();
-const ui = fs.readFileSync(path.join(__dirname, '../frontend/app/stationui.js'), 'utf8');
+const ui = readFrontendFile('frontend/app/stationui.js');
 // review r8: the chip is the card's last run's OUTCOME (boardEnd, RunOutcome.ofWord) — the page loads runoutcome.js before stationui.js
 const RunOutcome = require('../frontend/app/runoutcome.js');
 const board = vm.createContext({ Channels: { isBusy: id => busy.has(id) }, RunOutcome });
@@ -45,7 +46,7 @@ Workstreams.noteRunEnd(t.id, 'run-2', true);
 A.ok(/FINISHED/.test(board.stateChip(Workstreams.get(t.id))), 'a later completed run reads FINISHED again');
 
 // the producer: both of chat.js's stop paths settle the outcome through noteStopReason — run the REAL helper
-const chat = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
+const chat = readFrontendFile('frontend/app/chat.js');
 const stopAt = chat.indexOf('const stopped = interrupted.has(ws.id);');
 const stopBranch = stopAt < 0 ? '' : chat.slice(stopAt, chat.indexOf('} else {', stopAt));
 A.ok(stopBranch.length > 0 && stopBranch.length < 3000, 'the Stop branch of the run catch was found');

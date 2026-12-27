@@ -23,6 +23,9 @@
      (PATH, SYSTEMROOT, TEMP, ...) plus a fresh scratch profile for the app-data roots. The developer's ambient
      variables (provider keys, STARNET_/SKYNET_ overrides, NODE_OPTIONS, GIT_DIR, ...) never reach a test.
      What the profile does NOT isolate, on Windows: the home directory (see buildStepEnv).
+   - EVERY step stays on this computer (2026-12-23): node and every node process it starts loads scripts/lib/loopback-only.cjs,
+     which refuses an address anywhere else. The run names at the end which step asked for which address. Its limits are in that
+     file; a test that gives its station NODE_OPTIONS of its own keeps it through home-network.cjs carry (loopback-only.test.js looks).
    - An INTERRUPTED run (SIGINT / SIGTERM) is never green: the current step is killed, no later step starts, and
      the last line says INTERRUPTED with how many steps ran, whatever the step that was running exited with.
 
@@ -33,6 +36,7 @@ import { spawn } from 'node:child_process';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import homeNetwork from './lib/home-network.cjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -251,14 +255,24 @@ export function withStepTemp(env, dir) {
   return out;
 }
 
+/* Loads the guard into the step and every node process that inherits its environment. What it refused goes to `file`, never to the
+   step's own output, which many tests read word for word. */
+export function withHomeNetwork(env, file) {
+  return Object.assign({}, env, { NODE_OPTIONS: homeNetwork.GUARD, STARNET_TEST_NET_LOG: file });
+}
+function refusedAddresses(file) {
+  try { return [...new Set(readFileSync(file, 'utf8').split('\n').map(l => l.replace(/^\[loopback-only\] /, '')).filter(Boolean))]; } catch (_) { return []; }
+}
+
 /* One attempt at one step: a fresh hermetic profile, a bounded lifetime, and the whole process tree killed if the
    bound is hit. opts.capture tees the step's output (to opts.stdout/opts.stderr, our own by default) and keeps its
    FAIL lines; opts.buffer buffers stdout/stderr for atomic flush when the attempt finishes (used when concurrency > 1).
-   Resolves { status, signal, timedOut, ms, failLines, outBuf, errBuf }; never rejects. */
+   Resolves { status, signal, timedOut, ms, failLines, outBuf, errBuf, refused }; never rejects. */
 function runAttempt(step, opts) {
   const profile = mkdtempSync(join(tmpdir(), 'starnet-gate-profile-'));
   const stepTemp = join(profile, 'tmp');
   mkdirSync(stepTemp);
+  const netLog = join(profile, 'refused-addresses.log');
   const started = Date.now();
   const capture = !!opts.capture;
   const buffer = !!opts.buffer;
@@ -271,7 +285,7 @@ function runAttempt(step, opts) {
     const child = spawn(process.execPath, (opts.nodeArgs || []).concat([step]), {
       stdio: piped ? [buffer ? 'ignore' : 'inherit', 'pipe', 'pipe'] : 'inherit',
       cwd: opts.cwd || ROOT,
-      env: withStepTemp(buildStepEnv(opts.parentEnv || process.env, profile), stepTemp),
+      env: withHomeNetwork(withStepTemp(buildStepEnv(opts.parentEnv || process.env, profile), stepTemp), netLog),
       // POSIX: the step leads its own process group, so a timeout can kill the sidecars it spawned too.
       detached: process.platform !== 'win32'
     });
@@ -291,8 +305,9 @@ function runAttempt(step, opts) {
       activeChildren.delete(child);
       flushers.forEach(flush => flush());
       if (piped) { try { child.stdout.destroy(); } catch (_) {} try { child.stderr.destroy(); } catch (_) {} }
+      const refused = refusedAddresses(netLog);
       try { rmSync(profile, { recursive: true, force: true }); } catch (_) {}
-      done({ status: timedOut ? 124 : status, signal: signal || null, timedOut, ms: Date.now() - started, failLines, outBuf, errBuf });
+      done({ status: timedOut ? 124 : status, signal: signal || null, timedOut, ms: Date.now() - started, failLines, outBuf, errBuf, refused });
     };
     const timer = setTimeout(() => {
       timedOut = true;
@@ -429,6 +444,7 @@ export async function runList(options) {
     if (!ok) failures.push(Object.assign({ index }, row, { why: describeFailure(r) }));
     if (buffered) { flushBufferState(r.outBuf, outSink, 'stdout'); flushBufferState(r.errBuf, errSink, 'stderr'); }
     log(label + ': step ' + position + ' ' + (ok ? 'ok' : 'FAILED (' + describeFailure(r) + ')') + ' ' + seconds(ms) + ' — node ' + step);
+    row.refused = [...new Set(attempts.flatMap(a => a.refused || []))];
     if (typeof opts.onStepResult === 'function') opts.onStepResult(row);
   };
 
@@ -489,6 +505,13 @@ export async function runList(options) {
   if (slowest.length) {
     log(label + ': slowest steps:');
     for (const r of slowest) log('  ' + seconds(r.ms).padStart(7) + '  ' + r.step + (slow.has(r.step) ? '  (slow.list)' : ''));
+  }
+  const asked = results.filter(r => r.refused && r.refused.length);
+  if (asked.length) {
+    log(label + ': ' + asked.length + ' step(s) asked for an address off this computer (scripts/lib/loopback-only.cjs):');
+    const by = new Map();   // by address: most stations ask for the same two price lists at their start
+    for (const r of asked) for (const what of new Set(r.refused.map(l => l.replace(/ \([^()]*\)$/, '')))) by.set(what, (by.get(what) || []).concat(r.step));
+    for (const [what, who] of [...by].sort((a, b) => b[1].length - a[1].length)) log('  ' + what + ': ' + who.slice(0, 3).map(s => 'node ' + s).join(', ') + (who.length > 3 ? ' and ' + (who.length - 3) + ' more' : ''));
   }
   if (flakyNotes.length) {
     log(label + ': quarantined flaky steps that failed at least once (test/flaky.list):');

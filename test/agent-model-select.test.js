@@ -41,9 +41,9 @@ A.ok(/modelPin:\s*pickedSummonModel/.test(mkt), 'the picked model is threaded in
 // NAME + APPEARANCE + MODEL live in the dossier's CONFIGURE panel (2026-08-15), directly above the SUMMON button
 // they feed — they were a collapsible strip on the far side of the window. The model bar is still wired end to end,
 // now via summonConfigPanelHTML() off the dossier rather than off the roster.
-A.ok(/summonConfigPanelHTML\(s\)/.test(mkt), 'the CONFIGURE panel is rendered into the dossier');
-const summonConfigHTML = mkt.match(/function summonConfigPanelHTML\(s\) \{([\s\S]*?)\n  \}/)?.[1] || '';
-A.ok(/summonModelBarHTML\(s\)/.test(summonConfigHTML), 'the CONFIGURE panel carries the model bar (still wired into summon)');
+A.ok(/recruiting \? summonConfigPanelHTML\(s, lead\)/.test(mkt), 'the CONFIGURE panel is rendered into the dossier');
+const summonConfigHTML = mkt.match(/function summonConfigPanelHTML\(s, lead\) \{([\s\S]*?)\n  \}/)?.[1] || '';
+A.ok(/summonSkinBarHTML\(\),\s*summonModelBarHTML\(s\),\s*agentReferenceHTML\(s, lead\)/.test(summonConfigHTML), 'the CONFIGURE panel carries the model bar (still wired into summon)');
 // Check the function's wiring, independent of how much appearance/name setup precedes it.
 const summonConfigBody = mkt.match(/function wireSummonConfig\(sc\) \{([\s\S]*?)\n  \}/)?.[1] || '';
 A.ok(/ModelPicker\.onChange\(modelWrap/.test(summonConfigBody), 'the panel re-binds its model picker on every dossier repaint');
@@ -89,7 +89,7 @@ A.ok(/function relabel\(id, name\)/.test(world), 'World implements relabel');
 A.ok(/\brelabel,/.test(world), 'relabel is exported on the World public API');
 A.ok(/World\.relabel/.test(appjs), 'setAgentName relabels the floor body');
 A.ok(/function setAgentName[\s\S]{0,2600}Chat\.refreshAgentIdentity\(\)/.test(appjs), 'rename invalidates the COMMS identity cache for focused overseer and non-focused crew labels');
-A.ok(/function refreshAgentIdentity\(\)[\s\S]{0,500}App\.agentName\(activeWs\.agentId \|\| 'agent'\)[\s\S]{0,220}renderIdBar\(\)/.test(chat), 'COMMS rename refresh re-resolves the focused speaker and rebuilds the live-roster selector without reloading the stream');
+A.ok(/function refreshAgentIdentity\(\)[\s\S]{0,500}App\.agentName\(activeWs\.agentId \|\| 'agent'\)[\s\S]{0,480}renderIdBar\(\)/.test(chat), 'COMMS rename refresh re-resolves the focused speaker and rebuilds the live-roster selector without reloading the stream');
 A.ok(/refreshAgentIdentity\s*,/.test(chat), 'Chat exposes the narrow rename invalidation hook');
 
 // ---- review fix: rename must re-sync the DEFAULT identity so the PROMPT (not just the label) takes the new name ----
@@ -131,6 +131,13 @@ A.ok(/Workstreams\.create\(a\.name,\s*\{\s*agentId:\s*id/.test(selectAgentSrc), 
 A.ok(/switchWorkstream\(ws\.id\)/.test(selectAgentSrc), 'selectAgent switches to the agent\'s own workstream when the current one has content');
 // the header model readout stays truthful when the model changes via the footer dock or the dossier pin.
 A.ok(/refreshIdBar:\s*renderIdBar/.test(chat), 'chat.js exposes refreshIdBar so other surfaces can re-sync the header model');
+// a roster warning is wider than its slot on a laptop: its tip says it whole, never "NOVA always runs on …" (12-23)
+{
+  const slot = { textContent: 'pinned', title: 'NOVA always runs on X', classList: { add() {}, remove() {} } }, WARN = 'agent unavailable — roster out of sync';
+  const page = new Function('el', 'GroupChat', "let rosterStatusMsg = '', activeWs = null; const boxHint = () => {};" + functionSourceIn(chat, 'setRosterStatus') + functionSourceIn(chat, 'renderIdBar') + 'return { setRosterStatus, renderIdBar };')(id => id === 'comms-idbar' ? null : slot, undefined);
+  page.setRosterStatus(WARN); A.eq([slot.textContent, slot.title], [WARN, WARN], 'the warning is its own tip');
+  slot.title = 'pinned'; page.renderIdBar(); A.eq(slot.title, WARN, 'after a redraw too');
+}
 // These two read each function's OWN body (sliced to its closing brace), never a char window from its declaration: the
 // window broke when the run-wire lane's effort-rule comment lines pushed setAgentModelPin's refreshIdBar call past 1500.
 const applyQuickModelSrc = functionSourceIn(appjs, 'applyQuickModel');
@@ -143,7 +150,7 @@ A.ok(/Chat\.refreshIdBar\(\)/.test(setAgentModelPinSrc), 'the dossier model pin 
 
 // Execute the actual dossier handlers: a dropdown clear must not fall back to the
 // old pin in the collapsed advanced fields (v0.12.4 BYOK delegation escape).
-for (const file of ['frontend/app/stationui.js', 'website/app/app/stationui.js']) {
+for (const file of ['frontend/app/stationui.js']) {
   const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const start = source.indexOf("    const mSave = body.querySelector('#ag-model-save');");
   const end = source.indexOf('    // PERSONALITY chips', start);
@@ -158,11 +165,11 @@ for (const file of ['frontend/app/stationui.js', 'website/app/app/stationui.js']
     nodes['#ag-prov-in'].value = row.provider || '';
     let selection = { model: row.model || '', provider: row.provider || '', effort: 'high' }, change;
     const saves = [], applies = [];
-    new Function('body', 'ModelPicker', 'access', 'a', 'sfx', 'rerender', handlers)(
+    new Function('body', 'ModelPicker', 'access', 'a', 'sfx', 'stay', 'present', 'Harness', handlers)(
       { querySelector: id => nodes[id] || null },
-      { populate: () => Promise.resolve(), read: () => selection, onChange: (_, callback) => { change = callback; } },
+      { populate: () => Promise.resolve(), choose() {}, read: () => selection, onChange: (_, callback) => { change = callback; } },
       { config: { setModel: (...args) => { saves.push(args); return true; }, apply: (...args) => { applies.push(args); } } },
-      row, () => {}, () => {}
+      row, () => {}, () => {}, [], { getProv: () => '' }
     );
     return { nodes, saves, applies, pick(value) { selection = value; change(value); }, save() { nodes['#ag-model-save'].listeners.click(); } };
   }
@@ -176,6 +183,15 @@ for (const file of ['frontend/app/stationui.js', 'website/app/app/stationui.js']
   advanced.pick({ model: '', provider: '', effort: '' });
   advanced.nodes['#ag-model-in'].value = 'custom-model'; advanced.nodes['#ag-prov-in'].value = 'custom'; advanced.save();
   A.eq(JSON.stringify(advanced.saves[0]), JSON.stringify(['worker', 'custom-model', 'custom', '']), file + ': deliberately typed advanced model still saves');
+  const boss = dossier({ id: 'agent', model: 'fixture/managed', provider: 'starnet' });
+  boss.pick({ model: '', provider: '', effort: '' }); boss.save();
+  A.eq([boss.saves.length, /this is the station default/.test(boss.nodes['#ag-model-msg'].textContent)], [0, true], file + ': the Overseer is never saved without a model, and says why');
+  boss.pick({ model: 'fixture/byok', provider: 'openrouter', effort: 'medium' }); boss.save();
+  A.eq(JSON.stringify(boss.saves), JSON.stringify([['agent', 'fixture/byok', 'openrouter', 'medium']]), file + ': …another model saves as before');
+  const card = new Function('ModelPicker', 'esc', ui.slice(ui.indexOf('  function modelCard(a) {'), ui.indexOf('\n  }\n', ui.indexOf('  function modelCard(a) {')) + 4) + '\nreturn modelCard;')({ shellHTML: o => '[' + o.inheritLabel + ']' }, String);
+  const bossCard = card({ id: 'agent', model: 'm', provider: 'p' }), crewCard = card({ id: 'worker', model: 'm', provider: 'p' });
+  A.ok(!/follow station default/i.test(bossCard) && /\[Choose a model\]/.test(bossCard) && /ag-model-save/.test(bossCard), file + ': its card offers no FOLLOW STATION DEFAULT');
+  A.ok(/FOLLOW STATION DEFAULT/.test(crewCard) && /\[Follow station default\]/.test(crewCard), file + ': a crewmate\'s still does');
   const button = dossier(); button.nodes['#ag-model-clear'].listeners.click();
   A.eq(JSON.stringify(button.saves[0]), JSON.stringify(['worker', '', '', '']), file + ': dedicated clear button clears the same identity');
   A.eq(clear.applies.length + pin.applies.length + advanced.applies.length + button.applies.length, 0, file + ': a pinned agent\'s SAVE/CLEAR never takes the follower path');
@@ -194,7 +210,7 @@ for (const file of ['frontend/app/stationui.js', 'website/app/app/stationui.js']
   A.eq(JSON.stringify(followerTyped.saves[0]), JSON.stringify(['follower', 'custom-model', 'custom', '']), file + ': a typed advanced model keeps the old rule (no level leaks onto it)');
   A.eq(followerTyped.applies.length, 0, file + ': …and takes no follower path');
 }
-for (const file of ['frontend/app/app.js', 'website/app/app/app.js']) {
+for (const file of ['frontend/app/app.js']) {
   const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
   const restore = source.match(/function rehydrateRoster\(savedAgents\) \{[\s\S]*?\n  \}/)[0];
   const agents = new Map();
@@ -212,4 +228,72 @@ for (const file of ['frontend/app/app.js', 'website/app/app/app.js']) {
   A.eq(agents.get('pinned').provider, 'openrouter', file + ': explicit provider survives reload');
   A.eq(agents.get('pinned').reasoningEffort, 'low', file + ': explicit effort survives reload');
 }
-A.report('agent-model-select.test');
+/* THE LAST EDIT WINS (0.17.0 hold, OV1). A model typed under Advanced over a picked one was thrown away: SAVE MODEL kept the old pair and
+   said nothing. The same handlers over the real picker: the list, the level and the two fields name one model, whichever was edited last. */
+(async () => {
+  const Picker = require('../frontend/app/modelpicker.js');
+  const src = ui.slice(ui.indexOf("    const mSave = body.querySelector('#ag-model-save');"), ui.indexOf("    const mClear = body.querySelector('#ag-model-clear');"));
+  const box = value => ({ value, on: {}, addEventListener(t, f) { this.on[t] = f; }, type(v) { this.value = v; this.on.input && this.on.input(); } });
+  const list = () => { let kids = [], v = ''; const flat = o => o.kids ? o.kids.flatMap(flat) : [o];
+    return { on: {}, addEventListener(t, f) { this.on[t] = f; }, querySelector: () => null, get rows() { return kids.flatMap(flat); },
+      appendChild(o) { kids.push(o); o.remove = () => { kids = kids.filter(k => k !== o); }; }, set innerHTML(h) { kids = h ? [{ value: '' }] : []; v = ''; },
+      get value() { return v; }, set value(x) { v = this.rows.some(o => o.value === x) ? x : ''; }, press(x) { this.value = x; A.eq(this.value, x, 'the list has ' + (x || 'its first row')); this.on.change(); } }; };
+  const el = () => ({ value: '', appendChild(o) { (this.kids = this.kids || []).push(o); } });
+  const LEVELS = ['none', 'low', 'medium', 'high'], CATALOG = [{ id: 'maker/one', provider: 'openrouter', reasoningEfforts: LEVELS }, { id: 'maker/two', provider: 'openrouter', reasoningEfforts: LEVELS }];
+  const was = [global.ModelDock, global.document, global.Option];
+  global.document = { createElement: el }; global.Option = function (_t, value) { return Object.assign(el(), { value }); };
+  /* one dossier MODEL card; the list arrives when arrive() is called */
+  const open = (row, words) => {
+    let arrive; const later = new Promise(r => { arrive = () => r(CATALOG); }), saves = [], filled = [];
+    global.ModelDock = Object.assign({}, ModelDock, { catalog: ({ ensure }) => later.then(l => ensure && !l.some(m => m.id === ensure.id) ? [ensure, ...l] : l) });
+    const model = list(), level = list(), save = box(''), msg = {}, id = box(row.model || ''), via = box(row.provider || ''); model.innerHTML = level.innerHTML = 'shell';
+    const parts = { '#ag-model-save': save, '#ag-model-msg': msg, '#ag-model-in': id, '#ag-prov-in': via, '#ag-model-pick': { querySelector: q => q === '.mp-model' ? model : q === '.mp-effort' ? level : null } };
+    new Function('body', 'a', 'access', 'ModelPicker', 'sfx', 'stay', 'present', 'Harness', src)({ querySelector: q => parts[q] || null }, row, { config: { setModel: (...x) => { saves.push(x); return true; }, apply: (...x) => { saves.push(['own', ...x]); } } },
+      Object.assign({}, Picker, { populate: (...x) => { const p = Picker.populate(...x); filled.push(p); return p; } }), () => {}, () => {}, [{ id: 'agent', provider: 'codex' }], { getProv: () => 'openrouter' });
+    if (words) [id.value, via.value] = words;   // what restoreForms puts back after a repaint in the background: no input event
+    return { model, level, id, via, msg, arrive: async () => { arrive(); await Promise.all(filled); }, save: () => { save.on.click(); return saves.pop() || null; } };
+  };
+  const PIN = { model: 'maker/one', provider: 'openrouter', reasoningEffort: 'high', effortChoice: 'high' };
+  try {
+    for (const who of ['worker', 'agent']) {
+      const row = { id: who, ...PIN }, ready = async (...x) => { const d = open(row, ...x); await d.arrive(); return d; };
+      let d = await ready();
+      A.eq(d.save(), [who, 'maker/one', 'openrouter'], who + ': nothing changed, nothing changes (its own level is kept)');
+      d = await ready(); d.id.type('maker/typed'); d.via.type('anthropic');
+      A.eq(d.model.value, 'anthropic|maker/typed', who + ': the list shows the typed model');
+      A.ok(/maker\/typed via anthropic/.test(d.msg.textContent), who + ': and the line under it says what will be saved');
+      A.eq(d.save(), [who, 'maker/typed', 'anthropic'], who + ': typed over a picked model, the typed one is saved');
+      d = await ready(); d.model.press('openrouter|maker/two'); d.id.type('maker/typed');
+      A.eq(d.save(), [who, 'maker/typed', 'openrouter'], who + ': typed after a pick, with the provider the field shows');
+      d = await ready(); d.id.type('maker/typed'); d.model.press('openrouter|maker/one');
+      A.eq([d.id.value, d.msg.textContent], ['maker/one', ''], who + ': the old model picked again takes the typed one out');
+      A.eq(d.save(), [who, 'maker/one', 'openrouter'], who + ': and is what is saved');
+      d = await ready(); d.via.type('openai');
+      A.eq(d.save(), [who, 'maker/one', 'openai'], who + ': only the provider typed: the same model through it');
+      d = await ready(); d.id.type('gpt-6'); d.via.type('');
+      A.ok(/gpt-6 via codex/.test(d.msg.textContent), who + ': only a model typed: the line names the station\'s provider');
+      A.eq(d.save(), [who, 'gpt-6', 'codex'], who + ': which is what is saved');
+      d = await ready(); d.id.type('');
+      A.eq(d.save(), null, who + ': a provider without a model is not saved'); A.ok(/model/i.test(d.msg.textContent), who + ': and the card asks for the model');
+      d = await ready(); d.via.type('nobody');
+      A.eq(d.save(), null, who + ': an unknown provider is not saved'); A.ok(/no provider called “nobody”/.test(d.msg.textContent), who + ': and is named');
+      // the level
+      d = await ready(); d.id.type('maker/two'); d.level.press('low');
+      A.eq(d.save(), [who, 'maker/two', 'openrouter', 'low'], who + ': a level picked for the typed model goes with it');
+      // the list arrives after the edit
+      d = open(row); A.eq(d.save(), [who, 'maker/one', 'openrouter'], who + ': saved before the list is there, the level is kept');
+      d = open(row); d.id.type('maker/typed'); await d.arrive();
+      A.eq(d.model.value, 'openrouter|maker/typed', who + ': typed before the list arrives, it stays picked');
+      A.eq(d.save(), [who, 'maker/typed', 'openrouter'], who + ': and is saved');
+      d = await ready(['maker/typed', 'anthropic']);
+      A.eq(d.save(), [who, 'maker/typed', 'anthropic'], who + ': words kept through a repaint in the background are what is saved');
+    }
+    let d = open({ id: 'worker', ...PIN }); await d.arrive(); d.id.type('maker/typed'); d.model.press('');
+    A.eq(d.save(), ['worker', '', '', ''], 'Follow station default picked last clears the typed model too');
+    d = open({ id: 'worker', ...PIN }); d.id.type('maker/typed'); d.model.press(''); await d.arrive();
+    A.eq(d.save(), ['worker', '', '', ''], 'also when it was picked while the list was loading');
+    d = open({ id: 'agent', ...PIN }); await d.arrive(); d.id.type(''); d.via.type('');
+    A.eq(d.save(), null, 'the Overseer is never saved without a model'); A.ok(/station default/.test(d.msg.textContent), 'and the card says why');
+  } finally { [global.ModelDock, global.document, global.Option] = was; }
+  A.report('agent-model-select.test');
+})().catch(e => { console.error(e); process.exit(1); });

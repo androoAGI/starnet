@@ -25,7 +25,7 @@ A.eq(C.PROVIDERS.map(p => [p.id, p.name, p.endpoint, p.blurb]), appProviders.map
 A.eq(C.GROUPS.map(g => [g.id, g.label, g.note, g.ids || null]), appGroups.map(g => [g.id, g.label, g.note, g.ids || null]), 'the app\'s four groups');
 A.ok(appProviders.every(p => p.live), 'every app provider is live (none is "coming soon" here)');
 const grouped = C.ordered().map(p => p.id);
-A.eq(grouped.slice(0, 6), ['starnet', 'codex', 'grok', 'kimi', 'claude-cli', 'openrouter'], 'the groups in order: credits, subscriptions, then keys');
+A.eq(grouped.slice(0, 7), ['starnet', 'codex', 'grok', 'kimi', 'claude-cli', 'antigravity', 'openrouter'], 'the groups in order: credits, subscriptions, then keys');
 A.eq(grouped.slice(-2), ['ollama', 'custom'], 'your own models last');
 A.eq(grouped.length, appProviders.length, 'none dropped, none twice');
 
@@ -82,8 +82,8 @@ A.eq([C.normEndpoint('localhost:1234/v1'), C.normEndpoint('api.example.com/v1'),
       document: { addEventListener() {} },
       Harness: o.harness === null ? undefined : {
         isDesktop: () => !!o.desktopPage,
-        setBaseUrl: (u, p) => { log.base.push([u, p]); return Promise.resolve({}); },
-        validateAndSetKey: async (k, p) => { if (o.refuse) throw new Error(o.refuse); log.saved.push([k, p]); return { credentialVerified: true, stored: true }; }
+        setBaseUrl: (u, p) => { log.base.push([u, p]); return Promise.resolve(o.endpoint || {}); },
+        validateAndSetKey: async (k, p, m, url) => { if (o.refuse) throw new Error(o.refuse); log.saved.push(url ? [k, p, url] : [k, p]); return { credentialVerified: true, stored: true }; }
       },
       fetch: async (u, init) => {
         const b = JSON.parse(init.body);
@@ -113,6 +113,16 @@ A.eq([C.normEndpoint('localhost:1234/v1'), C.normEndpoint('api.example.com/v1'),
   pg = page({ desktopPage: false, take: { provider: 'custom', key: '', baseUrl: 'http://localhost:1234/v1' } });
   await pg.run({ provider: 'custom', slot: 's1', desktop: false });
   A.eq([pg.log.base, pg.log.saved, pg.log.acks[0].result.endpointOnly, pg.log.acks[0].result.store], [[['http://localhost:1234/v1', 'custom']], [], true, 'browser'], 'a browser station\'s page: a keyless custom endpoint is saved as the card saves it');
+  pg = page({ desktopPage: true, endpoint: { engine: { ok: false, error: 'the desktop could not apply it to the station' } }, take: { provider: 'custom', key: '', baseUrl: 'http://localhost:1234/v1' } });
+  await pg.run({ provider: 'custom', slot: 's1', desktop: true });
+  A.eq([pg.log.saved, pg.log.acks], [[], [{ id: 'c1', ok: false, error: 'the desktop could not apply it to the station' }]], 'an endpoint that was not saved: the terminal is told so');
+  // (second review 12-23) the address was saved before its key was checked: a refused key said "nothing was saved" with the address changed
+  pg = page({ desktopPage: true, refuse: 'provider rejected this key (HTTP 401) — nothing was saved', take: { provider: 'custom', key: 'bad', baseUrl: 'http://localhost:1234/v1' } });
+  await pg.run({ provider: 'custom', slot: 's1', desktop: true });
+  A.eq([pg.log.base, pg.log.acks[0].ok], [[], false], 'a custom endpoint whose key is refused: the saved address is not touched');
+  pg = page({ desktopPage: true, take: { provider: 'custom', key: 'k', baseUrl: 'http://localhost:1234/v1' } });
+  await pg.run({ provider: 'custom', slot: 's1', desktop: true });
+  A.eq([pg.log.base, pg.log.saved, pg.log.acks[0].ok], [[], [['k', 'custom', 'http://localhost:1234/v1']], true], 'a key with its address: both go through the one checked save');
   pg = page({ harness: null, take: { provider: 'anthropic', key: 'k' } });
   await pg.run({ provider: 'anthropic', slot: 's1', desktop: false });
   A.eq(pg.log.fetches, [], 'a page with no provider keys loaded stays quiet');

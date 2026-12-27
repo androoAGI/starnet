@@ -8,12 +8,14 @@
    could never succeed for ever. Here every transition is ONE synchronous durable write of one document, and the
    reply a message earned enters its chat's lane in the same write that takes the message's receipt away.
 
-     makeDeliveryLedger({ io, clock, timers?, bootId, limits?, holding?, log?, beforeDrive?, onHealth? }) -> ledger
+     makeDeliveryLedger({ io, clock, timers?, bootId, limits?, holding?, updating?, startsNoRun?, bareStop?, log?, beforeDrive?, onHealth? }) -> ledger
        io       = { read() -> doc | undefined (THROWS when the file cannot be read: EBUSY, EPERM), write(doc) (throws) }
        holding  = () -> true while the update barrier is up: no lane starts a part then (the process may die any moment)
+       updating = () -> true for longer: from the moment an update waits for live runs, when no new run may start. Replies still go
+                  out; a message that would start work is kept (deferred) and runs when the wait is over (hub-delivery.js)
 
    RECORDS (the document is channels/delivery.json, version 1)
-     receipts    [{ id, channel, chatId, message, ts, attempt: { runId, tools, boot, replays } | null, deferred }]
+     receipts    [{ id, channel, chatId, message, ts, attempt: { runId, tools, boot, replays, outside? } | null, deferred }]
      deliveries  [{ id, chat, channel, chatId, kind, reason, runId, agentId, receiptIds, route: { threadId } | null, seed,
                     parts: [{ kind:'text', n, raw?, text, sent, messageId }
                           | { kind:'file', n, path, agents?, root?, workdir?, caption?, sent, error?, unread?, refused?, rule?,
@@ -41,11 +43,14 @@
                                message that starts no run (entry.deferrable false), and never counted against the
                                channel's cap; past deferredPerChat waiting, one is not kept ({ overflow }), said once.
      markAttempt(ids, patch, opts?)  how far the message's run got: { runId } at its start (replay: replays+1), { tools }
-                               before each tool step; opts.undo takes a mark that could not be written back
+                               before each tool step, { outside: its run's id } before an outside agent is handed the work
+                               (agy/steps.js); opts.undo takes a mark that could not be written back
      answer(ids, delivery)     the receipts leave and the reply enters its chat's lane in the SAME write
      enqueue(delivery)         a durable delivery that answers no receipt (an existing id returns that record)
      settle(ids, { notice })   the receipts end with no durable reply (or with this notice, in the same write)
      settleRun(runId, ...)     every receipt one run stands for (a merged batch) settles in one write
+     haltKept()                E-STOP: every message still waiting to run, in any chat of any channel, leaves, and its chat is told
+                               which and how to send it, in the SAME write
      markDead / clearDead      a chat removed this bot: its queued replies become tombstones in that write
      forgetThread(chat, thread)  that topic is gone: the chat's durable route (and the hub's) stops aiming at it
      release(id)               a 'caller' record leaves once its caller has recorded the outcome (pruned after 7 days)
@@ -97,6 +102,7 @@
 
 const { note: failNote, swallow } = require('../failopen.js');
 const Publication = require('./history-publication.js');
+const { estopped } = require('./next-turn.js');   // E-STOP's words for what waited (haltKept)
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DEFAULTS = Object.freeze({
@@ -121,8 +127,8 @@ const DEFAULTS = Object.freeze({
 // the line a reply that could not go out at once carries when it finally lands (rides its first unsent part when it fits)
 const DELAYED_HEADER = '⌛ delayed reply — the channel was unreachable when this was first sent:';
 // what a chat is told, once per spell, when a message it sent was not kept (receive: OVERFLOW)
-const OVERFLOW_NOTICE = (n) => '⚠ Not every message you sent here while StarNet could not deliver this chat\'s replies was kept: it holds '
-  + n + ' waiting messages per chat, and the ones after that were dropped. Send again what still needs doing once the replies above have arrived.';
+const OVERFLOW_NOTICE = (n, updating) => '⚠ Not every message you sent here while StarNet ' + (updating ? 'was busy with an update or a backup' : 'could not deliver this chat\'s replies') + ' was kept: it holds '
+  + n + ' waiting messages per chat, and the ones after that were dropped. Send again what still needs doing ' + (updating ? 'when that is done.' : 'once the replies above have arrived.');
 
 const chatKeyOf = (channel, chatId) => String(channel) + '|' + String(chatId);
 const codeOf = (e) => String((e && (e.code || e.name)) || 'error').slice(0, 40);
@@ -152,8 +158,10 @@ function emptyDoc() {
 // ---- the document read back from disk: well-formed records only (a hand-corrupted row is dropped, never thrown) ----
 function cleanAttempt(a) {
   if (!a || typeof a !== 'object' || !String(a.runId || '')) return null;
-  return { runId: str(a.runId, 200), tools: Math.max(0, Math.floor(Number(a.tools) || 0)), boot: str(a.boot, 200),
+  const out = { runId: str(a.runId, 200), tools: Math.max(0, Math.floor(Number(a.tools) || 0)), boot: str(a.boot, 200),
     replays: Math.max(0, Math.floor(Number(a.replays) || 0)) };
+  if (typeof a.outside === 'string' && a.outside) out.outside = str(a.outside, 200);
+  return out;
 }
 function cleanReceipt(r) {
   if (!r || typeof r.id !== 'string' || !r.id || typeof r.channel !== 'string' || !r.message || typeof r.message !== 'object') return null;
@@ -161,9 +169,10 @@ function cleanReceipt(r) {
   if (!chatId || chatId === 'undefined') return null;
   const out = { id: r.id, channel: r.channel, chatId: chatId, message: r.message, ts: Number(r.ts) || 0, attempt: cleanAttempt(r.attempt), deferred: r.deferred === true };
   const a = r.editAdmission;
-  if (r.message.edited === true && a && a.v === 1 && (a.state === 'superseded' || (a.state === 'accepted' && !out.deferred))) {
+  if (r.message.edited === true && a && a.v === 1 && (a.state === 'superseded' || a.state === 'accepted')) {
     out.editAdmission = { v: 1, state: a.state };
   }
+  if (r.unsent === true) out.unsent = true;
   return out;
 }
 // a part that is not words (S4): a file read again when it is sent, or the note naming the files that did not come
@@ -312,6 +321,9 @@ function makeDeliveryLedger(deps) {
   const bootId = (d0.bootId != null && String(d0.bootId)) ? String(d0.bootId).slice(0, 200) : 'boot';
   const log = typeof d0.log === 'function' ? d0.log : (line) => console.error(line);
   const holding = () => { if (typeof d0.holding !== 'function') return false; try { return d0.holding() === true; } catch (e) { failNote('channels.ledger.holding', e); return false; } };
+  const startsNoRun = (msg) => { try { return typeof d0.startsNoRun === 'function' && d0.startsNoRun(msg) === true; } catch (e) { failNote('channels.ledger.startsNoRun', e); return false; } };
+  const bareStop = (msg) => { try { return typeof d0.bareStop === 'function' && d0.bareStop(msg) === true; } catch (e) { failNote('channels.ledger.bareStop', e); return false; } };
+  const updating = () => { if (typeof d0.updating !== 'function') return false; try { return d0.updating() === true; } catch (e) { failNote('channels.ledger.updating', e); return false; } };
 
   let doc = emptyDoc();
   let loaded = false;
@@ -330,7 +342,9 @@ function makeDeliveryLedger(deps) {
   const partHandlers = {};                // part kind ('file', 'note') -> the host's handler (attachParts)
   const authHeld = new Set();             // channels whose credential was refused, until their next 'up'
   const waiters = new Map();              // delivery id -> { resolve, extras } — a delivery's FIRST attempt in this process
-  const claims = new Map();               // receipt id -> the live processing promise (a reconnect's new hub never re-runs it)
+  let haltUnsaved = false, haltUnread = false;   // an E-STOP the disk does not hold yet (haltSaved); one that came while the file could not be read (load)
+  const claims = new Map();               // receipt id -> { promise: its live processing (a reconnect's new hub never re-runs it), began: its run was registered, halted: E-STOP took it back }
+  const fresh = new Set();                // pending receipts this process took in (the others were left by an earlier one)
   let lastHealth = '';
 
   function unref(t) { if (t && typeof t.unref === 'function') t.unref(); return t; }
@@ -385,6 +399,7 @@ function makeDeliveryLedger(deps) {
     if (loadTimer) { clearTimer(loadTimer); loadTimer = null; }
     prune();
     if (hadChanges) commit('load-merge'); else healthChanged();
+    if (haltUnread) { haltUnread = false; ledger.haltKept(); }   // before anything replays (every replay loads first)
     return true;
   }
 
@@ -554,6 +569,7 @@ function makeDeliveryLedger(deps) {
     const want = new Set(arr(ids));
     const before = doc.receipts.length;
     doc.receipts = doc.receipts.filter(r => !want.has(r.id));
+    for (const id of want) fresh.delete(id);
     return before - doc.receipts.length;
   }
   function removeDelivery(id) { doc.deliveries = doc.deliveries.filter(d => d.id !== id); }
@@ -880,29 +896,36 @@ function makeDeliveryLedger(deps) {
     if (doc.deliveries.some(d => d.chat === chat && d.state === 'queued' && d.id.indexOf('notice:overflow:') === 0)) return out;
     const c = doc.chats[chat];
     const placed = placeDelivery(newDelivery({ id: 'notice:overflow:' + chat + ':' + now(), channel: channel, chatId: chatId, kind: 'notice', reason: 'overflow',
-      route: c && c.route ? c.route : null, parts: [OVERFLOW_NOTICE(limits.deferredPerChat)] }));
+      route: c && c.route ? c.route : null, parts: [OVERFLOW_NOTICE(limits.deferredPerChat, updating())] }));
     const wasDirty = dirty;
     try { io.write(serialize()); }
     catch (err) { removeDelivery(placed.id); failNote('channels.ledger.write.overflow', err); throw err; }
     dirty = false; writeError = null; persistDelay = 0;
     if (wasDirty) { if (persistTimer) { clearTimer(persistTimer); persistTimer = null; } healthChanged(); kickAll(); }
-    try { log('[' + channel + '] chat ' + chatId + ' keeps ' + limits.deferredPerChat + ' waiting messages while its replies cannot be delivered: newer ones are not kept, and the chat is told'); } catch (e) { failNote('channels.ledger.log', e); }
+    try { log('[' + channel + '] chat ' + chatId + ' keeps ' + limits.deferredPerChat + ' waiting messages while ' + (updating() ? 'an update holds new work' : 'its replies cannot be delivered') + ': newer ones are not kept, and the chat is told'); } catch (e) { failNote('channels.ledger.log', e); }
     out.notice = placed;
     return out;
   }
 
   // ---- the ledger ---------------------------------------------------------------------------------------------------
   // Admission belongs to the receipt, not its adapter-supplied message. A later admitted edit
-  // invalidates earlier pending edits of that exact message in the same durable transaction.
+  // invalidates earlier pending edits of that exact message in the same durable transaction. One an update wait keeps is
+  // admitted as it comes in (a restart has no route book to prove it by), and replaces only edits that are kept as well.
   function acceptEdit(record) {
     const previous = [];
     for (const row of doc.receipts) {
       if (!row.message || row.message.edited !== true || row.channel !== record.channel || row.chatId !== record.chatId ||
-          String(row.message.messageId || '') !== String(record.message.messageId || '')) continue;
+          String(row.message.messageId || '') !== String(record.message.messageId || '') || (record.deferred && !row.deferred)) continue;
       previous.push([row, row.editAdmission]);
       row.editAdmission = { v: 1, state: row === record ? 'accepted' : 'superseded' };
     }
     return () => { for (const [row, prior] of previous) { if (prior === undefined) delete row.editAdmission; else row.editAdmission = prior; } };
+  }
+  // KEPT WORDS THAT WERE CORRECTED BEFORE THEY WENT are saved as typed that way: a version that does not know `unsent` (0.16.0) drops
+  // the edit of a message it never worked on, without a word
+  function asTyped(r) {
+    if (!r.unsent || !r.deferred || r.message.edited !== true) return;
+    r.message = Object.assign({}, r.message); delete r.message.edited; delete r.message.editDate; delete r.editAdmission;
   }
   const ledger = {
     bootId: bootId,
@@ -930,21 +953,28 @@ function makeDeliveryLedger(deps) {
          a command, a stop, an overheard line) is never held back. The channel's cap counts only the receipts being worked
          on: a chat's waiting ones are its own, so one chat whose sends keep failing while it keeps talking can never shut
          the channel's intake on every other chat. A chat that already keeps deferredPerChat waiting messages keeps no more:
-         the message is acknowledged and not kept, and the chat is told so once per spell, behind the replies it is owed. */
-      const deferred = e.deferrable !== false && (laneFull(chat) || hasDeferred(chat));
-      if (!deferred && doc.receipts.filter(r => r.channel === channel && !r.deferred).length >= limits.maxPendingPerChannel) {
+         the message is acknowledged and not kept, and the chat is told so once per spell, behind the replies it is owed.
+         A message that may start a run waits the same way while an update holds new work (updating). */
+      /* AN EDIT OF A MESSAGE THAT STILL WAITS (entry.replaces: that receipt) takes its place, in one write: the words it corrects
+         were never sent, so they never are (corrected into a stop or a command, it acts now). unsent: its replay is a message as typed, not a correction of one the agent had. */
+      const was = e.replaces ? receiptById(String(e.replaces)) : null;
+      const deferred = e.deferrable !== false && (was ? was.deferred : updating() || laneFull(chat) || hasDeferred(chat));
+      if (!was && !deferred && doc.receipts.filter(r => r.channel === channel && !r.deferred).length >= limits.maxPendingPerChannel) {
         throw Object.assign(new Error('channel inbox is full; refusing to acknowledge more work'), { code: 'INTAKE_FULL' });
       }
-      if (deferred && doc.receipts.filter(r => r.deferred && chatKeyOf(r.channel, r.chatId) === chat).length >= limits.deferredPerChat) return overflow(id, channel, chatId, chat);
+      if (!was && deferred && doc.receipts.filter(r => r.deferred && chatKeyOf(r.channel, r.chatId) === chat).length >= limits.deferredPerChat) return overflow(id, channel, chatId, chat);
       const r = { id: id, channel: channel, chatId: chatId, message: clone(message), ts: now(), attempt: null, deferred: deferred };
+      if (was && (was.message.edited !== true || was.unsent)) r.unsent = true;
+      asTyped(r);
       const before = doc.chats[chat] ? clone(doc.chats[chat]) : undefined;
       if (e.route !== undefined || (doc.chats[chat] && doc.chats[chat].dead)) {
         const c = chatRec(chat);
         if (e.route !== undefined) c.route = (e.route && e.route.threadId) ? { threadId: String(e.route.threadId) } : null;
         c.dead = null;   // the chat speaking is proof it takes our messages again
       }
-      doc.receipts.push(r);
-      const undoEdit = !deferred && message.edited === true && e.editCurrent === true ? acceptEdit(r) : null;
+      const at = was ? doc.receipts.indexOf(was) : doc.receipts.length;
+      doc.receipts.splice(at, was ? 1 : 0, r);
+      const undoEdit = (!deferred || was || updating()) && message.edited === true && e.editCurrent === true ? acceptEdit(r) : null;
       const wasDirty = dirty;
       prune();
       // A RECEIPT THAT CANNOT BE WRITTEN RECORDS NOTHING: it is undone and thrown, so the adapter does not acknowledge
@@ -952,12 +982,14 @@ function makeDeliveryLedger(deps) {
       catch (err) {
         if (undoEdit) undoEdit();
         removeReceipts([id]);
+        if (was) doc.receipts.splice(at, 0, was);
         if (before === undefined) delete doc.chats[chat]; else doc.chats[chat] = before;
         failNote('channels.ledger.write.receipt', err);
         throw err;
       }
       dirty = false; writeError = null; persistDelay = 0;
       if (wasDirty) { if (persistTimer) { clearTimer(persistTimer); persistTimer = null; } healthChanged(); kickAll(); }
+      if (!was || fresh.delete(was.id)) fresh.add(id);
       return r;
     },
     admitEdit(id) {
@@ -984,6 +1016,8 @@ function makeDeliveryLedger(deps) {
         if (p.runId != null && String(p.runId)) next.runId = str(p.runId, 200);
         if (p.tools != null) next.tools = Math.max(next.tools, Math.min(1000000, Math.max(0, Math.floor(Number(p.tools) || 0))));
         if (p.replay === true) next.replays = Math.min(1000, next.replays + 1);
+        // one step at least: a release before 0.17 reads only the count, and at 0 it would run the message again
+        if (p.outside || prev.outside) { next.outside = str(p.outside || prev.outside, 200); next.tools = Math.max(1, next.tools); }
         was.push([r, r.attempt]);
         r.attempt = next;
         changed = true;
@@ -994,8 +1028,24 @@ function makeDeliveryLedger(deps) {
       return changed;
     },
     receipt(id) { return ready() ? receiptById(String(id)) : null; },
+    fresh(id) { return fresh.has(String(id)); },   // taken in by this process
+    // an admitted edit of this message is kept behind it, and nothing it asked for has begun: its old words need not run
+    corrected(id) {
+      const r = receiptById(String(id)), a = r && r.attempt, m = r && String(r.message.messageId || '');
+      return !!m && !r.deferred && !(a && (a.tools > 0 || a.outside)) && doc.receipts.some(x => x.deferred && x.channel === r.channel && x.chatId === r.chatId
+        && String(x.message.messageId || '') === m && !!x.editAdmission && x.editAdmission.state === 'accepted');
+    },
     pending(channel) { return ready() ? doc.receipts.filter(r => !channel || r.channel === String(channel)).slice() : []; },
     undefer(id) { const r = receiptById(String(id)); if (r && r.deferred) { r.deferred = false; return true; } return false; },
+    // back to waiting: a message whose work could not start (hub-delivery.js keepForUpdate) keeps its receipts and its place in the chat.
+    // untried: the run its attempt mark names never began, so the mark goes too and the message still has its first go
+    defer(ids, untried) {
+      const rows = arr(ids).map(id => receiptById(String(id))).filter(r => r && !r.deferred);
+      for (const r of rows) { r.deferred = true; if (untried === true) r.attempt = null; asTyped(r); }
+      if (rows.length) commit('defer');
+      return rows.length;
+    },
+    updating: updating,
     laneFull(chat) { return ready() ? laneFull(String(chat)) : false; },
 
     // ---- replies ----
@@ -1036,6 +1086,46 @@ function makeDeliveryLedger(deps) {
       for (const id of arr(o.ids)) if (ids.indexOf(id) < 0) ids.push(id);
       return Object.assign({ ids: ids }, ledger.settle(ids, { notice: o.notice }));
     },
+    /* E-STOP TAKES BACK WHAT WAITS (12-23). A message kept for the end of an update, a backup or a full lane had no run to stop, so it
+       ran after an emergency stop once the wait was over, also after a restart. It leaves for good, its chat is told in the same write
+       (words quoted, send it again), and it is the store's step, not a hub's: a channel that is offline right now is stopped too. A
+       message whose run began is that run's to end (halt.js markEnd); one that can never run again keeps its own notice (attemptOf).
+       One a crash left before it began waits the same way, if it would start a run (the sender's mayRun). A channel that is not up yet, or
+       is switched off, has no sender to ask: there all but a message that starts no run anywhere (startsNoRun) counts, since it would run as
+       soon as the channel connects, and that is when the chat is told. So does one this process is
+       holding whose run is not registered yet (quick messages being joined, an album coming in, a follow-up on offer, a tap being
+       answered, "your message is kept" on its way): its claim is marked halted, and the hub starts nothing for it (claimHalted).
+       A bare "stop" goes as well, but without a word: it has what it asked for. An edit of an older message starts nothing anywhere
+       (hub.js), so it is no waiting work and is left alone. */
+    haltKept() {
+      if (!ready()) { haltUnsaved = haltUnread = true; return { kept: 0, durable: false }; }
+      const waiting = new Map();
+      for (const r of doc.receipts) {
+        const a = r.attempt, sender = senders.get(r.channel), claim = claims.get(r.id);
+        if (!r.deferred && r.message.edited === true && (r.editAdmission || {}).state !== 'accepted') continue;
+        if ((claim && claim.began && !r.deferred) || (a && (a.tools > 0 || a.outside || a.replays > 0))) continue;
+        if (!r.deferred && !(sender && typeof sender.mayRun === 'function' ? sender.mayRun(r.message) : !startsNoRun(r.message))) continue;
+        const chat = chatKeyOf(r.channel, r.chatId);
+        waiting.set(chat, (waiting.get(chat) || []).concat(r));
+      }
+      let kept = 0;
+      for (const [chat, rows] of waiting) {
+        const c = doc.chats[chat], first = rows[0], told = rows.filter(r => !bareStop(r.message));
+        removeReceipts(rows.map(r => r.id));
+        for (const r of rows) if (claims.has(r.id)) claims.get(r.id).halted = true;
+        kept += told.length;
+        if (told.length) placeDelivery(newDelivery({ id: 'notice:estop:' + chat + ':' + now(), channel: first.channel, chatId: first.chatId, kind: 'notice', reason: 'interrupted',
+          route: c && c.route ? c.route : null, parts: [estopped(told.map(r => r.message.text))] }));
+        const sender = senders.get(first.channel);
+        if (sender && typeof sender.keptGone === 'function') sender.keptGone(first.chatId);
+      }
+      const durable = waiting.size ? commit('estop') : true;
+      if (!durable) haltUnsaved = true;
+      for (const chat of waiting.keys()) drive(chat).catch(swallow('channels.ledger.estop'));
+      return { kept, durable };
+    },
+    // false while an E-STOP's word on what waited is not on the disk: a crash now would bring those messages back (GET /api/halt)
+    haltSaved() { if (loaded && !dirty) haltUnsaved = false; return !haltUnsaved; },
     delivery(id) { return deliveryById(String(id)); },
     publication(id) {
       if (!ready() || dirty) Publication.refuse('The delivery completion has not been saved');
@@ -1066,7 +1156,7 @@ function makeDeliveryLedger(deps) {
         const receipt = Publication.receipt(publication, { jobId: destination.jobId, targets: [destination.target], runId: d.runId, agentId: d.agentId });
         const ack = Publication.acknowledgement(d.sessionTurns, d);
         if (receipt.deliveryId !== d.id || ['channel', 'chatId', 'runId', 'agentId'].some(k => receipt[k] !== d[k]) ||
-            ['streamId', 'rowId', 'turnId'].some(k => receipt[k] !== ack[k])) Publication.refuse('The recorded routine result does not cover this publication');
+            ['streamId', 'rowId', 'turnId'].some(k => receipt[k] !== ack[k])) Publication.refuse('The recorded schedule result does not cover this publication');
         confirmedPublication(d);
         // Its caller has already confirmed the cron receipt. A failed removal cannot
         // silently erase the only retryable record from the running process.
@@ -1209,11 +1299,16 @@ function makeDeliveryLedger(deps) {
     },
 
     // ---- the live claim: a receipt being processed in THIS process (store-wide, so a reconnect's new hub never re-runs it)
-    liveClaim(id) { return claims.get(String(id)) || null; },
+    liveClaim(id) { const c = claims.get(String(id)); return c ? c.promise : null; },
+    // its run is registered with its hub: from here on a stop reaches that run, not the receipt (haltKept)
+    claimBegan(ids) { for (const id of arr(ids)) { const c = claims.get(String(id)); if (c) c.began = true; } },
+    // an E-STOP took one of these back while it was being held: nothing may start for them any more
+    claimHalted(ids) { return arr(ids).some(id => { const c = claims.get(String(id)); return !!c && c.halted; }); },
     holdClaim(id, promise) {
       const key = String(id);
-      claims.set(key, promise);
-      const done = () => { if (claims.get(key) === promise) claims.delete(key); };
+      const claim = { promise: promise, began: false, halted: false };
+      claims.set(key, claim);
+      const done = () => { if (claims.get(key) === claim) claims.delete(key); };
       Promise.resolve(promise).then(done, done);
       return promise;
     },

@@ -7,6 +7,7 @@ test/memory-truth.http.test.js
 test/seam-audit-recovery.http.test.js
 test/customer-journey.e2e.test.js
 test/group-sessions.http.test.js
+test/group-project-images.http.test.js
 test/group-earlier-note.http.test.js
 test/tool-model-fallback.e2e.test.js
 test/sidecar.http.test.js
@@ -98,6 +99,7 @@ test/station-layout.e2e.test.mjs
 test/station-control.e2e.test.mjs
 test/station-show.e2e.test.mjs
 test/panel-census.e2e.test.mjs
+test/startup-late-scripts.e2e.test.mjs
 test/station-control-gaps.e2e.test.mjs
 test/estop-partial-halt.e2e.test.mjs
 test/comms-owner.e2e.test.js
@@ -146,6 +148,12 @@ test/run-lifecycle.invariants.http.test.js
 test/cancel-spend-unknown.http.test.js
 test/cron.station-default.e2e.test.js
 test/solo-routine.http.test.js
+test/workflow-routes.http.test.js
+test/schedule-binding.http.test.js
+test/schedule-upgrade.http.test.js
+test/workflow-web-by-start.http.test.js
+test/workflow-web-withheld.http.test.js
+test/improve.http.test.js
 test/run-wire.parity.e2e.test.js
 test/cron.degraded.e2e.test.js
 test/cron.interrupted-settlement.http.test.js
@@ -165,6 +173,7 @@ test/workshop.e2e.test.js
 test/workshop-next-shift-truth.http.test.js
 test/workspace-view.e2e.test.js
 test/nightshift-act.e2e.test.js
+test/reach-levels.e2e.test.js
 test/nightshift-grant.e2e.test.js
 test/nightshift-contextpack.e2e.test.js
 test/session-delete-forgets.e2e.test.js
@@ -191,6 +200,7 @@ test/webhook-replay.e2e.test.js
 test/channels.relay-owner.e2e.test.js
 test/channels.telegram.group-allow.e2e.test.js
 test/channels.telegram.chat-truth.e2e.test.js
+test/channels.estop-claimed.e2e.test.js
 test/cron.arm.test.js
 test/lifecycle-armed.http.test.js
 test/checkpoint-store.test.js
@@ -240,6 +250,7 @@ test/routing.persist.e2e.test.js
 test/run-recovery.api.test.js
 test/routing.sample.e2e.test.js
 test/routing.line-admission.e2e.test.js
+test/routing.line-desk.e2e.test.js
 test/routing.sample-provider.e2e.test.js
 test/routing.fix-suggest.e2e.test.js
 test/routing.line-jobs.e2e.test.js
@@ -248,6 +259,7 @@ test/line-intake-bindings.http.test.js
 test/routing.sample-stop.e2e.test.js
 test/routing.steptest.e2e.test.js
 test/routing.triggers.e2e.test.js
+test/channels.telegram.workflow-trigger.e2e.test.js
 test/line-hook-jobs.e2e.test.js
 test/routing.handoff.e2e.test.js
 test/line-entry-parity.e2e.test.js
@@ -270,6 +282,8 @@ test/workflow-takeover.http.test.js
 test/task-conversation.http.test.js
 test/taskbrief.refused-answer.http.test.js
 test/emergency-recovery.http.test.js
+test/quit-keeps-automation.http.test.js
+test/cron.run-now-keeps-oneshot.http.test.js
 test/growth-rating-upgrade.e2e.test.js
 test/feedbackmemory.http.test.js
 test/correction-cue.http.test.js
@@ -333,12 +347,15 @@ test/managed-no-output-free.e2e.test.js
 test/managed-credit-refusal.e2e.test.js
 test/workflow-project.e2e.test.js
 test/workflow-project-multibay.e2e.test.js
+test/workstation-upgrade.e2e.test.js
 test/routing.linestats.e2e.test.js
 test/userprops.e2e.test.js
 test/user-study-loop.http.test.js
 test/starnet-run-id-header.e2e.test.js
 test/model-tiers.http.test.js
 test/remote.e2e.test.js
+test/phone-list.e2e.test.js
+test/run-ending-words.e2e.test.js
 test/remote.relay.e2e.test.js
 test/remote-desk-live.e2e.test.js
 test/subscription-stacking.e2e.test.js
@@ -347,6 +364,7 @@ test/signin-account-states.e2e.test.js
 test/signin-seatbelt.e2e.test.js
 test/governor.every-call.test.js
 test/apps.http.test.js
+test/channel-model.http.test.js
 test/checkpoint-git.test.js
 test/checkpoint-maintenance.e2e.test.js
 test/checkpoint-stale-lock.e2e.test.js
@@ -392,6 +410,13 @@ test/lsp-live-installed.test.js
 test/readiness-parity.e2e.test.js
 test/provider-cli-boot.http.test.js
 test/provider-cli-admission.http.test.js
+test/agy-crew.http.test.js
+test/agy-crew-mcp.http.test.js
+test/agy-dispatch.http.test.js
+test/agy-interrupted.http.test.js
+test/agy-chat-app.http.test.js
+test/agy-memory.http.test.js
+test/agy-away-build.http.test.js
 test/scheduler-state-consumers.http.test.js
 test/local-runtime-silence.test.js
 test/turn-id.run-start.http.test.js
@@ -399,6 +424,7 @@ test/deliverable-rows.e2e.test.js
 test/retry-by-turn.http.test.js
 test/retract.http.test.js
 test/turn-id.recovery.http.test.js
+test/subagent-checkpoint-resume.http.test.js
 test/directive-capture.e2e.test.js
 test/turn-identity.property.http.test.js
 test/turn-identity.property.shadow-18426.http.test.js
@@ -428,7 +454,12 @@ test/forgotten-everywhere.e2e.test.js
 test/auto-steer.e2e.test.js
 test/budget-desk.http.test.js
 test/routine-drive.http.test.js
+test/routine-access.http.test.js
 test/routine-refused.http.test.js
+test/once-cut-short.http.test.js
+test/limits-lost.http.test.js
+test/switch-damage.http.test.js
+test/once-cut-chat.http.test.js
 test/granted-context.http.test.js
 test/channel-owner-cardfree.http.test.js
 test/channel-owner-seal.http.test.js

@@ -3,7 +3,7 @@
 'use strict';
 const AutonomyStore = (() => {
   const KEY = 'starnet.autonomy.v1';
-  let state = null, loaded = false, error = '', pending = 0, epoch = 0;
+  let state = null, loaded = false, error = '', lost = false, pending = 0, saving = 0, epoch = 0;   // saving: the pending jobs that write; lost: the error is a change nobody confirmed
   let tail = Promise.resolve();
   const listeners = new Set();
   const RESUMED = 'AUTOMATION RESUMED: schedules and away work will run again';   // a labeled toast: the stamp rides the label's row
@@ -13,7 +13,7 @@ const AutonomyStore = (() => {
   function load() { try { return JSON.parse(localStorage.getItem(KEY)); } catch (_) { return null; } }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {} }
   function get() { if (!state) state = normalize(load()); return normalize(state); }
-  function status() { return { loaded, pending: pending > 0, error }; }
+  function status() { return { loaded, pending: pending > 0, saving: saving > 0, error }; }
   function notify() { for (const fn of listeners) { try { fn(status()); } catch (_) {} } }
   function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
   function summary() { return ready() ? Autonomy.summary(get()) : null; }
@@ -25,35 +25,42 @@ const AutonomyStore = (() => {
     try {
       const r = await fetch('/api/autonomy/posture', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: controller.signal } : { cache: 'no-store', signal: controller.signal });
       const j = await r.json();
-      if (!r.ok || !j || (body && j.ok !== true) || !valid(j.summary)) throw new Error((j && j.error) || 'Could not confirm the autonomy setting.');
+      if (!r.ok || !j || (body && j.ok !== true) || !valid(j.summary)) throw new Error((j && j.error) || 'The station gave no clear answer.');
       return j;
+    } catch (e) {
+      // the browser's own words for a stopped or refused request ("signal is aborted without reason") say nothing to a person
+      if (controller.signal.aborted) throw new Error('The station did not answer in time.');
+      throw e instanceof TypeError || e instanceof SyntaxError ? new Error('The station did not answer.') : e;
     } finally { clearTimeout(timeout); }
   }
-  function enqueue(work) {
+  // quiet: a read nobody asked for (watch): the page keeps what it shows until the answer is there
+  function enqueue(work, saves, quiet) {
     const generation = epoch;
-    pending++; notify();
+    if (!quiet) { pending++; if (saves) saving++; notify(); }
     const job = tail.then(async () => {
       if (generation !== epoch) return { ok: false, error: 'Setting changed while loading.' };
       try {
         const j = await work();
         if (generation !== epoch) return { ok: false, error: 'Setting changed while loading.' };
-        state = normalize(j.summary); loaded = true; error = ''; save();
+        state = normalize(j.summary); loaded = true; if (!quiet || !lost) { error = ''; lost = false; } save();   // a quiet read never takes back "this change could not be confirmed"
         if (j.nightshiftStatePersisted === false || j.cronHaltPersisted === false) error = 'Autonomy saved, but emergency stop could not be resumed. Try Resume again.';
         // org P06: a write that LIFTED a standing halt says so — the route's haltLifted is the proof, never the request
         if (j.haltLifted === true && !error) announceResume(get(), j);
+        if (typeof WorkshopStore !== 'undefined' && WorkshopStore.follow) WorkshopStore.follow('agent', j.workshopGranted);   // the dial may just have given the Overseer its away work
         // W3.1 RESUME: a write that re-armed autonomy while the 24-hour unattended rail held says so — railResumed is the proof
         if (j.railResumed === true && !error) announceRail();
         return { ok: !error, posture: get(), error, haltLifted: j.haltLifted === true };
       } catch (e) {
         if (generation === epoch) {
-          error = 'Autonomy could not be confirmed. ' + ((e && e.message) || 'Check the station connection and try again.');
+          const why = (e && e.message) || 'The station did not answer.';
+          if (!quiet || !lost) { lost = !!saves; error = (saves ? 'This change could not be confirmed. ' : 'The autonomy settings could not be read. ') + why; }
           loaded = false;
           // A lost acknowledgement can follow a committed write. Reconcile before
           // claiming the old setting is current; failed readback means unknown.
-          try { const j = await request(); if (generation === epoch) { state = normalize(j.summary); loaded = true; save(); } } catch (_) {}
+          if (!quiet) try { const j = await request(); if (generation === epoch) { state = normalize(j.summary); loaded = true; save(); if (!saves) error = ''; } } catch (_) {}
         }
         return { ok: false, posture: get(), error };
-      } finally { if (generation === epoch) { pending--; notify(); } }
+      } finally { if (generation === epoch) { if (!quiet) { pending--; if (saves) saving--; } notify(); } }
     });
     tail = job.then(() => undefined, () => undefined);
     return job;
@@ -83,7 +90,7 @@ const AutonomyStore = (() => {
     // org P06 (g4 final round): at WAIT / SUGGEST away work waits for the dial, never "resumed" over a STATE card that says it is OFF
     if (!acts) parts.push('away work stays off while ON ITS OWN is ' + rung);
     else if (cleared('nightshift')) parts.push('away work can run again');
-    if (held('loops')) parts.push('goal loops stay paused — RESUME AUTOMATION in the top bar');
+    if (held('loops')) parts.push('goals stay paused — RESUME AUTOMATION in the top bar');
     const head = !whole ? 'E-STOP PARTLY LIFTED' : acts ? 'AUTOMATION RESUMED' : 'E-STOP LIFTED';
     return head + ': ' + parts.join('; ');
   }
@@ -91,16 +98,32 @@ const AutonomyStore = (() => {
     try { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify(resumedText(posture, j), 'good'); } catch (e) { console.warn('[autonomy] resume notice failed:', (e && e.message) || e); }
   }
   function announceRail() {
-    try { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('UNATTENDED WORK RESUMED: its 24-hour token rail counts again from now', 'good'); } catch (e) { console.warn('[autonomy] rail notice failed:', (e && e.message) || e); }
+    try { if (typeof StationUI !== 'undefined' && StationUI.notify) StationUI.notify('UNATTENDED WORK IS BACK ON: its 24-hour limit counts again from now', 'good'); } catch (e) { console.warn('[autonomy] rail notice failed:', (e && e.message) || e); }
   }
   function init() { get(); return refresh(); }
-  function refresh() { return enqueue(() => request()); }
+  function refresh(quiet) { return enqueue(() => request(), false, quiet === true); }
+  /* A PAGE KEEPS ASKING UNTIL IT HAS ITS ANSWER (12-24). One slow answer left "Unavailable" on AUTONOMY until all of SYSTEM was closed.
+     keepReading reads now, again whenever `el` comes back on the screen (as PERMISSIONS does), and every few seconds while it is on the
+     screen without an answer. read(first) -> true once it has its answer; stale(): it had one and lost it. */
+  const TICK_MS = 1000, ASK_AGAIN_TICKS = 3;
+  function keepReading(el, read, stale) {
+    let ok = false, busy = false, shown = true, waited = 0;
+    const ask = async first => { busy = true; waited = 0; try { ok = (await read(first)) === true; } catch (_) { ok = false; } finally { busy = false; } };
+    const timer = setInterval(() => {
+      if (!el || !el.isConnected) return clearInterval(timer);
+      const back = !shown; shown = el.getClientRects().length > 0;
+      if (!shown || busy) return;
+      if (back || ((!ok || (stale && stale())) && ++waited >= ASK_AGAIN_TICKS)) ask(false);
+    }, TICK_MS);
+    return ask(true);
+  }
+  function watch(el, paint) { return keepReading(el, first => refresh(!first).then(() => { paint(); return loaded; }), () => !loaded && !pending); }
   function write(transform, resumeHalt) { return enqueue(async () => {
     // Never combine a one-axis change with unverified axes from an old cache: the server's posture is read first every
     // time, because the lead (station.power autonomy.set) or a phone can change it while this page holds its copy.
     const current = normalize((await request()).summary);
     return request({ posture: transform(current), resumeHalt: resumeHalt === true });
-  }); }
+  }, true); }
   function applyPreset(id) { return write(p => ready() ? Autonomy.applyPreset(p, id) : p, true); }
   function setInitiative(level) { return write(p => ready() ? Autonomy.setInitiative(p, level) : p, true); }
   // org P06: REACH and PACE are tuning, not "autonomy back on" — they never lift an E-STOP halt. The ON ITS OWN rungs
@@ -108,13 +131,13 @@ const AutonomyStore = (() => {
   function setReach(level) { return write(p => ready() ? Autonomy.setReach(p, level) : p, false); }
   function setLeash(n) { return write(p => ready() ? Autonomy.setLeash(p, n) : p, false); }
   async function reset() {
-    epoch++; pending = 0; error = '';
-    const result = await enqueue(() => request({ posture: floor(), resumeHalt: false }));
+    epoch++; pending = saving = 0; error = ''; lost = false;
+    const result = await enqueue(() => request({ posture: floor(), resumeHalt: false }), true);
     if (result.ok) try { localStorage.removeItem(KEY); } catch (_) {}
     return result;
   }
   function exportState() { return get(); }
   function importState(obj) { return obj && typeof obj === 'object' ? write(() => normalize(obj), false) : Promise.resolve({ ok: false, error: 'Invalid autonomy backup.' }); }
-  return { init, refresh, get, status, subscribe, summary, describe, applyPreset, setInitiative, setReach, setLeash, reset, exportState, importState, _state: () => state };
+  return { init, refresh, keepReading, watch, get, status, subscribe, summary, describe, applyPreset, setInitiative, setReach, setLeash, reset, exportState, importState, _state: () => state };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = { AutonomyStore };

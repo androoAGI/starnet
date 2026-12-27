@@ -34,7 +34,7 @@ const vm = require('vm');
 const Rig = require('./helpers/seal-rig.js');
 const { answer } = require('./helpers/harness-api.js');
 
-const ROOTS = process.env.SEAL_CONTROL_ROOT ? ['control'] : ['frontend/app', 'website/app/app'];
+const ROOTS = process.env.SEAL_CONTROL_ROOT ? ['control'] : ['frontend/app'];
 const base = Rig.tree(ROOTS[0]).base;   // the page files under test: this tree's, or SEAL_CONTROL_ROOT's
 const chat = fs.readFileSync(path.join(base, 'chat.js'), 'utf8');
 const registry = require(path.join(base, 'provider-registry.js'));

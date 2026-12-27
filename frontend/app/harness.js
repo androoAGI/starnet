@@ -21,11 +21,13 @@ const Harness = (() => {
 
   // Resolve a model id against the warmed catalogs, preferring the ACTIVE provider's (the same id can
   // exist under two providers with different windows/prices, e.g. a direct slug vs an OpenRouter one).
-  function catalogModel(id) {
+  // `only` (setup's picked card) asks ONE provider's list: a local model must not wear another provider's price for the same id
+  function catalogModel(id, only) {
     if (!id) return null;
-    const p = normalizeProviderId(getProv());
+    const p = normalizeProviderId(only || getProv());
     const own = modelsByProv[p];
     if (own && own[id]) return own[id];
+    if (only) return null;
     for (const k in modelsByProv) { const m = modelsByProv[k] && modelsByProv[k][id]; if (m) return m; }
     return null;
   }
@@ -186,6 +188,54 @@ const Harness = (() => {
   const TAURI = (typeof window !== 'undefined') && window.__TAURI__ && window.__TAURI__.core;
   const DESKTOP = !!TAURI;
   const invoke = (cmd, args) => TAURI.invoke(cmd, args);
+  /* Saves of one provider's key or endpoint (or one chat app's token) reach the shell one after another, in the order they were made:
+     it writes each on a thread of its own (0.17), so a wrong key corrected a moment later could otherwise land last. NOTHING passes a
+     save that has not answered (release hold 12-23: after 3 seconds the next one used to go, and the slow one then landed on it). The
+     window says after 3 seconds that a key is waiting, and after 30 the waiting one is refused in plain words, unsent; the first
+     keeps its place for whatever comes next. `orElse` = the command to try when the first is refused: it keeps this save's place. */
+  const lastStore = new Map();
+  function store(cmd, args, orElse) {
+    const slot = String(args.provider || args.channel || 'openrouter'), before = lastStore.get(slot);
+    const save = () => orElse ? Promise.resolve(invoke(cmd, args)).catch(() => invoke(orElse, { key: args.key })) : invoke(cmd, args);
+    const secret = args.key !== undefined || args.keys !== undefined || args.token !== undefined;   // an endpoint hand-over waits without a word
+    const run = before ? new Promise((go, refuse) => {
+      let waiting = true;
+      setTimeout(() => {
+        if (!waiting) return;
+        if (secret && typeof stationNotify === 'function') stationNotify('Still saving the change before this one. This one is next.', 'warn', { key: 'key-save-waits' });
+        setTimeout(() => {
+          if (!waiting) return;
+          waiting = false;
+          refuse(Object.assign(new Error('Not saved: the change before this one is still being saved. If your computer is asking to unlock its saved passwords, answer that first, then try again.'), { stillSaving: true }));
+        }, 27000);
+      }, 3000);
+      before.then(() => { if (waiting) { waiting = false; go(); } });
+    }).then(save) : Promise.resolve(save());
+    const ended = run.then(() => {}, () => {});
+    const done = (before ? Promise.all([before, ended]) : ended).then(() => { if (lastStore.get(slot) === done) lastStore.delete(slot); });
+    lastStore.set(slot, done);
+    return run;
+  }
+  /* THE LAST CHANGE COUNTS, from the click to the word "saved". The queue above orders what is SENT; this orders what the person did.
+     Every change of one thing (a provider's key, its spare keys) is numbered when it is made. A key whose check with the provider
+     answers late asks `newest()` before it stores: while a later change is still open it waits for it, and once a later one was kept it
+     stops. And no change is told "saved" while a later one can still replace it. When the later one fails, the older one stands.
+     Two saves of the SAME value never contradict each other. The value lives here only while its changes are open. */
+  const openChanges = new Map();   // 'key openai' -> { made, kept, value, open: Map(number -> its end) }
+  function lastChange(what, value, replacedLine, work) {
+    let c = openChanges.get(what);
+    if (!c) openChanges.set(what, c = { made: 0, kept: 0, value: '', open: new Map() });
+    const n = ++c.made;
+    const newest = async () => {
+      for (let seen = 0; seen !== c.made;) { seen = c.made; await Promise.all([...c.open].filter(([m]) => m > n).map(([, end]) => end)); }
+      if (c.kept > n && c.value !== value) throw Object.assign(new Error(replacedLine(c.value)), { replaced: true });
+    };
+    let first;
+    try { first = Promise.resolve(work(newest)); } catch (e) { first = Promise.reject(e); }
+    const run = first.then(async out => { if (n > c.kept) { c.kept = n; c.value = value; } await newest(); return out; });
+    c.open.set(n, run.then(() => {}, () => {}).then(() => { c.open.delete(n); if (!c.open.size && openChanges.get(what) === c) openChanges.delete(what); }));
+    return run;
+  }
   // DEV fast-path (sidecar started with SKYNET_DEV=1, e.g. `npm run dev:seed`): the host injects
   // window.__STARNET_DEV__ = {model, prov} and holds the API key in its own env (runtimeKey). We treat dev
   // like the desktop "server holds the key" seam — no key in the page, configured() is true, and a fresh
@@ -261,9 +311,12 @@ const Harness = (() => {
      own words in a native dialog and reports the yes itself (main.rs starnet_desk_confirm) — no page script and no local
      process can produce that; in a browser the page asks for the six-digit DESK CODE the station printed only in its own
      terminal (sidecar/deskproof.js; fix-sec2, review 2) and replays with it (X-StarNet-Desk-Code). A no, a dialog that
-     failed, or a body that cannot be replayed hands the caller the refusal exactly as it came. Self-contained (DESKTOP,
-     invoke and window injected) so a test can lift it.
-     confirmAtDesk(c) -> true (desktop: the shell confirmed) | { yes: true, code } (browser: the code typed) | false */
+     failed, or a body that cannot be replayed hands the caller the refusal exactly as it came, marked deskDeclined when
+     the person said no themselves. A yes the station did not take (it came after the challenge ran out) is replayed all
+     the same: nothing is granted, and the caller gets the station's own reason. Self-contained (DESKTOP, invoke and
+     window injected) so a test can lift it.
+     confirmAtDesk(c) -> true (desktop: the person said yes) | { yes: true, code } (browser: the code typed) | false
+     (c.declined: the person's own no) */
   function deskConfirmation(o) {
     function challengeOf(res) {
       if (!res || res.status !== 403 || typeof res.clone !== 'function') return Promise.resolve(null);
@@ -289,7 +342,7 @@ const Harness = (() => {
         const done = v => { open--; spentMs += Math.max(0, clock() - t0); return v; };
         return Promise.resolve()
           .then(() => o.invoke('starnet_desk_confirm', { id: String(c.id), title: String(c.title || ''), summary: String(c.summary || ''), verb: String(c.verb || '') }))
-          .then(() => done(true), () => done(false));
+          .then(() => done(true), e => { const why = String((e && e.message) || e || ''); c.declined = /declined at the host/i.test(why); return done(/^sidecar rejected/.test(why)); });
       }
       // a station that shows its code nowhere (or stopped taking codes) cannot be confirmed here: say no without asking
       if (!c.codeWhere || c.locked) return Promise.resolve(false);
@@ -304,6 +357,7 @@ const Harness = (() => {
             + '\n\nTo ' + String(c.verb || 'confirm').toLowerCase() + ', type the 6-digit code the station printed in the terminal it runs in'
             + ' (confirmation ' + String(c.code || '') + '). StarNet never asks for this code in chat.', '');
         } finally { spentMs += Math.max(0, clock() - t0); }
+        c.declined = typed == null;
         const code = String(typed == null ? '' : typed).replace(/\s+/g, '');
         return Promise.resolve(/^\d{6}$/.test(code) ? { yes: true, code } : false);
       } catch (_) { return Promise.resolve(false); }
@@ -313,7 +367,7 @@ const Harness = (() => {
       if (typeof replay !== 'function') return Promise.resolve(res);
       return challengeOf(res).then(c => {
         if (!c) return res;
-        return confirmAtDesk(c).then(out => (out === true ? replay(c.id, '') : (out && out.yes === true) ? replay(c.id, String(out.code || '')) : res));
+        return confirmAtDesk(c).then(out => (out === true ? replay(c.id, '') : (out && out.yes === true) ? replay(c.id, String(out.code || '')) : c.declined ? Object.assign(res, { deskDeclined: true }) : res));
       });
     }
     return { settle, challengeOf, confirmAtDesk, deskTime };
@@ -689,17 +743,49 @@ const Harness = (() => {
   function providerSlot(base, provider) {
     return base + '.' + normalizeProviderId(provider || getProv());
   }
+  /* A FULL STORAGE MUST NOT STOP THE STATION (0.17.0 release hold, R12-10). Opening a saved station writes its model, provider and effort
+     here. With this computer's storage for StarNet full, the first of them threw and StarNet did not start at all. What the storage will
+     not take is held by this page and goes in with the next change that fits. A key or an address is never held like that: whoever
+     saves one is told that it was not kept. */
+  const heldSlots = new Map(), PAIR = [LS.prov, LS.model];   // slot → {value, was}: `was` is what was stored there when it was held
+  const group = k => PAIR.includes(k) ? PAIR : [k], stored = k => localStorage.getItem(k);
+  // A provider and its model go in together or not at all, and a choice another window stored since is the newer one.
+  function readSlot(k) {
+    const ks = group(k);
+    if (ks.some(s => heldSlots.has(s) && stored(s) !== heldSlots.get(s).was)) ks.forEach(s => heldSlots.delete(s));
+    return heldSlots.has(k) ? heldSlots.get(k).value : stored(k);
+  }
+  function putAll(values) {   // all of them, or none
+    const before = [];
+    try { for (const [s, v] of values) if (v != null && stored(s) !== v) { before.push([s, stored(s)]); localStorage.setItem(s, v); } return true; }
+    catch (_) { for (const [s, v] of before) { try { if (v == null) localStorage.removeItem(s); else localStorage.setItem(s, v); } catch (__) {} } return false; }
+  }
+  let half = null;   // while a switch writes its two halves, one right after the other: the first one's slot, value, what stood there and the other half beside it
+  function holdSlot(k, v) {
+    const now = group(k).map(s => [s, s === k ? String(v) : readSlot(s)]), old = stored(k), other = PAIR.includes(k) && PAIR.find(s => s !== k);
+    if (!putAll(now)) {
+      if (half && other === half.slot && stored(other) === half.now && old === half.beside) {   // nobody chose the two that stand there now
+        try { if (half.was == null) localStorage.removeItem(other); else localStorage.setItem(other, half.was); } catch (_) { /* it stays as it is: this page holds the pair */ }
+      }
+      for (const [s, value] of now) heldSlots.set(s, { value, was: stored(s) });
+      return;
+    }
+    if (other && half?.slot === other) half = null; else if (other && old !== String(v)) { const h = half = { slot: k, now: String(v), was: old, beside: stored(other) }; Promise.resolve().then(() => { if (half === h) half = null; }); }
+    for (const [s] of now) heldSlots.delete(s);
+    for (const s of [...heldSlots.keys()]) { readSlot(s); const ks = group(s).filter(x => heldSlots.has(x)); if (ks.length && putAll(ks.map(x => [x, heldSlots.get(x).value]))) ks.forEach(x => heldSlots.delete(x)); }
+  }
   function readScoped(base, provider) {
     const p = normalizeProviderId(provider || getProv());
-    const scoped = localStorage.getItem(providerSlot(base, p));
+    const scoped = readSlot(providerSlot(base, p));
     if (scoped != null) return scoped;
-    return p === 'openrouter' ? (localStorage.getItem(base) || '') : '';
+    return p === 'openrouter' ? (readSlot(base) || '') : '';
   }
   function writeScoped(base, provider, value) {
     const p = normalizeProviderId(provider || getProv());
     const v = value == null ? '' : String(value);
-    localStorage.setItem(providerSlot(base, p), v);
-    if (p === 'openrouter') localStorage.setItem(base, v);
+    const put = base === LS.effort ? holdSlot : (k, x) => localStorage.setItem(k, x);
+    put(providerSlot(base, p), v);
+    if (p === 'openrouter') put(base, v);
   }
   function setDesktopConfigured(provider, value) {
     // A keychain/OAuth callback means state changed; its boolean is not a provider readiness verdict.
@@ -747,11 +833,7 @@ const Harness = (() => {
       // Settings toasted "✓ stored in your OS keychain", the no-key nudges stayed cleared, and the next run died
       // with no re-entry hint (desktop-only strand; the browser branch is synchronous localStorage). Callers see
       // the rejection and must render the honest failure.
-      return invoke('harness_store_provider_key', { provider: p, key: k || '', baseUrl: getBaseUrl(p) || '' })
-        .catch(e => {
-          if (p === 'openrouter') return invoke('harness_store_key', { key: k || '' });
-          throw e;
-        })
+      return store('harness_store_provider_key', { provider: p, key: k || '', baseUrl: getBaseUrl(p) || '' }, p === 'openrouter' ? 'harness_store_key' : '')
         .then(async r => { await setDesktopConfigured(p, on); return r; })
         .catch(e => { setDesktopConfigured(p, false); throw e; });
     }
@@ -759,6 +841,29 @@ const Harness = (() => {
     readinessCache.invalidate(p);
     return syncEngineKey(p).then(async engine => { readinessCache.invalidate(p); await refreshProviderReadiness(); return { engine }; });   // #89: resolves (never rejects) with whether routines have it
   };
+  const keyReplaced = by => by ? 'This key was not kept: the one you entered after it was saved instead.' : 'This key was not kept: the key was removed after it.';
+  const poolReplaced = by => by !== '[]' ? 'These spare keys were not kept: the ones you entered after them were saved instead.' : 'These spare keys were not kept: the spare keys were removed after them.';
+  const poolOf = keys => JSON.stringify((Array.isArray(keys) ? keys : []).map(k => String(k || '').trim()).filter(Boolean));
+  // what the rest of the page calls (exported as setKey / validateAndSetKey / setKeyPool / validateAndSetKeyPool)
+  function changeKey(k, provider, work) {
+    const p = normalizeProviderId(provider || getProv()), value = String(k == null ? '' : k).trim(), mine = claim(p, 'key', () => readScoped(LS.key, p) || '', value, keyReplaced);
+    // a REMOVE that a newer key replaced ends quietly: there is nothing left to say about it
+    return lastChange('key ' + p, value, keyReplaced, newest => work(async () => { await newest(); mine(); }, mine)).catch(e => { if (e && e.replaced && !value) return { replaced: true }; throw e; });
+  }
+  const changePool = (keys, provider, work) => {
+    const p = normalizeProviderId(provider || getProv()), mine = claim(p, 'pool', () => readScoped(LS.keyPool, p) || '[]', poolOf(keys), poolReplaced);
+    return lastChange('pool ' + p, poolOf(keys), poolReplaced, newest => work(async () => { await newest(); mine(); }, mine));
+  };
+  // TWO TABS OF ONE BROWSER keep one key between them (they share the storage). The number is taken when the change is made; `mine()`, right
+  // before it is stored, stops it when a change made after it, in any tab, was stored already. The desktop has one window: nothing to ask.
+  function claim(p, slot, stored, value, replacedLine) {
+    const made = DESKTOP ? 0 : nextOrder(p);
+    return () => {
+      if (DESKTOP) return;
+      if (orderOf(p)[slot] > made && stored() !== value) throw Object.assign(new Error(replacedLine(stored())), { replaced: true });
+      noteOrder(p, { [slot]: Math.max(made, orderOf(p)[slot]) });
+    };
+  }
   function keyPoolSize(provider) {
     const p = normalizeProviderId(provider || getProv());
     if (DESKTOP) return Math.max(0, Number(_alternateCountByProvider[p]) || 0);
@@ -768,7 +873,7 @@ const Harness = (() => {
     const p = normalizeProviderId(provider || getProv());
     const cleaned = Array.from(new Set((Array.isArray(keys) ? keys : []).map(k => String(k || '').trim()).filter(Boolean))).slice(0, 8);
     if (DESKTOP) {
-      return invoke('harness_store_provider_key_pool', { provider: p, keys: cleaned })
+      return store('harness_store_provider_key_pool', { provider: p, keys: cleaned })
         .then(async count => {
           alternateWrittenAt[p] = ++alternateWrites;   // a boot read of the counts still out must not undo this one
           _alternateCountByProvider[p] = Math.max(0, Number(count) || 0);
@@ -795,7 +900,7 @@ const Harness = (() => {
      hand-over carries that revision and the station takes it only if nothing changed since — an older page can never
      put back a key the Commander rotated or removed elsewhere. A save or REMOVE that failed to reach the station is
      `pending`: the next page boot retries it (on the same condition) until the station confirms it. */
-  const ENGINE_SYNC_SKIP = { codex: 1, grok: 1, kimi: 1, starnet: 1, 'claude-cli': 1 };
+  const ENGINE_SYNC_SKIP = { codex: 1, grok: 1, kimi: 1, starnet: 1, 'claude-cli': 1, antigravity: 1 };
   const ENGINE_SYNC_SLOT = 'starnet.byok.engineSync';
   const ENGINE_RETRY_NOTE = ' — this page retries the next time it loads';
   function engineConfigOf(p) {
@@ -816,16 +921,42 @@ const Harness = (() => {
       else localStorage.setItem(providerSlot(ENGINE_SYNC_SLOT, p), JSON.stringify({ rev: s.rev || '', pending: !!s.pending }));
     } catch (_) { /* storage full/blocked: the next explicit save still hands the station its copy */ }
   }
-  async function syncEngineKey(provider, boot) {
+  /* EVERY CHANGE LEAVES AT ONCE, WITH ITS NUMBER (second review 12-23). Waiting in line behind a slow answer lost the change when the page
+     was closed meanwhile: the page showed no key while schedules went on with the old one. So one browser counts its changes of a
+     provider in the storage all its tabs share, each hand-over carries its number, and the station keeps the newest whatever the order
+     they arrive in (engine-credential.js put). The same count decides between two tabs (claim, above). ORDER_SLOT { by, n, key, pool, rev }: this storage's own name, the last number given out, and the
+     numbers of the key and spare keys kept here and of the change whose station revision this page holds. */
+  const ORDER_SLOT = 'starnet.byok.order', orderHeld = {};   // orderHeld: a count the storage would not take (it is full), kept by this page
+  function orderOf(p) {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(providerSlot(ORDER_SLOT, p)) || 'null'); } catch (_) { o = null; }
+    if (orderHeld[p] && !(o && o.n > orderHeld[p].n)) o = orderHeld[p];
+    if (!o || typeof o !== 'object' || !/^[a-z0-9]{8,32}$/.test(String(o.by || ''))) o = { by: (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + '00000000').slice(0, 16) };
+    const num = v => (Number.isSafeInteger(v) && v > 0 ? v : 0);
+    return { by: o.by, n: num(o.n), key: num(o.key), pool: num(o.pool), rev: num(o.rev) };
+  }
+  function noteOrder(p, change) {
+    const o = Object.assign(orderOf(p), change);
+    try { localStorage.setItem(providerSlot(ORDER_SLOT, p), JSON.stringify(o)); delete orderHeld[p]; } catch (_) { orderHeld[p] = o; }
+    return o;
+  }
+  const nextOrder = p => noteOrder(p, { n: orderOf(p).n + 1 }).n;
+  function syncEngineKey(provider, boot) {
     const p = normalizeProviderId(provider || getProv());
-    if (DESKTOP || DEVMODE || ENGINE_SYNC_SKIP[p]) return { ok: true, skipped: true };
+    if (DESKTOP || DEVMODE || ENGINE_SYNC_SKIP[p]) return Promise.resolve({ ok: true, skipped: true });
+    return handEngineKey(p, boot);
+  }
+  async function handEngineKey(p, boot) {
     const config = engineConfigOf(p);
     const removing = !(config.key || config.keyPool.length || config.baseUrl);
-    const state = engineSyncState(p);
-    const body = boot ? Object.assign({}, config, { boot: true, ifRev: state.rev }) : config;
+    const state = engineSyncState(p), order = noteOrder(p, boot ? {} : { n: orderOf(p).n + 1 }), n = order.n;
+    const newest = () => orderOf(p).n <= n;   // no later change was made since, in any tab of this browser
+    if (!boot) setEngineSyncState(p, { rev: state.rev, pending: true });   // until the station says so: a page closed before then retries at its next load
+    const body = JSON.stringify(Object.assign({}, config, { order: { by: order.by, n } }, boot ? { boot: true, ifRev: state.rev } : {}));
     let out, retry = false;
     try {
-      const r = await fetch('/api/providers/engine-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      // keepalive: a page that closes right after the change still sends it (browsers allow it for small bodies)
+      const r = await fetch('/api/providers/engine-key', Object.assign({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body }, boot || body.length > 16000 ? {} : { keepalive: true }));
       const text = await r.text().catch(() => '');
       let j = {}; try { j = JSON.parse(text) || {}; } catch (_) { j = {}; }
       if (r.ok && j.ok) {
@@ -833,21 +964,29 @@ const Harness = (() => {
         // stale = another page changed this provider on the station since this one last did: keep the revision this
         // page proved (never the newer one — that would let this page's older config win its next boot)
         if (j.stale) out.stale = true;
-        setEngineSyncState(p, { rev: j.stale ? state.rev : String(j.rev || ''), pending: false });
+        // a crash can take a browser's last writes, its count with them: this change is newer than the one the station names, so it goes on from there
+        if (j.superseded && !boot && Number.isSafeInteger(j.n) && j.n > orderOf(p).n) { noteOrder(p, { n: j.n }); return handEngineKey(p); }
+        if (j.superseded) out.superseded = true;   // a newer change of this browser got there first: its answer settles the state
+        else if (j.stale || orderOf(p).rev <= n) {
+          if (!j.stale) noteOrder(p, { rev: n });
+          const now = engineSyncState(p);
+          setEngineSyncState(p, { rev: j.stale ? now.rev : String(j.rev || ''), pending: !newest() && now.pending });
+        }
       } else {
         retry = r.status >= 500;
         out = { ok: false, error: j.error ? String(j.error) : removing
-          ? 'the station refused to delete its copy of this connection (HTTP ' + r.status + ') — routines and other unattended runs keep using it until a retry succeeds'
-          : 'the station refused to keep a copy for routines (HTTP ' + r.status + ') — chat in this browser still works' };
+          ? 'the station refused to delete its copy of this connection (HTTP ' + r.status + ') — schedules and other unattended runs keep using it until a retry succeeds'
+          : 'the station refused to keep a copy for schedules (HTTP ' + r.status + ') — chat in this browser still works' };
       }
     } catch (_) {
       retry = true;
       out = { ok: false, error: removing
-        ? 'the station could not be reached to delete its copy of this connection — routines and other unattended runs keep using it until a retry succeeds'
-        : 'the station could not be reached to keep a copy for routines — chat in this browser still works' };
+        ? 'the station could not be reached to delete its copy of this connection — schedules and other unattended runs keep using it until a retry succeeds'
+        : 'the station could not be reached to keep a copy for schedules — chat in this browser still works' };
     }
     if (!out.ok) {
-      if (retry) { setEngineSyncState(p, { rev: state.rev, pending: true }); out.error += ENGINE_RETRY_NOTE; }
+      if (retry) { setEngineSyncState(p, { rev: engineSyncState(p).rev, pending: true }); out.error += ENGINE_RETRY_NOTE; }
+      else if (newest()) setEngineSyncState(p, { rev: engineSyncState(p).rev, pending: state.pending });   // refused for good: a retry cannot fix it
       console.warn('[harness] ' + p + ': ' + out.error);
     }
     return out;
@@ -921,7 +1060,7 @@ const Harness = (() => {
       if (held) kept.forEach(p => { if (!held.has(p)) held.set(p, ''); });   // kept by the station, shown nowhere here: a clear
       const jobs = [];
       (held || new Map()).forEach((baseUrl, provider) => {
-        jobs.push(Promise.resolve().then(() => invoke('harness_store_provider_key', { provider, baseUrl }))
+        jobs.push(Promise.resolve().then(() => store('harness_store_provider_key', { provider, baseUrl }))
           .then(() => ({ provider, ok: true }), e => {
             console.warn('[harness] ' + provider + ': could not hand the station its endpoint: ' + ((e && e.message) || e));
             return { provider, ok: false };
@@ -999,6 +1138,7 @@ const Harness = (() => {
     try { kind = (typeof Friendly !== 'undefined' && Friendly.friendlyError) ? Friendly.friendlyError(new Error(why)).kind : ''; } catch (_) {}
     if (kind === 'provider_unreachable') return 'couldn’t reach the AI provider — check your internet connection, VPN or proxy, then try again (' + why + ')';
     if (kind === 'provider_server_error') return 'the AI provider’s servers are having trouble right now — wait a moment and try again (' + why + ')';
+    if (/rejected this key/.test(why)) return 'the provider rejected this key. Check that you copied all of it, or make a new key on the provider’s website (' + why + ')';
     return why;
   }
   async function postKeyCheck(route, body) {
@@ -1007,7 +1147,7 @@ const Harness = (() => {
     let j = {}; try { j = JSON.parse(text) || {}; } catch (_) { j = {}; }
     return { r, j, text, code: typeof stationCodeOf === 'function' ? stationCodeOf(r) : '' };   // the gate's name for a refusal
   }
-  async function validateAndSetKeyPool(keys, provider) {
+  async function validateAndSetKeyPool(keys, provider, newest) {
     const p = normalizeProviderId(provider || getProv());
     const cleaned = Array.from(new Set((Array.isArray(keys) ? keys : []).map(cleanKey).filter(Boolean))).slice(0, 8);
     for (const candidate of cleaned) {
@@ -1017,6 +1157,7 @@ const Harness = (() => {
       const { r, j, text, code } = await postKeyCheck('/api/providers/validate', { provider: p, key: candidate, baseUrl: getBaseUrl(p) || '', model: p === getProv() ? getModel() : '' });
       if (!r.ok || !j.credentialVerified) throw new Error((r.ok && !j.error ? 'a spare key was rejected' : keyCheckFailure(r.status, j, text, code)) + ' — your previous spare keys are unchanged');
     }
+    if (newest) await newest();
     return setKeyPool(cleaned, p);
   }
   // Channel bot tokens (Telegram/Discord). Desktop: store in the OS keychain via Tauri (never over HTTP, never
@@ -1026,31 +1167,38 @@ const Harness = (() => {
   function storeChannelToken(channel, token) {
     const c = String(channel || '').trim().toLowerCase();
     if (!DESKTOP || !c) return Promise.resolve(false);
-    return Promise.resolve(invoke('harness_store_channel_token', { channel: c, token: token || '' }))
+    return Promise.resolve(store('harness_store_channel_token', { channel: c, token: token || '' }))
       .then(() => true)
-      .catch(e => { console.warn('[harness] channel-token store failed:', (e && e.message) || e); return false; });
+      .catch(e => {
+        console.warn('[harness] channel-token store failed:', (e && e.message) || e);
+        // never sent on to be kept in a file instead: the token still being saved before it would land on it later
+        if (token && e && e.stillSaving) throw e;
+        return false;
+      });
   }
   // Explicit writes invalidate pending catalog reconciliation, including A -> B -> A.
   let selectionRevision = 0;
   const getSelectionRevision = () => selectionRevision;
-  const getModel = () => localStorage.getItem(LS.model) || '';
+  const getModel = () => readSlot(LS.model) || '';
   const setModel = m => {
     selectionRevision++;
-    const prev = localStorage.getItem(LS.model) || '';
-    localStorage.setItem(LS.model, m || '');
+    const prev = readSlot(LS.model) || '';
+    holdSlot(LS.model, m || '');
     // A deliberate model switch invalidates every context-occupancy reading (a different window,
     // and the next prompt re-measures): blank the gauge honestly rather than show a stale fill.
     // The learned overheads survive — they are keyed BY MODEL, so switching back re-uses the
     // calibration that model already earned instead of going blind again.
     if ((m || '') !== prev) { contextByKey = {}; runConv = {}; contextRev++; }
   };
-  const getProv = () => normalizeProviderId(localStorage.getItem(LS.prov) || 'openrouter');
-  const setProv = p => { selectionRevision++; localStorage.setItem(LS.prov, normalizeProviderId(p || 'openrouter')); };
+  const getProv = () => normalizeProviderId(readSlot(LS.prov) || 'openrouter');
+  const setProv = p => { selectionRevision++; holdSlot(LS.prov, normalizeProviderId(p || 'openrouter')); };
   const getBaseUrl = provider => readScoped(LS.baseUrl, provider);
   // GitHub #111: a rejected desktop endpoint store used to be swallowed, so SETTINGS said "saved" while the station never
   // got the endpoint. setBaseUrl still never rejects; it resolves the failure in the { engine } shape warnIfStationLacksKey reads.
-  function desktopEndpointFailed(p, e) {
+  function desktopEndpointFailed(p, e, cleared) {
     console.warn('[harness] ' + p + ': desktop endpoint store failed: ' + ((e && e.message) || e));
+    // a removed endpoint has no row left to retry on: init() hands the cleared slot over again
+    if (cleared) return { engine: { ok: false, error: 'the endpoint is removed in this window, but the station did not take the change and may go on using it — StarNet tells it again the next time it starts' } };
     return { engine: { ok: false, error: 'the endpoint change is saved in this window, but the desktop could not apply it to the station — retry ✎ ENDPOINT URL before running' } };
   }
   const setBaseUrl = (u, provider) => {
@@ -1058,8 +1206,8 @@ const Harness = (() => {
     const p = normalizeProviderId(provider || getProv());
     writeScoped(LS.baseUrl, p, u || '');
     readinessCache.invalidate(p);
-    if (DESKTOP) return invoke('harness_store_provider_key', { provider: p, baseUrl: u || '' })
-      .then(async result => { readinessCache.invalidate(p); await refreshProviderReadiness(); return result; }).catch(e => desktopEndpointFailed(p, e));
+    if (DESKTOP) return store('harness_store_provider_key', { provider: p, baseUrl: u || '' })
+      .then(async result => { readinessCache.invalidate(p); await refreshProviderReadiness(); return result; }).catch(e => desktopEndpointFailed(p, e, !u));
     return syncEngineKey(p).then(async engine => { readinessCache.invalidate(p); await refreshProviderReadiness(); return { engine }; });   // #89: an endpoint saved here reaches unattended runs too (resolves { engine } like setKey)
   };
   function defaultReasoningEffortForProvider(provider) {
@@ -1106,8 +1254,8 @@ const Harness = (() => {
   }
 
   /* per-million pricing for a model id, if known from the catalog */
-  function priceOf(id) {
-    const m = catalogModel(id);
+  function priceOf(id, only) {
+    const m = catalogModel(id, only);
     if (!m || !m.pricing) return null;
     const inP = parseFloat(m.pricing.prompt) * 1e6;
     const outP = parseFloat(m.pricing.completion) * 1e6;
@@ -1118,8 +1266,8 @@ const Harness = (() => {
   /* the model's real max context-window length (tokens) from the catalog, or 0 if unknown.
      The sidecar's model endpoint carries OpenRouter context_length through to the browser; if
      that endpoint is unavailable we fall back to the public OpenRouter catalog. */
-  function contextLimitOf(id) {
-    const m = catalogModel(id);
+  function contextLimitOf(id, only) {
+    const m = catalogModel(id, only);
     return (m && m.context_length) || 0;
   }
   // the window a RUN on this route works in (the sidecar's /api/models runWindow: the model's own, stopped at a
@@ -1246,13 +1394,19 @@ const Harness = (() => {
   /* public model catalog (no key required) — populates the connect dropdown.
      GH #208: a CUSTOM endpoint may require its key for /models too (Hermes Agent's API server does). opts.key = a key the
      setup screen holds but has not saved yet: it rides a POST body to the station for this one list (never a URL, never
-     stored), so the endpoint's own models list before WAKE. No key: the station's saved key, as before. */
+     stored), so the endpoint's own models list before WAKE. No key: the station's saved key, as before.
+     Every provider whose list needs a key is asked the same way (2026-12-23): the setup screen suggests from the
+     provider's own list, so it has to read that list with the key just typed. OpenRouter's list is public: no key goes. */
   async function listModels(provider, opts) {
     try {
       let list;
       const p = normalizeProviderId(provider || getProv());
       try {
-        const typed = p === 'custom' && opts && opts.key ? cleanKey(opts.key) : '';
+        if (p === 'antigravity') {
+          const reply = await api.get('/api/auth/antigravity/models', { timeoutMs: 45000 });
+          return reply && reply.source === 'agy' && Array.isArray(reply.models) ? reply.models : [];
+        }
+        const typed = p !== 'openrouter' && opts && opts.key ? cleanKey(opts.key) : '';
         const q = (p === 'custom' && getBaseUrl(p)) ? ('?baseUrl=' + encodeURIComponent(getBaseUrl(p))) : '';
         list = typed
           ? await fetchModelCatalog('/api/models/' + encodeURIComponent(p), 'models',
@@ -1303,6 +1457,7 @@ const Harness = (() => {
         readiness: readiness(p), cached: readiness(p).cached,
         reachable: !!(r.ok && j.reachable), catalogAvailable: !!(j && j.catalogAvailable),
         credentialVerified: !!(j && j.credentialVerified), selected,
+        refused: !r.ok,   // by the station itself: its words are never put down to the provider
         // a refused probe (403 origin/host/token) names the refusal, never a blank "check failed" (#62)
         error: r.ok ? String((j && j.error) || '') : keyCheckFailure(r.status, j, text, stationCodeOf(r)).replace('key check', 'provider check')
       };
@@ -1313,20 +1468,30 @@ const Harness = (() => {
   // never mutates provider state, so a rejection/timeout leaves the previous working key untouched.
   // `model`: the model the caller is about to run. Onboarding checks the key BEFORE it stores its pick, so the stored
   // pick was the wrong one there (#126: a CUSTOM key was tested on the endpoint's first-listed model and refused).
-  async function validateAndSetKey(key, provider, model) {
+  async function validateAndSetKey(key, provider, model, baseUrlOverride, newest) {
     const p = normalizeProviderId(provider || getProv());
     const candidate = cleanKey(key);
-    if (!candidate) return setKey('', p);
+    if (!candidate) { if (newest) await newest(); return setKey('', p); }
     const hadKey = hasStoredCredential(p);   // a first-time WAKE has no previous key to keep — never claim one
     // a key no header can carry is named here, before the station or the provider is asked (wake-key-guard)
     const badChar = keyCharProblem(candidate);
     if (badChar) throw new Error(badChar + (hadKey ? ' Your previous key is unchanged.' : ' Nothing was saved.'));
     const checkModel = String(model || '').trim() || (p === getProv() ? getModel() : '');
-    const { r, j, text, code } = await postKeyCheck('/api/providers/validate', { provider: p, key: candidate, baseUrl: getBaseUrl(p) || '', model: checkModel });
+    const checkBase = String(baseUrlOverride || '').trim() || getBaseUrl(p) || '';
+    const { r, j, text, code } = await postKeyCheck('/api/providers/validate', { provider: p, key: candidate, baseUrl: checkBase, model: checkModel });
     if (!r.ok || !j.credentialVerified) {
       throw new Error(keyCheckLine(keyCheckFailure(r.status, j, text, code)) + (hadKey ? ' — your previous key is unchanged' : ' — nothing was saved'));
     }
-    const stored = await Promise.resolve(setKey(candidate, p));
+    if (newest) await newest();   // a key entered after this one, while this one was being checked, is the one to keep
+    const before = baseUrlOverride ? getBaseUrl(p) || '' : '';
+    // the address is kept in the same step as its key and handed over with it: a reload between two saves left the old key with the new address
+    if (baseUrlOverride) { selectionRevision++; writeScoped(LS.baseUrl, p, checkBase); readinessCache.invalidate(p); }
+    let stored;
+    try { stored = await Promise.resolve(setKey(candidate, p)); }
+    catch (e) {   // the key was not kept: the previous one goes on with its own address, never with the new one (a save still being written keeps both)
+      if (baseUrlOverride && !(e && e.stillSaving) && getBaseUrl(p) === checkBase) await Promise.resolve(setBaseUrl(before, p));
+      throw e;
+    }
     return Object.assign({}, j, { stored: true }, (stored && stored.engine) ? { engine: stored.engine } : {});
   }
 
@@ -1486,7 +1651,7 @@ const Harness = (() => {
       const withdraw = () => {
         if (withdrawn || !s.id || s.dead) return;   // no id yet: its POST was never sent, so nothing waits on the station
         withdrawn = true;
-        fetch('/api/run/stream/withdraw', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stream: s.id, key }) })
+        fetch('/api/run/stream/withdraw', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ stream: s.id, key }, signal && signal.byYou ? { stop: true } : {})) })   // stop: the person's own Stop, not a page that went away
           .catch(e => console.warn('[run-stream] could not withdraw a stopped run:', (e && e.message) || e));
       };
       const onAbort = () => { sink.fail(abortReason(signal)); if (s.sinks.get(key) === sink) s.sinks.delete(key); withdraw(); idleCheck(); };
@@ -1577,12 +1742,15 @@ const Harness = (() => {
      real agent loop + tools (web, files). We POST the request and read the response body as a
      stream of newline-delimited JSON events — the FROZEN agent.* U.bus events the harness emits.
      Each event is re-emitted on U.bus (for telemetry) and mapped to the caller's callbacks.
-     onToken(delta) per text delta · onToolCall/onToolResult per tool step · onUsage per turn. */
-  async function chat({ system, messages, onToken, onTerminalReset, onUsage, onToolCall, onToolResult, onRunId, onDeliverable, onPermission, onSummon, agentId, isTask, recurring, signal, streamId, recipeId, questId, workbench, placed, stationPlaced, internal, evidence, keepEffort, oneShot, projectRoot, taskAction, postconditions, recovery, connectorContinuationOf, goalContinuation, quotesStream, retryUserRunId, voiceTurn, turnId, retryOf, turnAt, clientNow, turnRowId, windowTokens, windowFrom }) {
+     onToken(delta) per text delta · onNotice(words) for what the station itself says of the run (without it, that comes as a delta) · onToolCall/onToolResult per tool step · onUsage per turn. */
+  async function chat({ system, messages, onToken, onNotice, onTerminalReset, onUsage, onToolCall, onToolResult, onRunId, onDeliverable, onPermission, onSummon, agentId, isTask, recurring, signal, streamId, recipeId, questId, workbench, placed, stationPlaced, internal, evidence, keepEffort, oneShot, agyMeeting, projectRoot, taskAction, firstTrial, postconditions, recovery, connectorContinuationOf, goalContinuation, quotesStream, retryUserRunId, voiceTurn, turnId, retryOf, turnAt, clientNow, turnRowId, windowTokens, windowFrom }) {
     const model = getModel(), provider = getProv(), key = getKey(provider), reasoningEffort = getReasoningEffort(provider);
+    if (provider === 'antigravity' && internal) return { error: 'This background operation needs a model provider.', text: '', outcome: 'failed', errorCode: 'external_agent_only' };
+    // the last look: the agent can move to Antigravity after a goal step was let through (chat.js kickGoal) and before it is sent
+    if (provider === 'antigravity' && goalContinuation === true) return { error: "Goals don't work with Antigravity because StarNet can't check its steps.", text: '', outcome: 'failed', errorCode: 'external_agent_only' };
     // Codex authenticates by an OAuth token (server-side); the desktop build keeps the key in the
-    // sidecar's env (keychain). Neither needs a key sent from here.
-    if (providerNeedsKey(provider) && !DESKTOP && !DEVMODE && !key) throw new Error('no API key set');
+    // sidecar's env (keychain). Neither needs a key sent from here, nor does a station that says it holds one itself.
+    if (providerNeedsKey(provider) && !DESKTOP && !DEVMODE && !key && !hasStoredCredential(provider)) throw new Error('no API key set');
     if (!model) throw new Error('no model selected');
 
     /* TRANSPORT PROVENANCE (night N2, 2026-10-15 — found by the GH#116 lane). A transport loss is known by WHERE an
@@ -1635,10 +1803,12 @@ const Harness = (() => {
       // reason-only self-talk (retitle / goal-judge / pitch / autopilot): the sidecar keeps the caller's system
       // prompt VERBATIM (no manual/capability/skill/memory dressing) and never stamps the away clock for it.
       if (internal) reqBody.internal = true;
+      if (agyMeeting && provider === 'antigravity' && !internal) reqBody.agyMeeting = agyMeeting;
       // self-talk runs on the cheap aux reasoning effort; keepEffort (work they read, the goal judge, the preflight) keeps theirs
       if (internal && keepEffort) reqBody.keepEffort = true;
       // the session title (W3.5): the station runs it on the small model of the run's provider family, the run model once if unusable
       if (internal && oneShot === 'title') reqBody.oneShot = 'title';
+      if (!internal && firstTrial === true) reqBody.firstTrial = true;
       // a SPOKEN reply: the sidecar may answer it on SETTINGS › Models › VOICE CHAT MODEL (this turn only)
       if (voiceTurn && !internal) reqBody.voiceTurn = true;
       /* THE EVIDENCE PACK, for the runs that must GUESS (rec perfection W2). An internal run gets a verbatim
@@ -1666,8 +1836,8 @@ const Harness = (() => {
       // available when the STATION has the required shared gear (a specialist owns only a desk yet still gets its
       // class skills). Sent separately so the tool projection is untouched; the sidecar uses it for skills only.
       if (Array.isArray(stationPlaced) && stationPlaced.length) reqBody.stationPlaced = stationPlaced;
-      if (!DESKTOP && !DEVMODE && provider !== 'codex' && provider !== 'grok' && provider !== 'kimi' && provider !== 'gemini-oauth') reqBody.key = key;   // dev/desktop + the OAuth providers keep secrets server-side (custom/ollama may still ride an optional key)
-      if (!DESKTOP && !DEVMODE) {
+      if (!DESKTOP && !DEVMODE && provider !== 'antigravity' && provider !== 'codex' && provider !== 'grok' && provider !== 'kimi' && provider !== 'gemini-oauth') reqBody.key = key;   // dev/desktop + the OAuth providers keep secrets server-side (custom/ollama may still ride an optional key)
+      if (!DESKTOP && !DEVMODE && provider !== 'antigravity') {
         try { const pool = JSON.parse(readScoped(LS.keyPool, provider) || '[]'); if (Array.isArray(pool) && pool.length) reqBody.keyPool = pool; } catch (_) {}
       }
       // ONE STREAM PER PAGE: the run's lines ride the page's shared stream, so this POST does not hold a connection for the
@@ -1699,7 +1869,7 @@ const Harness = (() => {
       // (an abort already withdrew it)
       if (shared) { shared.abandon(); shared = null; }
       // a Stop while connecting keeps today's message, but only a real refused/failed fetch is a transport loss
-      const refused = new Error('cannot reach the STARNET sidecar — start it with `npm start` (node sidecar/index.js)');
+      const refused = new Error('Cannot reach the station.');
       throw isAbortError(e) ? refused : transportLoss(refused, 'fetch');
     }
     // A pre-stream failure's TRUE reason lives in the response body — runRouteFailure's {"error":"sidecar
@@ -1719,6 +1889,7 @@ const Harness = (() => {
     // the station took the run onto the page's stream (its answer is a small JSON receipt); a station that answered with
     // the run's own NDJSON stream keeps it on this response
     let source = res.body;
+    if (!shared && signal && res.headers && typeof res.headers.get === 'function') signal.runId = res.headers.get('X-StarNet-Run') || '';   // its id before its first line: a Stop in between names it (chat.js stop)
     if (shared) {
       const type = String((res.headers && typeof res.headers.get === 'function' && res.headers.get('content-type')) || '');
       if (/json/i.test(type)) { try { await res.json(); } catch (_) {} source = shared.stream; }
@@ -1731,6 +1902,7 @@ const Harness = (() => {
     let budgetScope = null, budgetCapUsd = null;   // additive: WHICH spend cap ended a 'budget' run (+ its $ cap)
     let budgetCapIsBalance = false;   // additive: that per-run ceiling was the StarNet balance (sidecar admission clamp)
     let budgetProjected = false;   // additive: the run stopped BEFORE that cap (its family's calls in flight took what was left)
+    let budgetPayer = null;   // additive: WHO PAYS for that run ({ cls: 'managed'|'metered', provider }), absent when the station did not say
     // additive: a 'budget' stop at the per-run TOKEN ceiling for a model with no known price (loop.js maxUnpricedTokens).
     // The $ cap never governed it, so COMMS must name the real limit instead of "raise your spend cap".
     let unpricedModel = null, unpricedCapTokens = 0;
@@ -1739,7 +1911,7 @@ const Harness = (() => {
     let subscriptionModel = null, subscriptionCapTokens = 0;
     // TYPED OUTCOMES (additive): the station's own code for how the lead's run ended, and why it failed — COMMS maps the
     // code to words through one table (friendlyerror.js) instead of re-reading the error's text
-    let errorCode = '', outcome = '';
+    let errorCode = '', outcome = '', errorProvider = '';
     let sawLeadEnd = false;
 
     try {
@@ -1787,7 +1959,7 @@ const Harness = (() => {
             if (!runId) { runId = payload.runId; onRunId && onRunId(runId, payload); }
             else if (payload.runId && payload.runId !== runId) { delegatedRuns.add(payload.runId); if (delegatedRuns.size > 400) delegatedRuns.delete(delegatedRuns.values().next().value); }
             break;
-          case 'agent.token': full += payload.delta; onToken && onToken(payload.delta); break;
+          case 'agent.token': if (payload.notice && onNotice) { onNotice(payload.notice); break; } full += payload.delta; onToken && onToken(payload.delta); break;
           // Any prose before a tool call was an in-progress narration segment, not the terminal answer. Keep it
           // visible in the chronological live transcript, but reset every final-output accumulator at this
           // authoritative boundary so returned/persisted/delivered text contains exactly the last assistant turn.
@@ -1842,13 +2014,14 @@ const Harness = (() => {
               budgetCapUsd = (typeof payload.budgetCapUsd === 'number' && isFinite(payload.budgetCapUsd)) ? payload.budgetCapUsd : null;
               budgetCapIsBalance = payload.budgetCapIsBalance === true;
               budgetProjected = payload.budgetProjected === true;
+              budgetPayer = (payload.budgetPayer === 'managed' || payload.budgetPayer === 'metered') ? { cls: payload.budgetPayer, provider: payload.budgetProvider ? String(payload.budgetProvider) : '' } : null;
               unpricedModel = payload.unpricedModel ? String(payload.unpricedModel) : null;
               unpricedCapTokens = Number(payload.unpricedCapTokens) || 0;
               subscriptionModel = payload.subscriptionModel ? String(payload.subscriptionModel) : null;
               subscriptionCapTokens = Number(payload.subscriptionCapTokens) || 0;
               // the station's stamp, else the same rule over this end's own fields (an older station stamps none)
               outcome = payload.outcome ? String(payload.outcome) : ((typeof RunOutcome !== 'undefined' && RunOutcome.ofEnd) ? RunOutcome.ofEnd(payload).outcome : '');
-              if (!errorCode && payload.failureCode) errorCode = String(payload.failureCode);
+              if (!errorCode && payload.failureCode) errorCode = String(payload.failureCode); if (payload.failureProvider) errorProvider = String(payload.failureProvider).slice(0, 40);
             }
             break;   // the lead's own end, not a forwarded worker's
         }
@@ -1867,8 +2040,8 @@ const Harness = (() => {
     if (!sawLeadEnd && !errMsg) throw transportLoss(new Error('Reply stream disconnected before completion was confirmed.'), 'eof');
     // surface the error to the caller (do NOT swallow it just because some text streamed first) —
     // a network/fetch failure still throws below; this is for in-band run errors / capdenied.
-    if (errMsg) return { text: full, usage: lastUsage, runId, error: errMsg, errorCode, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected };
-    return { text: full, usage: lastUsage, runId, errorCode, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected };
+    if (errMsg) return { text: full, usage: lastUsage, runId, error: errMsg, errorCode, errorProvider, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer };
+    return { text: full, usage: lastUsage, runId, errorCode, outcome, endReason, finishReason, completionVerdict, effectVerdict, budgetScope, budgetCapUsd, budgetCapIsBalance, unpricedModel, unpricedCapTokens, subscriptionModel, subscriptionCapTokens, budgetProjected, budgetPayer };
   }
 
   /* Read-only fetch of an agent's notebook (its memory.md) from the sidecar. The agent writes these notes
@@ -1912,7 +2085,10 @@ const Harness = (() => {
         halted: n('halted') + n('cronAborted') + n('beatAborted'),
         nightshiftHaltPersisted: j.nightshiftHaltPersisted,
         cronHaltPersisted: j.cronHaltPersisted,
-        loopsHaltPersisted: j.loopsHaltPersisted
+        loopsHaltPersisted: j.loopsHaltPersisted,
+        // chat messages that waited (an update, a full lane): how many it took back, and whether a restart could still bring them back
+        keptStopped: n('keptStopped'),
+        keptStopPersisted: j.keptStopPersisted
       };
     } catch (_) { return { halted: 0 }; }
   }
@@ -1960,10 +2136,10 @@ const Harness = (() => {
   // resumes the SAME paused turn — deliberately a separate route from consent, whose decisions are a closed
   // enum with grant semantics. Fire-and-forget; a stale id is a harmless no-op (the run fell back to the
   // durable end-run question).
-  async function consentAnswer(runId, promptId, answer, receipt) {
+  async function consentAnswer(runId, promptId, answer, receipt, via) {   // via 'window': not the page whose run asked, which is then told
     if (!runId || !promptId || !answer) return;
     try {
-      const r=await fetch('/api/consent/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId, promptId, answer, receipt:receipt===true }) });
+      const r=await fetch('/api/consent/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runId, promptId, answer, receipt:receipt===true, ...(via ? { via } : {}) }) });
       if(receipt) return r.ok ? await r.json() : {ok:false};
     } catch (_) { if(receipt) return {ok:false}; }
   }
@@ -1989,16 +2165,6 @@ const Harness = (() => {
       if (!r.ok) return [];
       const j = await r.json();
       return Array.isArray(j.proposals) ? j.proposals : [];
-    } catch (e) { return []; }
-  }
-  async function memoryApplied(runId, agentId) {
-    try {
-      if (!runId) return [];
-      const q = '?agent=' + encodeURIComponent(agentId || 'agent') + '&run=' + encodeURIComponent(runId);
-      const r = await fetch('/api/memory/proposals' + q, { cache: 'no-store' });
-      if (!r.ok) return [];
-      const j = await r.json();
-      return Array.isArray(j.applied) ? j.applied : [];
     } catch (e) { return []; }
   }
   // GROWTH Tier 1: after a salient run a STUDY pass may propose DOSSIER belief updates (goals/pain/style/… ADD or
@@ -2180,6 +2346,7 @@ const Harness = (() => {
        ok    2xx AND a JSON object AND j.ok !== false: a 200 {ok:false} is a refusal, not a success
        code  '' when ok; else the station's own name for it (X-StarNet-Code, sidecar/respond.js CODES), else j.code, else
              bad_body (a 2xx that is not a JSON object), refused (a 2xx {ok:false}) or http_<status>
+       declined  true, and only there at all, when the person said no at the desk themselves (deskConfirmation)
      The shapes:
        get(path)        -> the parsed body of a 2xx JSON answer; else THROWS an Error('http <status>') carrying
                            { status, code, j }. Callers keep their own .catch — silence stays an explicit .catch(() => …).
@@ -2237,7 +2404,7 @@ const Harness = (() => {
     if (ok) return { ok, status, code: '', j };
     const own = object && typeof j.code === 'string' ? j.code.trim() : '';
     const code = stationCodeOf(response) || own || (status >= 200 && status < 300 ? (object ? 'refused' : 'bad_body') : 'http_' + status);
-    return { ok, status, code, j };
+    return Object.assign({ ok, status, code, j }, response.deskDeclined === true ? { declined: true } : {});
   }
   /* The one sentence for a refused result (lower-case lead, no full stop: callers add their own). The gate's codes name this
      page's own trouble (a key from before a restart, no key at all, a wrong address); any other refusal is the route's,
@@ -2445,12 +2612,18 @@ const Harness = (() => {
     // a desk challenge the station handed something other than this page's own fetch (a lead's station.power change,
     // stationcommands.js station.desk_confirm): the same confirmation a click on that setting gets
     confirmAtDesk: c => deskConfirm.confirmAtDesk(c),
-    getSelectionRevision, getKey, setKey, setKeyPool, validateAndSetKeyPool, keyPoolSize, storeChannelToken, getModel, setModel, getProv, setProv, getBaseUrl, setBaseUrl, getReasoningEffort, setReasoningEffort, clearLegacyReasoningOff, clearReasoningEffort, normalizeReasoningEffort, init, configured, readiness, refreshProviderReadiness, crewDefaults, cliEffort, refreshCreditsConfigured, creditsEpoch: () => creditsEpoch, hasStoredCredential, setDesktopConfigured,
-    listModels, probeProvider, validateAndSetKey, keyCharProblem, priceOf, turnIdentityCaps, compactAtOf, contextLimitOf, runWindowOf, contextState, contextRevision: () => contextRev, chat, cancel, haltAll, consent, consentAck, consentArgs, consentAnswer, summonAck, notebook,
+    getSelectionRevision, getKey, keyPoolSize,
+    setKey: (k, provider) => changeKey(k, provider, (_, mine) => { mine(); return setKey(k, provider); }),
+    keyCheckLine,
+    validateAndSetKey: (k, provider, model, baseUrl) => changeKey(cleanKey(k), provider, newest => validateAndSetKey(k, provider, model, baseUrl, newest)),
+    setKeyPool: (keys, provider) => changePool(keys, provider, (_, mine) => { mine(); return setKeyPool(keys, provider); }),
+    validateAndSetKeyPool: (keys, provider) => changePool(keys, provider, newest => validateAndSetKeyPool(keys, provider, newest)),
+    storeChannelToken, getModel, setModel, getProv, setProv, getBaseUrl, setBaseUrl, getReasoningEffort, setReasoningEffort, clearLegacyReasoningOff, clearReasoningEffort, normalizeReasoningEffort, init, configured, readiness, refreshProviderReadiness, crewDefaults, cliEffort, refreshCreditsConfigured, creditsEpoch: () => creditsEpoch, hasStoredCredential, setDesktopConfigured,
+    listModels, probeProvider, keyCharProblem, priceOf, turnIdentityCaps, compactAtOf, contextLimitOf, runWindowOf, contextState, contextRevision: () => contextRev, chat, cancel, haltAll, consent, consentAck, consentArgs, consentAnswer, summonAck, notebook,
     runStreamState: () => runStream.state(),   // the page's ONE run stream: { open, id, runs, unsupported, heldBack }
     streamPost,   // a run a button starts (Run now / Retry / an app refresh / a workshop build), on the page's ONE run stream
     runRecoveries, prepareAutomaticRecovery, resolveRunRecovery, prepareReviewedRecovery,
-    memoryProposals, memoryApplied, memoryTurnin, memoryVeto, memoryReset, memoryRecords, memoryDeclined, memoryRestore, memoryPending, memoryPin, memoryEdit, memoryForget,
+    memoryProposals, memoryTurnin, memoryVeto, memoryReset, memoryRecords, memoryDeclined, memoryRestore, memoryPending, memoryPin, memoryEdit, memoryForget,
     studyProposals, studyPending,
     threadProposals, threadTurnin,
     agentSkills, agentSkillsRead, agentSkillManage, agentSkillAllow,

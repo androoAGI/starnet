@@ -10,10 +10,11 @@
    casing read in sentence case like the rest. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
-const css = read('frontend/css/app.css');
+const css = readAppCss();
 const at = css.indexOf('/* ONE FOLD (old-UI review 10-26 #6).');
 A.ok(at > 0, 'app.css carries the one-fold rule');
 const block = css.slice(at, css.indexOf('[open] > summary::before { transform: rotate(45deg); }', at) + 60);
@@ -24,7 +25,8 @@ for (const [what, sel] of [
   ['YOU › Sources', 'details.wh-source-settings'], ['QUEST LOG goal and progress folds', '.q-life-goal, .q-goal-starters, .q-goal-plan-editor, .q-goal-optional, .q-growth-history, .q-metric-editor'],
   ['AUTOMATE folds', '.sn-menu-options, .lp-adv, .lp-preview'], ['APPS and SKILL MARKET folds', '.cc-details, .cc-alternatives'],
   ['APPS › Use a personal access token instead', '#cc-list details:not(.cc-group)'], ['TOOLS › Inspect tools', '#ts-list details'],
-  ['EXTENSIONS folds', 'details.ext-details'], ['learned skills (proposal, receipt)', '#sk-agent details']])
+  ['EXTENSIONS folds', 'details.ext-details'], ['learned skills (proposal, receipt)', '#sk-agent details'],
+  ['CONNECTED › Connection details, a skill package\'s files', '.mc-inspect, .sk-package-file']])
   A.ok(list.includes(sel), what + ' is on the one-fold rule');
 
 A.ok(/> summary \{\s*list-style: none;[^}]*display: flex;/.test(block), 'the browser marker is gone (list-style none on a flex summary)');

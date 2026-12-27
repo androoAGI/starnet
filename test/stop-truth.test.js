@@ -43,13 +43,13 @@ function stopRig(opts) {
     isBusy: () => true,
     loopStop: () => false,
     localLine: t => lines.push(t),
-    interrupted: new Set(), stopSource: new Map(), queued: new Map(), sentNow: new Map(), heldBack: new Map(),
+    interrupted: new Set(), stoppedRuns: new Set(), stoppedOutside: new Set(), stopSource: new Map(), queued: new Map(), sentNow: new Map(), heldBack: new Map(),
     flushQueued: () => {},
     status: () => {}, updateControls: () => {},
     retireOpenConsents: (wsId, runId) => retired.push([wsId, runId]),
     aborters: new Map([['ws1', { abort: () => aborted.push('ws1') }]]),
     Harness: (opts && opts.Harness) || { cancel: () => new Promise(r => { cancelResolve = r; }) },
-    stopFailed: () => {},
+    stopFailed: () => { ctx.stoppedRuns.clear(); },   // the real one takes the run off that list
     input: { value: opts && opts.typed || '' },
     autoGrowInput: () => {},
     renderQueued: () => {},
@@ -64,7 +64,7 @@ function stopRig(opts) {
   const promptStart = src.indexOf('  const promptNeeds = new Map();');
   const promptEnd = src.indexOf('  function backgroundPermissionNotify(', promptStart);
   A.ok(settleStart > 0 && settleEnd > settleStart && promptStart > 0 && promptEnd > promptStart, 'the bell settlement helpers are present');
-  const helperNames = ['function restoreQueued', 'function qText', 'function qAtts', 'function settleStoppedAsks', 'function sendQueuedNow', 'function forgetSentNow',
+  const helperNames = ['function restoreQueued', 'function sayHere', 'function qText', 'function qAtts', 'function settleStoppedAsks', 'function sendQueuedNow', 'function forgetSentNow',
     'function steerWire', 'function markSentNowLanded', 'function restoreSentNow', 'function settleSentNow', 'function giveBack', 'function returnHeld', 'function stopReportHolding',
     'function sentNowDisk', 'function keepSentNow', 'function sentNowOverdue', 'function dropSentNow', 'function releaseSentNow', 'function reconcileSentNow', 'async function askSentNow',
     'function sentNowVerdict', 'function shownSteer', 'function showSentNowRead'];
@@ -557,7 +557,7 @@ function stopRig(opts) {
       const abortFn = A.fnBody(src, '  function abort() {');
       A.ok(abortFn.length > 100 && abortFn.length < 4000 && /for \(const id of Array\.from\(sentNow\.keys\(\)\)\) releaseSentNow\(id\);/.test(abortFn), 'DISCONNECT lets go of every sent-now line before it aborts (no re-queue into the wiped queue)');
       const load = A.fnBody(src, '  function load(ws) {');
-      A.ok(/Promise\.resolve\(loadServerHistory\(activeWs, historyPin\)\)[^\n]*reconcileSentNow\(/.test(load), 'a conversation\'s load asks the station about its leftover lines once its history is merged');
+      A.ok(/readOpened\(activeWs, historyPin, 0\)/.test(load) && /Promise\.resolve\(loadServerHistory\(w, pin, [\s\S]*?reconcileSentNow\(w\)/.test(A.fnBody(src, 'function readOpened(')), 'a conversation\'s load asks the station about its leftover lines once its history is merged');
       A.ok(/releaseSentNow\(ws\.id, thisRunId, acc\); else settleSentNow\(ws\.id, thisRunId, acc\); \}(?:[ \t]*\/\/[^\n]*)?\s*reconcileSentNow\(ws\);/.test(src), 'a run\'s end asks right away about any line it let go');
     }
   }
@@ -581,6 +581,16 @@ function stopRig(opts) {
     A.eq(gets, ['/api/overseer'], 'the station\'s own list of reports is read fresh at STOP time');
     A.eq(cancels, ['review-run-1'], 'STOP reaches exactly the report holding THIS conversation — never another conversation\'s, never a finished one');
     A.eq(r.lines.filter(l => /also ended the report on your delegated work/i.test(l)).length, 1, 'one line says the report was stopped too: ' + JSON.stringify(r.lines));
+  }
+  {
+    // a page on its own response knows the run's id from the answer's head, before the run says anything (harness.js, 12-23): STOP names it,
+    // so the station records a stop and not a page that closed
+    const cancels = [], r = stopRig({ Harness: { cancel: rid => { cancels.push(rid); return Promise.resolve({ ok: true, stopped: true }); }, api: { get: async () => ({ reviews: [] }) } } });
+    r.ctx.aborters.get('ws1').signal = { runId: 'run-early' };
+    Channels.begin('ws1', Date.now()); r.ctx.__stop('click');
+    A.eq([cancels, r.aborted], [['run-early'], []], 'a Stop between the head and the first line goes by the id, and lets the response go only once the station answered');
+    for (let i = 0; i < 5; i++) await new Promise(res => setTimeout(res, 0));
+    A.eq([r.aborted, r.ctx.aborters.get('ws1').signal.byYou], [['ws1'], true], 'then the page lets go');
   }
   {
     // a send that has its run id is stopped by that id alone: no report lookup, no extra stop
@@ -732,8 +742,8 @@ function stopRig(opts) {
     const ctx = vm.createContext({ document: doc, el: id => id === 'chat-queued' ? strip : null, log, heldCard: null, activeWs: { id: 'ws1' },
       queued: new Map([['ws1', ['also make one of them funny']]]),
       nearBottom: () => log.scrollHeight - log.scrollTop - log.clientHeight < 40,
-      topInLog: () => 0 });
-    vm.runInContext(rq + '\n' + A.fnBody(src, 'function qText') + '\n' + A.fnBody(src, 'function qAtts') + '\n' + A.fnBody(src, 'function qFiles') + '\n;renderQueued();', ctx);
+      topInLog: () => 0, isBusy: () => true, autoSteerFull: new Set(), autoSteerWait: new Map(), Channels: { runIdOf: () => 'r1' } });
+    vm.runInContext(rq + '\n' + A.fnBody(src, 'function queuedWhen') + '\n' + A.fnBody(src, 'function qText') + '\n' + A.fnBody(src, 'function qAtts') + '\n' + A.fnBody(src, 'function qFiles') + '\n;renderQueued();', ctx);
     A.eq(log.scrollTop, 630, 'the log follows its end up by the strip\'s height, so the presence line under the card is not cut off');
     log.scrollTop = 100; strip.offsetHeight = 0; strip.children = [];
     vm.runInContext('renderQueued();', ctx);

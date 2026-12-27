@@ -16,7 +16,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, waitUp, waitDevReady } from '../scripts/lib/seed.mjs';
 const require = createRequire(import.meta.url);
 const { bootToken } = require('./_httpToken.js');
@@ -52,7 +52,7 @@ function startMock() {
       return res.end(JSON.stringify({ data: [{ id: 'test/model', context_length: 64000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['tools'] }] }));
     }
     if (req.url.indexOf('/chat/completions') < 0) { res.writeHead(404); return res.end(); }
-    let body = ''; req.on('data', d => { body += d; }); req.on('end', () => {
+    let body = ''; req.on('data', d => { body += d; }); req.on('end', async () => {
       let p = {}; try { p = JSON.parse(body); } catch (_) {}
       const msgs = p.messages || [];
       let lastUser = -1; for (let k = msgs.length - 1; k >= 0; k--) if (msgs[k] && msgs[k].role === 'user') { lastUser = k; break; }
@@ -63,6 +63,10 @@ function startMock() {
       const send = o => res.write('data: ' + JSON.stringify(o) + '\n\n');
       if (mine && answered.length < mock.script.length) {
         const c = mock.script[answered.length];
+        // Read Config before its sibling Recruit takes the same Crew window.
+        if (c.args?.place === 'recruit') {
+          try { await mock.beforeRecruit(); } catch (e) { check('read Config before switching tabs', false, String(e)); }
+        }
         send({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_' + answered.length, type: 'function', function: { name: c.name, arguments: JSON.stringify(c.args) } }] } }] });
         send({ choices: [{ finish_reason: 'tool_calls', delta: {} }], usage: { prompt_tokens: 10, completion_tokens: 4, total_tokens: 14 } });
       } else {
@@ -79,6 +83,9 @@ function startMock() {
 // what is on screen: every open window (title, minimized, z) and the active rail/tab item inside each
 const SCREEN = `(() => [...document.querySelectorAll('.term')].filter(w => w.isConnected).map(w => ({
   title: ((w.querySelector('.term-title') || {}).textContent || '').trim(),
+  tab: w.querySelector('[data-fam-tab][aria-selected="true"]')?.dataset.famTab,
+  recruiting: !!w.querySelector('.mkt-host') && Marketplace.currentIntent() === 'recruit',
+  files: !!w.querySelector('.dlv #dl-list'),
   z: parseInt(w.style.zIndex, 10) || 0, hidden: w.hidden || getComputedStyle(w).display === 'none',
   active: [...w.querySelectorAll('[aria-selected="true"]')].map(x => x.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean) })))()`;
 
@@ -91,7 +98,7 @@ const appPort = await freePort(), cdpPort = await freePort();
 const base = 'http://127.0.0.1:' + appPort;
 materializeSeedWorkspace(workspace, 'test/model');
 const sidecar = bootSeededSidecar({ port: appPort, scratchDir: workspace, model: 'test/model', key: 'sk-or-v1-fake', env: Object.assign({ SKYNET_OPENROUTER_BASE: mock.base }, iso) });
-const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
+const chrome = spawn(chromePath, ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
   '--remote-debugging-port=' + cdpPort, '--window-size=1440,900', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
 
 let cdp = null;
@@ -106,6 +113,8 @@ try {
   await cdp.send('Page.navigate', { url: base + '/' });
   check('the real page reaches the live station', await waitDevReady(cdp, evalJS, { url: base + '/', tries: 60 }));
   const hero = await evalJS(cdp, `(() => { const h = App.agents().find(a => a.id === 'agent'); return h && h.name; })()`);
+  let beforeRecruit = [];
+  mock.beforeRecruit = async () => { beforeRecruit = await evalJS(cdp, SCREEN); };
   const before = await evalJS(cdp, SCREEN);
   check('no window is open before the ask', Array.isArray(before) && before.length === 0, JSON.stringify(before));
 
@@ -123,8 +132,8 @@ try {
   const R = mock.results;
   check('the model received every result', R.length === mock.script.length, R.length + ' of ' + mock.script.length + (R.length === mock.script.length ? '' : ' :: model saw ' + JSON.stringify(mock.seen.slice(-8)) + ' :: COMMS ' + JSON.stringify(await evalJS(cdp, `(() => ({ busy: !!(Chat.isBusy && Chat.isBusy()), input: (document.getElementById('chat-input') || {}).value, lines: [...document.querySelectorAll('#chat .msg, #chat-log > *')].slice(-4).map(x => x.innerText.slice(0, 120)) }))()`))));
   check('tool_search reveals station_show', /station[._]show/.test(R[0] || ''), (R[0] || '').slice(0, 300));
-  check('shown: MY WORK › DELIVERABLES', /^OPEN on the Commander's screen: MY WORK › DELIVERABLES/.test(R[1] || ''), (R[1] || '').slice(0, 200));
-  check('shown: SETTINGS › USAGE', /^OPEN on the Commander's screen: SETTINGS › USAGE/.test(R[2] || ''), (R[2] || '').slice(0, 200));
+  check('shown: Files & reviews', /^OPEN on the Commander's screen: WORK › RESULTS › FILES & REVIEWS\b/.test(R[1] || ''), (R[1] || '').slice(0, 200));
+  check('shown: System › Settings › Usage', /^OPEN on the Commander's screen: SYSTEM › SETTINGS › USAGE/.test(R[2] || ''), (R[2] || '').slice(0, 200));
   check('shown: the hero\'s CONFIG (by name, any case)', new RegExp('^OPEN on the Commander\'s screen: CREW › AGENTS › CONFIG for ' + hero).test(R[3] || ''), (R[3] || '').slice(0, 200));
   check('an agent that does not exist is refused with the real crew', /^REFUSED: no agent called "Nobody-Here" \(crew: /.test(R[4] || ''), (R[4] || '').slice(0, 200));
   check('shown: the Recruitment Bay', /^OPEN on the Commander's screen: CREW › RECRUIT/.test(R[5] || ''), (R[5] || '').slice(0, 200));
@@ -132,14 +141,16 @@ try {
   // ---- the screen really shows it ----
   await sleep(600);
   const screen = await evalJS(cdp, SCREEN) || [];
-  const win = re => screen.find(w => re.test(w.title));
-  // a ONE MENU window is titled by its menu (MY WORK) with the member's tab active
-  const isDlv = w => /^MY WORK/.test(w.title) && w.active.some(t => /^DELIVERABLES/.test(t));
-  const dlv = screen.find(isDlv), set = win(/^SETTINGS/), dos = win(/DOSSIER/), bay = screen.slice().sort((a, b) => b.z - a.z)[0];
-  check('screen: DELIVERABLES is open', !!dlv && !dlv.hidden, JSON.stringify(screen.map(w => w.title)));
+  // Files & reviews opens a standalone window. Verify its actual list as well as its title.
+  const isDlv = w => w.title === 'FILES & REVIEWS' && w.files;
+  const dlv = screen.find(isDlv);
+  const set = screen.find(w => w.title === 'SYSTEM' && w.tab === 'settings' && !w.hidden);
+  const dos = beforeRecruit.find(w => w.title === 'CREW' && w.tab === 'agents' && !w.hidden);
+  const bay = screen.filter(w => !w.hidden).sort((a, b) => b.z - a.z)[0];
+  check('screen: Files & reviews is open', !!dlv && !dlv.hidden, JSON.stringify(screen.map(w => w.title)));
   check('screen: SETTINGS is open on USAGE', !!set && set.active.some(t => /USAGE/.test(t)), JSON.stringify(set));
   check('screen: the dossier is open on CONFIG', !!dos && dos.active.some(t => /^CONFIG/.test(t)), JSON.stringify(dos));
-  check('screen: the last place shown (the Recruitment Bay) is on top', !!bay && /RECRUITMENT BAY/.test(bay.title), JSON.stringify(bay));
+  check('screen: the last place shown (the Recruitment Bay) is on top', !!bay && bay.title === 'CREW' && bay.tab === 'recruit' && bay.recruiting, JSON.stringify(bay));
 
   // a buried window is RAISED when shown again — the Commander sees it, not a window behind another
   mock.results = []; mock.phase = MARK + '-AGAIN';
@@ -149,14 +160,14 @@ try {
   for (let i = 0; i < 360 && mock.results.length < 1; i++) await sleep(500);
   const top = ((await evalJS(cdp, SCREEN)) || []).sort((a, b) => b.z - a.z)[0];
   // the answer rides along: a refusal here (the call beat its own run.start to the page, 2026-10-22) names its cause
-  check('a buried DELIVERABLES is raised to the top', !!top && isDlv(top), JSON.stringify(top) + ' :: ' + String(mock.results[0] || '').slice(0, 160));
-  const count = ((await evalJS(cdp, SCREEN)) || []).filter(w => /^MY WORK/.test(w.title)).length;
-  check('raised, not duplicated', count === 1, count + ' DELIVERABLES windows');
+  check('a buried Files & reviews window is raised to the top', !!top && isDlv(top), JSON.stringify(top) + ' :: ' + String(mock.results[0] || '').slice(0, 160));
+  const count = ((await evalJS(cdp, SCREEN)) || []).filter(w => w.title === 'FILES & REVIEWS').length;
+  check('raised, not duplicated', count === 1, count + ' Files & reviews windows');
 
   // ---- ⛔ a run the Commander is NOT watching (a direct /api/run: a routine, a phone turn) moves nothing ----
   await evalJS(cdp, `(() => { document.querySelectorAll('.term .term-x, .term [aria-label^="Close"]').forEach(b => { try { b.click(); } catch (_) {} }); return true; })()`);
   // a window's close is not instant (a fixed 800 ms lost that race on a CI run), so SETTINGS has to be gone before "none appeared" can mean anything
-  const settingsOpen = async () => ((await evalJS(cdp, SCREEN)) || []).some(w => /^SETTINGS/.test(w.title));
+  const settingsOpen = async () => ((await evalJS(cdp, SCREEN)) || []).some(w => w.title === 'SYSTEM' && w.tab === 'settings');
   for (let i = 0; i < 100 && await settingsOpen(); i++) await sleep(100);
   const cleared = ((await evalJS(cdp, SCREEN)) || []).length;
   check('premise: the earlier SETTINGS window has closed', !(await settingsOpen()), cleared + ' windows left');
@@ -166,7 +177,7 @@ try {
   const res = await fetch(base + '/api/run', { method: 'POST', headers, body: JSON.stringify({ key: 'sk-or-v1-fake', model: 'test/model', agentId: 'agent', isTask: true, messages: [{ role: 'user', content: MARK + '-UNWATCHED open my settings' }] }) });
   await res.text();
   check('unwatched run: the model was told the screen was left alone', /^REFUSED: the Commander is not looking at this conversation/.test(mock.results[1] || ''), (mock.results[1] || '').slice(0, 200));
-  const after = ((await evalJS(cdp, SCREEN)) || []).filter(w => /^SETTINGS/.test(w.title));
+  const after = ((await evalJS(cdp, SCREEN)) || []).filter(w => w.title === 'SYSTEM' && w.tab === 'settings');
   check('unwatched run: no SETTINGS window appeared', after.length === 0, 'cleared to ' + cleared + ' windows; settings now ' + after.length);
 
   const errs = (diagnostics.exceptions || []).filter(e => !/favicon|ERR_ABORTED|net::ERR/i.test(String(e)));

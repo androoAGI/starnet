@@ -674,7 +674,13 @@
        is the HOST-assembled Commander evidence handed on as the run's [TASK CONTEXT] note (workerPrompt); this one
        is the LEAD-authored, per-worker working state. */
     const HANDOFF_CONTEXT_MAX = 8000;
-    function handoffContext(raw) { return String(raw == null ? '' : raw).trim().slice(0, HANDOFF_CONTEXT_MAX); }
+    // the note counts into the limit, so a stored handoff read again (repair, resume) stays as it is
+    function handoffContext(raw) {
+      const text = String(raw == null ? '' : raw).trim();
+      if (text.length <= HANDOFF_CONTEXT_MAX) return text;
+      const note = '\n[CUT HERE by StarNet: your lead sent ' + text.length + ' characters and only the start fits. Ask for the rest if you need it.]';
+      return text.slice(0, HANDOFF_CONTEXT_MAX - note.length) + note;
+    }
     function openingMessage(prompt, context, resultSchema, earlier) {
       const ask = resultSchema
         ? String(prompt || '') + '\n\n[STRUCTURED RESULT CONTRACT] Return ONLY strict JSON matching this schema: ' + JSON.stringify(resultSchema)
@@ -865,7 +871,8 @@
     // anthropic slug at the codex backend), so the host injects providerAuth(providerId) -> { provider, key,
     // baseUrl } | null to resolve the worker's own server-held credential. No resolver / no credential ->
     // the worker runs on the LEAD's provider+model (never a foreign model on the lead's wire) with an honest
-    // note in the dispatch result.
+    // note in the dispatch result. Never substitute an external agent for a native model or vice versa:
+    // that would change both who receives the work and which account does it.
     const providerAuth = (typeof deps.providerAuth === 'function') ? deps.providerAuth : null;
     /* THE STATION BRIDGE (optional) — { request(verb, args) -> {ok, result|error} }. Sessions are PAGE state, so
        resolving "the research session" to a stream id, and folding a worker's answer into that session's thread,
@@ -882,8 +889,20 @@
        when it follows the station, else the provider default — never the lead's. The lead's effort rides only a worker
        that runs on the lead's own wire (after its own class effort), and a legacy host keeps its own-class-else-lead rule. */
     const resolveWire = (typeof deps.resolveWire === 'function') ? deps.resolveWire : null;
-    function workerWire(ident, agentId) {
+    function refusedWire(p) {
+      return { error: 'NOT RUN — worker provider "' + p + '" is not connected. Check its sign-in or key in Settings, or choose a connected model for this worker and dispatch again.' };
+    }
+    async function workerWire(ident, agentId, preflight) {
       const w = (resolveWire && agentId) ? resolveWire(agentId) : null;
+      const target = (w && w.ok && w.model ? w.provider : ident && ident.model && ident.provider) || provider;
+      const noSubstitution = target === 'antigravity' || provider === 'antigravity';
+      if (preflight && !noSubstitution) return {};
+      if (target === 'antigravity' && deps.agyStatus) {
+        let state;
+        try { state = await deps.agyStatus(); } catch (_) { state = null; }
+        if (!state || state.signedIn === null) return { error: 'NOT RUN — the station could not check Antigravity sign-in. Retry the check in Settings before dispatching.' };
+        if (state.signedIn !== true) return refusedWire(target);
+      }
       const leadEffort = (ident && ident.reasoningEffort) || reasoningEffort;   // Class Loadouts S1: its own class effort first
       if (w && w.ok && w.model) {
         const p = String(w.provider || '');
@@ -891,6 +910,7 @@
         if (!p || p === provider) return { provider, key, baseUrl, model: String(w.model), note: '', wireSource: w.source, reasoningEffort: effort };
         const lent = providerAuth ? providerAuth(p) : null;
         if (lent) return { provider: lent.provider || p, key: lent.key || '', baseUrl: lent.baseUrl || '', model: String(w.model), note: '', wireSource: w.source, reasoningEffort: effort };
+        if (noSubstitution) return refusedWire(p);
         return { provider, key, baseUrl, model, note: 'worker provider "' + p + '" has no credential on this station — ran on the lead\'s model instead', wireSource: 'lead', reasoningEffort: leadEffort };
       }
       const wanted = (ident && ident.provider) ? String(ident.provider) : '';
@@ -900,6 +920,7 @@
       }
       const auth = providerAuth ? providerAuth(wanted) : null;
       if (auth) return { provider: auth.provider || wanted, key: auth.key || '', baseUrl: auth.baseUrl || '', model: ownModel, note: '', reasoningEffort: leadEffort };
+      if (noSubstitution) return refusedWire(wanted);
       return { provider, key, baseUrl, model, note: 'worker provider "' + wanted + '" has no credential on this station — ran on the lead\'s model instead', reasoningEffort: leadEffort };
     }
     // Opt-in ceiling only. Omitted/zero means dispatch every requested worker.
@@ -1216,6 +1237,21 @@
           return { agentId: aid, prompt: String((w && w.prompt) || ''), context: handoffContext(w && w.context), ident: crew.get(aid), session: session, resultSchema: contract.schema, builder, bounded: !!(w && w.bounded === true), onlyHost: scope.host,
             files: Array.isArray(w && w.files) ? w.files.map(x => String(x == null ? '' : x).trim()).filter(Boolean).slice(0, 64) : [] };
         });
+        // Check before granting files, filing child conversations or issuing a background handle.
+        // The actual run checks again, since a queued job can start after another sign-in change.
+        await Promise.all(jobs.map(async job => {
+          if (job.error) return;
+          const wire = await workerWire(job.ident, job.agentId, true);
+          if (wire.error) { job.error = wire.error; job.disconnected = true; }
+        }));
+        if (jobs.length && jobs.every(job => job.disconnected)) {
+          const refused = jobs.map(job => {
+            const row = { agentId: job.agentId, reason: 'error', result: job.error, usd: 0 };
+            stampVerdict(row, null, null, job.error);
+            return row;
+          });
+          return { content: JSON.stringify(refused.concat(overflowRows())), isError: true, summary: 'no worker started — check provider connections' + overflowNote };
+        }
         await proveHandOn(jobs);
         markBatchQuality(jobs);
         // WHERE before WHO does the work: an unresolvable session marks its job failed here, so that worker is
@@ -1232,8 +1268,9 @@
 
         const runWorker = async (job, o2) => {
           o2 = o2 || {};
+          const wire = !job.error && await workerWire(job.ident, job.agentId);
+          if (wire && wire.error) job.error = wire.error;
           if (job.error) { const bad = { agentId: job.agentId, reason: 'error', result: job.error, usd: 0 }; stampVerdict(bad, null, null, job.error); return bad; }
-          const wire = workerWire(job.ident, job.agentId);   // the worker's OWN provider+model when resolvable (see workerWire)
           // PER-WORKER WALL CLOCK (2026-07-26 audit finding A). Before this, the ONLY clock was the registry's
           // tool timeout over the WHOLE dispatch: one slow worker ate the shared budget, the registry rejected, and
           // every ALREADY-COMPLETED worker's result was thrown away — the lead received the string "team.dispatch
@@ -1470,7 +1507,8 @@
         if (args.background) {
           if (!subagents || typeof subagents.start !== 'function') return { content: 'background subagents unavailable (no subagent manager)', summary: 'error' };
           const started = jobs.map(job => {
-            if (job.error) return { agentId: job.agentId, reason: 'error', result: job.error };
+            if (ctx && ctx.signal && ctx.signal.aborted) return { agentId: job.agentId, reason: 'cancelled', result: 'The lead stopped before dispatch.', usd: 0 };
+            if (job.error) return { agentId: job.agentId, reason: 'error', result: job.error, usd: 0 };
             // parentRunId: a CANCELLED lead run cancels this worker too (subagents.cancelChildren); a lead that ends
             // normally leaves it running — outliving the call is what background:true is for.
             return subagents.start({ ...projectOptions(job.sessionContext || ctx), leadId, parentRunId: (ctx && ctx.runId) || '', parentStreamId: deps.coordinateResults === true && ctx && ctx.streamId !== 'global' ? ctx.streamId : '', streamId: job.streamId || '', agentId: job.agentId, prompt: job.prompt, context: job.context, runId: newId(), resultSchema: job.resultSchema, builder: job.builder === true, bounded: job.bounded === true, onlyHost: job.onlyHost || '', originLimits: originLimitsOf(ctx) }, async (h) => {
@@ -1992,7 +2030,8 @@
         const crew = roster() || new Map();
         const ident = crew.get(rec.agentId);
         if (!ident) return { status: 'error', reason: 'error', result: 'worker is no longer in the live roster', usd: 0 };
-        const wire = workerWire(ident, rec.agentId);   // same cross-provider resolution as a fresh dispatch
+        const wire = await workerWire(ident, rec.agentId);   // same cross-provider resolution as a fresh dispatch
+        if (wire.error) return { status: 'error', reason: 'error', result: wire.error, usd: 0 };
         let result;
         const bound = boundOf(rec);   // the record keeps the lead's bounded:true (subagents.js); never re-read from rec.prompt
         // The durable record carries the lead's handoff `context`, so a resumed worker rebuilds the SAME
@@ -2002,15 +2041,33 @@
         const watched = watchedPool(ctx, null, null, h);
         const receipt = watchRefusal(h.emit, h.runId);   // #177: the host's own reason if it refuses the restart
         // the row says what happened (workerVerdict) beside its ledger status, which stays the subagent manager's; a host-written text gives its why
-        const finish = async row => { if (!stamped(row)) stampVerdict(row, result, receipt, row.result, true); await finalizeWorkerDelivery(h.runId, row); return row; };
+        /* CONTINUE FROM THE CHECKPOINT (subagent-crash-resume). With the host's worker continuation on (deps.workerContinuation), a worker
+           whose last run left a journal the host proves safe (no uncertain mutation, not itself an interrupted continuation: the 11-20 one
+           automatic retry per chain) continues from that journal's checkpoint instead of restarting from its brief, so the turns it already
+           paid for are not paid again. Anything else restarts from the brief exactly as before, and the record says which it was. */
+        let continuation = null;
+        if (deps.workerContinuation && h.resumedFromRunId) {
+          let c = null;
+          try { c = deps.workerContinuation.prepare({ sourceRunId: h.resumedFromRunId, agentId: rec.agentId, continuedRunId: h.runId }); }
+          catch (e) { c = { ok: false, why: String((e && e.message) || e) }; }
+          if (c && c.ok && c.plan) continuation = c.plan;
+        }
+        const finish = async row => {
+          if (!stamped(row)) stampVerdict(row, result, receipt, row.result, true);
+          // what really ran: a continuation the host refused or that threw before it returned replayed nothing, so it claims nothing
+          const resumedFrom = !deps.workerContinuation ? '' : (continuation ? (result ? 'checkpoint' : '') : 'start');
+          if (resumedFrom) row.resumedFrom = resumedFrom;
+          await finalizeWorkerDelivery(h.runId, row); return row;
+        };
         try {
           result = await runOnce({
+            ...(continuation ? { recovery: continuation } : {}),   // runOnce replays the checkpoint (index.js: o.recovery.messages), never a new opening
             ...projectOptions(ctx, rec), ...resumeConnectorOptions(ctx, rec), ...watched.options,
             key: wire.key, provider: wire.provider, baseUrl: wire.baseUrl, wireSource: wire.wireSource,
             reasoningEffort: wire.reasoningEffort,   // the ONE effort rule, as a fresh dispatch (workerWire)
             model: wire.model,
             ...workerPrompt((ident && ident.system) || ''),
-            messages: ((resumedSession && resumedSession.messages) || []).concat([{ role: 'user', content: contractedPrompt }]),
+            messages: continuation ? continuation.messages : ((resumedSession && resumedSession.messages) || []).concat([{ role: 'user', content: contractedPrompt }]),
             streamId: rec.streamId || undefined, sessionTitle: resumedSession && resumedSession.title,
             coordinatedSession: !!rec.parentStreamId,
             dispatchDelivery: { state: 'pending' },
@@ -2033,7 +2090,11 @@
           });
         } catch (e) {
           return finish({ status: 'error', reason: 'error', result: 'worker run failed: ' + ((e && e.message) || e), usd: 0 });
-        } finally { watched.end(); }
+        } finally {
+          watched.end();
+          // the source journal settles with what its continuation did (a throw or a refusal settles it 'error'); never twice
+          if (continuation) { try { deps.workerContinuation.settle(continuation, h.runId, result || null); } catch (e) { failNote('resume.continuation-settle', e); } }   // unsettled: the next listing or boot scan settles it
+        }
         if (!result) {
           const typed = refusedRow(rec.agentId, refusalOf(receipt.seen), 'worker could not restart');
           return finish(typed ? Object.assign({ status: 'error' }, typed) : { status: 'error', reason: 'refused', result: 'worker could not restart', usd: 0 });
@@ -2120,8 +2181,15 @@
         // the resumed generation follows THIS run: cancelling it cancels the worker it restarted
         const r = subagents.resume(rec.id, resumeRunnerFor(ctx), { parentRunId: (ctx && ctx.runId) || '' });
         if (!r.ok) {
-          const error = new Error(String(r.error || 'background subagent is not resumable'));
-          error.precondition = { code: 'subagent_not_resumable', requiredTool: 'team.subagents', requiredState: 'stale_or_interrupted_or_failed' };
+          let why = String(r.error || 'background subagent is not resumable');
+          if (r.outside) {   // the lead reads what the station recorded of it, and the Commander decides: never the same job handed over blind
+            let row = null;
+            try { row = runRecord ? runRecord(String(rec.runId || '')) : null; } catch (e) { failNote('resume.outside-record', e); }
+            why += ' ' + ((row && row.closedNote) || 'team.subagents shows what it reported.') + ' Tell the Commander what it had already done and let them decide what happens next.';
+          }
+          const error = new Error(why);
+          error.precondition = r.outside ? { code: 'subagent_not_resumable', requiredState: 'commander_decided' }
+            : { code: 'subagent_not_resumable', requiredTool: 'team.subagents', requiredState: 'stale_or_interrupted_or_failed' };
           throw error;
         }
         return withTaint({ content: JSON.stringify(r), summary: 'resumed' + (r.record && r.record.bounded === true ? ', ' + BOUNDED_LABEL : '') }, taintOfRows([r && r.record]));

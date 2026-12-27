@@ -48,7 +48,7 @@ function fakeStation(opts) {
     const u = new URL(req.url, 'http://x');
     let body = '';
     req.on('data', d => { body += d; });
-    req.on('end', () => {
+    req.on('end', async () => {
       const p = u.pathname;
       let b = null; try { b = body ? JSON.parse(body) : null; } catch (_) {}
       hits.push({ method: req.method, path: p + u.search, body: b });
@@ -86,6 +86,8 @@ function fakeStation(opts) {
         const rec = { runId, body: b, res, at: Date.now() };
         runs.push(rec);
         if (b.internal) {   // the goal judge: answered on its own stream, never the feed (as the real observer does)
+          if (o.judgeError) return json(res, 503, { error: 'judge offline' });
+          if (o.holdJudge) await o.holdJudge;
           res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
           res.write(JSON.stringify({ name: 'agent.run.start', payload: { runId, agentId: b.agentId } }) + '\n');
           res.write(JSON.stringify({ name: 'agent.token', payload: { runId, delta: '{"verdict":"continue","reason":"more to do"}' } }) + '\n');
@@ -154,6 +156,7 @@ async function boot(opts) {
   return { st, keys, key, userRuns, judges, screen, mark, since, done, raw: () => raw };
 }
 const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
+const paste = text => '\x1b[200~' + text + '\x1b[201~';
 
 (async () => {
   process.chdir(os.homedir());   // a home folder: no TRUST THIS FOLDER card in the way
@@ -164,6 +167,7 @@ const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
     await d.keys('/goal ship the thing\r', 500);
     const s1 = d.userRuns()[0];
     A.ok(!!s1 && /session goal/i.test(s1.body.messages[0].content), 'control: /goal sends its first step');
+    A.eq(s1.body.goalContinuation, true, 'a terminal goal step retains its automated origin');
     d.st.end(s1.runId, 'I did part of it.');
     await sleep(1200);
     A.eq([d.judges().length, d.userRuns().length], [1, 2], 'control: the judge ran once and step 2 went out');
@@ -171,6 +175,40 @@ const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
     await d.done();
   }
 
+  {   // (0.17 D6) an agent StarNet cannot judge: refused up front, the words stay in the box, nothing is sent
+    const d = await boot({ agents: [{ agentId: 'nova', name: 'NOVA', model: 'gemini-4-neon-high', provider: 'antigravity' }] });
+    await d.keys('/split nova\r', 700);
+    await d.keys('/goal ship the thing\r', 500);
+    A.eq(d.userRuns().length, 0, 'a goal for an Antigravity agent starts nothing');
+    const seen = d.screen().replace(/\s+/g, ' ');
+    A.ok(/Goals don't work with Antigravity/.test(seen) && /\/goal ship the thing/.test(seen), 'and says so, with the goal still in the box: ' + seen.slice(-600));
+    await d.done();
+  }
+  {
+    const d = await boot({ judgeError: true });
+    await d.keys('/goal review my notes\r', 400);
+    d.st.end(d.userRuns()[0].runId, 'Here are the notes');
+    await sleep(650);
+    A.eq([d.judges().length, d.userRuns().length], [1, 1], 'judge outage triggers no additional work');
+    A.ok(d.screen().includes('goal check was unavailable'), 'a failed judge gives an explicit recovery path');
+    await d.done();
+  }
+  {
+    let release;
+    const d = await boot({ holdJudge: new Promise(resolve => { release = resolve; }) });
+    await d.keys('/goal check the draft\r', 400);
+    d.st.end(d.userRuns()[0].runId, 'Ready for review');
+    await sleep(500);
+    A.eq(d.judges().length, 1, 'first goal is awaiting a judgment');
+    await d.keys('/goal write the new brief\r', 400);
+    release();
+    await sleep(400);
+    const mark = d.mark();
+    await d.keys('/goal status\r');
+    A.ok(/0\/20 turns.*write the new brief/.test(d.since(mark)), 'old verdict did not spend the new goal budget');
+    A.eq(d.userRuns().length, 2, 'exactly one step for each requested goal');
+    await d.done();
+  }
   /* 1. /goal pause during a step, the step ends, /goal resume: the next step goes (it wedged for good) */
   {
     const d = await boot();
@@ -493,7 +531,7 @@ const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
     await d.keys('/connect\r', 900);
     let said = d.since(at).replace(/\s+/g, ' ');
     A.ok(/CONNECT · AI & MODELS/.test(said), 'connect: /connect opens the list');
-    A.ok(['A SUBSCRIPTION YOU HAVE', 'AN API KEY', 'YOUR OWN MODELS'].every(g => said.includes(g)) && !said.includes('STARNET MANAGED'), 'connect: the app\'s groups; STARNET MANAGED only where a StarNet account can link');
+    A.ok(['SUBSCRIPTIONS', 'API KEYS', 'LOCAL & CUSTOM'].every(g => said.includes(g)) && !said.includes('STARNET CREDITS'), 'connect: the app\'s groups; STARNET CREDITS only where a StarNet account can link');
     A.ok(['OPENROUTER', 'CHATGPT (CODEX)', 'GROK (XAI)', 'KIMI FOR CODING', 'CLAUDE CODE', 'ANTHROPIC', 'GEMINI', 'CEREBRAS', 'OLLAMA', 'CUSTOM'].every(n => said.includes(n)), 'connect: every provider the app lists, by the app\'s name');
     A.ok(/OPENROUTER\s+one key · 300\+ models\s+● KEY SAVED/.test(said) && /CHATGPT \(CODEX\)\s+ChatGPT subscription\s+● SIGNED IN/.test(said) && /ANTHROPIC\s+Claude native API\s+○ NO KEY/.test(said) && /CLAUDE CODE\s+your Claude subscription\s+○ NOT SIGNED IN/.test(said),
       'connect: each row says what it needs and what the station proves: ' + (said.match(/OPENROUTER.{0,80}/) || [''])[0]);
@@ -654,6 +692,67 @@ const UP = '\x1b[A', DOWN = '\x1b[B', ESC = '\x1b';
     await d.key('\x7f', 20);
     await d.key('n', 300);
     A.eq(consents().length, 1, 'ask guard: n right after another key (part of a word) answers nothing');
+    await d.done();
+  }
+
+  // A discarded tail must never turn into an executable prefix through Backspace.
+  {
+    const exact = 'x'.repeat(19997) + 'END';
+    const d = await boot();
+    for (const value of [paste(exact + '\rno'), paste(exact) + 'no']) {
+      const at = d.mark();
+      await d.key(value + '\x7f\r');
+      A.ok(!d.userRuns().length && /Message too long/.test(d.since(at)), 'oversized paste or typing stays blocked after Backspace and Enter');
+      await d.key(ESC, 650);
+    }
+    await d.key(paste(exact) + '\r', 400);
+    A.ok(d.userRuns().length === 1 && d.userRuns()[0].body.messages[0].content === exact, 'Esc clears overflow and an exact-limit paste reaches the run intact');
+    await d.done();
+  }
+  {
+    let text = 'x'.repeat(20001);
+    const d = await boot({ routes: {
+      '/api/slash/catalog': () => ({ body: { commands: [{ name: 'report', source: 'recipe' }] } }),
+      '/api/slash/dispatch': () => ({ body: { ok: true, directive: { type: 'insert', text } } })
+    } });
+    await d.key('/blueprint report\r', 300);
+    await d.key('\r');
+    A.ok(!d.userRuns().length && /Blueprint exceeds/.test(d.screen()), 'a blueprint over the input limit is refused without loading a prefix');
+    text = 'x'.repeat(4000) + 'END';
+    await d.key('/blueprint report\r', 300);
+    await d.key('\r', 400);
+    A.ok(d.userRuns().length === 1 && d.userRuns()[0].body.messages[0].content === text, 'blueprints longer than 4,000 characters keep the final instruction');
+    await d.done();
+  }
+  {   // /cron names a one-time schedule that is over with the desk's words, never "paused" (0.17 review F7)
+    const d = await boot({ routes: { '/api/cron': () => ({ body: { enabled: true, jobs: [{ id: 'a', name: 'Alpha', enabled: false, done: 'completed' }, { id: 'b', name: 'Bravo', enabled: false, done: 'failed' }, { id: 'c', name: 'Charlie', enabled: false }, { id: 'd', name: 'Delta', enabled: true }] } }) } });
+    const at = d.mark();
+    await d.keys('/cron\r', 400);
+    const said = d.since(at).replace(/\s+/g, ' ');
+    A.ok(/Alpha \[completed\]/.test(said) && /Bravo \[failed\]/.test(said) && /Charlie \[paused\]/.test(said) && !/Delta \[/.test(said), '/cron says completed and failed, and paused only for a paused one: ' + said.slice(0, 400));
+    await d.done();
+  }
+  {
+    let refuse = true;
+    const d = await boot({ routes: { '/api/consent/answer': () => refuse
+      ? { status: 400, body: { ok: false, error: 'Please revise the answer' } } : { body: { ok: true } } } });
+    const answers = () => d.st.hits.filter(h => h.path === '/api/consent/answer');
+    const ask = promptId => d.st.emit('permission.prompt', { promptId, runId: 'r1', agentId: 'agent', tool: 'brief.ask', argsSummary: '{"question":"Which day?"}' });
+    ask('old'); await sleep(100);
+    await d.key(paste('x'.repeat(4001)) + '\r');
+    A.ok(!answers().length && /Answer too long/.test(d.screen()), 'a rejected answer stays local');
+    d.st.emit('permission.response', { promptId: 'old', decision: 'deny', expired: true });
+    await sleep(100);
+    await d.key('\x7f\r');
+    ask('new'); await sleep(100);
+    await d.key('\r');
+    A.ok(!answers().length && !d.userRuns().length && /question changed/.test(d.screen()), 'a corrected answer cannot become chat or answer a replacement question');
+    await d.key(ESC, 650);
+    await d.key('Monday\r', 300);
+    A.ok(/Please revise the answer/.test(d.screen()) && !/no longer waiting/.test(d.screen()), 'a refusal reports the actual error');
+    refuse = false;
+    await d.key(' morning\r', 300);
+    A.eq(answers().map(h => h.body.answer), ['Monday', 'Monday morning'], 'a refused draft can be corrected for the same question');
     await d.done();
   }
 

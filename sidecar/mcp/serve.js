@@ -21,6 +21,7 @@
 
 const http = require('http');
 const core = require('./bridge-core.js');
+const { createSseParser, createNdjsonParser, parseSseDataJson } = require('../http/sse-stream.js');
 
 // ---- config: flags win over env; env over defaults --------------------------------------------
 function readConfig(argv, env) {
@@ -133,7 +134,6 @@ async function startSse() {
   const token = await discoverToken();
   if (!token) { scheduleSseReconnect(); return; }         // sidecar likely down — retry later
   sseActive = true;
-  let buf = '';
   let req;
   const path = '/api/channels/events';
   try {
@@ -141,23 +141,17 @@ async function startSse() {
       // A 401/403 here means the token this feed presented is dead (station restarted): drop it so the reconnect
       // re-scrapes, instead of re-presenting the same rejected token every 3s forever.
       if (res.statusCode !== 200) { log('SSE feed status', res.statusCode); if (res.statusCode === 401 || res.statusCode === 403) invalidateToken('SSE ' + res.statusCode); res.resume(); sseActive = false; scheduleSseReconnect(); return; }
-      res.setEncoding('utf8');
-      res.on('data', chunk => {
-        buf += chunk;
-        let nl;
-        while ((nl = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, nl).replace(/\r$/, '');
-          buf = buf.slice(nl + 1);
-          if (!line || line[0] === ':') continue;               // blank / SSE comment
-          if (line.indexOf('data:') === 0) {
-            const raw = line.slice(5).trim();
-            if (!raw) continue;
-            let obj = null; try { obj = JSON.parse(raw); } catch (_) { continue; }
-            if (obj && obj.name) { try { queue.push(obj.name, obj.payload); } catch (_) {} }
-          }
+      const sseParser = createSseParser({
+        mode: 'line',
+        onData(raw) {
+          const parsed = parseSseDataJson(raw);
+          if (!parsed.ok || parsed.done || !parsed.value) return;
+          const obj = parsed.value;
+          if (obj && obj.name) { try { queue.push(obj.name, obj.payload); } catch (_) {} }
         }
       });
-      const drop = () => { if (sseActive) { sseActive = false; scheduleSseReconnect(); } };
+      res.on('data', chunk => sseParser.push(chunk));
+      const drop = () => { sseParser.flush(); if (sseActive) { sseActive = false; scheduleSseReconnect(); } };
       res.on('end', drop); res.on('close', drop); res.on('error', drop);
     });
   } catch (e) { log('SSE connect threw', (e && e.message) || e); sseActive = false; scheduleSseReconnect(); return; }
@@ -177,18 +171,8 @@ function writeMessage(obj) {
   try { process.stdout.write(JSON.stringify(obj) + '\n'); } catch (e) { log('stdout write failed', (e && e.message) || e); }
 }
 
-let inbuf = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', chunk => {
-  inbuf += chunk;
-  let nl;
-  while ((nl = inbuf.indexOf('\n')) >= 0) {
-    const line = inbuf.slice(0, nl).replace(/\r$/, '');
-    inbuf = inbuf.slice(nl + 1);
-    if (!line.trim()) continue;
-    let msg = null;
-    try { msg = JSON.parse(line); }
-    catch (_) { writeMessage({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } }); continue; }
+const stdinParser = createNdjsonParser({
+  onRecord(msg) {
     // dispatch async; JSON-RPC responses are id-correlated so ordering across concurrent calls is safe.
     Promise.resolve().then(() => bridge.handleRpc(msg)).then(resp => {
       if (resp) writeMessage(resp);
@@ -198,9 +182,13 @@ process.stdin.on('data', chunk => {
       log('handleRpc threw', (e && e.stack) || e);
       if (msg && msg.id != null) writeMessage({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: 'internal error' } });
     });
+  },
+  onError() {
+    writeMessage({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'parse error' } });
   }
 });
-process.stdin.on('end', () => { process.exit(0); });
+process.stdin.on('data', chunk => stdinParser.push(chunk));
+process.stdin.on('end', () => { stdinParser.flush(); process.exit(0); });
 process.stdin.on('close', () => { process.exit(0); });
 
 log('StarNet MCP bridge ready on stdio → proxying ' + BASE_LABEL + (cachedToken ? ' (token from env/flag)' : ' (token via page scrape)'));

@@ -70,10 +70,13 @@
 
   /* ---------------- CINEMA mode ---------------- */
   function buildCinema() {
-    const hud = $('#stage-wrap .cam-hud');
+    const hud = $('#stage-actions') || $('#stage-wrap .cam-hud');
     if (hud && !hud.querySelector('.cam-cine')) {
       const b = document.createElement('button');
-      b.className = 'cam-cine'; b.textContent = '▣ CINEMA'; b.title = 'fill the frame with the station';
+      b.className = 'cam-cine'; b.type = 'button';
+      b.setAttribute('aria-label', 'Cinema'); b.setAttribute('aria-pressed', 'false');
+      b.title = 'Cinema';
+      b.innerHTML = '<span class="sr-only">CINEMA</span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/></svg>';
       b.addEventListener('click', toggleCinema); hud.appendChild(b);
     }
     if (!$('#wr-cine-hint')) {
@@ -81,11 +84,23 @@
       document.body.appendChild(hint);
     }
   }
+  let cineRoom = null;   // the room the full view was opened in
   function toggleCinema() {
     const g = $('#screen-game'); if (!g || !g.classList.contains('active')) return;
     const on = g.classList.toggle('cinema');
+    if (typeof RoomScope !== 'undefined') {
+      if (on) cineRoom = RoomScope.activeRoomId();
+      // ‹ ALL ROOMS was pressed in the full view: the whole station was framed for the full screen, so it is framed again for the smaller stage
+      else if (cineRoom && !RoomScope.activeRoomId()) RoomScope.setRoom(null);
+    }
     const hint = $('#wr-cine-hint'); if (hint) hint.style.display = on ? 'block' : 'none';
-    const b = $('.cam-cine'); if (b) b.textContent = on ? '▣ EXIT' : '▣ CINEMA';
+    const b = $('.cam-cine');
+    if (b) {
+      b.setAttribute('aria-pressed', String(on));
+      b.title = on ? 'Exit Cinema (Esc)' : 'Cinema';
+      b.querySelector('span').textContent = on ? 'EXIT' : 'CINEMA';
+      b.querySelector('path').setAttribute('d', on ? 'M3 8h5V3m4 0v5h5m0 4h-5v5m-4 0v-5H3' : 'M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5');
+    }
     sfx('click');
   }
   window.addEventListener('keydown', e => {

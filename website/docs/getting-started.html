@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install &amp; first task — StarNet Docs</title>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
-<link rel="stylesheet" href="docs.css?v=20260913-brand-nav">
+<link rel="stylesheet" href="docs.css?v=20261210-dash">
 </head>
 <body class="docs-page" data-group="Start here" data-group-id="start" data-kind="Quickstart" data-title="Install &amp; first task">
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -62,7 +62,7 @@
     <details class="side-group">
     <summary class="side-title">Repeat &amp; automate</summary>
     <a href="guides/routines.html">Create repeatable work</a>
-    <a href="skills.html">Skills &amp; routines reference</a>
+    <a href="skills.html">Skills &amp; schedules reference</a>
     <a href="guides/night-shift.html">Set up autonomy</a>
     <a href="autonomy.html">Autonomy controls</a>
     </details>
@@ -103,7 +103,7 @@ Safari 16.4 or later (built in from macOS 13.3).</p>
 
 <h3 id="windows-first-run">Windows first run</h3>
 <p>Open the installer and follow its steps. If SmartScreen shows <i>"Windows protected your PC"</i>,
-  Open <b>More info</b>, verify the publisher matches the release notes, and proceed only then.</p>
+  open <b>More info</b>, check that the publisher is <b>Andrew Sims</b>, the author of StarNet, and proceed only then.</p>
 
 <h3 id="macos-first-run">macOS first run</h3>
 <ol>
@@ -114,23 +114,68 @@ Safari 16.4 or later (built in from macOS 13.3).</p>
 report the release tag and asset name. Do not clear quarantine for a purported public release.</p>
 
 <h2 id="connect-a-provider">2. Connect a provider</h2>
-<p>First launch has two setup steps: choose your agent’s identity, then connect its model.
-Use a StarNet account, a supported provider sign-in, an API key, or a local model.
-The <a href="providers.html">models and providers reference</a> explains each option.</p>
-<p>Select a model before continuing. Your provider or local model must be available for the agent to answer.</p>
-
-<h2 id="awaken-your-first-agent">3. Send your first task</h2>
-<p>Your first crew member is the <b>Overseer</b>. Talk to it in COMMS, the station’s chat window.</p>
+<p>First launch opens <b>Create your Overseer</b>, your first agent. It has two steps:</p>
 <ol>
-<li>Finish the introduction and open your agent’s <b>COMMS</b> conversation.</li>
-<li>Send a small request, such as <b>“Give me a three-item checklist for planning my week.”</b></li>
+<li><b>Your Overseer.</b> Pick a look, a personality and a working style. The name is optional. Working style starts at
+<b>ASK FOR APPROVAL</b>. <b>FULL ACCESS</b> works without asking and can reach your whole computer, so StarNet has you confirm
+that choice once more. You can change all of it later. Then press <b>CONNECT A BRAIN &rarr;</b>.</li>
+<li><b>Connect a brain.</b> Choose a StarNet account, a provider sign-in, an API key or a local model, then pick a model.
+The <a href="providers.html">models and providers reference</a> explains each option.</li>
+</ol>
+<p>Press <b>WAKE OVERSEER</b> when both are done.</p>
+<h3 id="the-connection-test">The connection test</h3>
+<p>StarNet first sends one real message to the model you chose, to check that it answers. This uses your account like any other
+message; with StarNet credits it uses a little credit. If the model does not answer, you stay on this screen and it says why. Fix
+the connection or pick another model, then press <b>WAKE OVERSEER</b> again.</p>
+<p>If StarNet reloads during the test, your choices are still there. Only the working style goes back to <b>ASK FOR APPROVAL</b>.</p>
+<p>If you have a StarNet backup file, use <b>RESTORE BACKUP</b> on the same screen instead, then enter your keys again: a backup never holds them.</p>
+
+<h2 id="awaken-your-first-agent">3. Meet your Overseer and send a first task</h2>
+<h3 id="hold-to-awaken">Hold to awaken</h3>
+<p>Press and hold <b>Hold to awaken</b> for a second or two, with the mouse, a finger, or <kbd>Space</kbd> or <kbd>Enter</kbd>.
+If you let go early, just hold it again. The small button beside it skips the scene.</p>
+<h3 id="two-ways-through-setup">Two ways through setup</h3>
+<p>Your Overseer then asks how you want to start:</p>
+<ul>
+<li><b>Quick setup</b> is three questions: what you want to do, what it may do while you are away, and which station to start with.</li>
+<li><b>A conversation</b> about your work and goals, short or in depth. Your Overseer needs a working model for it. At the end it
+suggests a mission. Keep it, change it in your own words, or leave it and explore without one. It then asks what it may do while
+you are away and which station to start with. It may also suggest first steps and ask for a goal your quests can work toward.
+<b>Not now</b> skips either one.</li>
+</ul>
+<p>Not sure what to say? <b>I’m not sure yet. Help me get started</b> shows small examples. An example is never saved as your goal.
+If you like one, <b>Try this example</b> puts it in your first task, where you can still edit it.</p>
+<p>If your model does not answer during the talk, your words stay on the screen. Send them again, or go on without the model.
+See <a href="troubleshooting.html#your-model-does-not-answer-during-setup">Your model does not answer during setup</a>.</p>
+<p>You can change any answer later: what your agents know about you in <b>CREW &rsaquo; YOU</b>, the goal your quests follow in
+<b>CREW &rsaquo; QUESTS &rsaquo; GOALS</b>, what happens while you are away in <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AUTONOMY</b>,
+and the station itself in <b>BUILD</b>. If you close the app halfway, your answers are kept, and setup picks up where you
+stopped when you open it again.</p>
+<h3 id="your-first-task">Your first task</h3>
+<p>Setup ends with <b>YOUR FIRST TASK</b>. Nothing runs until you press the button.</p>
+<ol>
+<li>Edit the suggested task, or type a small one of your own, such as <b>“Give me a three-item checklist for planning my week.”</b></li>
+<li>Press <b>Start this task &rarr;</b>. The answer arrives in <b>COMMS</b>, the station’s chat window.</li>
 <li>Wait for the completed response. If the provider returns an error, check <a href="providers.html">your model connection</a> before trying a larger task.</li>
 </ol>
+<p>You can also pick <b>Help me choose a first task</b>, <b>Show me around first</b> or <b>I’ll explore on my own</b>. If you open
+another chat instead, StarNet offers your first task again the next time it starts.</p>
 <p>That is enough to start using StarNet. When you want work to pass through several agents, follow <a href="guides/first-line.html">Build your first workflow</a>. To give your crew more tools, see <a href="guides/crew.html">Set up your crew</a>.</p>
 
 <h2 id="updates">4. Updates</h2>
-<p>Use the desktop app’s <b>Update Center</b> to check for and install updates. If an update cannot
-complete, follow <a href="troubleshooting.html">the troubleshooting guide</a> and note the version and error shown.</p>
+<p>Click the gear at the top right (<b>SYSTEM</b>) and open <b>UPDATES</b>. <b>CHECK NOW</b> looks for a newer version. <b>INSTALL UPDATE</b>
+installs it and restarts StarNet. <b>REMIND TOMORROW</b> and <b>SKIP VERSION</b> put it off.</p>
+<p>The desktop app also checks by itself every few hours and tells you when a new version is ready. It never installs one without
+you. To turn the check off, open the <b>UPDATES</b> card in <b>SYSTEM &rsaquo; SETTINGS &rsaquo; APP &amp; BACKUP</b> and untick
+<b>AUTO-CHECK FOR UPDATES</b>.</p>
+<p>If agents are still working, StarNet asks before it installs:</p>
+<ul>
+<li><b>WAIT FOR AGENTS</b> starts no new work, lets the work in progress finish (a workflow finishes every step), saves a recovery
+point, and then installs by itself. Keep StarNet open meanwhile. <b>CANCEL UPDATE</b> stops waiting.</li>
+<li><b>INSTALL ANYWAY</b> stops the running work and installs now.</li>
+</ul>
+<p>Waiting works from version 0.17.0 on. If you are updating <i>from</i> an older version, let your agents finish first, then press
+<b>INSTALL UPDATE</b>. If an update cannot complete, see <a href="troubleshooting.html#updates">Updates in the troubleshooting guide</a>.</p>
 
 <h2 id="run-from-source">Run from source</h2>
 <p>For a development checkout, install Node.js 18 or later, then run:</p>

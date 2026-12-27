@@ -37,6 +37,11 @@ function startProvider() {
     let raw = '';
     req.on('data', d => { raw += d; });
     req.on('end', () => {
+      if (req.url === '/api/v1/images') {   // OpenRouter's Images API: the only door to its GPT Image models
+        requests.push({ url: req.url, body: JSON.parse(raw), authorization: String(req.headers.authorization || '') });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ created: 1, data: [{ b64_json: LOGO.toString('base64'), media_type: 'image/png' }], usage: { prompt_tokens: 4, completion_tokens: 2, cost: 0.01 } }));
+      }
       if (!req.url.includes('/chat/completions')) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify(req.url.includes('/models')
@@ -44,7 +49,7 @@ function startProvider() {
           : { data: {} }));
       }
       let body = {}; try { body = JSON.parse(raw); } catch (_) {}
-      requests.push({ body, authorization: String(req.headers.authorization || '') });
+      requests.push({ url: req.url, body, authorization: String(req.headers.authorization || '') });
       if (Array.isArray(body.modalities) && body.modalities.includes('image')) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         return res.end(JSON.stringify({ choices: [{ message: { images: [{ image_url: { url: 'data:image/png;base64,' + LOGO.toString('base64') } }] } }], usage: { prompt_tokens: 4, completion_tokens: 2, cost: 0.01 } }));
@@ -97,16 +102,16 @@ function toolResultFor(requests, callId) {
 
     // ---- 1. image_generate {transparent:true} through the real host ----
     const img = await run('studio-agent', ['studio'], 'SCENARIO_IMAGE: make me a fox logo for a t-shirt');
-    const media = provider.requests.filter(r => Array.isArray(r.body.modalities) && r.body.modalities.includes('image'));
+    const media = provider.requests.filter(r => r.url === '/api/v1/images' || (Array.isArray(r.body.modalities) && r.body.modalities.includes('image')));
     A.eq(media.length, 1, 'exactly one media call was made');
-    A.eq(media[0] && media[0].body.model, 'openai/gpt-5-image-mini', 'the host-built studio route renders a transparent ask on the alpha model');
+    A.eq(media[0] && media[0].body.model, 'openai/gpt-image-2.6-flare', 'the host-built studio route renders a transparent ask on the alpha model');
     A.eq(media[0] && media[0].authorization, 'Bearer fixture-openrouter-key', 'the media call rides the connected OpenRouter key');
-    A.ok(media[0] && /fully transparent background/.test(JSON.stringify(media[0].body.messages)), 'the media prompt asks for an alpha channel');
+    A.ok(media[0] && /fully transparent background/.test(media[0].body.prompt) && media[0].body.background === 'transparent', 'the media call asks for an alpha channel, in the prompt and as the parameter');
     const saved = path.join(fixture.workspace, 'studio-agent', 'images', 'fox.png');
     A.ok(fs.existsSync(saved) && fs.readFileSync(saved).equals(LOGO), 'the saved file is the RGBA render');
     const imgResult = toolResultFor(provider.requests, 'make_logo');
     A.ok(/Transparent background verified in the saved file: 83\.3% of pixels are see-through/.test(imgResult), 'the model is told the transparency was VERIFIED: ' + JSON.stringify(imgResult.slice(0, 400)));
-    A.ok(/cannot output transparency, so openai\/gpt-5-image-mini rendered this/.test(imgResult), 'the model is told why the model changed');
+    A.ok(/cannot output transparency, so openai\/gpt-image-2\.6-flare rendered this/.test(imgResult), 'the model is told why the model changed');
     A.eq((img.filter(e => e.name === 'agent.run.end').pop() || {}).payload && img.filter(e => e.name === 'agent.run.end').pop().payload.reason, 'done', 'the transparent image run completes');
 
     // ---- 2. web_request with a provider key placeholder through the real host ----

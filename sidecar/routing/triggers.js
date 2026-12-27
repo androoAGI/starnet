@@ -6,23 +6,22 @@
    line's own INBOX — the SAME line-scoped, unaddressed dispatch the sample proof uses (index.js composes the
    runner; this file owns only records, validation, admission and the work-item text).
 
-   EMAIL is deliberately NOT a kind here. There is no mail connector or channel in the codebase (Google is
-   deferred pending verification) and IMAP credential handling cannot be proven live in this lane, so the
-   harness offers no email trigger at all rather than a disabled "coming soon" one (truthful telemetry).
+   Gmail and chat rules are checked against the incoming data before a job is opened.
 
    PURE: no fs, no timers, no ambient clock/rng — `now`, ids and secret bytes are injected by the caller, so
    this passes lint-determinism and is unit-testable headless. node:crypto is used only for the deterministic
    sha256 + timingSafeEqual of the webhook secret.
 
    Record (durable, triggers.json):
-     { id, lineId, kind:'folder'|'webhook', name, enabled, config, maxPerHour, createdAt, updatedAt,
+     { id, lineId, kind:'folder'|'webhook'|'email'|'channel', name, enabled, config, maxPerHour, createdAt, updatedAt,
        lastFiredAt, lastError, lastErrorAt, fires, lastOutcome, recent:[ms], secretHash?, secretSetAt? }
    The webhook SECRET itself is never stored — only its sha256. It is shown once at create/regenerate. */
 'use strict';
 const nodeCrypto = require('node:crypto');
 const RunOutcome = require('../../frontend/app/runoutcome.js');
 
-const KINDS = ['folder', 'webhook'];
+const Events = require('./trigger-events.js');
+const KINDS = ['folder', 'webhook', 'email', 'channel'];
 const ID_RE = /^trg_[a-z0-9]{8,24}$/;
 const LINE_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
 const HOUR_MS = 60 * 60 * 1000;
@@ -50,7 +49,8 @@ function normalizeConfig(kind, c) {
   c = (c && typeof c === 'object' && !Array.isArray(c)) ? c : {};
   const out = { task: str(c.task, TASK_MAX) };
   if (kind === 'folder') out.path = str(c.path, PATH_MAX);
-  return out;
+  const rules = Events.readConfig(kind, c, false);
+  return rules.error ? null : Object.assign(out, rules.value);
 }
 
 function normalizeOutcome(o) {
@@ -84,12 +84,16 @@ function normalizeTrigger(raw) {
     lastOutcome: normalizeOutcome(raw.lastOutcome),
     recent: (Array.isArray(raw.recent) ? raw.recent : []).map(num).filter(v => v != null).slice(-MAX_PER_HOUR_CEILING)
   };
+  if (!t.config) return null;
   if (kind === 'webhook') {
     const h = str(raw.secretHash, 64).toLowerCase();
     t.secretHash = /^[a-f0-9]{64}$/.test(h) ? h : null;
     t.secretSetAt = num(raw.secretSetAt);
   }
   if (typeof raw.intakeId === 'string' && LINE_RE.test(raw.intakeId)) t.intakeId = raw.intakeId;
+  if (kind === 'folder' && raw.allRecorded === true) t.allRecorded = true;   // every file there at arming is on record (trigger-folder.js leftOut)
+  if (kind === 'folder' && num(raw.oldBefore) > 0) t.oldBefore = num(raw.oldBefore);   // or not every one is: what is dated before this starts nothing
+  if (kind === 'folder' && num(raw.leftAt) > 0) t.leftAt = num(raw.leftAt);   // the stamp of files a full record of before 0.17 knew nothing of: they start nothing, and the rule says so
   return t;
 }
 
@@ -129,8 +133,7 @@ function validateInput(body, opts) {
   const f = {};
   if (!partial || b.kind !== undefined) {
     const kind = str(b.kind, 16);
-    if (kind === 'email') return { ok: false, error: 'email triggers are not available: StarNet has no mail connector yet' };
-    if (KINDS.indexOf(kind) < 0) return { ok: false, error: 'kind must be "folder" or "webhook"' };
+    if (!KINDS.includes(kind)) return { ok: false, error: 'Choose a folder, webhook, email or channel message.' };
     f.kind = kind;
   }
   if (!partial || b.lineId !== undefined) {
@@ -155,11 +158,16 @@ function validateInput(body, opts) {
     if (b.config.path !== undefined) f.config.path = str(b.config.path, PATH_MAX);
   }
   if (!partial && f.kind === 'folder' && !(f.config && f.config.path)) return { ok: false, error: 'a folder trigger needs config.path (the folder to watch)' };
+  const kind = f.kind || (opts && opts.kind);
+  const rules = Events.readConfig(kind, b.config || {}, partial);
+  if (rules.error) return { ok: false, error: rules.error };
+  if (f.config) Object.assign(f.config, rules.value);
   return { ok: true, fields: f };
 }
 
 /* normalizeSeen(v) — the folder triggers' fired-file record: { [triggerId]: { [fileKey]: firedAtMs } }. A baseline
-   (a file already there when the trigger was armed) is stamped with the arming time. Bounded per trigger (newest win). */
+   (a file already there when the trigger was armed) is stamped with the arming time. Past SEEN_MAX the runner forgets the oldest of what
+   left the folder an hour ago (trigger-runner.js saveSeen); here nothing is cut, because nothing here knows which files are still there. */
 const SEEN_MAX = 5000;
 function normalizeSeen(v) {
   const out = {};
@@ -169,8 +177,7 @@ function normalizeSeen(v) {
     const m = v[id], row = {};
     if (!m || typeof m !== 'object' || Array.isArray(m)) { out[id] = row; continue; }
     const keys = Object.keys(m).filter(k => k.length <= 600 && typeof m[k] === 'number' && isFinite(m[k]));
-    const keep = keys.length > SEEN_MAX ? keys.slice().sort((x, y) => m[y] - m[x]).slice(0, SEEN_MAX) : keys;   // newest stamps win
-    for (const k of keep) row[k] = m[k];
+    for (const k of keys) row[k] = m[k];
     out[id] = row;
   }
   return out;
@@ -221,6 +228,7 @@ function isIgnoredName(name) {
   return TEMP_RE.test(n);
 }
 function fileKey(name, st) { return String(name) + '|' + Math.floor(Number(st && st.mtimeMs) || 0) + '|' + Math.floor(Number(st && st.size) || 0); }
+const nameOfKey = key => String(key).split('|').slice(0, -2).join('|');   // the file a key is about
 const BINARY_EXT = /\.(pdf|png|jpe?g|gif|webp|bmp|ico|tiff?|heic|mp[34]|m4a|wav|flac|ogg|mov|avi|mkv|webm|zip|gz|tgz|7z|rar|tar|exe|dll|msi|bin|iso|dmg|docx?|xlsx?|pptx?|odt|ods|psd|ai|sketch|woff2?|ttf|otf|class|jar|so|dylib|sqlite|db)$/i;
 function looksBinary(name, buf) {
   if (BINARY_EXT.test(String(name || ''))) return true;
@@ -273,7 +281,7 @@ function webhookBody(raw, contentType) {
 
 module.exports = {
   KINDS, ID_RE, LINE_RE, HOUR_MS, MAX_PER_HOUR_DEFAULT, MAX_PER_HOUR_CEILING, MAX_TRIGGERS, CONTENT_CAP,
-  normalizeTrigger, normalizeAll, normalizeSeen, SEEN_MAX, publicView, validateInput, clampPerHour,
+  normalizeTrigger, normalizeAll, normalizeSeen, SEEN_MAX, nameOfKey, publicView, validateInput, clampPerHour,
   mintSecret, hashSecret, secretMatches, admit, recentWithin,
   isIgnoredName, fileKey, looksBinary, composeFolderItem, composeWebhookItem, webhookBody
 };

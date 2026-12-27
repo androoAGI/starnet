@@ -17,6 +17,9 @@
 .refit-overlay .refit-makeprop-head[role="button"] { display: flex; align-items: center; gap: 8px; cursor: pointer; border-radius: 6px; }
 .refit-overlay .refit-makeprop-head[role="button"]::after { content: '▸'; margin-left: auto; color: var(--ph-dim); font-size: 14px; }
 .refit-overlay .refit-makeprop-head[aria-expanded="true"]::after { content: '▾'; }
+/* open, its head is a column (title, sentence): both start at the left and the arrow keeps the corner it has when closed */
+.refit-overlay .refit-makeprop:not(.is-compact) .refit-makeprop-head { position: relative; align-items: flex-start; }
+.refit-overlay .refit-makeprop:not(.is-compact) .refit-makeprop-head::after { position: absolute; top: 0; right: 0; }
 .refit-overlay .refit-makeprop-head[role="button"]:hover b { color: var(--ph-bright); }
 .refit-overlay .refit-makeprop.is-compact .refit-makeprop-cta:not([hidden]) { display: flex; flex: 0 0 auto; flex-direction: row; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
 .refit-overlay .refit-makeprop.is-compact .refit-makeprop-cta .bb { min-height: 30px; padding: 4px 10px; font-size: 14px; }
@@ -28,9 +31,11 @@
 .refit-overlay[data-catalog="true"] .refit-hint .refit-hint-keys { display: none; }
 .refit-overlay .refit-hint .refit-hint-keys { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* ---- the library tabs never wear the old pip-boy [ ] hover brackets */
-.refit-overlay .refit-library-tabs .bb:hover::before, .refit-overlay .refit-library-tabs .bb:hover::after,
-.refit-overlay .refit-selection .bb:hover::before, .refit-overlay .refit-selection .bb:hover::after { content: none; }
+/* ---- no key in Build wears the old pip-boy [ ] hover brackets */
+.refit-overlay .bb:hover::before, .refit-overlay .bb:hover::after { content: none; }
+/* ---- …nor a heading the old indent: How it runs (the panel's Overview) and the PRESETS groups start where their text does */
+.refit-overlay .wf-panel #wf-overview h3 { padding: 0; letter-spacing: .4px; }
+.refit-overlay .station-build-section-head h3 { padding-left: 0; }
 
 /* ---- THE SELECTION CARD: above the library (which now stays), the object's art + name, then its actions wearing their keys.
    Compact on purpose: at 1440x900 a taller card squeezed the tile grid back to a sliver, so the art is 84x54 and the keys run
@@ -79,11 +84,12 @@
 .refit-overlay .refit-keyrows { display: grid; gap: 4px; }
 .refit-overlay .refit-keyrow { display: grid; grid-template-columns: 108px minmax(0,1fr); align-items: center; gap: 8px; min-height: 28px; padding: 2px 10px 2px 5px; border: 1px solid var(--refit-edge); border-radius: 8px; background: var(--refit-glass); }
 .refit-overlay .refit-keyrow kbd { justify-self: start; font: 12px/1 'VT323', monospace; letter-spacing: .3px; color: var(--ph-bright); padding: 3px 6px; border-radius: 4px; border: 1px solid var(--refit-edge); background: rgba(0,0,0,.25); white-space: nowrap; }
-.refit-overlay .refit-keyrow > span { min-width: 0; font-size: 14px; color: var(--ph-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refit-overlay .refit-keyrow > span { min-width: 0; font-size: 14px; color: var(--ph-dim); line-height: 1.25; }
 
 /* ---- THE ROOM CARD (build.js renderRoomCard): the deck in the art well, the name as a field, the furnish tiles */
 .refit-overlay .refit-sel-art.is-room canvas { width: 84px; height: 48px; image-rendering: pixelated; border-radius: 6px; }
-.refit-overlay .refit-room-name { width: 100%; min-width: 0; padding: 3px 6px; font: 17px/1.15 'VT323', monospace; letter-spacing: .6px; color: var(--ph-bright);
+.refit-overlay .refit-sel-name label:has(.refit-room-name) { display: grid; gap: 3px; min-width: 0; color: var(--ph-bright); font-size: 16px; line-height: 1.12; }
+.refit-overlay .refit-room-name { box-sizing: border-box; width: 100%; min-width: 0; padding: 3px 6px; font: 17px/1.15 'VT323', monospace; letter-spacing: .6px; color: var(--ph-bright);
   background: rgba(0,0,0,.22); border: 1px solid var(--refit-edge); border-radius: 6px; outline: none; }
 .refit-overlay .refit-room-name:focus { border-color: rgba(var(--ph-rgb),.55); background: rgba(0,0,0,.32); }
 .refit-overlay .refit-room-furnish[aria-expanded="true"] { color: var(--ph-bright); border-color: rgba(var(--ph-rgb),.45); }
@@ -95,19 +101,26 @@
   background: var(--refit-glass); color: var(--ph-dim); cursor: pointer; font: inherit; }
 .refit-overlay .refit-furnish-tile:hover { color: var(--ph-bright); border-color: rgba(var(--ph-rgb),.45); background: rgba(var(--ph-rgb),.1); }
 .refit-overlay .refit-furnish-art canvas { display: block; width: 72px; height: 46px; }
-.refit-overlay .refit-furnish-name { max-width: 100%; font-size: 13px; letter-spacing: .4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refit-overlay .refit-furnish-name { max-width: 100%; font-size: 15px; color: var(--ph-bright); letter-spacing: .4px; line-height: 1.15; text-align: center; }
+
+/* the looks take the library's free height, as the prop tiles do; Room options keeps its row below (the bottom sheet of a narrow screen has none to give) */
+@media (min-width: 901px) {
+  .refit-overlay .refit-selection:has(> .refit-furnish-grid) { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 236px; }
+  .refit-overlay .refit-selection > .refit-furnish-grid { flex: 0 1 auto; min-height: 90px; max-height: none; }
+  .refit-overlay .refit-selection:has(> .refit-furnish-grid) ~ .refit-option-section { min-height: 74px; }
+}
 
 /* ---- THE HAND (build.js, 2026-10-10): the Conveyors tab's HOTBAR — art + name, its key in the corner (the sentence is the hover tip),
    the glass key recipe (8px radius, the refit glass, matte, no glow) — and the four keys a finger needs (REMOVE · PICK UP · CORNER · ALT VIEW) */
-.refit-overlay .refit-hotbar-wrap { display: grid; gap: 6px; margin-bottom: 10px; }
+.refit-overlay .refit-hotbar-wrap { flex: 1 1 100%; min-width: 0; display: grid; gap: 6px; margin-bottom: 10px; }   /* the palette is a wrapping flex row: claim the column */
 .refit-overlay .refit-hotbar { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 6px; }
-.refit-overlay .refit-hotslot { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; min-height: 66px; padding: 6px 4px 5px;
+.refit-overlay .refit-hotslot { position: relative; display: grid; justify-items: center; align-content: end; gap: 2px; min-width: 0; min-height: 66px; padding: 6px 0 5px;
   border: 1px solid var(--refit-edge); border-radius: 8px; background: var(--refit-glass); color: var(--ph); cursor: pointer; font: inherit; box-shadow: none; text-shadow: none; }
 .refit-overlay .refit-hotslot:hover { color: var(--ph-bright); border-color: rgba(var(--ph-rgb),.45); background: rgba(var(--ph-rgb),.1); }
 .refit-overlay .refit-hotslot.active { color: var(--ph-bright); border-color: var(--ph); background: rgba(var(--ph-rgb),.14); }
 .refit-overlay .refit-hotslot:focus-visible { outline: 2px solid var(--ph); outline-offset: 1px; }
 .refit-overlay .refit-hotart { display: block; max-width: 44px; max-height: 34px; image-rendering: auto; pointer-events: none; }
-.refit-overlay .refit-hotname { max-width: 100%; font-size: 14px; letter-spacing: .4px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.refit-overlay .refit-hotname { max-width: 100%; font-size: 14px; letter-spacing: -.2px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .refit-overlay .refit-hotkey { position: absolute; left: 6px; top: 4px; font: 14px/1 'VT323', monospace; color: var(--ph-dim); pointer-events: none; }
 .refit-overlay .refit-hotslot.active .refit-hotkey { color: var(--ph-bright); }
 .refit-overlay .refit-handkeys { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
@@ -127,12 +140,18 @@
   .refit-overlay .refit-selection .refit-sel-act { transition: none; }
 }
 
+/* CONVEYORS keep their sentence on the floor (the coach bar) while a tool is in hand: the library's foot shows its key alone */
+@media (min-width: 901px) {
+  .refit-overlay.has-coach[data-build-group="workflow"]:not(:has(> .wf-panel)) .refit-tool-say { display: none; }
+  .refit-overlay.has-coach[data-build-group="workflow"]:not(:has(> .wf-panel)) .refit-tool-help { justify-content: flex-end; }
+}
+
 /* Native 1-click room expansion presets (app/roompresets.js) */
 .refit-overlay .refit-quick-rooms {
   margin-top: 10px; padding-top: 8px;
   border-top: 1px solid var(--refit-edge);
   display: flex; flex-direction: column; gap: 8px;
-  width: 100%; box-sizing: border-box; grid-column: 1 / -1; align-self: stretch;   /* the full palette width, like the type grid above it */
+  width: 100%; box-sizing: border-box; grid-column: 1 / -1; align-self: stretch;   /* the full palette width, even inside the options drawer */
 }
 .refit-overlay .refit-quick-rooms-head {
   font-size: 14px; letter-spacing: 1.4px; color: var(--ph-dim);
@@ -147,4 +166,248 @@
 }
 .refit-overlay .refit-quick-room-btn:hover {
   color: var(--ph-bright); border-color: rgba(var(--ph-rgb), .45); background: rgba(var(--ph-rgb), .12);
+}
+
+/* Keep the floor unobstructed. One instruction while browsing, one set of
+   controls in the kit while placing. Important feedback stays on the floor. */
+body.refit-on .refit-overlay:not([data-build-group="workflow"]) {
+  & > .build-coach:not(.is-urgent) {
+    bottom: 18px; flex-direction: row; justify-content: center; gap: 0;
+    & .bc-keys { display: none; }
+    & .bc-do, & .bc-tip {
+      padding: 6px 10px; font-size: 16px; letter-spacing: .3px; line-height: 1.15;
+      background: none; box-shadow: none; border: none; color: var(--ph-bright);
+    }
+    & .bc-tips { gap: 0; }
+    & .bc-tip { border-left: 1px solid var(--refit-edge); border-radius: 0; color: var(--ph); }
+  }
+  &[data-tool="select"]:not(.has-selection) > .build-coach:not(.is-urgent) {
+    width: fit-content; max-width: calc(100% - var(--bc-left, 0px) - 40px); margin-inline: auto;
+    background: #060a10ed; box-shadow: var(--vx-seat-shadow); border: 1px solid var(--refit-edge);
+    border-radius: 20px; padding: 2px 6px;
+  }
+  &:not([data-tool="select"]):has(.refit-dock:not(.is-collapsed)) > .build-coach:not(.is-urgent) { display: none; }
+  &.has-selection > .build-coach:not(.is-urgent) { display: none; }
+}
+body.refit-on .refit-overlay {
+  & :is(#refit-turn, .refit-searchnote)[hidden] { display: none !important; }
+  & .refit-top .refit-sub { flex: 1 1 auto; letter-spacing: 1px; }
+  @media (min-width: 940px) and (max-width: 1200px) {
+    & .refit-top { gap: 4px; }
+    & .refit-top .bb { padding-inline: 7px; }
+    & .refit-top .refit-sub {
+      white-space: normal; text-wrap: balance; line-height: 1.05; letter-spacing: .5px; font-size: 14px !important;
+    }
+  }
+  & .refit-dock-head { padding: 7px 11px 9px; }
+  & #refit-find { padding-inline: 8px; }
+  &[data-catalog="true"]:not([data-tool="prop"]) .refit-dock:not(.is-collapsed) #refit-find { display: none; }
+  & .refit-dock-head-t { margin-right: auto; }
+  & .refit-library-tabs { padding-block: 6px; }
+  & .refit-category-menu > summary { padding: 6px 9px; }
+  & .refit-category-current { font-size: 15px; }
+  & .refit-dock .refit-propsearch {
+    position: relative;
+    & .refit-searchfield { padding: 6px 34px 6px 11px; min-height: 34px; }
+    & kbd {
+      position: absolute; top: 50%; right: 9px; transform: translateY(-50%); pointer-events: none;
+      color: var(--ph); background: #ffffff0b; border: 1px solid var(--refit-edge);
+      font: 16px/1 'VT323', monospace; padding: 2px 6px; border-radius: 5px;
+    }
+    & input:not(:placeholder-shown) + kbd { display: none; }
+  }
+  & .refit-propworkspace.is-searching .refit-searchnote:not(.none) {
+    font-size: 15px; color: var(--ph); line-height: 1.25;
+    @media (pointer: fine) { &::after { content: "  ·  Enter picks the first"; color: var(--ph-bright); } }
+  }
+  & .refit-propbrowser { gap: 6px; }
+  & .refit-propbrowser > .refit-makeprop.is-compact {
+    order: 2; margin: 0; padding: 3px 6px; border-radius: 8px;
+  }
+  & .refit-propbrowser > .refit-makeprop:not(.is-compact) {
+    min-height: 0; max-height: 60%; overflow-y: auto;
+  }
+  & #refit-propgrid-host { padding-right: 2px; container-type: inline-size; }
+  & .refit-dock .refit-propgrid:not(.refit-core-grid) {
+    grid-template-columns: repeat(auto-fill, minmax(min(90px, 100%), 1fr)); gap: 5px;
+  }
+  & .refit-dock .refit-proptile:not(.refit-core-card) {
+    min-width: 0; min-height: 88px; padding: 5px 3px; gap: 3px;
+    & .refit-proptile-cv { max-width: 96%; height: 42px !important; object-fit: contain; }
+    & .refit-proptile-lbl { white-space: normal; overflow-wrap: anywhere; line-height: 1.1; letter-spacing: .15px; }
+    & .refit-proptile-size { font-size: 13px; line-height: 1; color: var(--ph); opacity: .85; }
+  }
+  & .refit-dock .refit-proptile {
+    user-select: none;
+    @media (pointer: fine) { cursor: grab; }
+    &:focus-visible { outline-offset: -2px; }
+  }
+  @media (min-width: 701px) {
+    @container (min-width: 335px) {
+      & .refit-dock .refit-propgrid:not(.refit-core-grid) { grid-template-columns: repeat(4, minmax(0,1fr)); }
+      & .refit-dock .refit-proptile:not(.refit-core-card) {
+        display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr auto;
+        align-items: center; justify-items: center;
+      }
+      & .refit-dock .refit-proptile:not(.refit-core-card) .refit-proptile-lbl { font-size: max(14px, var(--sn-type-compact) - 2px) !important; }
+    }
+  }
+  &.library-drag, &.library-drag .refit-canvas { cursor: grabbing !important; }
+  &.library-drag .refit-propcard { display: none !important; }
+  & .refit-quick-rooms { margin: 0 0 4px; padding: 0 0 6px; border: 0; }
+  & .refit-quick-rooms-head { color: var(--ph); }
+  & .refit-keycard { width: 100%; min-width: 0; }
+  & .refit-shortcuts > summary {
+    cursor: pointer; color: var(--ph); padding: 6px 9px; font-size: 16px;
+    border: 1px solid var(--refit-edge); border-radius: 7px; background: var(--refit-glass);
+  }
+  & .refit-shortcuts[open] > summary { margin-bottom: 8px; color: var(--ph-bright); }
+  & .refit-floor-finder { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  & .refit-floor-finder .refit-input { width: 100%; min-height: 35px; padding: 6px 9px; box-sizing: border-box; }
+  & .refit-floor-finder [hidden] { display: none !important; }
+  & .refit-floor-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  & .refit-floor-item {
+    display: grid; justify-items: center; align-content: start; gap: 3px; padding: 6px;
+    background: var(--refit-glass); border: 1px solid var(--refit-edge); border-radius: 8px;
+    font: 16px/1.05 'VT323', monospace; color: var(--ph-bright); cursor: pointer; overflow-wrap: anywhere;
+    & canvas { display: block; width: 66px; height: 42px; object-fit: contain; }
+    & small { color: var(--ph); font-size: 14px; }
+    &:hover, &:focus-visible { border-color: var(--ph); background: rgba(var(--ph-rgb), .12); }
+  }
+  @media (min-width: 701px) {
+    &[data-catalog="true"] .refit-dock:not(.is-collapsed) #refit-find { display: none; }
+    &.library-drag :is(.refit-propinspector, #refit-tool-help) { display: none !important; }
+  }
+  & #refit-tool-help { padding-block: 7px; }
+  & #refit-stop { color: var(--ph-bright); }
+  & .refit-hint .refit-hint-verb { white-space: normal; }
+  @media (pointer: coarse) { & .refit-propsearch kbd { display: none; } }
+  @media (max-width: 700px), (max-height: 600px) {
+    & .refit-dock-head { padding: 5px 9px 7px; gap: 5px; }
+    & .refit-library-tabs { padding: 4px 7px; }
+    & .refit-option-section { padding: 6px 8px; }
+    & .refit-propbrowser { gap: 4px; }
+    & .refit-dock .refit-proptile:not(.refit-core-card) { min-height: 78px; }
+    & .refit-hint { padding: 6px 8px; }
+    & .refit-hint-keys { display: none; }
+    & .refit-top .bb { white-space: nowrap; letter-spacing: 0; }
+  }
+  @media (max-width: 440px) {
+    & .refit-top { grid-template-columns: repeat(5,minmax(0,1fr)) 1.55fr; gap: 2px; padding-inline: 5px; }
+    & .refit-top .bb { font-size: 13px !important; }
+    & .refit-library-tabs .bb { padding-inline: 1px; letter-spacing: 0; }
+    & .refit-dock-head:has(#refit-find) .refit-dock-head-t { display: none; }
+    & #refit-kit-toggle { margin-left: auto; }
+  }
+  @media (max-height: 550px) {
+    & .refit-dock:not(.is-collapsed) { overflow-y: auto; }
+    & .refit-dock .refit-option-section:not([hidden]) { min-height: 255px; }
+    & .refit-propworkspace { min-height: 240px; }
+    & #refit-propgrid-host { min-height: 76px; }
+    & .refit-dock-head { position: sticky; top: 0; z-index: 5; }
+    & .refit-dock-head-t { display: none; }
+    & #refit-kit-toggle { margin-left: auto; }
+  }
+  @media (max-width: 700px) {
+    & .refit-dock .refit-library-tabs { grid-template-columns: .85fr .85fr 1.2fr 1.4fr .7fr; }
+    & .refit-dock .refit-library-tabs .bb { font-size: clamp(13px, 4.1vw, 16px) !important; }
+    & .refit-dock .refit-propsearch .refit-searchfield { letter-spacing: 0; padding-right: 9px; }
+    & .refit-dock .refit-propsearch kbd { display: none; }
+    & .refit-dock-head .bb { min-width: 0; padding-inline: 5px; font-size: 14px !important; }
+    & .refit-dock .refit-floor-finder .refit-input { letter-spacing: 0; }
+  }
+  @media (min-width: 550px) and (max-width: 700px) and (max-height: 500px) {
+    & .refit-top {
+      display: grid; grid-template-columns: auto repeat(5, minmax(0,1fr)) 1.5fr; grid-template-rows: 1fr;
+      height: 44px; min-height: 0; padding: 3px 7px; gap: 4px;
+    }
+    & .refit-top .refit-title { grid-column: auto; padding: 0 4px; letter-spacing: .5px; }
+    & .refit-top :is(.refit-zoom,.refit-spacer,.refit-sub) { display: none; }
+    & .refit-top .refit-cluster { display: contents; }
+    & .refit-top .bb { padding-inline: 2px; min-width: 0; font-size: 14px !important; }
+    & .refit-dock:not(.is-collapsed) {
+      left: 8px; right: auto; bottom: 6px; top: 50px; height: auto; max-height: none;
+      width: 48%; box-sizing: border-box;
+    }
+    & .refit-dock .refit-library-tabs .bb { letter-spacing: 0; padding-inline: 0; font-size: 13px !important; }
+    & .refit-dock .refit-dock-head { padding-block: 3px; }
+    & .refit-dock .refit-hint { display: none; }
+    & .refit-dock .refit-option-section { padding-block: 4px; }
+    & .refit-dock .refit-propsearch .refit-searchfield { min-height: 30px; padding-block: 4px; }
+    & .refit-dock .refit-prop-sections .bb { font-size: 14px !important; }
+    & .refit-dock .refit-category-menu > summary { padding-block: 3px; }
+    &[data-tool="prop"] .refit-option-section:not([hidden]) { min-height: 0; }
+    &[data-tool="prop"] .refit-propworkspace { min-height: 0; }
+  }
+}
+
+/* Rooms opens with a single gesture. Types and shortcuts stay behind Room options. */
+body.refit-on .refit-overlay[data-build-group="rooms"] {
+  & .refit-toolset-buttons { gap: 8px; }
+  & .refit-toolset-buttons .refit-tool {
+    justify-content: center; gap: 9px; min-height: 38px; font-size: 17px;
+  }
+  & .refit-toolset-buttons .refit-toolname { flex: none; font-size: 16px !important; }
+  & #refit-palette { display: block; padding: 0; overflow-x: hidden; }
+  & .refit-drawing {
+    display: grid; gap: 14px; text-align: left; letter-spacing: .25px;
+    font: 18px/1.16 'VT323', monospace; color: var(--ph-bright);
+  }
+  & .refit-draw-guide {
+    display: grid; gap: 8px; padding: 14px; min-width: 0;
+    border-radius: 12px; border: 1px solid #adcae132;
+    background: linear-gradient(165deg,#202a34,#111821 60%,#0a0f16);
+    box-shadow: inset 0 1px #ffffff12, 0 1px 3px #0009;
+    & strong { font-size: 25px; line-height: 1; font-weight: 400; }
+    & p { color: #c2cfde; margin: 0; text-wrap: pretty; }
+    & .refit-draw-min { font-size: 16px; color: var(--ph); }
+  }
+  & .refit-draw-plan {
+    display: block; width: 100%; margin-bottom: 6px; border-radius: 7px;
+    background:
+      linear-gradient(#8fc9ff26 1px, transparent 1px) 0 0/5% 10%,
+      linear-gradient(90deg,#8fc9ff26 1px, transparent 1px) 0 0/5% 10%,
+      radial-gradient(ellipse,#132838,#070d14);
+    color: var(--ph); box-shadow: inset 0 1px 5px #000a, 0 1px #ffffff18;
+  }
+  & .refit-draw-width { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+  & .refit-room-options {
+    color: var(--ph-bright); border-block: 1px solid var(--refit-edge);
+    & summary {
+      display: flex; align-items: center; justify-content: space-between; list-style: none;
+      cursor: pointer; padding: 11px 4px; color: var(--vx-core);
+      &:hover { color: var(--ph-bright); }
+      &::after {
+        content: ''; margin-right: 4px; width: 7px; height: 7px;
+        border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+      }
+    }
+    &[open] summary::after { transform: rotate(225deg); }
+    & label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    & select {
+      font: inherit; color: var(--ph-bright); background: #101821; border: 1px solid var(--refit-edge);
+      border-radius: 7px; padding: 5px 12px; cursor: pointer; min-width: 50%;
+    }
+    & > .bb { width: 100%; margin-block: 10px 14px; }
+    & .refit-quick-rooms-head { font-size: 17px; letter-spacing: .4px; }
+    & .refit-quick-rooms { padding-bottom: 10px; }
+  }
+  &.has-selection .refit-draw-guide { display: none; }
+  @media (max-width: 959px), (max-height: 720px) {
+    & .refit-toolset-buttons .refit-tool { min-height: 31px; }
+    & .refit-drawing { gap: 8px; font-size: 16px; }
+    & .refit-draw-guide { gap: 5px; padding: 9px; }
+    & .refit-draw-guide strong { font-size: 21px; }
+    & .refit-draw-plan { width: min(100%, 218px); margin: 0 auto 4px; }
+  }
+  @media (max-width: 700px), (max-height: 520px) {
+    & .refit-draw-plan { display: none; }
+    & .refit-toolset-buttons .refit-toolname { font-size: 14px !important; }
+    & .refit-room-options summary { padding-block: 7px; }
+  }
+  @media (max-width: 700px) and (min-height: 550px) {
+    & .refit-dock:not(.is-collapsed) { height: min(60%, 385px); }
+    & .refit-dock:not(.is-collapsed):has(.refit-room-options[open]) { height: min(72%, 490px); }
+    & .refit-drawing:has(.refit-room-options[open]) .refit-draw-guide { display: none; }
+  }
 }

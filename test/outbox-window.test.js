@@ -12,6 +12,7 @@
    node-loadable, so its streamId contract is asserted by execution. */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
@@ -23,7 +24,7 @@ const chat = read('frontend/app/chat.js');
 const rstore = read('frontend/app/returnstore.js');
 const app = read('frontend/app/app.js');
 const world = read('frontend/app/world.js');
-const css = read('frontend/css/app.css');
+const css = readAppCss();
 
 /* ---- ONE PLACE FOR FINISHED WORK (Andrew 10-02): the list is DELIVERABLES' TO REVIEW section, not a window ----
    Every old door (the digest, chat) still says openTerm('outbox'); the alias lands it in DELIVERABLES. The floor chute does NOT. */
@@ -31,7 +32,7 @@ const stationui = read('frontend/app/stationui.js');
 A.ok(!/registerWindow\('outbox'/.test(station), 'OUTBOX is no longer a window of its own (no second place for finished work)');
 A.ok(/window\.OutboxView = \{[\s\S]{0,80}build: buildOutbox/.test(station), 'the list exports OutboxView.build for DELIVERABLES to mount');
 A.ok(/outbox:\s*\{ term: 'deliverables', section: 'review'/.test(stationui), "TERM_ALIAS routes 'outbox' to DELIVERABLES § review");
-A.ok(/deliverables:\['DELIVERABLES',[\s\S]{0,600}OutboxView\.build\(host\)/.test(stationui), 'the DELIVERABLES window mounts TO REVIEW above its library');
+A.ok(/deliverables:\['FILES & REVIEWS',[\s\S]{0,600}OutboxView\.build\(host\)/.test(stationui), 'the Files & reviews window mounts TO REVIEW above its library');
 A.ok(!/\{ id: 'outbox', k: 'outbox'/.test(stationui), 'MY WORK carries no OUTBOX tab');
 /* A FLOOR OUTBOX IS ITS OWN LINE'S (Andrew 10-03: "the outbox should only show output of the specific conveyor system, it
    should never link back to deliverables"): the chute click opens the workflow that ships into THAT outbox, never the
@@ -61,6 +62,19 @@ A.ok(!/<button/.test(headHtml[0]), 'the collapsed head carries NO buttons (title
 A.ok(/role === 'assistant'/.test(buildFn) && /\[SILENT\]/.test(buildFn), 'the description derives from real assistant output (transcript), [SILENT] excluded');
 A.ok(/routine \? \(/.test(buildFn) || /rw\.routine \?/.test(buildFn), 'a routine-fired run is titled by the routine name');
 A.ok(/users\[0\]\.content, 64/.test(buildFn), "a non-routine title comes from the transcript's real first ask (never the stored prompt+reply title mush)");
+
+// ...and the name a row starts with is never the station's own frame: neither a step's hand-off nor a job another line sent on
+{
+  const from = buildFn.indexOf('const lineTitle ='), to = buildFn.indexOf('\n', buildFn.indexOf('const provisionalTitle ='));
+  const nameOf = new Function('rw', 'TurnKinds', "const firstLine = (s, n) => { const t = String(s || '').replace(/\\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };\n" + buildFn.slice(from, to) + '\nreturn provisionalTitle;');
+  const TK = require('../frontend/app/turnkinds.js'), P = require('../frontend/app/pipeline.js');
+  const sentOn = P.handoffInput({ fromName: 'Research', original: 'Write a fun fact about otters', output: 'Otters hold hands.', files: [] });
+  A.ok(/^\[HAND-OFF —/.test(sentOn), 'control: a job sent on to another line starts with the station frame');
+  A.eq(nameOf({ title: sentOn.slice(0, 90) }, TK), 'Workflow result', 'a job sent on (SEND TO) waits for its real name, as a step does');
+  A.eq(nameOf({ title: 'Weekly numbers for the shop' }, TK), 'Weekly numbers for the shop', 'a run with a name of its own keeps it');
+  A.eq(nameOf({ title: '' }, TK), 'an unnamed run', 'a run without a name says so');
+  A.ok(/\^\(Workflow result\|an unnamed run\)\$/.test(buildFn), 'opening the row then writes what was asked in place of that waiting name');
+}
 
 /* ---- expanded breakdown: ONE GRAMMAR with the DELIVERABLES drawer (2026-08-13) ----
    The drawer speaks the library's exact language — what you asked for, what came back, the files —

@@ -110,7 +110,7 @@ const ALONE = 'This routine runs you ALONE';
       A.ok(names.length > 0 && names.indexOf(held) < 0, 'a routine\'s run does not hold ' + held + ' (by design: a scheduled run is never a lead)');
     }
     const note = system(fire[0] || {});
-    A.ok(/FULL POWER is active/.test(note), 'this station runs under Full Power');
+    A.ok(/FULL ACCESS is active/.test(note), 'this station runs under Full Access');
     A.ok(note.indexOf(Solo.note().trim()) >= 0, 'and the routine\'s ground-truth note still says it runs alone and names the step that works (saw: …' + note.slice(Math.max(0, note.indexOf('capabilities_ground_truth') - 20), note.indexOf('capabilities_ground_truth') + 700) + ')');
     const answers = toolTexts(fire[fire.length - 1] || {}), found = answers[0] || '', refused = answers[1] || '';
     A.ok(/NOT ON THIS RUN \(these belong to a conversation the Commander starts\): station\.start_line, station\.test_line, team\.dispatch, team\.spawn\./.test(found),

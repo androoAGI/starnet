@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agents, teams &amp; voice — StarNet Docs</title>
 <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
-<link rel="stylesheet" href="docs.css?v=20260913-brand-nav">
+<link rel="stylesheet" href="docs.css?v=20261210-dash">
 </head>
 <body class="docs-page" data-group="Station &amp; agents" data-group-id="station" data-kind="Reference" data-title="Agents, teams &amp; voice">
 <a class="skip-link" href="#main-content">Skip to content</a>
@@ -62,7 +62,7 @@
     <details class="side-group">
     <summary class="side-title">Repeat &amp; automate</summary>
     <a href="guides/routines.html">Create repeatable work</a>
-    <a href="skills.html">Skills &amp; routines reference</a>
+    <a href="skills.html">Skills &amp; schedules reference</a>
     <a href="guides/night-shift.html">Set up autonomy</a>
     <a href="autonomy.html">Autonomy controls</a>
     </details>
@@ -87,32 +87,58 @@
 <p class="doc-sub">// recruit specialists, run them concurrently, stay in command</p>
 
 <h2 id="recruiting">Recruiting</h2>
-<p>New agents come through the Recruitment Bay. Each recruit has a dossier — class, loadout,
-personality, and the skills it ships with. A short interview at creation shapes what the agent
-knows about you and your goals; the dossier keeps growing as you work together.</p>
+<p>New agents come through <b>CREW &rsaquo; RECRUIT</b>. Pick a class, give the agent a name, look through
+<b>Appearance</b>, <b>Model</b> and <b>Role</b>, then press <b>RECRUIT</b>. Under <b>Model</b> you see which model it will
+use. Normally that is a copy of the one used by the agent you are talking to. The recruit gets its own chat, and its own
+desk when there is space.</p>
+<p>Every agent has a dossier in <b>CREW &rsaquo; AGENTS</b>, with five tabs: <b>BRIEF</b>, <b>GROWTH</b>, <b>RECORD</b>,
+<b>MEMORY</b> and <b>CONFIG</b>. What your crew knows about you and your goals comes from your first setup and from
+<b>CREW &rsaquo; YOU</b>, and it keeps growing as you work together.</p>
 
 <h2 id="classes-and-archetypes">Classes and archetypes</h2>
 <p>StarNet ships a roster of built-in classes (researcher, engineer, marketer, analyst, and
-more), each with a loadout tuned to its job. None are gated — every archetype is available
-from the start, and every agent draws on the gear placed in its room.</p>
+more), each written for its job. None are gated: every class is available from the
+start. What an agent can use depends on the gear on your station and on its access.</p>
+<p><b>CUSTOM CLASS</b> builds one of your own. <b>IMPORT AGENT</b> brings an agent over from
+<a href="migrating.html">OpenClaw or Hermes</a>.</p>
 
 <h2 id="the-dossier-learns-you">The dossier learns you</h2>
 <p>The dossier isn't static config &mdash; it's a living study of its commander. Agents notice
 patterns in how you work and what you approve, and <b>propose</b> beliefs ("prefers a working
-demo over a written spec"); each proposal is yours to accept or strike, and the full ledger of
-what your crew believes about you is readable and editable at any time. Ratings you give on
-finished work feed a taste profile, so delivery style converges on what you actually value.
-Nothing is learned behind your back: proposals are explicit, and struck beliefs stay struck.</p>
+demo over a written spec"). You choose <b>Keep</b>, <b>Edit</b> or <b>Discard</b>. What your crew
+believes about you is in <b>CREW &rsaquo; YOU</b>, readable and editable at any time. Ratings you give on
+finished work are kept too, so later runs can follow what you actually value.</p>
+<p>An agent also keeps its own notes about the work. Everyday notes are saved without asking, and
+COMMS says so: a small <b>remembered</b> line appears under the run. Open it to read the notes, and
+press <b>&#10005;</b> to forget one. If a note reads like a standing instruction, a credential or a personal
+detail, you are asked first. Every note is in <b>CREW &rsaquo; AGENTS &rsaquo; MEMORY</b>, where you can pin, edit or
+forget it.</p>
+<p>To keep something out of all this, write &ldquo;do not remember this&rdquo; in your message. The message and the reply to it
+then stay out of what your agents learn, and out of the recent activity other chats are given. The chat itself is kept.</p>
+<p>To stop agents keeping notes after a job, open <b>HOW IT LEARNS</b> on the <b>MEMORY</b> tab, switch off
+<b>LEARN AFTER EACH JOB</b> and press <b>SAVE</b>. That counts for all agents.</p>
 
 <h2 id="the-model-is-a-roster-property">The model is a roster property</h2>
-<p>Each agent is pinned to a model on the roster — not per-chat. Put your heavy reasoning model
-on the architect and a fast cheap model on the intern, and route work accordingly. Swap an
-agent's model at any time in its dossier.</p>
+<p>A model belongs to an agent, not to a chat. Put your heavy reasoning model
+on the architect and a fast, lighter one on the intern, and route work accordingly. An agent with no
+model of its own follows the station default, which is your Overseer's model.</p>
+<p>To change it, open <b>CREW &rsaquo; AGENTS &rsaquo; CONFIG</b>, pick a model under <b>MODEL</b> and press
+<b>SAVE MODEL</b>. <b>FOLLOW STATION DEFAULT</b> puts the agent back on the Overseer's model. The model
+button in COMMS does the same for the agent you are talking to. When that is your Overseer, it changes the
+station default.</p>
+
+<h2 id="effort-levels">Effort: how hard it thinks</h2>
+<p>The model button in COMMS shows a second word, such as <b>MED</b>. That is the effort level. Press the button and pick
+<b>LOW</b>, <b>MEDIUM</b>, <b>HIGH</b> or <b>MAX</b>. Some models offer fewer. A higher level thinks longer and answers
+later, and the highest levels use noticeably more of your allowance. <b>ADVANCED</b> has the exact levels and, on models
+that allow it, <b>OFF</b>.</p>
+<p>The level belongs to the agent. It comes back after you try a model that has no levels, and after you restart
+StarNet, <b>OFF</b> included. <b>AUTO</b> means the model has no levels to pick and runs at its own default.</p>
 
 <h2 id="concurrency">Concurrency</h2>
-<p>Each additional bay or specialist you place can run <b>concurrently</b> — genuinely distinct,
+<p>Each specialist you add can run <b>concurrently</b> — genuinely distinct,
 bounded agent runs, not one queue wearing costumes. The conveyor carries real work items
-between rooms.</p>
+between them.</p>
 
 <h2 id="delegation-agents-that-summon-agents">Delegation: agents that summon agents</h2>
 <p>An agent holding the <b>task delegation</b> capability can break a large job apart and hand
@@ -123,12 +149,31 @@ There are three shapes:</p>
 <tr><th>Move</th><th>What it does</th></tr>
 <tr><td><b>Dispatch</b></td><td>Hand subtasks to specialists already on your crew.</td></tr>
 <tr><td><b>Spawn</b></td><td>Create ephemeral clones of itself to work subtasks in parallel, then discard them.</td></tr>
-<tr><td><b>Summon</b></td><td>Recruit a genuinely new specialist onto the crew — the same thing you'd do in the Recruitment Bay, done live because the job needed it.</td></tr>
+<tr><td><b>Summon</b></td><td>Recruit a genuinely new specialist onto the crew — the same thing you'd do in <b>CREW &rsaquo; RECRUIT</b>, done live because the job needed it.</td></tr>
 </table>
 <p>Background workers are inspectable while they run: list them, look at one, <b>interrupt</b>
 one that's going the wrong way, or <b>resume</b> a stalled one — it restarts on the same prompt
 and appends to the same durable record, so nothing is silently lost. You watch the whole tree
 work on the station floor; a lit desk is a live worker, not a decoration.</p>
+
+<h2 id="group-chats">Group chats: several agents in one chat</h2>
+<p>Open a chat in COMMS and press <b>Add agents</b>, then <b>+ ADD</b> beside a name, then <b>DONE</b>. That chat
+becomes a group. From your Overseer's <b>General</b> chat, a new group opens beside it instead. Wait for a running reply to
+end first. One agent is the <b>lead</b>: <b>MAKE LEAD</b> hands that to someone else, and <b>REMOVE</b> takes an agent out.
+To take out the lead, make someone else lead first.</p>
+<p>The key at the top of the group says who answers your next message. It starts as your lead's name and
+<b>replies</b>. Press it to change that:</p>
+<table>
+<tr><th>Choice</th><th>Who answers</th><th>Turns it uses</th></tr>
+<tr><td><b>(lead's name) only</b></td><td>Only the lead, unless you mention someone. Every group starts here.</td><td>1</td></tr>
+<tr><td><b>Everyone in order</b></td><td>Everyone, one after the other. Each agent sees the replies before its own.</td><td>1 for each agent</td></tr>
+<tr><td><b>Separate answers</b></td><td>Everyone, separately. Then the lead compares the replies.</td><td>1 for each agent, and 1 for the comparison</td></tr>
+</table>
+<p>Each group remembers its choice on this computer. Type <b>@name</b> to ask one agent only, or <b>@all</b> to ask
+everyone. Every turn is a separate run on that agent's own model, so a big group uses more of your allowance than one
+reply does. Each agent keeps its own <a href="guides/crew.html#crew-access">access</a>, also in a project folder the group
+works in. You can share files of up to 8 MiB each. An agent sees a picture only if its model can read images. If one agent's reply
+fails, press <b>RETRY</b> on that reply; the others stay as they are.</p>
 
 <h2 id="live-voice-talking-to-the-station">Live Voice — talking to the station</h2>
 <p>You can put COMMS down and just talk. Hands-free <b>Live Voice</b> listens, transcribes, runs
@@ -142,12 +187,31 @@ wins everything else: no key, no account, identical on every station, and your r
 never leaves the machine. The first session may download the open model weights once. After that,
 listening is offline; speaking is offline while Kokoro is available and otherwise may use the keyless
 Microsoft Edge Read Aloud fallback for answer text.</p>
+<p>The <b>microphone button</b> beside the message box is something else. Press it, speak, and press it again: your words
+become a message and are sent. You can also hold it down and let go when you are done. If you saved
+a Groq, OpenAI or OpenRouter key, the recording goes to that provider first. Without one, StarNet uses the built-in engine or your system&rsquo;s own dictation. If those can&rsquo;t read it, a Mistral, Together or Gemini key you
+saved is used. Voice notes you send from a chat app take the same way.</p>
+<p>The <b>speaker button</b> switches spoken replies on or off. To choose a voice, open <b>SYSTEM &rsaquo; SETTINGS &rsaquo; LOOK
+&amp; SOUND</b>. <b>SPOKEN VOICE</b> sets one for the whole station or for a single agent, and <b>VOICE EFFECT</b> changes how it
+sounds.</p>
 
 <h2 id="comms">COMMS</h2>
 <p>The COMMS window is command: talk to any agent, stream its work live, approve consequential
 actions, and answer the (rare, bounded) clarifying question before a big task commits. When an
-agent needs a decision it asks once with concrete choices — it can't ask and quietly mutate
+agent needs a decision it stops and asks, usually with choices to pick from — it can't ask and quietly mutate
 things at the same time; the harness blocks write tools until the question is settled.</p>
+<p>All your chats are in the <b>Crew</b> panel, under the agent they belong to.
+<a href="guides/crew.html#crew-panel">How the Crew panel works</a>.</p>
+
+<h2 id="keep-a-copy">Keep a copy of your crew</h2>
+<p>Open <b>SYSTEM &rsaquo; SETTINGS &rsaquo; APP &amp; BACKUP</b>. <b>RECOVERY BUNDLE</b> saves the whole station as one file in your
+Downloads folder: agents, rooms, chats, memories and schedules. The file is not encrypted, so keep it private. Saved keys
+and sign-ins are left out. <b>STATION BACKUP</b> saves only your setup, without chats. To keep a single chat, use <b>Export .md</b> or <b>Export .json</b> in its
+<a href="guides/crew.html#crew-panel">menu</a>.</p>
+<p>If StarNet can't bring your station back by itself when it starts, it opens a page that says <b>RESUME</b> and your
+lead's name. <b>EXPORT AGENT</b> on that page saves your crew, chats, station and your lead's notes in one file, without your
+keys.
+<b>RESTORE BACKUP</b> on the first page of a new station reads that file.</p>
 
 <nav class="doc-pager" aria-label="More in Station &amp; agents"><a class="pg prev" href="guides/crew.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Set up your crew</span></a><a class="pg next" href="guides/goals.html"><span class="pg-k">NEXT &rarr;</span><span class="pg-t">Goals, quests &amp; XP</span></a></nav>
   </main>

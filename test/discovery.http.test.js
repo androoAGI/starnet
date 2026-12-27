@@ -23,8 +23,10 @@ function git(cwd, args) { execFileSync('git', args, { cwd, stdio: 'ignore', wind
 
 (async () => {
   // a REAL throwaway repo with exactly two honest chores: one TODO marker, one uncommitted file.
-  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-disc-repo-'));
-  fs.writeFileSync(path.join(repo, 'main.js'), 'exports.run = () => 1;\n// TODO: wire the discovery dial\n');
+  // Reproduce the former ledger collision even on a machine with a short TEMP path.
+  const prefix = path.join(os.tmpdir(), 'sk-disc-repo-');
+  const repo = fs.mkdtempSync(prefix.padEnd(101, 'x'));
+  fs.writeFileSync(path.join(repo, 'main.js'), 'exports.run = () => 1;\n// TODO: wire the discovery dial\n// TODO: independent marker\n');
   git(repo, ['init', '-q']);
   git(repo, ['config', 'user.email', 'x@x.x']); git(repo, ['config', 'user.name', 'x']);
   git(repo, ['add', 'main.js']); git(repo, ['commit', '-q', '-m', 'seed']);
@@ -36,7 +38,7 @@ function git(cwd, args) { execFileSync('git', args, { cwd, stdio: 'ignore', wind
   });
   const ws = fixture.workspace;
   await fixture.start();
-  const B = fixture.baseUrl;
+  let B = fixture.baseUrl;
   let apiToken = '';
   const j = async (m, p, body) => {
     const headers = { 'Content-Type': 'application/json' };
@@ -83,7 +85,9 @@ function git(cwd, args) { execFileSync('git', args, { cwd, stdio: 'ignore', wind
     const g1 = await j('GET', '/api/discovery');
     A.eq(g1.status, 200, 'GET /api/discovery -> 200');
     const wip = g1.body.staged.find(f => f.kind === 'wip');
-    const todo = g1.body.staged.find(f => f.kind === 'todo');
+    const todo = g1.body.staged.find(f => f.kind === 'todo' && f.quote.includes('wire the discovery dial'));
+    const neighbor = g1.body.staged.find(f => f.kind === 'todo' && f.quote.includes('independent marker'));
+    A.ok(neighbor && todo && neighbor.id !== todo.id, 'two marker actions have different ids');
     A.ok(!!wip, 'the uncommitted working tree became a wip finding');
     A.ok(wip.quote.indexOf('notes.md') >= 0, '…citing the porcelain row verbatim (' + wip.quote + ')');
     A.ok(!!todo, 'the TODO marker became a finding');
@@ -92,7 +96,7 @@ function git(cwd, args) { execFileSync('git', args, { cwd, stdio: 'ignore', wind
 
     // the findings land on the ONE recommendation ledger, quote-typed.
     const recs = await j('GET', '/api/recommendations?surface=discovery&limit=10');
-    A.ok((recs.body.entries || []).length >= 2, 'the impressions are on the durable recommendation ledger');
+    A.ok(new Set((recs.body.entries || []).map(e => e.id)).size === 3, 'the impressions are on the durable recommendation ledger');
     const row = recs.body.entries.find(e => e.kind === 'todo');
     A.ok(row && row.evidence[0] && row.evidence[0].quote.indexOf('TODO') >= 0, 'the ledger evidence is the verbatim quote');
 
@@ -106,12 +110,26 @@ function git(cwd, args) { execFileSync('git', args, { cwd, stdio: 'ignore', wind
     A.eq(g2.body.staged.some(f => f.fingerprint === todo.fingerprint), false,
       'a forced re-scan does NOT re-stage a dismissed finding (dismiss = never again)');
 
+    await fixture.restart();
+    B = fixture.baseUrl;
+    apiToken = fixture.token;
+    const restored = await j('GET', '/api/discovery');
+    A.ok(restored.body.staged.some(f => f.id === neighbor.id), 'the adjacent TODO survives a restart');
+    A.ok(!restored.body.staged.some(f => f.id === todo.id), 'the dismissed TODO stays dismissed after restart');
+
     // accept resolves (picked up — no re-nag on the next scan either).
     const acc = await j('POST', '/api/discovery/decide', { id: wip.id, decision: 'accept' });
     A.eq(acc.body.ok, true, 'accept acknowledged');
     await j('POST', '/api/discovery/scan');
     const g3 = await j('GET', '/api/discovery');
     A.eq(g3.body.staged.some(f => f.fingerprint === wip.fingerprint), false, 'an accepted finding does not re-stage');
+
+    A.ok(g3.body.staged.some(f => f.id === neighbor.id), 'a different TODO survives dismiss, accept and rescan');
+    const decisions = (await j('GET', '/api/recommendations?surface=discovery&limit=10')).body.entries;
+    const stateFor = f => decisions.find(e => e.evidence.some(v => v.quote === f.quote))?.state;
+    A.eq(stateFor(wip), 'accepted', 'the working tree has its own accepted impression');
+    A.eq(stateFor(todo), 'declined', 'only the dismissed marker is declined');
+    A.eq(stateFor(neighbor), 'shown', 'the neighboring marker remains available');
 
     const stale = await j('POST', '/api/discovery/decide', { id: todo.id, decision: 'dismiss' });
     A.eq(stale.body.ok, false, 'deciding an already-decided id answers ok:false, never a throw');

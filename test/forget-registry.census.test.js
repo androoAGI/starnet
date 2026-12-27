@@ -8,6 +8,7 @@
 
      - each saveResilient(<NAME>_FILE ...)                                  key: the constant (INTERESTS_FILE)
      - each makeDurableJsonStore( / makeDomainStore( call                    key: the const in index.js (awayBriefingStore), the file elsewhere
+     - each const x = keptSwitch( / keptFile( in index.js (kept-switch.js)   key: the const
      - each memory-store key prefix (notebook:, pending:, declined: ...)     key: memory:<prefix>
 
    and requires a row for each in forget-wiring.js's STORES table: a registered entry that purges it, or an exemption with the reason it is kept
@@ -30,12 +31,13 @@ function discover(files) {
   for (const f of files) {
     const base = f.rel.split('/').pop();
     for (const m of f.text.matchAll(/saveResilient\(\s*([A-Z][A-Z0-9_]*_FILE)\b/g)) add(m[1], f.rel + ':' + lineOf(f.text, m.index));
-    if (f.rel === 'sidecar/durable-store.js' || f.rel === 'sidecar/domain-store.js') continue;   // the definitions
-    for (const m of f.text.matchAll(/(makeDurableJsonStore|makeDomainStore)\(\s*\{/g)) {
+    if (f.rel === 'sidecar/durable-store.js' || f.rel === 'sidecar/domain-store.js' || f.rel === 'sidecar/persist/json-store.js') continue;   // the definitions
+    for (const m of f.text.matchAll(/(makeDurableJsonStore|makeDomainStore|createJsonStore)\(\s*\{/g)) {
       const before = f.text.slice(Math.max(0, m.index - 120), m.index);
       const named = /(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:require\([^)]*\)\.)?$/.exec(before);
       add(f.rel === 'sidecar/index.js' && named ? named[1] : base, f.rel + ':' + lineOf(f.text, m.index));
     }
+    if (f.rel === 'sidecar/index.js') for (const m of f.text.matchAll(/const\s+(\w+)\s*=\s*kept(?:Switch|File)\(/g)) add(m[1], f.rel + ':' + lineOf(f.text, m.index));
     if (f.rel === 'sidecar/memory-store.js') for (const m of f.text.matchAll(/k\.indexOf\('([a-z]+):'\) === 0/g)) add('memory:' + m[1], f.rel + ':' + lineOf(f.text, m.index));
   }
   return keys;

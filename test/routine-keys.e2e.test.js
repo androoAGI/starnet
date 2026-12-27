@@ -82,7 +82,7 @@ const toolNames = call => ((call && call.body.tools) || []).map(t => (t && t.fun
     }
     const refused = await runNow(ids.empty);
     A.eq(refused.status, 400, 'Run Now with no station key is refused before any spend');
-    const SENTENCE = 'no OPENROUTER API key is saved on this station for this routine — connect or re-save it under SETTINGS → AI & MODELS, or set OPENROUTER_API_KEY in the environment that starts StarNet';
+    const SENTENCE = 'no OPENROUTER API key is saved on this station for this schedule — connect or re-save it under SETTINGS → AI & MODELS, or set OPENROUTER_API_KEY in the environment that starts StarNet';
     A.eq(refused.body && refused.body.error, SENTENCE, 'the refusal is the shared sentence (was "connect a OpenRouter API key to run this scheduled routine")');
 
     /* ---- 2. legacy toolset lists heal on load and are persisted ---- */
@@ -115,7 +115,7 @@ const toolNames = call => ((call && call.body.tools) || []).map(t => (t && t.fun
     /* ---- 3. the write-failure path: the route says so, nothing is adopted ---- */
     const failed = await engineKey({ provider: 'openrouter', key: PAGE_KEY });
     A.eq(failed.status, 500, 'a save the disk did not prove is a failure, not a 200');
-    A.ok(failed.body && failed.body.ok === false && /chat in this browser still works/.test(failed.body.error) && /routines/.test(failed.body.error), 'the failure says chat works and routines will not: ' + (failed.body && failed.body.error));
+    A.ok(failed.body && failed.body.ok === false && /chat in this browser still works/.test(failed.body.error) && /schedules/.test(failed.body.error), 'the failure says chat works and routines will not: ' + (failed.body && failed.body.error));
     A.ok(failed.text.indexOf(PAGE_KEY) < 0, 'the failure never echoes the key');
     const stillRefused = await runNow(ids.empty);
     A.eq(stillRefused.status, 400, 'after a failed save Run Now is STILL refused (the unproven key was not adopted)');

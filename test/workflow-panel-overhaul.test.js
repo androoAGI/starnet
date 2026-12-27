@@ -63,7 +63,7 @@ A.ok(/display:\s*flex/.test(rule('.wf-start-h')) && /border-radius:\s*10px/.test
 
 /* ---------- the map: real machines, the + on the belt, pinned ---------- */
 A.ok(/<div class="wf-strip-wrap" id="wf-map">/.test(panel), 'the diagram\'s well is the panel\'s map');
-A.ok(/const mthumb = t => \{ const u = \(t && H\.machineStill\) \? H\.machineStill\(t\) : '';/.test(panel) && /<img class="wf-mthumb" src="' \+ u \+ '" alt="" aria-hidden="true" draggable="false">/.test(panel), 'a part\'s card leads with the machine\'s own floor art (no art: the name alone)');
+A.ok(/const mthumb = t => \{ const u = \(t === 'desk' \|\| t === 'desk2'\) && H\.workstationStill \? H\.workstationStill\(t\) : \(t && H\.machineStill\) \? H\.machineStill\(t\) : '';/.test(panel) && /<img class="wf-mthumb" src="' \+ u \+ '" alt="" aria-hidden="true" draggable="false">/.test(panel), 'a part\'s card leads with the machine\'s own floor art (no art: the name alone)');
 /* THE MACHINES AS TILES (2026-09-30 — Andrew on the diagram: "make this look way better"): the Build Library's glass tile — the
    machine's art big in a lit well (a BAY's agent stands at it), its name, one short line; the sentences are the tile's tip */
 const tile = at(panel, '  function tileHTML(o) {', '  // the roles a step can take');
@@ -72,11 +72,11 @@ A.ok(/'<span class="wf-nart">' \+ mthumb\(o\.mach\) \+ \(o\.agent \|\| ''\) \+ '
 A.ok(/data-tip="' \+ esc\(o\.tip\) \+ '"/.test(tile) && /\(o\.lamp != null \? '<span class="dot' \+ \(o\.lamp \? ' ok' : ''\) \+ '"><\/span>' : ''\)/.test(tile), '…with its lamp, and its whole story as its hover tip');
 const node = at(panel, '  function nodeHTML(n, f) {', '  function drawArcs(');
 A.ok(/mach: n\.propId \? n\.mach : null, lamp: n\.ok, name: n\.name, meta: n\.meta/.test(node) && /mach: loop \? 'loop' : 'joiner'/.test(node)
-  && /mach: 'bay', agent: d\.agentId \? thumb\(d\.agentId, 26, 32, 'wf-nthumb'\) : '', lamp: ok, name: role, meta: who \|\| 'needs an agent', warn: !who/.test(node),
+  && /mach: desk \? desk\.t : 'bay', agent: d\.agentId \? thumb\(d\.agentId, 26, 32, 'wf-nthumb'\) : '', lamp: ok, name: desk \? 'WORKSTATION' : role, meta: who \|\| 'needs an agent', warn: !who/.test(node),
   'the INBOX, every BAY, a gate and the OUTBOX are all shown as their machine, with their lamp');
 A.ok(/'\\n' \+ \(brief \? '“' \+ brief\.slice\(0, 140\)/.test(node) && /: 'no instructions yet'\) \+ \(t \? '\\n✓ tested' : ''\);/.test(node) && !/<span class="s">|no agent yet<\/span>/.test(node),
   'a step\'s instructions, its missing agent and its test live in the tip — no sentence is printed on a tile');
-A.ok(/meta: f\.outbox\.reached \? \(sendsTo \? 'sends to ' \+ sendsTo\.name \+ \(sendsTo\.off \? ' · OFF' : ''\) : 'the result'\) : f\.outbox\.reachedOnceCrewed \? 'needs crew' : 'not connected'/.test(panel) && /meta: !ip \? 'none yet' : kinds > 1/.test(panel), 'the INBOX and OUTBOX say one short thing each');
+A.ok(/meta: f\.outbox\.reached \? \(sendsTo \? 'sends to ' \+ sendsTo\.name \+ \(sendsTo\.off \? ' · OFF' : ''\) : 'the result'\) : f\.outbox\.reachedOnceCrewed \? 'a step needs an agent' : 'not connected'/.test(panel) && /meta: !ip \? 'none yet' : kinds > 1/.test(panel), 'the INBOX and OUTBOX say one short thing each');
 /* the joins are a clean line with a chevron — NEVER the floor's real conveyor art (2026-09-30, Andrew: "ew … that u put the
    actual conveyor there. terrible") — a shade brighter once a job entering the INBOX would reach the OUTBOX, never moving */
 A.ok(!/beltStill|wf-belt-cold|wf-belt-live|has-belt/.test(panel + build + css) && !/Conveyor\./.test(panel), 'the diagram never draws the real conveyor');
@@ -109,16 +109,16 @@ A.ok(/overflow-wrap:\s*break-word/.test(rule('.wf-belt .carry')) && /max-width:\
 A.ok(/\.wf-strip-wrap\.pin \{ position: sticky; top: 0; z-index: 3; \}/.test(css), 'a pinned map holds the top of the scroll');
 A.ok(/var\(--panel2\)/.test(rule('.wf-strip-wrap')), '…over an opaque well (the panel\'s own sheet is translucent: text scrolling under it would show through)');
 A.ok(/strip\.parentNode\.classList\.toggle\('pin', !nodes\.some\(n => n\.kind === 'col' && n\.col\.docks\.length > 1\)\);/.test(panel), 'only a one-row diagram is pinned (stacked branches would hold too much of the panel)');
-const tc = at(panel, '  function toCard(always) {', '  // called by build.js after every plan recompile');
-A.ok(/if \(!always && sc\.scrollTop <= head\.offsetHeight\) return;/.test(tc) && /sc\.scrollTop = head\.offsetHeight;/.test(tc), 'toCard brings the view back so the map sits at the top with the card under it (a view still showing the header is left alone)');
-A.ok(/const lack = head\.offsetHeight - \(sc\.scrollHeight - sc\.clientHeight\);\s*if \(always && lack > 0 && body\) body\.style\.minHeight = \(body\.offsetHeight \+ lack\) \+ 'px';/.test(tc) && /if \(body\) body\.style\.minHeight = '';/.test(tc),
-  '…and a short TEST card holds the room open under it, so the map never stops half-way up the header');
-A.ok(/S\.sel = propId; S\.insertAt = null; S\.view = 'edit';\s*paint\(true\);\s*toCard\(\);/.test(panel), 'picking a part brings its card under the map');
+const tc = at(panel, '  function toCard() {', '  function revealNode(');
+A.ok(tc.includes('setOverview(false);') && tc.includes('sc.scrollTop = 0') && tc.includes('revealNode()'), 'opening a part shows the top of its settings and keeps its route tile in view');
+A.ok(panel.includes('id="wf-overview-key"') && panel.includes('id="wf-routing"') && panel.includes('select(b.dataset.branch)') && panel.includes('!listed.has(p.id)'), 'Overview, branch shortcuts and otherwise missing junctions stay reachable');
+A.ok(panel.includes('strip.scrollWidth > map.clientWidth') && css.includes('&.show-route:not(.stack-route)') && css.includes('&:not(.show-route) #wf-map { display: none; }'), 'large diagrams can stack and a phone can switch between map and controls');
+A.ok(panel.includes('p.deskId && H.station().deskMate?.(p)') && panel.includes('Changing the agent unlinks the desk') && build.includes("if (port) add('EDIT STEP', () => openWorkflowPanel(port.id, true))"), 'a verified linked workstation provides a shortcut from its desk and explains reassignment');
+A.ok(/S\.sel = propId; S\.insertAt = null; S\.view = 'edit';\s*paint\(true\);\s*toCard\(\);/.test(panel), 'picking a part opens its settings');
 A.ok(/if \(newLine\) \{ const sc = \$\('#wf-scroll'\), bd = \$\('#wf-body'\); if \(bd\) bd\.style\.minHeight = ''; if \(sc\) sc\.scrollTop = 0; \} else toCard\(\);/.test(panel), 'a floor click does too; a new line starts at its top');
 A.ok(/paintStrip\(flow\(\)\); if \(S\.insertAt != null\) toCard\(\);/.test(panel) && /S\.view = 'edit'; paint\(true\); toCard\(\);/.test(panel), 'the + inserter and SETUP open in view');
-A.ok(/function parked\(fn\) \{[\s\S]{0,260}fn\(\);\s*if \(atMap && Math\.abs\(sc\.scrollTop - hd\.offsetHeight\) >= 1\) sc\.scrollTop = hd\.offsetHeight;\s*\}/.test(panel) && /parked\(\(\) => paintAll\(force\)\)/.test(panel)
-  && (panel.match(/if \(el\) parked\(paintToday\);/g) || []).length === 2, 'a view parked at the map stays parked when the header changes height (a repaint, or the TODAY row arriving on its own timer)');
-A.ok((panel.match(/S\.view = 'test'; paint\(true\); toCard\(true\);/g) || []).length === 2, 'TEST (the footer key and the top bar\'s) always opens with the map at the top: its modes and RUN key are not pushed under the fold');
+A.ok(panel.includes('class="wf-workspace"') && css.includes('& .wf-workspace { display: flex;') && css.includes('& #wf-scroll { min-width: 0; overscroll-behavior: contain;') && (panel.split('if (el) paintToday();').length === 3), 'route and editor scroll independently of updates to TODAY');
+A.ok((panel.match(/S\.view = 'test'; paint\(true\); toCard\(true\);/g) || []).length === 2, 'TEST (the footer key and the top bar\'s) opens its own controls from the top');
 
 /* ---------- the floor: captions are plates ---------- */
 const notes = at(build, '  function drawTestNotes(now, t) {', '  /* A FLOOR CAPTION IS A PLATE');

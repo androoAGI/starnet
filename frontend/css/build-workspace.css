@@ -1,0 +1,252 @@
+/* Build workspace. Keep one measured dock so floor placement and Fit use the
+   same bounds as the visible tools, even with a workflow panel on screen. */
+body.refit-on .refit-overlay {
+  & .refit-symbol {
+    width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
+    stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+  }
+  &[data-build-group="workflow"][data-tool="select"] .build-coach:not(.is-urgent) {
+    & .bc-keys, & .bc-tip:nth-child(n+2) { display: none; }
+  }
+  & .refit-title { display: flex; align-items: center; gap: 10px; }
+  & .refit-title .refit-symbol { width: 21px; height: 21px; color: var(--ph); }
+  & .refit-library-tabs .refit-symbol { display: none; }
+  & .refit-dock .refit-dock-head {
+    padding: 10px 12px; gap: 8px; align-items: center; flex: none;
+    box-shadow: inset 0 -1px var(--refit-edge); background: transparent;
+  }
+  & .refit-dock .refit-dock-head-t {
+    font-size: 26px !important; line-height: 1; letter-spacing: .5px; text-transform: uppercase;
+    color: var(--ph-bright); white-space: nowrap;
+  }
+  & .refit-dock .refit-dock-head .bb {
+    min-height: 32px; border-radius: 18px; display: inline-flex; align-items: center; justify-content: center;
+    gap: 6px; padding: 0 12px; flex: none; margin: 0; letter-spacing: 0;
+  }
+  & .refit-dock:not(.is-collapsed) .refit-dock-head :is(#refit-find,#refit-kit-toggle) {
+    width: 32px; height: 32px; padding: 0;
+  }
+  & .refit-dock.is-collapsed {
+    width: fit-content; min-width: 0; overflow: visible; container-type: normal; right: auto;
+    & #refit-stations, & .refit-dock-head-t { display: none; }
+    & .refit-dock-head { padding: 5px 7px; }
+    & #refit-find { padding-inline: 7px; }
+  }
+  /* A picked piece keeps its keys while the library is folded (a click on a line's machine opens the Workflow panel, which folds
+     it): the card hangs under the two keys, narrower than the open library, so it reaches neither the panel nor the piece. */
+  &.has-selection .refit-dock.is-collapsed { width: min(calc(360px * var(--sn-unzoom, 1)), 47%); max-height: calc(100% - 74px); overflow: hidden auto; }
+  & #refit-kit-toggle[aria-expanded="true"] span { display: none; }
+  & #refit-kit-toggle[aria-expanded="false"] .refit-symbol { transform: rotate(180deg); }
+  & .refit-dock .refit-dock-head-t { margin-right: auto; }
+  & .refit-dock:not(.is-collapsed) #refit-stations + #refit-kit-toggle { margin-left: 0; }
+  & .refit-dock .refit-proptile.fn .refit-proptile-grant { display: none; }
+  & .refit-propbrowser .refit-propsearch {
+    position: relative;
+    & .refit-symbol {
+      position: absolute; z-index: 1; left: 12px; width: 17px; height: 17px;
+      color: var(--ph); pointer-events: none;
+    }
+    & #refit-propsearch-input { min-height: 40px; padding-left: 38px; letter-spacing: .2px; }
+  }
+  & .refit-dock .refit-propbrowser {
+    gap: 9px;
+    & .refit-prop-sections {
+      display: grid; grid-template-columns: 1fr 1fr 1fr .74fr; gap: 2px;
+      border-bottom: 1px solid var(--refit-edge);
+    }
+    & .refit-prop-section.bb {
+      display: flex; justify-content: center; align-items: center; gap: 4px;
+      background: transparent !important; border: 0; padding: 6px 0 9px; border-radius: 0;
+      box-shadow: none !important; color: #b8c5d2; text-shadow: none; letter-spacing: .2px;
+      font-size: 16px !important; line-height: 1.05; white-space: nowrap;
+      & .refit-symbol { width: 14px; height: 14px; }
+      &:is(:hover,:focus-visible) { color: var(--ph-bright); }
+      &[aria-pressed="true"] {
+        color: var(--ph-bright); box-shadow: inset 0 -2px var(--ph) !important;
+        background: linear-gradient(0deg, rgba(var(--ph-rgb), .11), transparent) !important;
+      }
+    }
+    & .refit-category-menu > summary {
+      padding: 5px 9px; border-radius: 7px; background: var(--vx-cap); box-shadow: var(--vx-cap-shadow);
+    }
+    & .refit-category-current { color: var(--vx-core); font-size: 16px; }
+    & .refit-shelves { gap: 7px; }
+  }
+
+  /* The card is a sibling of the star button. Tapping a star can never begin
+     a placement, and the library keyboard shortcut still picks the first prop. */
+  & #refit-propgrid-host .refit-propgrid:not(.refit-core-grid) {
+    grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; padding: 2px 1px 6px;
+  }
+  & .refit-shelf-page { display: grid; grid-column: 1 / -1; grid-template-columns: inherit; gap: inherit; }
+  & .refit-shelf-page:empty { height: var(--shelf-height, calc(4 * 119px + 3 * 8px)); }
+  & .refit-item { position: relative; display: grid; min-width: 0; }
+  & .refit-save-prop {
+    position: absolute; top: 0; right: 0; z-index: 1; cursor: pointer;
+    display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+    color: #929fad; border: 0; border-radius: 50%; background: transparent;
+    & .refit-symbol { width: 15px; height: 15px; }
+    &:is(:hover,:focus-visible) { color: var(--ph-bright); background: rgba(var(--ph-rgb),.1); }
+    &[aria-pressed="true"] { color: var(--gold); }
+    &[aria-pressed="true"] .refit-symbol { fill: currentColor; }
+  }
+  & #refit-propgrid-host .refit-item .refit-proptile {
+    display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: 70px 1fr;
+    align-items: center; justify-items: center; min-height: 119px; width: 100%; gap: 4px;
+    border: 1px solid #adcae12b; border-radius: 11px; padding: 15px 3px 8px;
+    background:
+      radial-gradient(ellipse at 50% 38%, rgba(var(--ph-rgb), .095), transparent 66%),
+      linear-gradient(165deg,#222b35 0%,#11171f 62%,#080b10);
+    box-shadow: inset 0 1px #ffffff12, 0 1px 2px #000a;
+    & .refit-proptile-cv {
+      width: 100% !important; height: 70px !important; max-width: 110px; max-height: none;
+      object-fit: contain; image-rendering: auto; background: none; filter: drop-shadow(0 3px 3px #0008);
+    }
+    & .refit-proptile-lbl {
+      color: var(--ph-bright); font-size: 16px !important; line-height: 1.03; max-width: 100%;
+      letter-spacing: .2px; word-break: normal; white-space: normal;
+    }
+    & .refit-proptile-size {
+      position: absolute; top: 8px; left: 8px; font-size: 14px; line-height: 1; color: #b2bfcd;
+      opacity: 1; letter-spacing: .5px;
+    }
+    &.active::after { content: none; }
+    &:is(:hover,:focus-visible) { border-color: var(--ph); background: var(--vx-tile-hot); }
+    &[aria-pressed="true"] { border-color: var(--ph); background: var(--vx-pick); box-shadow: var(--vx-pick-shadow); }
+  }
+  @media (min-width: 795px) and (min-height: 590px) {
+    & .refit-top { height: 52px; gap: 9px; }
+    & .refit-title { font-size: 21px; padding-right: 11px; border-right: 1px solid var(--refit-edge); }
+    & .refit-top .bb { min-height: 32px; }
+    & .refit-top #refit-done { padding-inline: 16px; }
+    & .refit-dock:not(.is-collapsed) {
+      --rail-size: max(94px, calc(87px * var(--sn-unzoom, 1)));
+      width: min(calc(486px * var(--sn-unzoom, 1)), 47%); box-sizing: border-box;
+      padding-left: var(--rail-size);
+      & nav.refit-library-tabs[aria-label] {
+        position: absolute; inset: 0 auto 0 0; width: var(--rail-size); box-sizing: border-box;
+        display: flex; flex-direction: column; gap: 9px; padding: 10px 7px; overflow: auto; scrollbar-width: none;
+        border-radius: 0; border-right: 1px solid #ffffff20;
+        background: linear-gradient(90deg,#12171e,#1c232d 50%,#10161e);
+        box-shadow: inset -2px 0 5px #0008, 1px 0 0 #000; margin: 0;
+        & .bb {
+          flex: none; width: 100%; height: clamp(64px, 8.6vh, 80px); display: flex; flex-direction: column;
+          align-items: center; justify-content: center; gap: 8px; padding: 3px 0; border-radius: 12px;
+          color: var(--vx-core); font-size: clamp(13px, 1.15vw, 15px) !important; text-transform: none; letter-spacing: 0;
+          text-shadow: 0 1px 1px #000; border: 1px solid #ffffff17;
+          background: linear-gradient(180deg,#39434f,#222a33 38%,#161d26 51%,#151b22);
+          box-shadow: inset 0 1px #ffffff36, 0 1px 3px #000;
+          & .refit-symbol { display: block; width: 25px; height: 25px; }
+          &[aria-pressed="false"] {
+            color: #d8e3ec !important; text-shadow: 0 1px 1px #000 !important;
+            background: linear-gradient(180deg,#3b444f,#252e39 36%,#161d26 49%,#10151b) !important;
+            border-radius: 10px !important; box-shadow: inset 0 1px #ffffff3d, 0 1px 3px #000 !important;
+          }
+          &[aria-pressed="false"]:hover { filter: brightness(1.2); }
+          &:is(:hover,:focus-visible) { border-color: var(--ph); color: var(--ph-bright); }
+          &[aria-pressed="true"] {
+            background: var(--vx-cap-on); box-shadow: var(--vx-cap-on-shadow);
+            color: var(--vx-ink-hot); text-shadow: 0 1px var(--vx-ink-hi);
+          }
+        }
+      }
+      & .refit-option-section { padding: 7px 12px 10px; }
+    }
+  }
+  @media (min-width: 795px) and (max-width: 959px) and (min-height: 590px) {
+    & .refit-dock:not(.is-collapsed) { --rail-size: calc(81px * var(--sn-unzoom, 1)); width: 49%; }
+    & .refit-dock .refit-library-tabs .bb { font-size: 13px !important; }
+  }
+  @media (max-width: 959px), (max-height: 589px) {
+    & .refit-dock .refit-dock-head { padding-block: 5px; }
+    & .refit-dock .refit-dock-head-t { display: block; font-size: 19px !important; }
+    & .refit-dock .refit-propbrowser { gap: 5px; }
+    & .refit-dock .refit-propbrowser .refit-prop-section.bb { font-size: 14px !important; letter-spacing: 0; }
+    & .refit-propbrowser .refit-propsearch #refit-propsearch-input { min-height: 30px; }
+    & #refit-propgrid-host .refit-propgrid:not(.refit-core-grid) { gap: 5px; }
+    & .refit-shelf-page:empty { height: var(--shelf-height, calc(4 * 88px + 3 * 5px)); }
+    & #refit-propgrid-host .refit-item .refit-proptile {
+      min-height: 88px; grid-template-rows: 44px 1fr; padding: 14px 2px 6px;
+      & .refit-proptile-cv { height: 44px !important; }
+      & .refit-proptile-lbl { font-size: 14px !important; }
+      & .refit-proptile-size { top: 5px; left: 6px; font-size: 12px; }
+    }
+    & .refit-save-prop { width: 26px; height: 26px; }
+  }
+  @media (max-width: 700px) {
+    & .refit-title .refit-symbol { display: none; }
+    & .refit-dock .refit-dock-head:has(#refit-find) .refit-dock-head-t { display: block; font-size: 18px !important; }
+    & .refit-dock .refit-dock-head:has(#refit-find) { gap: 5px; padding-inline: 8px; }
+    @media (min-height: 750px) and (min-width: 360px) {
+      & .refit-library-tabs .bb { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; }
+      & .refit-library-tabs .refit-symbol { display: block; width: 19px; height: 19px; }
+    }
+    & .refit-dock .refit-dock-head .bb { min-height: 26px; height: 26px; padding-inline: 7px; }
+    & .refit-dock .refit-dock-head-t { font-size: 18px !important; }
+    & .refit-dock .refit-propbrowser .refit-prop-section .refit-symbol { display: none; }
+    & .refit-dock .refit-propbrowser .refit-prop-section.bb { font-size: 13px !important; }
+  }
+  @media (max-width: 355px), (max-width: 700px) and (max-height: 500px) {
+    & .refit-dock .refit-dock-head:has(#refit-find) .refit-dock-head-t { display: none; }
+    & .refit-dock:not(.is-collapsed) #refit-stations + #refit-kit-toggle { margin-left: auto; }
+    & .refit-dock nav.refit-library-tabs[aria-label] .bb {
+      font-size: 13px !important; padding-inline: 0; letter-spacing: 0;
+    }
+    & .refit-dock .refit-propbrowser .refit-prop-section.bb { font-size: 12px !important; }
+  }
+  @media (min-width: 701px) and (max-width: 939px) {
+    & .refit-top { padding-inline: 7px; gap: 5px; }
+    & .refit-top .bb, & .refit-top #refit-done { padding-inline: 6px; font-size: 15px !important; }
+    & .refit-top .refit-title { padding-inline: 5px; font-size: 18px; }
+    & .refit-top .refit-title .refit-symbol { display: none; }
+    & .refit-top .refit-zoomlvl { min-width: 41px; }
+    & .refit-dock nav.refit-library-tabs[aria-label] { grid-template-columns: .85fr .85fr 1.2fr 1.4fr .7fr; }
+    & .refit-dock nav.refit-library-tabs[aria-label] .bb { padding-inline: 0; font-size: 14px !important; }
+  }
+  @media (min-width: 795px) and (max-width: 959px) and (min-height: 590px) {
+    & .refit-dock:not(.is-collapsed) nav.refit-library-tabs[aria-label] { padding-inline: 4px; }
+    & .refit-dock:not(.is-collapsed) nav.refit-library-tabs[aria-label] .bb { font-size: 13px !important; }
+  }
+  @media (min-width: 550px) and (max-width: 700px) and (max-height: 500px) {
+    & .refit-dock:not(.is-collapsed) { width: 51%; }
+    & .refit-dock:not(.is-collapsed) nav.refit-library-tabs[aria-label] {
+      grid-template-columns: .82fr .85fr 1.2fr 1.4fr .7fr; gap: 2px;
+    }
+    & .refit-dock:not(.is-collapsed) nav.refit-library-tabs[aria-label] .bb {
+      padding-inline: 0; letter-spacing: 0; font-size: 12px !important;
+    }
+    & .refit-dock:not(.is-collapsed) .refit-dock-head { padding-block: 2px; }
+    & .refit-dock .refit-propbrowser .refit-category-menu > summary { padding-block: 2px; }
+    & .refit-dock .refit-propbrowser .refit-prop-section.bb { padding-block: 3px; }
+  }
+}
+
+body.refit-on .refit-overlay .refit-dock .bb.refit-painttarget {
+  letter-spacing: 0; padding-inline: 2px; min-width: 0;
+}
+
+/* Balance a long census on two lines within the existing header. */
+body.refit-on .refit-overlay {
+  @media (min-width: 1001px) {
+    & .refit-top .refit-sub {
+      white-space: normal; text-wrap: balance; line-height: 1.18; letter-spacing: .5px; max-height: 48px;
+    }
+  }
+  @media (min-width: 1260px) and (max-width: 1366px) {
+    & .refit-top { gap: 5px; }
+    & .refit-top .bb { padding-inline: 6px; }
+    & .refit-top .refit-title .refit-symbol { display: none; }
+  }
+  @media (min-width: 1001px) and (max-width: 1259px) {
+    & .refit-top { padding-inline: 6px; gap: 3px; }
+    & .refit-top .bb, & .refit-top #refit-done { padding-inline: 5px; font-size: 15px !important; }
+    & .refit-top .refit-title { padding-inline: 5px; font-size: 18px; }
+    & .refit-top .refit-title .refit-symbol { display: none; }
+    & .refit-top .refit-zoomlvl { min-width: 41px; }
+  }
+  @media (min-width: 1001px) and (max-width: 1160px) {
+    /* The open tool shelf already identifies Build. Reserve the row for the station and its actions. */
+    & .refit-top .refit-title { display: none; }
+    & .refit-top .refit-sub { font-size: 14px !important; letter-spacing: 0; }
+  }
+}

@@ -22,7 +22,7 @@ function browserRig(response) {
   let running = true, runId = 'r1';
   const posts = [], disk = new Map(), lines = [], flushes = [], timers = [];
   const ctx = vm.createContext({ Promise, JSON, Date, Math, SteeringMessage: Message, console, setTimeout: fn => timers.push(fn),
-    activeWs: { id: 's1' }, autoSteerBusy: new Set(), autoSteerWait: new Map(), interrupted: new Set(),
+    activeWs: { id: 's1' }, autoSteerBusy: new Set(), autoSteerWait: new Map(), autoSteerFull: new Set(), interrupted: new Set(), stoppedRuns: new Set(), stoppedOutside: new Set(),
     queued: new Map(), sentNow: new Map(), heldBack: new Map(), input: { value: '' }, pendingAtts: [],
     Channels: { isBusy: () => running, runIdOf: () => runId, peek: () => ({ acc: '' }) },
     Workstreams: { get: id => ({ id }) }, pendingAskFor: () => false, renderQueued() {}, renderAttachStrip() {}, autoGrowInput() {},
@@ -130,6 +130,10 @@ async function loopScenario({ early = false, cancel = false, late = false } = {}
   r=browserRig(()=>({status:409,json:async()=>({ok:false})})); r.ctx.queued.set('s1',[{text:'look',atts:[attachment]}]);
   await r.ctx.steerQueued('s1'); assert.equal(r.ctx.queued.get('s1')[0].atts[0].path,attachment.path);
   await r.ctx.steerQueued('s1'); assert.equal(r.posts.length,1,'no refusal retry spin');
+  // An outside agent has the run: the note is held for the next turn, and no line blames the agent for not reading it.
+  r=browserRig(()=>({status:200,json:async()=>({ok:true,next:true})})); r.ctx.queued.set('s1',['also tweet it']);
+  await r.ctx.steerQueued('s1'); assert.equal(r.ctx.sentNow.get('s1')[0].next,true); assert.equal(r.ctx.queued.has('s1'),false);
+  r.end(); r.ctx.settleSentNow('s1','r1',''); assert.deepEqual(plain(r.ctx.queued.get('s1')),['also tweet it']); assert.deepEqual(r.lines,[]); assert.equal(r.ctx.sentNow.has('s1'),false);
   // A 429 after its drain echo still retries; it must not wait until the entire run finishes.
   r=browserRig((body,n)=>({status:n===1?429:200,json:async()=>({ok:n!==1})})); r.ctx.queued.set('s1',['capacity']);
   await r.ctx.steerQueued('s1'); assert.equal(r.posts.length,1); await r.timers[0](); assert.equal(r.posts.length,2); assert.equal(r.ctx.queued.has('s1'),false);

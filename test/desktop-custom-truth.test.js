@@ -20,14 +20,18 @@ const slice = (from, to) => {
 };
 const helpers = slice('  function normalizeProviderId(provider) {', '  function providerNeedsKey(provider) {');
 const credential = slice('  function hasStoredCredential(provider) {', '  // getKey() returns the real key in the browser');
-const baseUrl = slice('  function desktopEndpointFailed(p, e) {', '  function defaultReasoningEffortForProvider(provider) {');
+const queue = (harness.match(/  const lastStore = new Map\(\);\n  function store\(cmd, args, orElse\) \{[\s\S]*?\n  \}\n/) || [''])[0];
+A.ok(queue, 'harness.js saves keys, endpoints and bot tokens through one queue');
+const baseUrl = slice('  function desktopEndpointFailed(p, e, cleared) {', '  function defaultReasoningEffortForProvider(provider) {');
+
+const saveKey = slice('  const setKey = (k, provider) => {', '  function keyPoolSize(provider) {');
 
 function sandbox(opts) {
   const store = new Map(Object.entries(opts.storage || {}));
   const invokes = [], warns = [];
   const scope = {
     SK: { providers: { registry: require('../sidecar/providers/registry.js') } },
-    JSON, Promise, Set, Array, String, Number, Math, Object,
+    JSON, Promise, Map, setTimeout, Set, Array, String, Number, Math, Object,
     DESKTOP: !!opts.desktop, DEVMODE: false, DEV: null, selectionRevision: 0,
     LS: { key: 'starnet.byok.key', baseUrl: 'starnet.byok.baseUrl', prov: 'starnet.byok.prov' },
     readinessCache: require('../frontend/app/provider-readiness.js').makeCache(),
@@ -36,11 +40,12 @@ function sandbox(opts) {
     getProv: () => 'openrouter',
     localStorage: { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => { store.delete(k); } },
     getKey: p => opts.desktop ? '' : (store.get('starnet.byok.key.' + p) || ''),
-    syncEngineKey: () => Promise.resolve({ ok: true }),
+    syncEngineKey: () => Promise.resolve({ ok: true }), setDesktopConfigured: async () => {}, getBaseUrl: () => '',
     invoke: (cmd, args) => { invokes.push({ cmd, args }); return opts.invoke ? opts.invoke(cmd, args) : Promise.resolve(true); },
+    ...(opts.setTimeout ? { setTimeout: opts.setTimeout } : {}),
     console: { warn: m => warns.push(String(m)), log() {} }
   };
-  const api = vm.runInNewContext(helpers + credential + baseUrl + '\n({ hasStoredCredential, setBaseUrl })', scope);
+  const api = vm.runInNewContext(helpers + queue + credential + baseUrl + saveKey + '\n({ hasStoredCredential, setBaseUrl, setKey })', scope);
   return { api, store, invokes, warns };
 }
 
@@ -73,6 +78,8 @@ function sandbox(opts) {
     A.eq([s.invokes[0].cmd, s.invokes[0].args.provider, s.invokes[0].args.baseUrl], ['harness_store_provider_key', 'custom', 'http://localhost:1234/v1'],
       'the desktop store carries the provider and its endpoint');
     A.ok(s.warns.some(w => /desktop endpoint store failed: keychain locked/.test(w)), 'the failure is logged, never swallowed');
+    const cleared = await s.api.setBaseUrl('', 'custom');
+    A.ok(cleared.engine.ok === false && !/ENDPOINT URL/.test(cleared.engine.error) && /may go on using it/.test(cleared.engine.error), 'a REMOVE the station refused names no key that is gone with the endpoint: ' + cleared.engine.error);
   }
   {
     const answer = { ok: true };
@@ -80,5 +87,35 @@ function sandbox(opts) {
     A.eq(await s.api.setBaseUrl('http://localhost:1234/v1', 'custom'), answer, 'a successful desktop store passes its own answer through');
     A.eq(s.warns.length, 0, 'a successful store warns nothing');
   }
+  // the shell writes each save on a thread of its own since 0.17, so the page keeps their order: a correction never lands before the slip
+  {
+    const done = [];
+    const s = sandbox({ desktop: true, invoke: (cmd, args) => new Promise((ok, no) => setTimeout(() => { done.push(args.baseUrl); args.baseUrl === 'http://b/v1' ? no(new Error('refused')) : ok(true); }, args.baseUrl === 'http://a/v1' ? 40 : 1)) });
+    const all = ['http://a/v1', 'http://b/v1', 'http://c/v1'].map(u => s.api.setBaseUrl(u, 'custom'));
+    await Promise.all(all);
+    A.eq(done, ['http://a/v1', 'http://b/v1', 'http://c/v1'], 'three quick saves land in the order they were made, the slow first one included');
+    A.eq((await all[1]).engine.ok, false, 'one that failed says so');
+    A.eq(await all[2], true, '…and never holds up the next');
+    const other = []; let free;
+    const timers = [];
+    const h = sandbox({ desktop: true, setTimeout: (fn, ms) => { timers.push({ fn, ms }); }, invoke: (cmd, args) => { other.push(args.provider + ' ' + args.baseUrl); return args.baseUrl === 'http://hangs/v1' ? new Promise(r => { free = r; }) : Promise.resolve(true); } });
+    const hung = h.api.setBaseUrl('http://hangs/v1', 'custom'); await h.api.setBaseUrl('http://x/v1', 'ollama');
+    A.eq(other, ['custom http://hangs/v1', 'ollama http://x/v1'], 'another provider never waits for it');
+    // release hold 12-23: three seconds used to be all it waited, and the slow save then landed on the newer one
+    const later = h.api.setBaseUrl('http://later/v1', 'custom'); timers.shift().fn(); await new Promise(setImmediate);
+    A.eq(other.length, 2, 'nothing passes a save the shell has not answered');
+    timers.shift().fn();
+    A.eq((await later).engine.ok, false, 'and the one that waited half a minute says it was not applied');
+    const last = h.api.setBaseUrl('http://last/v1', 'custom'); free(true); await hung; await last;
+    A.eq(other[2], 'custom http://last/v1', 'the next one goes when the first is done');
+    // the OpenRouter key's second command keeps the refused save's place: a corrected key never loses to the one it corrected
+    const keys = [];
+    const o = sandbox({ desktop: true, invoke: (cmd, args) => new Promise((ok, no) => setTimeout(() => { keys.push(cmd.replace('harness_store_', '') + ' ' + args.key); cmd === 'harness_store_provider_key' && args.key === 'wrong' ? no(new Error('refused')) : ok(true); }, 5)) });
+    await Promise.all([o.api.setKey('wrong', 'openrouter'), o.api.setKey('right', 'openrouter')]);
+    A.eq(keys, ['provider_key wrong', 'key wrong', 'provider_key right'], 'the key saved last is the one that lands last');
+  }
+  // every save the page makes goes through it
+  A.eq((harness.match(/\binvoke\('harness_store_/g) || []).length, 0, 'no key, endpoint or bot token is saved around the queue');
+  A.ok((harness.match(/\bstore\('harness_store_/g) || []).length >= 5, 'all of them use it (the OpenRouter key\'s second command rides inside its own save)');
   A.report('desktop-custom-truth.test');
 })().catch(e => { console.error(e); process.exit(1); });

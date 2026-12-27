@@ -36,7 +36,7 @@ const ghost = read('frontend/app/ghostline.js'), outbox = read('frontend/app/win
   const doc0 = JSON.stringify(s.serialize()), undo0 = s.canUndo();
   const mid = s.canInsertBayBetween(bays[0].id, bays[1].id, { w: 2, h: 2 });
   A.ok(!mid.ok && mid.error === 'NO_ROOM', 'WRITER → REVIEWER: the lane is fine but there is no room — the dry run now says so (NO_ROOM)');
-  A.ok(/Conveyors › MACHINES › BAY/.test(mid.msg), '…with the way out in its reason (the "+" tip)');
+  A.ok(/Conveyors › MACHINES › WORKSTATION/.test(mid.msg), '…with the way out in its reason (the "+" tip)');
   A.ok(s.canInsertBayBetween(inbox.id, bays[0].id, { w: 2, h: 2 }).ok, 'INBOX → WRITER: room there, the "+" stays live');
   A.eq(JSON.stringify(s.serialize()), doc0, 'a dry run changes nothing on the real floor');
   A.eq(s.canUndo(), undo0, '…and burns no undo slot');
@@ -105,7 +105,7 @@ A.ok(/after ' \+ String\(agentName\(hand\.from\)\)\.toUpperCase\(\)/.test(outbox
 /* ---------- P1: a branch to a bay with no agent yet is named, never "nowhere" ---------- */
 {
   A.ok(/plan\.unboundBayTile = unboundBayTile;/.test(read('frontend/app/pipeline.js')), 'the plan carries the uncrewed bays\' ring tiles (legibility, outside the hash)');
-  A.ok(/if \(emptyAt\[k\]\) \{ to = 'to a BAY with no agent yet'; kind = 'bay'; dock = emptyAt\[k\]; break; \}/.test(build), 'the exit walker names a bay with no agent yet');
+  A.ok(/if \(emptyAt\[k\]\) \{ to = 'to a workstation with no agent yet'; kind = 'bay'; dock = emptyAt\[k\]; break; \}/.test(build), 'the exit walker names a bay with no agent yet');
   A.ok(/return \{ dir: d, dock: ex\.dock \|\| null, label:/.test(build), 'each junction lane carries the dock it lands on');
   const panel = read('frontend/app/workflowpanel.js');
   A.ok(/function laneName\(f, l, arrow\)/.test(panel) && /dockLabel\(f, l\.dock\) \+ \(d\.agentId \? '' : ' \(no agent yet\)'\)/.test(panel), 'the panel names that BAY its own way ("→ BAY 2 (no agent yet)")');
@@ -172,7 +172,7 @@ A.ok(/const RING_DOCK_T = \{ bay: 1, intake: 1, outbox: 1 \}/.test(build) && /'C
   A.ok(/bayPlateBox\(d\)/.test(fitSrc), '…and never on the name plate of a bay (its agent name)');
   A.ok(/const capPx = 14 \* \(window\.devicePixelRatio \|\| 1\) \* \(\(typeof U !== 'undefined' && U\.uiZoom && U\.uiZoom\(\)\) \|\| 1\) \/ \(scale \|\| 1\);/.test(world), '…and it reads at 14px on screen whatever the zoom (never a plate twice the size of the floor\'s own nags)');
   const pos = build.slice(build.indexOf('  function positionFinCard() {'), build.indexOf('  /* the delivery-retirement hook'));
-  A.ok(/const FIN_AVOID = \{ intake: 1, bay: 1, outbox: 1, filter: 1, splitter: 1, merger: 1, joiner: 1, loop: 1 \}/.test(pos) && /spots\.find\(clear\) \|\| spots\[0\]/.test(pos), 'the FINISH card takes the first spot that covers no workflow machine');
+  A.ok(/const FIN_AVOID = \{ intake: 1, bay: 1, outbox: 1, filter: 1, splitter: 1, merger: 1, joiner: 1, loop: 1 \}/.test(pos) && /BuildLibrary\.clearSpot\(\{/.test(pos) && !/spots\[0\];/.test(pos), 'the FINISH card takes a spot that covers no workflow machine, never the first one after all (refit-flow-polish runs it)');
   A.ok(/'\|' \+ geoVer \+ coachKey/.test(pos), '…and moves when a machine is placed under it');
 }
 

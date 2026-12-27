@@ -202,7 +202,7 @@ const lastCode = d => { const ev = d.Voice.speechDiagnostics().filter(e => e.rea
     const ROWS = [
       { name: 'Edge 403 (the 10-26 outage)', setup: async () => { edgeMode = 'refuse403'; return tts(await sidecar({})); },
         code: 'refused', engine: 'edge', http: 403, terminal: true, reason: /^edge: edge upgrade refused: HTTP 403$/,
-        tooltip: /real voice failed — the free Edge voice refused the request \(HTTP 403\)/, note: /couldn’t be spoken — the free Edge voice refused the request \(HTTP 403\)\./ },
+        tooltip: /real voice failed — the free Edge voice refused the request \(HTTP 403\)/, note: /couldn’t be spoken — the free Edge voice refused the request\./ },
       { name: 'Edge timeout (the sentence deadline caps the leg)', setup: async () => { edgeMode = 'hang'; return tts(await sidecar({}), { deadlineMs: 700 }); },
         code: 'timeout', engine: 'edge', terminal: false, reason: /^edge: edge timeout$/,
         tooltip: /real voice unreachable — the free Edge voice timed out/, note: /couldn’t be spoken — the free Edge voice timed out\./ },
@@ -211,11 +211,11 @@ const lastCode = d => { const ev = d.Voice.speechDiagnostics().filter(e => e.rea
         tooltip: /real voice unreachable — the free Edge voice cut the audio short/, note: /couldn’t be spoken — the free Edge voice cut the audio short\./ },
       { name: 'OpenRouter 401', setup: async () => tts(await sidecar({ keys: OR, edge: false, fetch: provider(401, '{"error":{"message":"No auth credentials found"}}') })),
         code: 'auth', engine: 'openrouter', http: 401, terminal: true, reason: /^openrouter 401 — .*; edge floor disabled$/,
-        tooltip: /real voice failed — OpenRouter rejected the key \(HTTP 401\)/, note: /couldn’t be spoken — OpenRouter rejected the key \(HTTP 401\)\./ },
+        tooltip: /real voice failed — OpenRouter rejected the key \(HTTP 401\)/, note: /couldn’t be spoken — OpenRouter rejected the key\./ },
       // a keyed 403 is not proof of a bad key (OpenRouter: moderation flagged the input): name the refusal, not a cause
       { name: 'OpenRouter 403 (moderation flagged the input)', setup: async () => tts(await sidecar({ keys: OR, edge: false, fetch: provider(403, '{"error":{"code":403,"message":"Your chosen model requires moderation and your input was flagged"}}') })),
         code: 'refused', engine: 'openrouter', http: 403, terminal: true, reason: /^openrouter 403 — .*; edge floor disabled$/,
-        tooltip: /real voice failed — OpenRouter refused the request \(HTTP 403\)/, note: /couldn’t be spoken — OpenRouter refused the request \(HTTP 403\)\./ },
+        tooltip: /real voice failed — OpenRouter refused the request \(HTTP 403\)/, note: /couldn’t be spoken — OpenRouter refused the request\./ },
       { name: 'OpenRouter 402', setup: async () => tts(await sidecar({ keys: OR, edge: false, fetch: provider(402, '{"error":{"message":"Insufficient credits"}}') })),
         code: 'billing', engine: 'openrouter', http: 402, terminal: true, reason: /^openrouter 402 — /,
         tooltip: /real voice offline — OpenRouter is out of credits/, note: /couldn’t be spoken — OpenRouter is out of credits\./ },

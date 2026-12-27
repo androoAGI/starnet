@@ -87,7 +87,7 @@ const IDX = require('./helpers/source.js').readSidecarIndex();
     A.ok(sc.indexOf("x.json.code === 'desk_only' || x.json.code === 'desk_locked'") > 0, '`starnet allow --session` falls back to once on a lockout');
     const acp = read('sidecar/acp/core.js');
     A.ok(acp.indexOf("j.code !== 'desk_only' && j.code !== 'desk_locked')) return r;") > 0, 'the ACP session answer falls back to once on a lockout, instead of leaving the card waiting');
-    for (const rel of ['frontend/app/', 'website/app/app/']) {
+    for (const rel of ['frontend/app/']) {
       const app = read(rel + 'app.js'), h = read(rel + 'harness.js'), rt = read(rel + 'windows/routines.js'), fe = read(rel + 'friendlyerror.js');
       A.ok(app.indexOf("deskCode === 'desk_only' || deskCode === 'desk_locked'") > 0 && /r\.desk === 'desk_locked' \? 'Full Access was not confirmed: too many wrong confirmation codes/.test(app), rel + ': a raise refused by the lockout is the desk\'s answer, said in words');
       A.ok(h.indexOf("station === 'desk_only' || station === 'desk_locked'") > 0, rel + ': the page reads the lockout as the station\'s own answer, never a lost session');
@@ -139,8 +139,6 @@ const IDX = require('./helpers/source.js').readSidecarIndex();
     A.ok(/try \{ await requireWatching\(a\.origin\); \} catch \(_\) \{ throw quiet\(\); \}/.test(v), 'in a browser, only the page watching the run');
     A.ok(/const out = await h\.confirmAtDesk\(c\);/.test(v), 'and it confirms the way a click on that setting does');
     A.ok(/confirmAtDesk: c => deskConfirm\.confirmAtDesk\(c\),/.test(read('frontend/app/harness.js')), 'Harness exposes its desk confirmation');
-    for (const f of ['frontend/app/stationcommands.js', 'frontend/app/harness.js'])
-      A.eq(read(f), read(f.replace('frontend/app/', 'website/app/app/')), f + ' is mirrored into website/app');
   }
 
   // ---- 10. restore ----
@@ -298,7 +296,6 @@ const IDX = require('./helpers/source.js').readSidecarIndex();
       await new Promise(r => setImmediate(r));
       A.ok(/did not confirm this change/.test(String(settled)), 'with nobody at the desk, the deadline is the deadline, as before');
     }
-    A.eq(read('website/app/app/harness.js'), harness, 'harness.js is mirrored into website/app');
   }
 
   // ---- final review B5: a Full Access raise confirmed with a wider profile is one plain question ----

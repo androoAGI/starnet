@@ -42,6 +42,8 @@
   const ATTACHMENT_TAINT = (Taint && Taint.ATTACHMENT_TAINT) || '';
   const storesExpansion = (Taint && Taint.rowStoresAttachmentText) || (() => false);
   // the validator of an 'attachment' row's `attachment` field (sidecar/turn-attachment.js). Unknown here = the field is not kept.
+  const RunOutcome = (typeof require === 'function') ? require('../frontend/app/runoutcome.js') : ((typeof globalThis !== 'undefined' && globalThis.RunOutcome) || null);
+  const StopReason = (typeof require === 'function') ? require('./stop-reason.js') : null;
   const TurnAttachment = (typeof require === 'function') ? require('./turn-attachment.js') : ((typeof globalThis !== 'undefined' && globalThis.SK && globalThis.SK.turnattachment) || null);
 
   const SID_RE = /^[A-Za-z0-9_-]{1,64}$/;   // same workstream grammar index.js validates streamId against
@@ -177,13 +179,13 @@
       if (row.dispatchState === 'final') { if (!finals.has(id)) finals.set(id, row); }
     }
     const out = [];
-    const closedAfter = new Map();   // runId -> out index just past that run's last row (page-closed line goes there)
+    const closedAfter = new Map();   // runId -> out index just past that run's last row (its station line goes there: stationLine)
     for (const row of rows) {
       const id = String(row.sourceRunId || '');
       if (row.dispatchState === 'final') { if (isFinalDeliveryRow(row, hash, (record(id) || {}).dispatchDelivery) && !emitted.has(id)) { out.push(row); emitted.add(id); } continue; }
       const run = id ? record(id) : null, delivery = run && run.dispatchDelivery;
       const state = row.dispatchState || (delivery && delivery.state);
-      if (!state) { out.push(row); if (pageClosedLine(run)) closedAfter.set(id, out.length); continue; } // pre-envelope history keeps its exact existing shape
+      if (!state) { out.push(row); if (stationLine(run)) closedAfter.set(id, out.length); continue; } // pre-envelope history keeps its exact existing shape
       if (state === 'internal') continue;
       const final = finals.get(id);
       // A run StarNet stopped before it finished was never finalized and never will be. Show its directive and one
@@ -195,8 +197,8 @@
       if (!final && run && run.reason === 'interrupted' && !(delivery && (delivery.state === 'final' || delivery.state === 'pending'))) {
         if (row.role === 'user' && !prompts.has(id)) {
           out.push(row); prompts.add(id);
-          out.push({ streamId: row.streamId, agentId: row.agentId, role: 'assistant', sys: true, error: true, transcriptPending: true, sourceRunId: id,
-            dispatchState: 'interrupted', ts: row.ts, content: str(run.error) || (run.continuedRunId
+          out.push({ streamId: row.streamId, agentId: row.agentId, role: 'assistant', sys: true, error: true, transcriptPending: true, sourceRunId: id, synthId: 'syn:interrupted:' + id,
+            dispatchState: 'interrupted', ts: row.ts, content: str(run.closedNote) || str(run.error) || (run.continuedRunId
               ? 'interrupted: StarNet stopped before this delegated run finished; it was continued as another run'
               : 'interrupted: StarNet stopped before this delegated run finished; no result was accepted') });
         }
@@ -210,25 +212,46 @@
         out.push(prompt); prompts.add(id);
       }
     }
-    // THE PAGE WENT AWAY MID-ASK (rc-walk #60): one station line after the run's last row, saying it ended there and
-    // that nothing it waited on was approved. Same shape and rule as the interrupted line above (transcriptPending: the
-    // merges take the station's copy on every read, so it never stacks). Inserted back to front so indexes stay true.
+    // THE STATION'S OWN LAST LINE (rc-walk #60; outside agents 2026-12-21): one line after the run's last row, for a run that
+    // ended with nothing said (stationLine). Same shape and rule as the interrupted line above (transcriptPending for the legacy merge,
+    // synthId for the id merge: each takes the station's copy on every read, so it never stacks, and the id merge lets it replace the
+    // page's own error row for that run). `closed`: only the person starts this work again, so the page offers TRY AGAIN under it.
+    // Inserted back to front so indexes stay true.
     const at = Array.from(closedAfter.entries()).sort((a, b) => b[1] - a[1]);
     for (const [id, idx] of at) {
-      const run = record(id), last = out[idx - 1] || {};
-      out.splice(idx, 0, { streamId: last.streamId, agentId: last.agentId, role: 'assistant', sys: true, error: true, transcriptPending: true, sourceRunId: id,
-        dispatchState: 'page-closed', ts: num(run.pageClosed.at) || num(run.endedAt) || num(last.ts), content: pageClosedLine(run) });
+      const said = stationLine(record(id)), last = out[idx - 1] || {};
+      out.splice(idx, 0, Object.assign({ streamId: last.streamId, agentId: last.agentId, role: 'assistant', sys: true, error: true, transcriptPending: true, sourceRunId: id,
+        synthId: 'syn:' + said.state + ':' + id, dispatchState: said.state, ts: said.at || num(last.ts), content: said.content }, said.closed ? { closed: true } : null));
     }
     return out;
   }
-  // the line for a desk run cancelled because its page closed while approvals waited ('' = no line: nothing waited,
-  // or the run was not cancelled). Words come from the run record only (runstore `pageClosed`), never from the page.
+  // the line a run's own thread owes it, or null: its page closed before it finished, StarNet stopped under an outside agent and will
+  // not start it again (runstore `closedNote`: what that agent had already done), or no desk page watched it. Never one for a run still going.
+  function stationLine(run) {
+    const closed = run && run.reason === 'interrupted' && run.recoveryStatus === 'closed' ? str(run.closedNote) : '';
+    if (closed) return { state: 'interrupted', closed: true, at: num(run.endedAt), content: closed };
+    const page = pageClosedLine(run);
+    return page ? { state: 'page-closed', closed: true, at: num(run.pageClosed.at) || num(run.endedAt), content: page } : awayLine(run);
+  }
+  // A run from a phone or a terminal that did not finish: the desk's page keeps how its own runs ended, nothing kept it for this one, and
+  // half a reply read as a whole one (12-23). Who stopped it is not known here (that phone, the desk, E-STOP), so the line does not say.
+  function awayLine(run) {
+    if (!run || !run.startedFrom || !RunOutcome || !StopReason || run.continuedRunId) return null;
+    const oc = RunOutcome.ofRow(run).outcome;
+    if (oc === 'succeeded' || oc === 'asked') return null;
+    const ran = Array.isArray(run.toolTrace) ? run.toolTrace.length : 0;
+    const words = oc === 'stopped' ? 'stopped before it finished' : oc === 'interrupted' ? 'StarNet stopped before it finished'
+      : oc === 'cut_short' ? 'the reply was cut short' : StopReason.stopSentence(oc === 'refused' ? 'refusal' : run.reason, { toolsRan: ran });
+    return { state: 'away-ended', closed: true, at: num(run.endedAt), content: ({ bad: '✕ ', stop: '⏹ ' }[RunOutcome.look(oc).tone] || '⚠ ') + words };
+  }
+  // the line for a desk run cancelled because its page closed ('' = no line: that is not what ended it). What it had written by
+  // then stands above it: without the line a reply cut in half read as a finished one after a reload (12-23). Words come from the run record only (runstore `pageClosed`), never from the page.
   function pageClosedLine(run) {
     const pc = run && run.reason === 'cancelled' && run.pageClosed;
-    const waiting = pc && Array.isArray(pc.waitingOn) ? pc.waitingOn.map(str).filter(Boolean) : [];
-    if (!waiting.length) return '';
+    if (!pc) return '';
+    const waiting = Array.isArray(pc.waitingOn) ? pc.waitingOn.map(str).filter(Boolean) : [];
     // "reconnected": the page's own teardown (App.disconnect → Chat.abort, then re-entry) drops the stream like a reload does
-    return '■ the run ended when this page closed, reloaded or reconnected while it waited for ' + waiting.join(' and ') + ' — nothing was approved';
+    return '■ the run ended when ' + (run.startedFrom === 'terminal' ? 'its terminal closed or lost the connection ' : 'this page closed, reloaded or reconnected ') + (waiting.length ? 'while it waited for ' + waiting.join(' and ') + ' — nothing was approved' : 'before it finished');
   }
 
   function makeTranscriptStore(opts) {
@@ -300,7 +323,7 @@
     function ownerProof(rowIds) {
       if (!TurnView || typeof io.readByIds !== 'function') return new Map();
       let found;
-      try { found = io.readByIds(rowIds); }
+      try { found = io.readByIds(rowIds, { keep: true }); }
       catch (error) { failNote('transcript.owner-proof', error); return new Map(); }
       if (!(found instanceof Map) || found.proofComplete !== true || !(found.retractions instanceof Map)) return new Map();
       const proven = TurnView.project('owner-evidence', [...found.values()], Object.assign(viewContext(), { retractions: found.retractions }), {});
@@ -433,9 +456,9 @@
     // turn count, last-activity stamp, and the most recent USER line as a preview — so an agent that does not know
     // WHICH workstream holds an answer can look before it searches. Newest-active first; deterministic tiebreak by
     // id so two streams stamped in the same millisecond never reorder between calls.
-    function streams(o) {
+    function streams(o, most) {   // most: a listing's own ceiling (listingCandidates); every other reader keeps 100
       o = o || {};
-      const limit = num(o.limit) > 0 ? Math.min(num(o.limit), 100) : 20;
+      const limit = num(o.limit) > 0 ? Math.min(num(o.limit), most || 100) : 20;
       const previewMax = num(o.previewChars) > 0 ? num(o.previewChars) : 160;
       if (typeof io.streams === 'function') {
         // the segment summaries count and preview every row: a deleted session drops out, and one re-opened after its
@@ -445,7 +468,7 @@
       const by = new Map();
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
-        if (forgotten(r)) continue;
+        if (forgotten(r) || (typeof o.only === 'function' && !o.only(r.streamId))) continue;
         let e = by.get(r.streamId);
         if (!e) { e = { streamId: r.streamId, turns: 0, lastAt: 0, preview: '' }; by.set(r.streamId, e); }
         e.turns++;
@@ -1064,7 +1087,9 @@
       if (!SID_RE.test(str(streamId)) || !Array.isArray(rowIds) || rowIds.length > 2000 ||
           rowIds.some(id => !Number.isSafeInteger(id) || id <= 0)) return { state: 'invalid' };
       const result = cacheRetractionsBatch(rowIds.map(rowId => ({ streamId, rowId })));
-      return result.state === 'done' ? { state: 'done', retracted: result.retracted.map(row => row.rowId) } : result;
+      const idsOf = list => list.map(row => row.rowId);
+      return result.state === 'done' ? { state: 'done', retracted: idsOf(result.retracted) }
+        : result.unproved ? { state: 'unknown', unproved: idsOf(result.unproved), retracted: idsOf(result.retracted) } : result;
     }
     function cacheRetractionsBatch(requests) {
       if (!Array.isArray(requests) || requests.length > 2000) return { state: 'invalid' };
@@ -1080,8 +1105,11 @@
       /* One proof read parses at most eight segments, so a cache whose rows are spread over more of them got "unknown"
          on every ask and its history never loaded (#178). Ask again for only the rows the last read did not reach, each
          round a complete proof of its own, until every row is read or a round reaches nothing new: at most
-         CACHE_PROOF_ROUNDS reads, so a request still parses a bounded number of segments. */
-      const found = new Map(), retractions = new Map();
+         CACHE_PROOF_ROUNDS reads, so a request still parses a bounded number of segments.
+         ONE DAMAGED ROW IS NOT A STORE THAT CANNOT ANSWER (12-23). A cached row the store does not hold, holds for another stream or
+         has twice (a collision) can never be proved: the answer stays 'unknown' and names those rows in `unproved` beside the undone
+         ones it did prove, so a reader may leave out just them. Without `unproved` nothing at all was proved. */
+      const found = new Map(), retractions = new Map(), lost = new Set();
       let pending = ids;
       for (let round = 0; pending.length && round < CACHE_PROOF_ROUNDS; round++) {
         let proof;
@@ -1090,19 +1118,17 @@
         if (!(proof instanceof Map) || proof.proofComplete !== true || !(proof.retractions instanceof Map)) return { state: 'unknown' };
         for (const id of pending) {
           const row = proof.get(id);
-          if (row && row.streamId !== streams.get(id)) return { state: 'unknown' };   // another stream's row: no authority, and no further reads
-          if (row) found.set(id, row);
+          if (row && row.streamId === streams.get(id)) found.set(id, row);
+          else if (row || (proof.unread instanceof Set && !proof.unread.has(id))) lost.add(id);   // another stream's row, or none at all: no authority, and never asked again
           if (proof.retractions.has(id)) retractions.set(id, proof.retractions.get(id));
         }
-        const next = pending.filter(id => !proof.has(id));
+        const next = pending.filter(id => !found.has(id) && !lost.has(id));
         if (next.length === pending.length) break;
         pending = next;
       }
-      for (const id of ids) {
-        const row = found.get(id);
-        if (!row || row.streamId !== streams.get(id) || (typeof io.isCollided === 'function' && io.isCollided(id))) return { state: 'unknown' };
-      }
-      return { state: 'done', retracted: ids.filter(id => retractions.get(id) === 'undo').map(rowId => ({ streamId: streams.get(rowId), rowId })) };
+      if (ids.some(id => !found.has(id) && !lost.has(id))) return { state: 'unknown' };   // rows this ask could not get to
+      const named = list => list.map(rowId => ({ streamId: streams.get(rowId), rowId })), unproved = ids.filter(id => lost.has(id) || (typeof io.isCollided === 'function' && io.isCollided(id)));
+      return Object.assign({ state: unproved.length ? 'unknown' : 'done', retracted: named(ids.filter(id => found.has(id) && retractions.get(id) === 'undo')) }, unproved.length ? { unproved: named(unproved) } : null);
     }
     // A mutation needs a complete target set, not findTurn's useful but possibly partial window.
     // One bounded suffix must reach the original directive. An assistant-only undo instead requires
@@ -1181,13 +1207,17 @@
         ? opts.pick(surface, () => TurnView.project(name, list, context, Object.assign({}, o, { legacy: true })), current)
         : current();
     }
-    // At most 32 segment visits for a listing: 24 across all bounded previews, then the separate
+    // At most 32 segments parsed for a listing: 24 across all bounded previews, then the separate
     // eight-segment retract-context budget. Sparse streams cannot turn a row limit into an unbounded scan.
-    const LISTING_PREVIEW_SEGMENTS = 24;
+    /* op 'streams' options: only(streamId) picks the conversations, before the limit counts them (a phone's list was the newest hundred of
+       every stream, routines and helpers among them); have(candidate) -> true: the caller still holds this one's line at this count and
+       time, so its rows are not read again (the entry says held). An entry says partial when its line may change without a new row: a
+       run is writing there, or the segment budget ended first. */
+    const LISTING_PREVIEW_SEGMENTS = 24, LISTING_MAX = 500;
     function listingCandidates(o) {
-      if (typeof io.streams !== 'function') return streams(o); // bounded RAM adapter; no segment IO
-      const limit = num(o.limit) > 0 ? Math.min(num(o.limit), 100) : 20;
-      const list = io.streams({ limit, previewChars: 1 }) || [];
+      if (typeof io.streams !== 'function') return streams(o, LISTING_MAX); // bounded RAM adapter; no segment IO
+      const limit = num(o.limit) > 0 ? Math.min(num(o.limit), LISTING_MAX) : 20;
+      const list = io.streams({ limit, previewChars: 1, only: o.only }) || [];
       return list.filter(candidate => {
         if (typeof io.streamRows !== 'function' || io.streamRows(candidate.streamId) < 0) throw unvouched('listing metadata is unknown');
         const at = deletedAt ? num(deletedAt(candidate.streamId)) : 0;
@@ -1208,21 +1238,24 @@
       if (name === 'model-replay' && o.shape !== 'prose' && o.shape !== 'pairs') throw new Error('model-replay requires a literal prose or pairs shape');
       if ((name === 'recall' || name === 'display') && o.op === 'streams') {
         const candidates = listingCandidates(o), out = [], previewMax = num(o.previewChars) > 0 ? num(o.previewChars) : 160;
-        const previewBudget = { remaining: LISTING_PREVIEW_SEGMENTS };
-        const tails = candidates.map(candidate => listingTail(candidate.streamId, previewBudget));
+        const held = candidates.map(candidate => typeof o.have === 'function' && o.have(candidate) === true);
+        const previewBudget = { remaining: LISTING_PREVIEW_SEGMENTS, wanted: new Set(candidates.filter((candidate, i) => !held[i]).map(candidate => candidate.streamId)), cut: new Set() };
+        const tails = candidates.map((candidate, i) => (held[i] ? [] : listingTail(candidate.streamId, previewBudget)));
         // A listing is not complete:true: it carries the existing durable metadata count and timestamp,
         // with a bounded visible preview. A hidden-only tail has no preview, not proof of no older dialogue.
         // One context lookup for the whole listing shares the same eight-segment cold-summary budget.
         const context = projectionContext(tails.flat());
         for (let i = 0; i < candidates.length; i++) {
           const candidate = candidates[i];
+          if (held[i]) { out.push(Object.assign({}, candidate, { preview: '', previewTaint: '', previewTaintKnown: false, held: true })); continue; }
           const projected = projectView(name, tails[i], Object.assign({}, o, { streamId: candidate.streamId, limit: undefined }), context);
-          const entry = Object.assign({}, candidate, { preview: '', previewTaint: '', previewTaintKnown: false });
+          const entry = Object.assign({}, candidate, { preview: '', previewTaint: '', previewTaintKnown: false }, previewBudget.cut.has(candidate.streamId) || (context.live && context.live.size && tails[i].some(row => context.live.has(str(row.sourceRunId)))) ? { partial: true } : null);
           for (const row of projected) {
             if (row.agentId) entry.agentId = row.agentId;
-            const preview = conversationPreview(row);
+            const preview = typeof o.said === 'function' ? '' : conversationPreview(row);
             if (preview) { entry.preview = preview.replace(/\s+/g, ' ').trim().slice(0, previewMax); entry.previewTaint = row.taint || ''; entry.previewTaintKnown = row.taintKnown === true || !!row.taint; }
           }
+          if (typeof o.said === 'function') entry.preview = String(o.said(projected, candidate.streamId) || '').slice(0, previewMax);   // a reader that draws the chat names its line by the rule it draws it with (remote/host.js)
           out.push(entry);
         }
         return out.sort((a, b) => b.lastAt - a.lastAt || a.streamId.localeCompare(b.streamId));
@@ -1247,7 +1280,10 @@
     }
     function viewRows(name, streamId, o) {
       let list;
-      if (name === 'owner-evidence' && streamId == null) list = Number.isSafeInteger(o.limit) && o.limit >= 0
+      // runs: [{ streamId, runId }], the named runs' rows in that order, read and proven together (one retract context for all of them)
+      if (name === 'owner-evidence' && Array.isArray(o.runs)) list = typeof io.runRows === 'function' ? io.runRows(o.runs.map(x => ({ streamId: normStream(x.streamId), runId: str(x.runId) })))
+        : o.runs.flatMap(x => readHistory(x.streamId, { sourceRunId: str(x.runId), limit: 5000 }, false));
+      else if (name === 'owner-evidence' && streamId == null) list = Number.isSafeInteger(o.limit) && o.limit >= 0
         ? (o.limit ? rows.slice(-o.limit) : []) : rows.slice();
       else if (o.complete === true) list = completeRows(o.streamId);
       else list = readHistory(o.streamId, Object.assign({}, o, { sourceRunId: o.run || o.sourceRunId,

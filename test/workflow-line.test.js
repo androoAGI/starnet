@@ -118,6 +118,10 @@ const nameOf = a => String(a).toUpperCase();
   const c1 = W.costEstimate(x.flow, { [x.flow.order[0]]: { usd: 0.0112 } });
   A.eq([c1.tested, c1.untested], [1, 1], 'only tested steps count; untested ones are counted, not guessed');
   A.ok(/≈ \$0\.011 a run · from 1 tested step, 1 untested/.test(c1.text), c1.text);
+  A.eq(W.costEstimate(x.flow, { [x.flow.order[0]]: { usd: 0, unmetered: true } }).text, 'subscription · from 1 tested step, 1 untested', 'a step tested on a sign-in plan costs no made-up $0.000');
+  const [one, two] = x.flow.order;
+  A.eq(W.costEstimate(x.flow, { [one]: { usd: 0, spendUnknown: true } }).text, 'spend unknown · from 1 tested step, 1 untested', 'nor does one whose spend nobody settled');
+  A.eq(W.costEstimate(x.flow, { [one]: { usd: null, spendUnknown: true }, [two]: { usd: 0.05 } }).text, 'at least $0.050 a run · from 2 tested steps', '…and beside a known cost the sum is a floor');
 }
 
 /* ---------- channels + routines ---------- */
@@ -153,6 +157,18 @@ const nameOf = a => String(a).toUpperCase();
   A.eq(s.channels, ['Telegram'], 'a connected channel answering as the entry agent starts the line; a disconnected one does not');
   A.eq(s.chanRows.length, 2, 'every configured channel row is kept for the reader');
   A.eq(s.events, ['when a file lands in C:\\Drops'], 'only this line\'s armed folder/webhook triggers count');
+  const mail = { lineId: key, kind: 'email', enabled: true, name: 'Orders', config: { conditions: [{ field: 'subject', op: 'contains', value: 'order' }] } };
+  const chat = { lineId: key, kind: 'channel', enabled: true, name: 'Tickets', config: { channel: 'telegram', conditions: [{ field: 'text', op: 'startsWith', value: 'ticket ' }] } };
+  const filtered = () => W.lineStarts(f, { ...facts, lt: { triggers: [chat, mail] } });
+  A.eq(filtered().events, ['when a Telegram message matches "Tickets"', 'when new mail matches "Orders"'], 'channel and email matches are starts on their own workflow');
+  A.eq([filtered().channels, filtered().chanRows[0].filtered], [[], true], 'an enabled channel rule replaces its unconditional start');
+  chat.blockedBy = 'limit reached'; mail.blockedBy = 'Gmail disconnected';
+  A.eq([filtered().events, filtered().channels], [[], []], 'a held rule does not leak its channel back to unconditional chat');
+  A.ok(filtered().held.includes('when new mail matches "Orders" (waiting: Gmail disconnected)'), 'a held mailbox is named with the server reason');
+  chat.enabled = false;
+  A.eq(filtered().channels, ['Telegram'], 'pausing the last rule restores channel chat');
+  A.eq(W.lineEventTriggers([{ ...mail, kind: 'webhook', blockedBy: null }, { ...mail, kind: 'folder', blockedBy: null, config: { conditions: [{ field: 'name' }], path: 'Drops' } }], key).sentences,
+    ['when its webhook "Orders" gets a matching request', 'when a matching file lands in Drops'], 'webhook and folder filters are disclosed in the sentence');
   A.eq(W.lineStarts(f, Object.assign({}, facts, { cron: Object.assign({}, facts.cron, { halted: true }) })).schedules, [], 'a halted scheduler starts nothing');
   A.eq(W.lineStarts(f, Object.assign({}, facts, { cron: Object.assign({}, facts.cron, { enabled: false }) })).schedules, [], 'a disabled scheduler starts nothing');
   A.eq(s.held, ['when a Slack message arrives (not connected)'], 'held: a disconnected channel that answers as the first step is a held start, in start words');
@@ -184,6 +200,7 @@ const nameOf = a => String(a).toUpperCase();
   A.eq(W.pausedNext({ paused: { next: { kind: 'outbox' } } }).kind, 'outbox', 'or the OUTBOX');
   A.ok(W.isLive({ state: 'paused' }) && !W.isLive({ state: 'done' }), 'paused is live; done is terminal');
   A.eq(W.hopLabel({ agentId: 'vex', pass: 2, rerun: true, usd: 0.003, edited: true }, nameOf), 'VEX ×2 ↻ $0.003 ✎', 'hop label');
+  A.eq(W.hopLabel({ agentId: 'vex', usd: 0, unmetered: true }, nameOf), 'VEX', 'a sign-in plan\'s step has no $0.000 in the run log');
 }
 
 /* ---------- 4. HANDS OFF is functional ---------- */
@@ -261,7 +278,7 @@ const nameOf = a => String(a).toUpperCase();
   A.ok(s.canInsertBayBetween(inbox, dock).ok, 'the dry run says yes where the insert works (INBOX -> BAY)');
   const c = s.canInsertBayBetween(inbox, out);   // the BAY sits between them: no single belt runs INBOX -> OUTBOX
   A.ok(!c.ok, 'the dry run says no where there is no single direct belt');
-  A.ok(/Conveyors › MACHINES › BAY/.test(c.msg), 'the refusal points at Conveyors › MACHINES, where the BAY actually is (not PROPS)');
+  A.ok(/Conveyors › MACHINES › WORKSTATION/.test(c.msg), 'the refusal points at Conveyors › MACHINES, where the BAY actually is (not PROPS)');
   const doc0 = JSON.stringify(s.serialize()), undo0 = s.canUndo();
   const r = s.insertBayBetween(inbox, out, {});
   A.ok(!r.ok && r.error === c.error, 'insertBayBetween refuses exactly what the dry run refused');
@@ -333,11 +350,11 @@ const nameOf = a => String(a).toUpperCase();
   const s = W.lineStarts(f, facts);
   A.eq([s.schedules, s.channels, s.events], [[], [], []], 'nothing live starts a line whose starts are all held');
   A.eq(s.paused, ['its webhook "Orders" is waiting: the line reached its $5.00 daily limit — it fires again tomorrow',
-    'its routine "Morning run" (H(daily 9)) is saved but the scheduler is stopped (E-STOP)', 'its Telegram channel answers as its first step but is not connected'], 'each held start is named, with the server\'s reason');
-  A.eq(W.lineStarts(f, Object.assign({}, facts, { cron: { enabled: false, halted: false, jobs: [job] } })).paused.filter(p => /routine/.test(p)),
-    ['its routine "Morning run" (H(daily 9)) is saved but the scheduler is off'], 'a disabled scheduler is "off", not E-STOP');
+    'its schedule "Morning run" (H(daily 9)) is saved but the scheduler is stopped (E-STOP)', 'its Telegram channel answers as its first step but is not connected'], 'each held start is named, with the server\'s reason');
+  A.eq(W.lineStarts(f, Object.assign({}, facts, { cron: { enabled: false, halted: false, jobs: [job] } })).paused.filter(p => /schedule/.test(p)),
+    ['its schedule "Morning run" (H(daily 9)) is saved but the scheduler is off'], 'a disabled scheduler is "off", not E-STOP');
   const txt = W.sentenceText(W.howItRuns(f, { nameOf, triggers: s }));
-  A.ok(/^Nothing starts it right now \(its webhook "Orders" is waiting: .*; its routine "Morning run" .*\(E-STOP\); its Telegram channel .*\); it runs when you send it a job\. /.test(txt), 'the sentence says WHY nothing starts it: ' + txt);
+  A.ok(/^Nothing starts it right now \(its webhook "Orders" is waiting: .*; its schedule "Morning run" .*\(E-STOP\); its Telegram channel .*\); it runs when you send it a job\. /.test(txt), 'the sentence says WHY nothing starts it: ' + txt);
   const r = W.readiness(f, x.comp, { hasCompute: () => true, errors: [], briefOf: () => 'x', triggers: s });
   A.ok(r.hints.some(h => /^nothing starts it right now: its webhook/.test(h.what)) && !r.hints.some(h => /no schedule, channel/.test(h.what)), 'the hint names the pause');
   const both = W.readiness(f, x.comp, { hasCompute: () => true, errors: [], briefOf: () => 'x', triggers: { schedules: ['daily'], channels: [], events: [], paused: ['its webhook "Orders" is waiting: x'] } });

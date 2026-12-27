@@ -17,7 +17,7 @@ body.glass-demo #chat-panel .comms-portrait {
   background: rgba(var(--ph-rgb),.025); box-shadow: inset 0 1px 0 var(--gd-light);
 }
 body.glass-demo #chat-panel .comms-portrait img { width: 28px; height: 38px; object-fit: contain; }
-body.glass-demo #chat-panel .comms-identity { display: flex; flex-direction: column; flex: 1; min-width: 0; gap: 2px; }
+body.glass-demo #chat-panel .comms-identity { display: flex; flex-direction: column; align-items: stretch; flex: 1; min-width: 0; gap: 2px; }   /* stretch: interface.css centres its grid on a narrow screen, which here floated the model line off the name */
 body.glass-demo #chat-panel .comms-overline { display: none; }
 body.glass-demo #chat-panel .comms-agent-model {
   flex: none; min-width: 0; font-size: 11px; letter-spacing: .4px; line-height: 1.2;
@@ -123,13 +123,18 @@ body.glass-demo .gd-agent-menu button:focus-visible { outline: 1px solid var(--p
   body.glass-demo #chat-panel .model-dock-toggle { height: 28px; padding-inline: 5px; }
   body.glass-demo #chat-panel .model-dock-effort-chip { display: none; }
 }
+/* Wider than that the keys stay in one row, also when STOP joins them: the model's name gives way (FIT LAW, comms.css), never a key. */
+@container comms-composer (min-width: 240.1px) {
+  html:not(.hud-mode) body.glass-demo #chat-panel .chat-tools { flex-wrap: nowrap; }
+  html:not(.hud-mode) body.glass-demo #chat-panel .model-dock-effort-chip { flex: none; }
+}
 @container comms-composer (max-width: 240px) {
   body.glass-demo #chat-panel .model-dock-toggle { order: -1; flex-basis: 100%; }
   body.glass-demo #chat-panel .chat-tools #voice-toggle { margin-left: auto; }
   body.glass-demo #chat-panel .chat-send { min-width: 28px; }
 }
 /* Pickers share the crew card's thin edge, restrained inset highlight and row selection. */
-body.glass-demo :is(#model-dock,.gd-agent-menu,#chat-slash,.model-dock-tip) {
+body.glass-demo :is(#model-dock,.gd-agent-menu,#chat-slash) {
   background: var(--gd-pop); border: 1px solid rgba(var(--ph-rgb),.32); border-radius: 5px;
   box-shadow: inset 0 1px 0 var(--gd-light), 0 10px 28px rgba(0,0,0,.35);
 }
@@ -205,8 +210,8 @@ body.glass-demo #model-dock .model-dock-foot :is(button,a) {
 body.glass-demo #model-dock .model-dock-foot :is(button,a):is(:hover,:focus-visible) { color: var(--ph-bright); background: var(--gd-hover); }
 /* a short COMMS: the riser covers the agent header, so its row is lifted over the header's z 6 (glass-comms.js FIT LAW) */
 body.glass-demo #chat-panel.comms-pop-over #chat-inputrow { z-index: 7; }
-body.glass-demo .gd-agent-menu { position: absolute; top: calc(100% + 5px); left: 7px; right: 7px; z-index: 90; padding: 5px; max-height: min(260px,var(--comms-fit,260px)); overflow-y: auto; }
-body.glass-demo .gd-agent-option { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 9px; font: 16px/1.2 'VT323',monospace; text-align: left; color: var(--ph); background: transparent; border: 1px solid transparent; border-radius: 3px; }
+body.glass-demo .gd-agent-menu { position: absolute; top: calc(100% + 5px); left: var(--vx-gut,7px); right: var(--vx-gut,7px); z-index: 90; padding: 5px; max-height: min(365px,var(--comms-fit,260px)); overflow-y: auto; }
+body.glass-demo .gd-agent-option { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 4px 10px; font: 16px/1.2 'VT323',monospace; text-align: left; color: var(--ph); background: transparent; border: 1px solid transparent; border-radius: 3px; }
 body.glass-demo .gd-agent-option[aria-selected="true"] { background: rgba(var(--ph-rgb),.09); border-color: var(--gd-edge); color: var(--ph-bright); box-shadow: inset 2px 0 0 var(--ph); }
 body.glass-demo .gd-agent-option:hover { background: var(--gd-hover); border-color: var(--gd-edge); }
 body.glass-demo #chat-slash { padding: 5px; }
@@ -248,7 +253,7 @@ body.glass-demo :is(#chat-log, #gc-log) .cmsg.agent.err .body { color: var(--tex
 body.glass-demo :is(#chat-log, #gc-log) .cmsg.agent.err .who { color: var(--bad); }
 /* The existing clipboard result classes drive the icon; copying still owns its true state. */
 body.glass-demo :is(#chat-log, #gc-log) :is(.cmsg-copy,.md-copy) {
-  width: 26px; height: 24px; padding: 0; font-size: 0; line-height: 0;
+  width: 26px; height: 24px; padding: 0; font-size: 0; font-size-adjust: none !important; line-height: 0;   /* TEXT SIZE (style.css) would draw the hidden letter again */
   border: 1px solid var(--gd-edge); border-radius: 3px; color: var(--ph);
   background: var(--gd-face); box-shadow: inset 0 1px 0 var(--gd-light); text-shadow: none;
   transition: opacity var(--t-fast) var(--ease-soft), color var(--t-fast) var(--ease-soft), border-color var(--t-fast) var(--ease-soft);
@@ -267,10 +272,12 @@ body.glass-demo :is(#chat-log, #gc-log) :is(.cmsg-copy,.md-copy).copy-failed { c
 body.glass-demo :is(#chat-log, #gc-log) :is(.cmsg-copy,.md-copy).copy-failed::before { mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M3%203l10%2010M13%203L3%2013%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%221.4%22%20stroke-linecap%3D%22square%22%20stroke-linejoin%3D%22miter%22%2F%3E%3C%2Fsvg%3E"); }
 body.glass-demo :is(#chat-log, #gc-log) .cmsg.agent:not(.tool):not(.consent):not(.turnin):not(.nudge):not(.deliverable) > .cmsg-head { padding-right: 28px; }
 body.glass-demo :is(#chat-log, #gc-log) .cmsg.user > .cmsg-head { padding-left: 28px; }
-body.glass-demo #chat-panel :is(.choice,.queued-pill,.chat-attach-chip,.chat-attach-view .filechip,.comms-newpill) {
+body.glass-demo #chat-panel :is(.choice,.queued-pill,.chat-attach-chip,.chat-attach-view .filechip) {
   border: 1px solid var(--gd-edge); border-radius: 3px; background: rgba(var(--ph-rgb),.04);
   box-shadow: inset 0 1px 0 var(--gd-light); text-shadow: none;
 }
+/* A file waiting to be sent sits on the composer's bright metal, not in the dark transcript: it brings the message box's own dark ground. */
+body.glass-demo #chat-panel .chat-attach-strip .chat-attach-chip { background: var(--vx-well, var(--panel2)); }
 body.glass-demo #chat-panel .choice { padding: 6px 8px; font-size: 14px; letter-spacing: .35px; color: var(--ph); }
 body.glass-demo #chat-panel .choice.quiet { font-size: 12px; color: var(--text); opacity: .7; border-color: transparent; background: transparent; box-shadow: none; }
 body.glass-demo #chat-panel .choice:is(:hover,:focus-visible) { color: var(--ph-bright); border-color: var(--ph-dim); background: var(--gd-hover); }
@@ -285,6 +292,20 @@ body.glass-demo #chat-panel .cmsg-starter-title { font-size: 16px; line-height: 
 body.glass-demo #chat-panel .cmsg-starter-detail { font-size: 13px; line-height: 1.4; color: var(--text); opacity: .75; }
 /* Associated group and live-voice surfaces use the same material without changing their state logic. */
 body.glass-demo :is(.gc-picker .gc-sect-list,.gc-state,.gc-card,.gc-bubble) { background: var(--gd-face); border-color: var(--gd-edge); border-radius: 4px; box-shadow: inset 0 1px 0 var(--gd-light); }
+html body.vx:not(.hud-mode) #screen-game #chat-panel #comms-idbar #gc-audience:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  box-shadow: inset 0 0 0 1px var(--vx-node), var(--vx-well-shadow) !important;
+}
+/* The member lists are two stacks of roster tiles. Trade 2px of the vertical padding for space
+   around each tile, so the dock's minimum one-member and two-add rows keep their measured height. */
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms #gc-picker .gc-sect-list {
+  border-color: transparent; background: transparent; box-shadow: none;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms #gc-picker .gc-row {
+  margin-inline: 3px; margin-block: 2px; padding-block: 9px; border-color: transparent; border-radius: 8px;
+}
+html body.vx:not(.hud-mode):not(.vx-b) #screen-game #terms #gc-picker .gc-av {
+  background: var(--vx-well); box-shadow: var(--vx-well-shadow);
+}
 body.glass-demo .gc-picker .gc-row { border-color: var(--gd-comms-edge); padding: 11px 10px; }
 body.glass-demo .gc-picker .gc-row:hover { background: var(--gd-hover); }
 body.glass-demo .gc-picker .gc-nm { font-size: 17px; }

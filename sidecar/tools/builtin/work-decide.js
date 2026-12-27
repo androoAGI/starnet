@@ -61,7 +61,7 @@ function makeWorkDecideTools(deps) {
       const a = args && typeof args === 'object' ? args : {};
       if ((a.action == null || a.action === '') && (a.job == null || a.job === '')) return listHeld();
       const who = typeof d.ownerSpoke === 'function' ? d.ownerSpoke(ctx) : { ok: false, why: 'this station cannot tell who sent this message' };
-      if (!who || !who.ok) return refuse('NOT DECIDED — only the owner\'s own message can decide a held WORK job (' + ((who && who.why) || 'this run was not started by the owner') + '). Ask the owner, or have them use WORKFLOWS.');
+      if (!who || !who.ok) return refuse('NOT DECIDED — only the owner\'s own message can decide a held WORK job (' + ((who && who.why) || 'this run was not started by the owner') + '). Ask the owner, or have them decide it in WORK.');
       const action = String(a.action || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
       if (ACTIONS.indexOf(action) < 0) return refuse('action is approve, send_back or stop.');
       const note = String(a.note == null ? '' : a.note).trim().slice(0, 2000);
@@ -98,7 +98,7 @@ function makeWorkDecideTools(deps) {
       }
       if (action === 'stop') return { content: 'STOPPED ' + id + ' on ' + lineOf(job) + ' on the owner\'s word.', summary: 'stopped' };
       const head = (action === 'approve' ? 'APPROVED' : 'SENT BACK') + ' ' + id + ' on ' + lineOf(job) + ' on the owner\'s word — the SAME job resumed.';
-      if (a.wait === false || typeof d.getJob !== 'function') return { content: head + ' It is running; WORKFLOWS shows how it ends.', summary: action };
+      if (a.wait === false || typeof d.getJob !== 'function') return { content: head + ' It is running; WORK shows how it ends.', summary: action };
       const until = now ? now() + WAIT_MAX_MS : 0;
       let last = null;
       for (let naps = 0; naps < WAIT_MAX_MS / 1000 && (!now || now() < until); naps++) {
@@ -107,7 +107,7 @@ function makeWorkDecideTools(deps) {
         last = d.getJob(id);
         if (last && last.status !== 'running' && last.status !== 'paused') break;
       }
-      if (!last || last.status === 'running' || last.status === 'paused') return { content: head + ' It is still running; WORKFLOWS shows how it ends.', summary: action + ' · running' };
+      if (!last || last.status === 'running' || last.status === 'paused') return { content: head + ' It is still running; WORK shows how it ends.', summary: action + ' · running' };
       const out = String(last.output || '').replace(/\s+/g, ' ').trim();
       if (last.status === 'held') {
         const again = heldJobs().find(j => j.id === id);

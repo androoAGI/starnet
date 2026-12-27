@@ -16,12 +16,13 @@
    invariants are locked by reading the source. */
 'use strict';
 const { readSidecarSource } = require('./helpers/source');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 
 const chatSrc = fs.readFileSync(path.join(__dirname, '../frontend/app/chat.js'), 'utf8');
-const cssSrc = fs.readFileSync(path.join(__dirname, '../frontend/css/app.css'), 'utf8');
+const cssSrc = readAppCss();
 const sidecarSrc = readSidecarSource();
 
 // ---- F2: the idle status claim folds the real bridge health ----

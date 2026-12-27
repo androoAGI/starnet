@@ -8,6 +8,7 @@
 const { readSidecarSource, sidecarFunctionSource } = require('./helpers/source');
 const A = require('./_assert.js');
 const { makeSseHub, runTeeView, formatKeepalive } = require('../sidecar/channels/sse.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
 // Minimal WHATWG SSE message extraction for the keepalive contract: comments are ignored and
 // only one or more `data:` fields produce a browser-visible MessageEvent. This is the exact seam
@@ -144,6 +145,10 @@ const tcm = runTeeView('agent.tool_call', { agentId: 'a1', runId: 'r1', callId: 
 A.ok(tcm && tcm.name === 'mcp__github__search' && !('argsSummary' in tcm), 'mcp__ tool_calls keep pulsing their portal, now also name-only');
 
 // the token stream NEVER tees (that noise decision stands)
+{
+  const retry = { agentId: 'a1', runId: 'r1', attempt: 3, maxAttempts: 6, reason: 'unreachable', delayMs: 5000, waitedMs: 4000, patienceMs: 105000, model: 'm' };
+  A.eq(runTeeView('provider.retry', retry), retry, 'provider.retry is teed whole: the Work page says that a step is asked again (r6bad-9)');
+}
 A.eq(runTeeView('agent.token', { agentId: 'a1', runId: 'r1', delta: 'hello' }), null, 'agent.token is never teed');
 
 // agent.tool_result TEES OUTCOME-ONLY (2026-07-06 audit: was dropped; now the floor can render a FAILED/denied
@@ -202,7 +207,7 @@ A.eq(runTeeView('agent.reasoning', { agentId: 'a1', runId: 'r1', on: true }), nu
 {
   const fs = require('fs');
   const path = require('path');
-  const world = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'world.js'), 'utf8');
+  const world = readFrontendFile('frontend/app/world.js');
 
   const openAt = world.indexOf('const open = () => {');
   A.ok(openAt > 0, 'world.js owns the channel-bridge open()');

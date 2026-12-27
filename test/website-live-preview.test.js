@@ -1,10 +1,8 @@
-/* The homepage "watch it work" console (2026-10-19) plays RECORDINGS of the real renderer. Each chapter in
-   website/station-chapters.js is played once through the real app (website/app booted from the crew save in
-   demo-boot.js) by scripts/record-station-demo.mjs, which emits the harness's own bus events through
-   demo-boot's StarnetDemoBridge and records the station canvas. The page plays the clip and prints the same
-   chapter's trace on the video clock. These pins keep four promises: the room is still the product's own
-   starter, every chapter has its clip, the recorder drives the app only through the bridge, and the page
-   says it is a replay. */
+/* The homepage flies a camera through one ship (2026-12-22). Its pictures and recordings come from the REAL renderer:
+   scripts/website-ship loads a sample station into a local station page, steps the clock and plays the harness's own events
+   onto the app's bus. These pins keep the promises: every room the page visits has its picture and recording, the page says
+   it is a replay, nothing on it needs the network beyond this site, and it still reads without scripts or motion. The second
+   half pins the separate /app/ embed (demo-boot.js), which the homepage does not load. */
 'use strict';
 const A = require('./_assert.js');
 const fs = require('fs');
@@ -13,45 +11,39 @@ const vm = require('vm');
 
 const ROOT = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
-const js = read('website', 'station-demo.js');
-const chapters = read('website', 'station-chapters.js');
-const recorder = read('scripts', 'record-station-demo.mjs');
+const js = read('website', 'home.js');
 const css = read('website', 'home.css');
 const html = read('website', 'index.html');
+const script = read('scripts', 'website-ship', 'script.js');
 const demo = read('website', 'app', 'demo-boot.js');
 
-// ---- the page: a recorded clip, never the whole app ----
-A.ok(/<video id="crew-video" muted playsinline preload="auto" poster="assets\/station\/delegate\.jpg/.test(html),
-  'the console is a muted inline video with the first chapter poster');
-A.eq(/<iframe[^>]*crew-app|app\/embed\.htm/.test(html), false, 'the homepage no longer boots the whole app in an iframe');
-A.ok(/station-chapters\.js\?v=\d+"><\/script>\s*<script src="station-demo\.js\?v=\d+">/.test(html), 'the chapter data loads before the player');
-A.eq(/live-preview\.js/.test(html), false, 'the retired starter-preview crop script is gone');
-A.eq(/sch-flow|cp-crew|data-term=/.test(html), false, 'the retired SVG capability schematics are gone (the replay chapters replace them)');
+// ---- the page ----
 A.ok(/Recorded from the actual StarNet renderer/.test(html) && /scripted replay/i.test(html) && /no model is running on this page/.test(html),
-  'the console says plainly that it is a recording of a scripted replay and no model runs');
-A.ok(/id="station"/.test(html), 'the generator-owned PRODUCT nav link (#station) still lands on the console');
-A.ok(/\.stage-clip video\{/.test(css) && /aspect-ratio:890 \/ 702/.test(css), 'the clip fills the room window at the recorded aspect');
+  'the page says plainly that the ship is a recording of a scripted replay and no model runs');
+A.ok(/The StarNet app with a sample station and a scripted chat/.test(html), 'the app picture says it shows a sample station and a scripted chat');
+A.eq(/<iframe|app\/embed\.htm/.test(html), false, 'the homepage does not boot the whole app');
+A.ok(/id="station"/.test(html), 'the generator-owned PRODUCT nav link (#station) lands on the first room');
+A.ok(/<img class="still"[^>]+src="assets\/ship\/ship\.webp"/.test(html) && /html:not\(\.live\)/.test(css), 'without scripts the page shows the ship as a picture and the texts below it');
+A.ok(/prefers-reduced-motion: reduce/.test(js) && /prefers-reduced-motion:reduce/.test(css), 'reduced motion is respected');
+A.ok(/IntersectionObserver/.test(js) && /document\.hidden/.test(js), 'the loop stops off screen and in hidden tabs');
+A.eq(/https?:\/\//.test(js), false, 'the homepage script talks to no other server');
 
-// ---- every chapter has its clip and poster ----
-const g = {}; vm.runInNewContext(chapters, { window: g });
-const C = g.StarnetChapters;
-A.eq(C.ORDER, ['delegate', 'flow', 'tools', 'away', 'ledger'], 'five chapters, in tab order');
-for (const key of C.ORDER) {
-  const mp4 = path.join(ROOT, 'website', 'assets', 'station', key + '.mp4');
-  A.ok(fs.existsSync(mp4) && fs.statSync(mp4).size < 4 * 1024 * 1024, key + ' has a recorded clip under 4 MB');
-  A.ok(fs.existsSync(path.join(ROOT, 'website', 'assets', 'station', key + '.jpg')), key + ' has a poster frame');
-  A.ok(fs.existsSync(path.join(ROOT, 'website', 'assets', 'station', key + '.webm')), key + ' has a VP9 twin for browsers without H.264');
-  A.ok(html.includes('data-chapter="' + key + '"'), key + ' has a tab');
+// ---- every room the page visits has its picture and its recording ----
+const rooms = [...html.matchAll(/data-shot="([a-z]+)"/g)].map(m => m[1]).filter(n => n !== 'hero' && n !== 'ship');
+A.eq(rooms, ['bridge', 'crew', 'fabrication', 'reactor', 'quarters', 'signal'], 'six rooms, in the order the camera visits them');
+const size = f => { const p = path.join(ROOT, 'website', 'assets', 'ship', f); return fs.existsSync(p) ? fs.statSync(p).size : 0; };
+for (const n of rooms) {
+  A.ok(new RegExp('^    ' + n + ':', 'm').test(js), n + ' has its place on the ship');
+  A.ok(size(n + '.webp') > 0 && size(n + '.webp') < 700 * 1024, n + ' has a picture under 700 KB');
+  A.ok(size(n + '.mp4') > 0 && size(n + '.mp4') < 3.5 * 1024 * 1024, n + ' has a recording under 3.5 MB');
 }
+for (const f of ['ship.webp', 'ship-2x.webp', 'ship-s.webp', 'ship.mp4', 'sky.webp', 'app.webp']) A.ok(size(f) > 0, f + ' is there');
+const total = fs.readdirSync(path.join(ROOT, 'website', 'assets', 'ship')).reduce((a, f) => a + size(f), 0);
+A.ok(total < 16 * 1024 * 1024, 'everything the homepage can load stays under 16 MB');
 
-// ---- the player follows the video clock; the recorder drives the app through the bridge only ----
-A.ok(/video\.currentTime \* 1000 - C\.LEAD_MS/.test(js), 'trace lines are printed on the video clock');
-A.ok(/IntersectionObserver/.test(js) && /visibilitychange/.test(js), 'the clip pauses off screen and in hidden tabs');
-for (const ev of ['workitem.placed', 'agent.run.start', 'agent.run.end', 'agent.tool_call', 'agent.tool_result', 'shell.exec', 'verify.result', 'agent.token'])
-  A.ok(chapters.includes("'" + ev + "'"), 'a recording drives the renderer with the real ' + ev + ' event');
-A.ok(/StarnetDemoBridge\.emit\(n, p\)/.test(recorder) && /StarnetChapters\.perform\(/.test(recorder),
-  'the recorder plays the shared chapter script through the embed bridge');
-A.ok(/captureStream\(30\)/.test(recorder) && /crop=\$\{CROP\.w\}:\$\{CROP\.h\}/.test(recorder), 'the recorder captures the station canvas and crops it to the room');
+// ---- the recording is driven only by the harness's own events ----
+A.ok(/U\.bus\.emit\(/.test(script), 'the recording plays events onto the app bus');
+for (const ev of ['agent.run.start', 'agent.tool_call', 'workitem.placed']) A.ok(script.includes("'" + ev + "'"), 'the recording uses the real ' + ev + ' event');
 
 // ---- demo-boot: starter room + crew, bridge is emit-only ----
 A.ok(/function scopeTextures\(\)/.test(demo) && /ROOM_PROPS = \/\^\(desk\|war_intelcab\|gigs_servercart\|comms_dish\|workbench\|studio\|plant\|intake\|bay\|outbox\)/.test(demo),

@@ -192,6 +192,15 @@ html, body { height: 100%; overflow: hidden; }
 /* undecorated desktop shell: maximize/fullscreen transitions expose the root for a
    frame — paint it tube-black so resizes never flash a white sliver */
 html { background: #030201; }
+/* TEXT SIZE ABOVE 100% IS MOSTLY TYPE. app/textsize.js splits the percent: a small body zoom for the layout and
+   --sn-type for the glyphs (VT323's x-height ratio, 0.4, times the glyphs' share), written on <body> beside the zoom.
+   font-size-adjust scales what a font DRAWS and leaves font-size alone, so no box, padding, key or icon grows with it.
+   It inherits, but the `font` shorthand resets it (303 elements on the station screen: every key and field), so the
+   second rule hands it back to everything; both are !important for that reason only. Unset = none = the shipped faces.
+   The cabinet blocks keep their engraved labels at the size they were cut (the same list app.css counter-zooms). */
+body { font-size-adjust: var(--sn-type, none) !important; }
+*, *::before, *::after { font-size-adjust: inherit !important; }
+#topbar, #bottombar, #logo, #left > h3, #chat-panel > h3, .ws-head { font-size-adjust: none !important; }
 body {
   /* THE CABINET MULTIPLIER. TEXT SIZE is a `zoom` on this element (stationui.js applySettings), so
      every length below it is multiplied by that zoom. --cz turns a DESIGNED px back into a local px
@@ -1342,48 +1351,52 @@ body.crt-dull #chat-log, body.crt-dull .term-body, body.crt-dull #left, body.crt
 .tg-bot-row .bb.xs { flex: 0 0 auto; }
 .tg-bot-row.on .tg-bot-name { color: var(--ph-bright); }
 .up-mini {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  border: 1px solid var(--ph-faint); background: var(--panel2); padding: 7px 8px; margin: 6px 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  border: 1px solid var(--ph-faint); background: var(--panel2); padding: 10px 12px; margin: 6px 0;
 }
-.up-mini b { display: block; color: var(--ph-bright); font-size: 13px; letter-spacing: 1px; }
-.up-mini span { display: block; color: var(--ph-dim); font-size: 12px; line-height: 1.25; }
-.up-center { display: flex; flex-direction: column; gap: 9px; font-size: 14px; }
-.up-head {
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
-  border-bottom: 1px solid var(--ph-faint); padding-bottom: 8px;
-}
-.up-head b { display: block; color: var(--ph-bright); letter-spacing: 1.2px; }
-.up-head span, .up-meta, .up-foot { color: var(--ph-dim); font-size: 12px; line-height: 1.25; }
-.up-auto { margin-top: 0; }
-.up-card {
-  border: 1px solid var(--ph-dim); background: var(--panel2); box-shadow: var(--raise);
-  border-radius: var(--r-sm); padding: 9px;
-}
-.up-card.critical { border-color: var(--warn); box-shadow: var(--raise), inset 0 0 14px rgba(255, 182, 65, 0.14); }
-.up-version { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.up-version span { color: var(--ph-dim); font-size: 11px; letter-spacing: 1.5px; }
-.up-version b { color: var(--gold); font-size: 20px; letter-spacing: 1px; }
-.up-notes {
-  margin: 8px 0 0; white-space: pre-wrap; color: var(--text); font: inherit; font-size: 13px;
-  line-height: 1.28; max-height: 150px; overflow-y: auto;
-}
-.up-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-.up-progress { height: 10px; border: 1px solid var(--ph-dim); background: #060401; box-shadow: inset 0 0 8px rgba(0,0,0,.8); }
-.up-progress div { height: 100%; background: var(--ph); box-shadow: 0 0 10px var(--ph-glow); transition: width .15s linear; }
-.up-empty { border: 1px solid var(--ph-faint); padding: 9px; }   /* dim grade + size via the grouped empty rule (motion.css) */
-.up-error { color: #ffb0a8; border: 1px solid rgba(255, 120, 100, 0.45); background: rgba(80, 10, 5, 0.18); padding: 7px; }
+.up-mini b { display: block; color: var(--ph-bright); font-size: 16px; letter-spacing: 1px; }
+.up-mini span { display: block; color: var(--ph-dim); font-size: 16px; line-height: 1.3; }
+/* SYSTEM › UPDATES: the state and its key in a head card, one card for a found version with its keys, one line for each quiet state */
+.up-center { display: flex; flex-direction: column; gap: 12px; font-size: 16px; line-height: 1.35; }
+.up-center :is(.up-actions, .up-error, .up-progress) { scroll-margin: 24px; }
+.up-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--ph-faint); background: var(--panel2); padding: 12px 14px; }
+.up-head b { display: block; color: var(--ph-bright); font-size: 21px; font-weight: normal; letter-spacing: 1px; }
+.up-head span, .up-meta, .up-foot { color: var(--ph-dim); font-size: 16px; line-height: 1.35; }
+.up-head .bb { flex: 0 0 auto; }
+.up-center .up-auto { margin: 0; font-size: 16px; }
+.up-card { border: 1px solid var(--ph-faint); background: var(--panel2); padding: 14px; }
+.up-card.critical { border-color: var(--warn); }
+.up-version { display: flex; align-items: baseline; gap: 10px; }
+.up-version span { color: var(--ph-dim); letter-spacing: 1px; }
+.up-version b { color: var(--ph-bright); font-size: 21px; font-weight: normal; letter-spacing: 1px; }
+.up-notes { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: inherit; max-height: 240px; overflow-y: auto; }
+.up-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.up-progress { height: 14px; border: 1px solid var(--ph-dim); border-radius: 4px; background: rgba(var(--ph-rgb), .08); overflow: hidden; }
+.up-progress div { height: 100%; background: var(--ph); transition: width .15s linear; }
+.up-center .up-empty { border: 1px solid var(--ph-faint); padding: 12px 14px; font-size: 16px; }   /* dim grade via the grouped empty rule (motion.css) */
+.up-error { color: var(--text); border: 1px solid var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); padding: 12px 14px; }
 /* Manual-download fallback: the guaranteed update path when the auto-updater can't finish. */
-.up-manual { margin-top: 7px; }
-.up-manual-note { display: block; margin-top: 4px; }
+.up-manual { margin-top: 10px; }
+.up-manual-note { display: block; margin-top: 6px; }
 .up-manual-link { color: var(--ph); text-decoration: underline; cursor: pointer; }
 .up-manual-link:hover { color: var(--ph-bright); }
 /* GB-4 install guard: live agents would be killed by the restart — amber, not error-red,
    because nothing is broken; the station is asking for an explicit call. */
-.up-guard { color: var(--warn); border: 1px solid rgba(255, 182, 65, 0.45); background: rgba(70, 45, 5, 0.18); padding: 7px; margin-top: 9px; font-size: 12px; letter-spacing: 0.6px; }
+.up-guard { color: var(--warn); border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); padding: 10px 12px; margin-top: 12px; font-size: 16px; line-height: 1.3; letter-spacing: 0.6px; }
 /* GB-4 quit guard: same amber vocabulary, but modal — window close is an app-level act. */
 .quit-guard-backdrop { position: fixed; inset: 0; z-index: 3000; background: rgba(3, 2, 1, 0.72); display: flex; align-items: center; justify-content: center; }
 .quit-guard-card { max-width: 420px; border: 1px solid var(--ph-dim); background: var(--panel2); box-shadow: var(--raise); border-radius: var(--r-sm); padding: 12px; }
 .quit-guard-card .up-guard { margin-top: 0; }
+/* THE GRACEFUL DRAIN: the runs an update is waiting on, exactly as the station names them (name left, meta right) */
+.up-drain-runs { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.up-drain-runs li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; border: 1px solid var(--ph-faint); padding: 7px 10px; font-size: 16px; }
+.up-drain-runs b { color: var(--ph-bright); font-weight: normal; letter-spacing: 0.8px; }
+.up-drain-runs span { color: var(--ph-dim); text-align: right; }
+/* what the recovery point is without: the same rows, but a path is long, so it wraps and its reason keeps its width */
+.up-left-out .up-guard { margin-top: 0; }
+.up-left-out .up-meta { margin-top: 8px; }
+.up-left-out .up-drain-runs b { min-width: 0; overflow-wrap: anywhere; }
+.up-left-out .up-drain-runs span { flex: 0 0 auto; max-width: 55%; }
 
 /* ================= BOOT ================= */
 #boot {

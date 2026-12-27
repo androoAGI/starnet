@@ -10,11 +10,12 @@
    on the name line however tall it grows; (4) readable chips; (5) no glow on hover. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 const js = read('frontend/app/windows/connectors.js');
-const css = read('frontend/css/app.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = readAppCss().replace(/\/\*[\s\S]*?\*\//g, '');
 const ui = read('frontend/css/interface.css').replace(/\/\*[\s\S]*?\*\//g, '');
 const rule = (src, sel) => { const m = new RegExp('(?:^|\\n)' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}').exec(src); return m ? m[1] : ''; };
 

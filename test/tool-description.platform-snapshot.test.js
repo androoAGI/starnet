@@ -149,15 +149,15 @@ const shellTool = Shell.makeShellTool({ spawn: () => { throw new Error('never ru
 const drift = CORPUS.filter(c => Shell.escapesWorkspace(c) !== baseEscapesWorkspace(c) || shellTool._internals.escapesWorkspace(c) !== baseEscapesWorkspace(c));
 A.eq(drift, [], 'escapesWorkspace answers every corpus command exactly as the base if-chain (' + CORPUS.length + ' commands, ' + CORPUS.filter(baseEscapesWorkspace).length + ' refused)');
 
-// 4. the win32 bytes are the base's (golden, 0b8441064), and a factory built without a platform describes this host
+// 4. the win32 bytes are the base's (golden, 0b8441064; 2026-12-22: Full Power is called Full Access), and a factory built without a platform describes this host
 const GOLDEN_WIN32 = {
-  'computer.use': 'PHYSICAL mouse/keyboard/screen control on the Windows desktop. Available under host-minted Full Power or to a locally paired Telegram owner; restricted runs remain synthetic-only.',
+  'computer.use': 'PHYSICAL mouse/keyboard/screen control on the Windows desktop. Available under host-minted Full Access or to a locally paired Telegram owner; restricted runs remain synthetic-only.',
   'browser.test_navigate': 'Open an agent-owned local dev URL (127.0.0.1/localhost/::1 only) in the HEADLESS CDP browser for UI/game testing. In normal runs serverId must name this agent\'s running shell background server. Physical pointer/keyboard locks are emulated inside the page, so they never reach Windows.',
   'shell.exec': 'Run a shell command in the current project folder when this session is project-scoped, otherwise in your private workspace; returns combined stdout/stderr + exit code. '
     + 'Tests, builds, git, scripts: anything you would type in a terminal. Write it for the shell on the [RUNTIME] Shell line. '
     + 'Your working directory PERSISTS across calls (a `cd` carries over); pass cwd to run from a specific existing folder. '
     + '`..`, C:\\… and \\… paths in cmd, and commands that would change the user\'s machine or screen, are refused '
-    + 'in restricted modes; Full Power may run any host command the current OS user can run. '
+    + 'in restricted modes; Full Access may run any host command the current OS user can run. '
     + 'timeoutMs: default 30s, max 10 min (timeout_ms works too). background:true returns a handle '
     + 'at once for long-running processes (dev servers): check shell.bg.status, read its log with '
     + 'shell.bg.read, answer its prompts with shell.bg.write, stop it with shell.bg.kill.'

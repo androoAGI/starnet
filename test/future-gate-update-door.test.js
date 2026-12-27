@@ -8,8 +8,9 @@
 const fs = require('fs');
 const path = require('path');
 const A = require('./_assert.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const appSrc = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+const appSrc = readFrontendFile('frontend/app/app.js');
 const gateSrc = A.fnBody(appSrc, 'function showFutureSaveGate(');
 A.ok(gateSrc.length > 500 && gateSrc.length < 9000, 'showFutureSaveGate located (length guard)');
 

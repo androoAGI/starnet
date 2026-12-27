@@ -1,7 +1,9 @@
 /* sidecar/routes/quests.js — Quest Ledger V2 + Quest Refresh V3 routes (except handleQuestsRefreshGoal). */
 'use strict';
+const { json: _defaultRespondJson } = require('../respond.js');
 
 function makeQuestsRoutes(deps) {
+  const respondJson = (deps && deps.respondJson) || _defaultRespondJson;
   const {
     now, readBody, failNote, swallow,
     questStore, completeQuestRecommendationIds, questRefreshTick, QUEST_DISMISS_REASONS,
@@ -12,13 +14,13 @@ function makeQuestsRoutes(deps) {
   } = deps;
 
   async function handleQuestsList(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let quests; try { quests = questStore.list(); } catch (e) { return json(500, { ok: false, error: 'could not read the quest ledger' }); }
     json(200, { ok: true, quests });
   }
 
   async function handleQuestsMint(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
     let r; try { r = await questStore.mint(body, now()); } catch (e) { return json(500, { ok: false, error: 'could not mint that quest' }); }
     if (!r || !r.ok) return json(400, { ok: false, error: (r && r.error) || 'could not mint that quest', id: r && r.id });
@@ -26,7 +28,7 @@ function makeQuestsRoutes(deps) {
   }
 
   async function handleQuestsUpdate(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
     const id = String(body.id || '');
     const op = String(body.op || '');
@@ -46,7 +48,7 @@ function makeQuestsRoutes(deps) {
   }
 
   async function handleQuestsConfirm(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
     const id = String(body.id || '');
     if (!id) return json(400, { ok: false, error: 'which quest?' });
@@ -58,7 +60,7 @@ function makeQuestsRoutes(deps) {
   }
 
   async function handleQuestsDismiss(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
     const id = String(body.id || '');
     if (!id) return json(400, { ok: false, error: 'which quest?' });
@@ -72,7 +74,7 @@ function makeQuestsRoutes(deps) {
   }
 
   async function handleQuestsDisposition(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
     try {
       const result = await questStore.setDisposition(body.id, body, now());
@@ -82,7 +84,7 @@ function makeQuestsRoutes(deps) {
   }
 
   async function handleQuestsReport(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (_) { return json(400, { ok: false, error: 'bad request' }); }
     try {
       const result = await questStore.reportCompletion(body.id, body.evidence, now());
@@ -92,7 +94,7 @@ function makeQuestsRoutes(deps) {
   }
 
   async function handleQuestsRefreshRun(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     try { await readBody(req, 4096); } catch (e) { failNote('quests.refresh.body', e); }
     if (envQuestRefreshFlag() === '0') return json(200, { ok: false, started: false, error: 'quest refresh is disabled (SKYNET_QUEST_REFRESH=0)' });
     if (getQuestRefreshingNow()) return json(200, { ok: false, started: false, error: 'a refresh cycle is already running' });
@@ -126,7 +128,7 @@ function makeQuestsRoutes(deps) {
   }
 
   async function handleQuestsRefreshNorthStar(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 4096)) || {}; } catch (e) { return json(400, { ok: false, error: 'bad request' }); }
     const decision = String(body.decision || '');
     if (decision !== 'confirm' && decision !== 'decline') return json(400, { ok: false, error: 'decision must be confirm or decline' });

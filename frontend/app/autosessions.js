@@ -33,6 +33,7 @@ const AutoSessions = ((TurnMerge) => {
   let routines = null;         // jobId -> { name, agentId, prompt } cache from /api/cron (lazy)
   let wired = false;           // U.bus subscriptions installed once
   let backfilling = false;     // in-flight boot backfill guard (idempotent)
+  let listed = false;          // `routines` came from a list the station really gave: a schedule missing from it is gone (overtaken)
   let catalogueRead = false;   // the last loadRoutines read /api/cron (its inFlight / record are the station's now, not a stale cache)
 
   // presence guards use `typeof X` (bare identifier) — App/Chat are top-level `const`s, NOT window props,
@@ -43,6 +44,18 @@ const AutoSessions = ((TurnMerge) => {
   const hasApp = () => typeof App !== 'undefined' && App;
   const hasU = () => typeof U !== 'undefined' && U && U.bus && U.bus.on;
   const streamOf = (runId) => STREAM_PREFIX + String(runId);
+  /* The sessions whose busy state is the FIRE'S own (beginSession sets it, completeSession ends it). Once its fire has settled a routine's
+     session is a chat like any other: a reply written there is a turn of its own, while the fire's row still says done. The busy check below
+     took that turn for the fire, put the old transcript back over it and dropped its open approval card (12-23, seen live). */
+  const firing = new Set();
+  // a busy session this page never began is the fire's too while no run was ever recorded in it and nothing was said there
+  function fireRuns(id) {
+    if (firing.has(id)) return true;
+    const ws = hasWS() ? Workstreams.get(id) : null, runId = String(id).slice(STREAM_PREFIX.length);
+    return !!ws && !(Array.isArray(ws.runIds) && ws.runIds.length) && !hasReadableOutput(ws.history) && !(Channels.runIdOf && Channels.runIdOf(id) && Channels.runIdOf(id) !== runId);
+  }
+  const othersTurn = id => !!(hasCh() && Channels.isBusy(id) && !fireRuns(id));
+  function endFire(id) { firing.delete(id); if (hasCh()) Channels.end(id); }
   // 'cron-' + a runId (crypto.randomUUID: hex + hyphens) fits the workstream/stream grammar (/^[A-Za-z0-9_-]{1,64}$/).
   function validStream(id) { return /^cron-[A-Za-z0-9_-]{1,58}$/.test(String(id || '')); }
   /* how a run-history row settles its routine's session (review 5.3): the row's ONE outcome, the rule a fire's record keeps (fireOfRecord)
@@ -154,15 +167,15 @@ const AutoSessions = ((TurnMerge) => {
   }
   // the honest error line a FAILED routine's session ends on (foldTurns; the backfill for a session that never said so)
   // review r8: in the fire's OUTCOME's words — a question is no failure ("⚠ Routine failed — clarifying"), a cut reply or a limit did not
-  // finish; only a failed fire says "Routine failed". What rides after the leading word (an auto-pause) is kept
+  // finish; only a failed fire says "Schedule failed". What rides after the leading word (an auto-pause) is kept
   // `words` (B1): a spend-check pause's way out in the chat's words (spendPauseWords), said in place of its bare reason; it rides as
   // the marker's `why` too, which the fire's NEEDS YOU row shows (needsyou.js)
   function failedMarker(reason, words) {
     const said = String(reason || 'run failed').trim(), kind = unsucceededKind(said), rest = said.slice(said.split(' (')[0].length);
-    if (kind === 'failed' && words) return { role: 'system', sys: true, content: '⚠ Routine failed — ' + words + rest, error: true, marker: 'fire-end', why: String(words) };
-    const content = kind === 'asked' ? '▲ Routine asked a question — answer it here' + rest
-      : kind !== 'failed' ? '⚠ Routine did not finish — ' + RunOutcome.line({ outcome: kind }) + rest
-      : '⚠ Routine failed — ' + said;
+    if (kind === 'failed' && words) return { role: 'system', sys: true, content: '⚠ Schedule failed — ' + words + rest, error: true, marker: 'fire-end', why: String(words) };
+    const content = kind === 'asked' ? '▲ Schedule asked a question — answer it here' + rest
+      : kind !== 'failed' ? '⚠ Schedule did not finish — ' + RunOutcome.line({ outcome: kind }) + rest
+      : '⚠ Schedule failed — ' + said;
     // review 8.1: the failure red (error, COMMS' .err line) is a FAILED fire's alone; a question is drawn in the ask gold and an unfinished
     // fire in the warn tone (tone). `marker` names the fire's end line whatever its outcome, so saysFailed still finds it
     return kind === 'failed' ? { role: 'system', sys: true, content, error: true, marker: 'fire-end' }
@@ -186,10 +199,12 @@ const AutoSessions = ((TurnMerge) => {
      prompt and the quiet marker, keeps it: the open session, a pin, a rename, a follow-up, a deliverable, a second run, a
      failed / stopped / unread-transcript line, a run still going. A packed history (save v7) is judged by its row count: the
      prompt alone may be packed, never a second row. */
-  const QUIET_MARK = '— routine ran, nothing to report —';
+  const QUIET_MARK = '— schedule ran, nothing to report —';
+  const QUIET_MARKS = [QUIET_MARK, '— routine ran, nothing to report —'];   // the second: what 0.16 and older saved, still read as a quiet run
   function isQuietSession(ws) {
     if (!ws || !validStream(ws.id) || !hasWS()) return false;
     if (Workstreams.activeId && Workstreams.activeId() === ws.id) return false;
+    if (Workstreams.hasUnsent && Workstreams.hasUnsent(ws)) return false;   // your words or files wait in its message box
     if (ws.pinned || ws.titleAuto === false || ws.goalLoop || ws.worker || ws.parentStreamId || ws.conversationMode === 'group') return false;
     if (Array.isArray(ws.deliverables) && ws.deliverables.length) return false;
     if (ws.lastRunOk !== true || (Array.isArray(ws.runIds) && ws.runIds.length > 1)) return false;
@@ -197,7 +212,7 @@ const AutoSessions = ((TurnMerge) => {
     let marker = false, users = 0;
     for (const m of (Array.isArray(ws.history) ? ws.history : [])) {
       if (!m) continue;
-      if (m.sys) { if (m.content === QUIET_MARK && !m.error && !m.transcriptPending) { marker = true; continue; } return false; }
+      if (m.sys) { if (QUIET_MARKS.includes(m.content) && !m.error && !m.transcriptPending) { marker = true; continue; } return false; }
       if (m.role === 'user') { users++; continue; }
       return false;
     }
@@ -252,26 +267,54 @@ const AutoSessions = ((TurnMerge) => {
     try {
       const r = await fetch('/api/cron', { cache: 'no-store' });
       if (!r.ok) return (routines = routines || {});
-      const jobs = ((await r.json()) || {}).jobs || [];
+      const body = (await r.json()) || {}, jobs = body.jobs || [];
+      if (body.degraded && !jobs.length) return (routines = routines || {});   // a store that could not be read lists nothing: not "every schedule is gone"
       const map = Object.create(null);
       for (const j of jobs) {
         if (!j || !j.id) continue;
         map[j.id] = { id: j.id, name: String(j.name || '').trim(), agentId: String(j.agentId || 'agent'), prompt: String(j.prompt || ''), noAgent: j.noAgent === true,
           fires: firesOfRecord(j), inFlight: j.inFlight === true, inFlightRunId: j.inFlightRunId ? String(j.inFlightRunId) : '',   // its fires' outcomes (settleOf), and the fire running now (stillFiring)
-          last: lastFailureOf(j) };   // its LAST fire's failure words, bound to that fire (spendPauseWords)
+          last: lastFailureOf(j),   // its LAST fire's failure words, bound to that fire (spendPauseWords)
+          okAt: Date.parse(j.lastOkAt || (j.lastStatus === 'ok' ? j.lastRunAt : '')) || 0 };   // when it last succeeded (overtaken)
       }
       routines = map;
       catalogueRead = true;
+      listed = true;
+      let renamed = false;
+      for (const ws of (hasWS() && Workstreams.all ? Workstreams.all() : [])) if (ws && ws.automation && map[ws.automation.id] && follow(ws, map[ws.automation.id])) renamed = true;
+      if (renamed) { refreshRail(); persist(); }
     } catch (_) { routines = routines || {}; }   // fail-open: names are cosmetic, a session still forms
     return routines;
   }
+  const NO_NAME = ['Schedule', 'Routine'];   // a run's chat before its schedule's name is known; 'Routine': what 0.16 and older saved
   function routineFor(jobId) { return (routines && routines[jobId]) || null; }
+  /* A SESSION IS CALLED WHAT ITS SCHEDULE IS CALLED NOW (12-22): a workflow renamed in WORK renames its schedule, and the chats of its
+     runs, their NEEDS YOU rows and their bell rows say that name. A title somebody gave the chat stays. */
+  function follow(ws, job) {
+    if (!job.name || !ws.automation || ws.automation.name === job.name) return false;
+    if (ws.titleAuto !== false && ['', ...NO_NAME, String(ws.automation.name || '').trim()].includes(String(ws.title || '').trim())) ws.title = job.name;
+    ws.automation.name = job.name;
+    return true;
+  }
+  /* IS A FAILED RUN STILL NEWS? (12-22) Not once its schedule succeeded after it, and not when the schedule is gone: there is nothing left to
+     run again. Only a list the station really gave says so; until then the failure stays. */
+  function overtaken(ws) {
+    const id = ws && validStream(ws.id) && ws.automation && ws.automation.id;
+    if (!id || !listed || !routines) return false;
+    const job = routineFor(id);
+    return !job || job.okAt > (Number(ws.lastActiveAt) || 0);
+  }
+  /* what the bell and the toast say of a fire that ended: its schedule's name (read again at every fire), and a failure's plain reason, as its
+     chat and its SCHEDULES row say it. cron.result goes out only once the record holds the fire (onResult), so the list read now has it. */
+  function nameOf(jobId) { const name = (routineFor(jobId) || {}).name || ''; return name.length > 60 ? name.slice(0, 59).trim() + '…' : name; }
+  async function failureWords(p) { await loadRoutines(); return spendPauseWords(p.jobId, p.runId); }
   /* A FIRE THE SPEND CHECK PAUSED SAYS ITS WAY OUT (B1, stabilization plan C0-5). While spend history is incomplete, StarNet
      pauses an unattended fire (the shipped daily limit) or refuses it (a limit the Commander chose): failureCode
      spend_history_unavailable. It is a failure, and the routine stays on (cron-store markRun), so every fire lands here until
      the spend item is settled; "⚠ Routine failed — error" told nobody how. The record's own sentence (lastError, the loop's
      stopForSpend words, bound to its lastRunId) is said in the chat's words (friendlyerror.js spendUnknownMessage), which keep
-     its one-click exit: COUNT AS, or setting that limit to 0. Any other failure keeps its words as before. */
+     its one-click exit: COUNT AS, or setting that limit to 0. Any other failure says its reason in the chat's words too, when Friendly can name it
+     (12-22: a schedule that could not reach its model read only "⚠ Routine failed — error"); one it cannot name keeps its words. */
   const SPEND_PAUSE = 'spend_history_unavailable';
   function lastFailureOf(j) {
     if (!j || !j.lastRunId || j.lastStatus !== 'error' || typeof j.lastError !== 'string' || !j.lastError) return null;
@@ -279,9 +322,9 @@ const AutoSessions = ((TurnMerge) => {
   }
   function spendPauseWords(jobId, runId) {
     const job = routineFor(jobId), last = job && job.last;
-    if (!last || last.runId !== String(runId || '') || last.failureCode !== SPEND_PAUSE) return '';
+    if (!last || last.runId !== String(runId || '')) return '';
     if (typeof Friendly === 'undefined' || !Friendly || typeof Friendly.friendlyError !== 'function') return '';
-    try { const v = Friendly.friendlyError(last.error); return v && v.kind === 'spend_unknown' ? String(v.userMessage || '') : ''; } catch (_) { return ''; }
+    try { const v = Friendly.friendlyError(last.error); return v && (last.failureCode === SPEND_PAUSE ? v.kind === 'spend_unknown' : v.kind && v.kind !== 'unknown') ? String(v.userMessage || '') : ''; } catch (_) { return ''; }
   }
 
   // ---- session lifecycle ----------------------------------------------------------------------
@@ -299,7 +342,7 @@ const AutoSessions = ((TurnMerge) => {
     if (!hasWS()) return null;
     const id = streamOf(runId);
     if (!validStream(id)) return null;
-    const title = (job && job.name) || 'Routine';
+    const title = (job && job.name) || NO_NAME[0];
     const agentId = (job && job.agentId) || 'agent';
     const seed = (job && job.prompt) ? [seedRow(runId, job.prompt)] : [];
     const ws = Workstreams.adopt({ id: id, title: title, agentId: agentId, lane: 'active', history: seed,
@@ -307,6 +350,7 @@ const AutoSessions = ((TurnMerge) => {
     if (!ws) return null;   // a session the Commander DELETED stays deleted (adopt refused the tombstoned id)
     // mark the row busy via the SAME per-workstream channel state chat.js drives (Channels.begin) so the
     // rail's railRowState paints the pulsing "running" dot — reused, not a bespoke busy flag.
+    firing.add(id);
     if (hasCh() && !Channels.isBusy(id)) { Channels.begin(id, Date.now()); Channels.setStatus(id, 'thinking…'); }   // cron.fire IS server truth — skip the 'connecting…' unconfirmed state
     armReconcilePoll();   // a live cron run → keep a bounded poll ready to heal it if the result event is lost
     refreshRail();
@@ -328,9 +372,12 @@ const AutoSessions = ((TurnMerge) => {
     if (!ws) return;
 
     const loaded = await fetchTranscript(ws.agentId, id);
+    // somebody's own turn is running here by now (the fire was settled before, by the other of cron.result and the busy check): its transcript stays
+    if (othersTurn(id)) { recordOutcome(ws, outcome, endedAt, reason); refreshRail(); persist(); return; }
 
     foldTurns(ws, loaded.turns, outcome, reason, loaded.fetchOk, endedAt, words);
-    if (hasCh()) Channels.end(id);   // clear the busy/running channel state
+    endFire(id);   // clear the busy/running channel state
+    if (hasChat() && Chat.runOver) Chat.runOver(id, outcome !== 'stopped');   // what was typed in it meanwhile
     // a fire that succeeded and said nothing keeps no session (isQuietSession)
     if ((outcome === 'ok' || outcome === 'silent') && loaded.fetchOk && dropIfQuiet(ws)) { refreshRail(); persist(); return; }
     // if this session is the one on screen, re-render it so the folded output is visible immediately.
@@ -355,7 +402,7 @@ const AutoSessions = ((TurnMerge) => {
       if (t.role === 'user') { next.push(TurnMerge.stationRow(t)); continue; }
       // assistant: a bare '[SILENT]' reply is a REAL, honest outcome (the routine chose to stay quiet) — mark it as
       // a status line rather than dropping it to a blank thread. Empty prose (tool-only turn) is skipped.
-      if (content.trim() === '[SILENT]') { next.push(sysMarker('— routine ran, nothing to report —')); continue; }
+      if (content.trim() === '[SILENT]') { next.push(sysMarker(QUIET_MARK)); continue; }
       if (content.trim()) next.push(TurnMerge.stationRow(t));
     }
     // "said something" = a real assistant reply OR an honest sys status line we already added (e.g. a [SILENT]
@@ -366,14 +413,14 @@ const AutoSessions = ((TurnMerge) => {
     if (outcome === 'failed') {
       next.push(failedMarker(reason, words));
     } else if (outcome === 'stopped') {
-      // a STOPPED fire (review r7): no verdict, and no clean "routine ran, nothing to report" either — a stop usually lands while the run is
+      // a STOPPED fire (review r7): no verdict, and no clean "schedule ran, nothing to report" either — a stop usually lands while the run is
       // still thinking, before any reply, and that marker is what a succeeded [SILENT] run says. Said as the HUD says it.
-      if (!next.some(m => m.role === 'assistant')) next.push(fetchOk ? sysMarker('■ routine stopped before it finished') : sysMarker('⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens', true, true));
+      if (!next.some(m => m.role === 'assistant')) next.push(fetchOk ? sysMarker('■ schedule stopped before it finished') : sysMarker('⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens', true, true));
     } else if (!saidSomething) {
       // no assistant prose AND not failed. Be precise about WHY there's nothing: a FAILED transcript fetch is NOT
       // the same as a run that settled quietly — never claim "nothing to report" when we simply couldn't read it.
       next.push(fetchOk
-        ? sysMarker('— routine ran, nothing to report —')
+        ? sysMarker(QUIET_MARK)
         : sysMarker('⚠ couldn\'t load the output yet — StarNet will retry automatically when this session opens', true, true));
     }
     // the transcript IS this session's history (it replaces it): a saved history that named rows is replaced with it, never kept beside it
@@ -394,7 +441,8 @@ const AutoSessions = ((TurnMerge) => {
   let pollLeft = 0;
   async function reconcileBusy() {
     if (!hasWS() || !hasCh() || !Channels.busyIds) return;
-    const busy = Channels.busyIds().filter(id => String(id).indexOf(STREAM_PREFIX) === 0 && validStream(id));
+    for (const id of firing) if (!Channels.isBusy(id)) firing.delete(id);   // ended elsewhere (a stop): what runs there next is not the fire
+    const busy = Channels.busyIds().filter(id => validStream(id) && fireRuns(id));
     if (!busy.length) { stopReconcilePoll(); return; }
     let fresh = false, holding = false;
     for (const sid of busy) {
@@ -504,10 +552,10 @@ const AutoSessions = ((TurnMerge) => {
         // prompt, which used to rename every routine group header to its raw instructions on each boot)
         const job = run.cronJobId ? routineFor(run.cronJobId) : null;
         const jobName = (job && job.name) || run.cronJobName || '';
-        if (existing && run.cronJobId) Workstreams.adopt({ id: sid, automation: { kind: 'routine', id: run.cronJobId, name: jobName || (existing.automation && existing.automation.name) || run.title || 'Routine' } });
-        // a fire that landed before the catalogue loaded (a boot catch-up) was adopted as the placeholder 'Routine' —
+        if (existing && run.cronJobId) Workstreams.adopt({ id: sid, automation: { kind: 'routine', id: run.cronJobId, name: jobName || (existing.automation && existing.automation.name) || run.title || NO_NAME[0] } });
+        // a fire that landed before the catalogue loaded (a boot catch-up) was adopted as the placeholder (NO_NAME) —
         // heal it to the routine's real name (only the placeholder; a Commander rename is theirs)
-        if (existing && jobName && existing.title === 'Routine' && existing.titleAuto !== false) existing.title = jobName;
+        if (existing && jobName && NO_NAME.includes(existing.title) && existing.titleAuto !== false) existing.title = jobName;
         const runId = String(sid).slice(STREAM_PREFIX.length);
         // A FIRE WHOSE WORK LINE STILL RUNS (review 5.3, the rule reconcileBusy keeps): its entry run's row lands before the line has run, and
         // its routine's record still names an earlier fire, so the row is no settlement — a reload mid-line settled it ok and cleared busy.
@@ -534,7 +582,7 @@ const AutoSessions = ((TurnMerge) => {
             if (settle.byFire && settle.outcome === 'failed' && (!ids.length || last === runId || last === sid) && !saysFailed(existing.history)) existing.history = existing.history.concat([failedMarker(settle.why)]);
             recordOutcome(existing, settle.outcome, run.ts, settle.why);
           }
-          if (hasCh()) Channels.end(sid);
+          if (!othersTurn(sid)) endFire(sid);
           continue;
         }
         // A QUIET RUN FORMS NO SESSION (isQuietSession): a while-away fire that succeeded and said nothing is read first and
@@ -547,12 +595,13 @@ const AutoSessions = ((TurnMerge) => {
         // adopt (idempotent) — an existing seed-only session is preserved by adopt; a while-away run is already DONE.
         // A run that finished while the station was CLOSED arrives UNREAD (lastReadAt 0: the Commander has never
         // opened it), so the rail lamp shows what ran while you were gone. A session already on this page keeps its own.
-        Workstreams.adopt({ id: sid, title: jobName || String(run.title || 'Routine').split('\n')[0].slice(0, 80) || 'Routine', agentId: String(run.agentId || 'agent'), lane: 'active', history: (existing && existing.history) || [], automation: { kind: 'routine', id: run.cronJobId || '', name: jobName || run.title || 'Routine' }, lastReadAt: existing ? undefined : 0 });
+        Workstreams.adopt({ id: sid, title: jobName || String(run.title || NO_NAME[0]).split('\n')[0].slice(0, 80) || NO_NAME[0], agentId: String(run.agentId || 'agent'), lane: 'active', history: (existing && existing.history) || [], automation: { kind: 'routine', id: run.cronJobId || '', name: jobName || run.title || NO_NAME[0] }, lastReadAt: existing ? undefined : 0 });
         const ws = Workstreams.get(sid);
         if (!ws) continue;
         const loaded = early && early.fetchOk ? early : await fetchTranscript(ws.agentId, sid, options);
+        if (othersTurn(sid)) { recordOutcome(ws, settle.outcome, run.ts, settle.why); continue; }
         foldTurns(ws, loaded.turns, settle.outcome, settle.why, loaded.fetchOk, run.ts);   // run.ts = real end time, never boot time
-        if (hasCh()) Channels.end(sid);   // a backfilled run is DONE → clear any wedged busy/running state
+        endFire(sid);   // a backfilled run is DONE → clear any wedged busy/running state
         if (settle.outcome === 'ok' && loaded.fetchOk) dropIfQuiet(ws);   // a session a reload left mid-run, whose fire then said nothing
       }
       pruneReceipts();
@@ -580,9 +629,10 @@ const AutoSessions = ((TurnMerge) => {
     // a SCRIPT-ONLY check (noAgent) is a receipt, not a conversation (customer report 2026-11-08: 10,000 checks were 10,000
     // sessions): no busy row per fire. Its routine's RUN HISTORY holds every fire; a failed one forms its session (onResult).
     if (job && job.noAgent) return;
-    if (!job && p.jobId) {
-      // unknown routine → refresh the catalogue, then (re)seed the session's title once names arrive.
-      loadRoutines().then(() => { const j = routineFor(p.jobId); const ws = Workstreams.get && Workstreams.get(streamOf(p.runId)); if (j && ws && (ws.title === 'Routine' || !ws.title)) { ws.title = j.name || 'Routine'; if (ws.agentId === 'agent' && j.agentId) ws.agentId = j.agentId; if (!ws.history.length && !packedRows(ws) && j.prompt) ws.history.push(seedRow(p.runId, j.prompt)); refreshRail(); persist(); } });
+    if (p.jobId) {
+      // The list this page holds can be older than a change of the schedule's name or agent, and its fire runs as it is NOW: read it again on
+      // every fire, then title the session and put it under the agent that is really running it (12-22: it stayed under the one before).
+      loadRoutines().then(() => { const j = routineFor(p.jobId); const ws = Workstreams.get && Workstreams.get(streamOf(p.runId)); if (j && ws) { if (NO_NAME.includes(ws.title) || !ws.title) ws.title = j.name || NO_NAME[0]; if (j.agentId) ws.agentId = j.agentId; if (!ws.history.length && !packedRows(ws) && j.prompt) ws.history.push(seedRow(p.runId, j.prompt)); refreshRail(); persist(); } });
     }
     beginSession(p.runId, Object.assign({ id: p.jobId || '' }, job || {}));
   }
@@ -606,9 +656,10 @@ const AutoSessions = ((TurnMerge) => {
     }
     // a script-only check (onFire): a fire that did not fail stays a receipt; a failure forms its session, titled, so it can be read
     const job = routineFor(p.jobId);
-    if (job && job.noAgent && hasWS() && !Workstreams.get(streamOf(p.runId))) {
-      if (outcome !== 'failed') return;
-      beginSession(p.runId, Object.assign({ id: p.jobId || '' }, job));
+    // — and so does a fire refused before it ran, which sent no cron.fire: that one is its schedule's too, by name and agent
+    if (job && hasWS() && !Workstreams.get(streamOf(p.runId))) {
+      if (outcome === 'failed') beginSession(p.runId, Object.assign({ id: p.jobId || '' }, job));
+      else if (job.noAgent) return;
     }
     // B1: a fire the spend check paused says its way out (spendPauseWords: the record loadRoutines just read for this failed fire)
     return completeSession(p.runId, outcome, p.reason, undefined, outcome === 'failed' ? spendPauseWords(p.jobId, p.runId) : '');
@@ -625,9 +676,9 @@ const AutoSessions = ((TurnMerge) => {
     // finished run gets folded + un-wedged; a still-live one arms the bounded poll.
     setTimeout(() => { backfill().then(() => { reconcileBusy(); armReconcilePoll(); }); }, 1400);
   }
-  function reset() { routines = null; stopReconcilePoll(); }   // a fresh Commander re-reads the catalogue; sessions are cleared by Workstreams.reset()
+  function reset() { firing.clear(); routines = null; listed = false; stopReconcilePoll(); }   // a fresh Commander re-reads the catalogue; sessions are cleared by Workstreams.reset()
 
-  return { init, reset, _internals: { onFire, onResult, fireSlots, beginSession, completeSession, foldTurns, recordOutcome, outcomeOfRun, whyOfRun, fireOf, settleOf, backfill, reconcileBusy, fetchTranscript, hasReadableOutput, loadRoutines, isQuietSession, pruneQuiet, transcriptIsQuiet, routineFor, validStream, streamOf } };
+  return { init, reset, overtaken, nameOf, failureWords, refresh: loadRoutines, _internals: { onFire, onResult, fireSlots, beginSession, completeSession, foldTurns, recordOutcome, outcomeOfRun, whyOfRun, fireOf, settleOf, backfill, reconcileBusy, fetchTranscript, hasReadableOutput, loadRoutines, isQuietSession, pruneQuiet, transcriptIsQuiet, routineFor, validStream, streamOf } };
 })(typeof module !== 'undefined' && module.exports ? require('./turnmerge.js') : globalThis.TurnMerge);
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { AutoSessions };

@@ -93,15 +93,19 @@ function makeResolver(deps) {
       }
     }
   }
-  async function checkpointResolvedRoot(base, opts) {
+  // -> {} (no net) | { missed: 'running' | 'failed' } | { holds(abs, bytes) }: whether a restore point is missing, or how to ask it for this
+  // file's present version. It never stops the write by itself: the writer saves the old bytes elsewhere first (save-first.js), or changes nothing.
+  async function checkpointResolvedRoot(base, abs, opts) {
     const ctx = opts && opts.ctx;
-    if (!ctx || typeof ctx.checkpointMutation !== 'function' || (opts && opts.scope) !== 'write') return;
-    // a checkpoint is a safety net, never a gate on the write: it fails open, but never silently
+    if (!ctx || typeof ctx.checkpointMutation !== 'function' || (opts && opts.scope) !== 'write') return {};
+    let fresh = false;   // a file that is not there yet has nothing to lose, so it does not wait for an earlier restore point
+    try { await fsp.lstat(abs); } catch (e) { fresh = !!e && (e.code === 'ENOENT' || e.code === 'ENOTDIR'); }
     // A cold snapshot must not spend the write's timeout. Cap the host's hold too: after that the tool's deadline resumes,
     // but we still await the snapshot, so a timed-out/cancelled call cannot turn into a late write or race its snapshot.
     const release = typeof ctx.holdTimeout === 'function' ? ctx.holdTimeout() : null;
     const holdTimer = typeof release === 'function' ? setTimeout(release, CHECKPOINT_HOLD_MAX_MS) : null;
-    try { await ctx.checkpointMutation(base, 'fs mutation', { resolvedRoot: true }); } catch (e) { failNote('runpaths.checkpoint', e); }
+    try { const { missed, holds } = await ctx.checkpointMutation(base, 'fs mutation', { resolvedRoot: true, fresh }) || {}; return missed ? { missed } : holds ? { holds } : {}; }
+    catch (e) { failNote('runpaths.checkpoint', e); return { missed: 'failed' }; }
     finally { if (holdTimer) clearTimeout(holdTimer); if (typeof release === 'function') release(); }
   }
   // Resolve a path and PROVE it is reachable. A relative path in a host-validated project session is rooted
@@ -121,8 +125,7 @@ function makeResolver(deps) {
     if (isAbs) {
       if (!pathTrust) throw new Error('illegal path: ' + rel);
       const resolved = await pathTrust(rel, { scope: opts.scope === 'write' ? 'write' : 'read', agentId: agentId, ctx: opts.ctx });
-      await checkpointResolvedRoot(resolved && resolved.base, opts);
-      return resolved;
+      return resolved ? Object.assign({}, resolved, await checkpointResolvedRoot(resolved.base, resolved.abs, opts)) : resolved;
     }
     if (/(^|[\\/])\.\.([\\/]|$)/.test(rel)) throw new Error('illegal path: ' + rel);
     const projectRoot = typeof opts.projectRoot === 'string' ? opts.projectRoot.trim() : '';
@@ -138,8 +141,7 @@ function makeResolver(deps) {
       const existing = await deepestExisting(abs, base);
       const existingReal = await realpathExisting(existing);
       if (!pathInside(existingReal, baseReal)) throw new Error('path escapes project root via symlink');
-      await checkpointResolvedRoot(base, opts);
-      return { base, abs };
+      return Object.assign({ base, abs }, await checkpointResolvedRoot(base, abs, opts));
     }
     const base = await workspaceRoot(agentId);
     const abs = P.resolve(base, rel || '.');
@@ -157,8 +159,7 @@ function makeResolver(deps) {
        manifest, Keep, a continued folder and /api/file, exactly as on trunk. The credential / repository floor binds what
        LEAVES the station instead, on every spelling: sidecar/egress-files.js (channel.send, a routine's files,
        web_request ${file:}) and browser.upload, which reads through it. */
-    await checkpointResolvedRoot(base, opts);
-    return { base, abs };
+    return Object.assign({ base, abs }, await checkpointResolvedRoot(base, abs, opts));
   }
 
   return { resolveFor, workspaceRoot, jailPath, pathInside, realpathExisting, deepestExisting, safeAgentId, pathMod: P, trusted: !!pathTrust };

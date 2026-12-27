@@ -40,7 +40,7 @@ async function scenario(name, action) {
   const deps = { fs: proxy, CRON_FILE: file, cronPersistence: Persist, cronStore: Store,
     readJsonResilient: Durable.readJsonResilient, saveJsonVerified: Durable.saveJsonVerified,
     saveResilient: persist.saveResilient, loadResilient: persist.loadResilient, quarantineCorrupt: persist.quarantineCorrupt,
-    routineToolsets: { healJobs: jobs => ({ jobs, healed: [] }) }, pairCronJobWires: jobs => ({ jobs, changed: false }),
+    routineToolsets: { healJobs: jobs => ({ jobs, healed: [] }) }, pairCronJobWires: jobs => ({ jobs, changed: false }), tieSchedules: jobs => jobs,
     router: { dockOf: () => '', intakeReceiptFor: () => null },
     cronLock: { withLock(fn) { return { ran: true, result: fn() }; } }, updateHolding: () => false,
     cronDriver: { applyTick() { state.ticks++; return {}; } }, readBody: async req => JSON.stringify(req.body),

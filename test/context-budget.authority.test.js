@@ -64,7 +64,7 @@ async function publish(provider, model) {
   return body.models[0];
 }
 const catalog = Object.create(null);
-const page = vm.runInNewContext(['  function normalizeModel(m)', '  function contextLimitOf(id)', '  function runWindowOf(id)', '  function compactAtOf(id)']
+const page = vm.runInNewContext(['  function normalizeModel(m)', '  function contextLimitOf(id, only)', '  function runWindowOf(id)', '  function compactAtOf(id)']
   .map(head => slice(harnessSrc, head, '\n  }\n', head.trim())).join('') + '\n({ normalizeModel, contextLimitOf, runWindowOf, compactAtOf })',
   { catalogModel: id => catalog[id] || null });
 const chatFns = ['windowModelOf', 'modelFitHistory'].map(name => A.fnBody(chatSrc, 'function ' + name + '(')).join('\n');

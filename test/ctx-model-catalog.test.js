@@ -50,8 +50,8 @@ const stateRegion = source.slice(stateStart, stateEnd);
 const region =
   fnRegion('normalizeProviderId', '  function normalizeProviderId(provider) {') +
   stateRegion +
-  fnRegion('priceOf', '  function priceOf(id) {') +
-  fnRegion('contextLimitOf', '  function contextLimitOf(id) {') +
+  fnRegion('priceOf', '  function priceOf(id, only) {') +
+  fnRegion('contextLimitOf', '  function contextLimitOf(id, only) {') +
   fnRegion('listModels', '  async function listModels(provider, opts) {');
 
 /* ---------- run it for real, with the ambient browser bits stubbed ---------- */
@@ -107,6 +107,17 @@ const ALL_PROVIDERS = ['openrouter', 'openai', 'anthropic', 'gemini', 'codex', '
   A.eq(api.contextLimitOf('claude-opus-5'), 200000, 'the active provider\'s context window is known after its own warm');
   A.ok(api.priceOf('claude-opus-5') !== null, 'the active provider\'s pricing is known after its own warm');
 
+  /* 1b. setup asks for the PICKED provider only: a local model with an id OpenRouter also sells has no dollar price */
+  catalogFor = (p) => (p === 'openrouter' ? [OPUS_VIA_OR] : p === 'anthropic' ? [OPUS] : p === 'ollama' ? [{ id: 'claude-opus-5', name: 'a local copy' }] : []);
+  await api.listModels('openrouter'); await api.listModels('ollama');
+  A.eq(api.priceOf('claude-opus-5', 'ollama'), null, 'a local model shows no other provider\'s price');
+  A.eq(api.contextLimitOf('claude-opus-5', 'ollama'), 0, 'nor another provider\'s memory size');
+  A.eq(api.priceOf('claude-opus-5', 'custom'), null, 'a provider whose list lacks the id names no price either');
+  A.eq(api.contextLimitOf('claude-opus-5', 'openrouter'), 100000, 'the picked provider\'s own numbers win over the stored one\'s');
+  A.eq(api.contextLimitOf('claude-opus-5'), 200000, 'without a picked provider the station\'s own still comes first');
+  catalogFor = (p) => (p === 'anthropic' ? [OPUS] : []);
+  await api.listModels('openrouter'); await api.listModels('ollama');
+
   /* 2. ⛔ THE DEFECT: one unconfigured provider warming AFTER it must not wipe that catalog.
         Pre-fix this single line dropped the window to 0 and the gauge went to '—' forever. */
   await api.listModels('openai');                       // resolves to an EMPTY list
@@ -151,11 +162,6 @@ const ALL_PROVIDERS = ['openrouter', 'openai', 'anthropic', 'gemini', 'codex', '
   await api.listModels('claude');
   activeProv = 'anthropic';
   A.eq(api.contextLimitOf('claude-opus-5'), 200000, 'a provider ALIAS warms the canonical bucket, not a shadow one');
-
-  /* 8. the web build ships the same panel — a fix in one copy is a fix half the users never get */
-  const web = fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', 'harness.js'), 'utf8');
-  A.eq(web.indexOf('let modelsByProv') >= 0, true, 'the website mirror carries the per-provider catalog too');
-  A.eq(/function catalogModel/.test(web), true, 'the website mirror carries the catalogModel resolver too');
 
   A.report('ctx-model-catalog');
 })().catch(e => { console.log('FAIL: threw ' + (e && e.stack || e)); process.exit(1); });

@@ -1,0 +1,698 @@
+[
+  {
+    "id": "pine-hollow",
+    "description": "A timber cabin with a wood stove, records and a reading nook. Try Forest.",
+    "build": {
+      "format": "starnet.build",
+      "version": 1,
+      "name": "Pine Hollow",
+      "station": {
+        "schema": "starnet.station",
+        "version": 2,
+        "_nid": 49,
+        "meta": {
+          "name": "Pine Hollow",
+          "tier": 0,
+          "spawnRoomId": "r1",
+          "trunkRoomId": "r1"
+        },
+        "rooms": {
+          "r1": {
+            "kind": "hab",
+            "name": "Pine Hollow",
+            "rects": [
+              {
+                "x1": 0,
+                "y1": 0,
+                "x2": 17,
+                "y2": 10
+              }
+            ],
+            "floorStyle": "oak",
+            "floorMat": "plank",
+            "wallStyle": "honey",
+            "wallMat": "wainscot",
+            "finish": {
+              "interior": "plain"
+            },
+            "hullStyle": "honey",
+            "hullMat": "timber",
+            "tier": 0,
+            "floorPaint": {},
+            "id": "r1"
+          }
+        },
+        "order": [
+          "r1"
+        ],
+        "props": [
+          {"id":"p2","t":"plant_bookcase","x":0,"y":0,"w":2,"h":1},
+          {"id":"p3","t":"bookshelf","x":2,"y":0,"w":2,"h":1},
+          {"id":"p4","t":"wall_sconce","x":4,"y":0,"w":1,"h":1,"block":false},
+          {"id":"p5","t":"guitar","x":3,"y":1,"w":1,"h":1},
+          {"id":"p6","t":"record_shelf","x":5,"y":0,"w":2,"h":1},
+          {"id":"p7","t":"tallplant","x":7,"y":0,"w":1,"h":1},
+          {"id":"p8","t":"wood_stove","x":8,"y":0,"w":2,"h":1},
+          {"id":"p9","t":"wall_sconce","x":10,"y":0,"w":1,"h":1,"block":false},
+          {"id":"p10","t":"industrial_planter","x":11,"y":0,"w":2,"h":1},
+          {"id":"p11","t":"plant_bookcase","x":13,"y":0,"w":2,"h":1},
+          {"id":"p12","t":"bookshelf","x":15,"y":0,"w":2,"h":1},
+          {"id":"p13","t":"tallplant","x":17,"y":0,"w":1,"h":1},
+          {"id":"p14","t":"rug_large","x":6,"y":2,"w":5,"h":5,"block":false},
+          {"id":"p15","t":"couch","x":6,"y":2,"w":5,"h":1},
+          {"id":"p16","t":"sidetable","x":11,"y":2,"w":1,"h":1},
+          {"id":"p17","t":"desklamp","x":11,"y":2,"w":1,"h":1,"block":false},
+          {"id":"p18","t":"longtable","x":7,"y":4,"w":3,"h":1},
+          {"id":"p19","t":"mug","x":7,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p20","t":"bookstack","x":8,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p21","t":"mug","x":9,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p22","t":"recliner_r","x":6,"y":4,"w":1,"h":1},
+          {"id":"p23","t":"recliner","x":10,"y":4,"w":1,"h":1},
+          {"id":"p24","t":"brass_floorlamp","x":5,"y":2,"w":1,"h":1,"block":false},
+          {"id":"p25","t":"rug","x":0,"y":3,"w":4,"h":3,"block":false},
+          {"id":"p26","t":"bunk","x":0,"y":3,"w":2,"h":2},
+          {"id":"p27","t":"sidetable","x":2,"y":3,"w":1,"h":1},
+          {"id":"p28","t":"desklamp","x":2,"y":3,"w":1,"h":1,"block":false},
+          {"id":"p29","t":"blanket_chest","x":0,"y":5,"w":1,"h":1},
+          {"id":"p30","t":"tallplant","x":3,"y":3,"w":1,"h":1},
+          {"id":"p31","t":"coffee_counter","x":14,"y":3,"w":3,"h":1},
+          {"id":"p32","t":"quarters_minifridge","x":17,"y":3,"w":1,"h":1},
+          {"id":"p33","t":"booth","x":14,"y":5,"w":1,"h":2,"r":3},
+          {"id":"p34","t":"booth","x":16,"y":5,"w":1,"h":2,"r":1},
+          {"id":"p35","t":"loungetable","x":15,"y":5,"w":1,"h":2,"r":3},
+          {"id":"p36","t":"mug","x":15,"y":6,"w":1,"h":1,"block":false},
+          {"id":"p37","t":"rug","x":1,"y":8,"w":4,"h":3,"block":false},
+          {"id":"p38","t":"desk","x":1,"y":8,"w":3,"h":1},
+          {"id":"p39","t":"sidetable","x":4,"y":8,"w":1,"h":1},
+          {"id":"p40","t":"desklamp","x":4,"y":8,"w":1,"h":1,"block":false},
+          {"id":"p41","t":"tallplant","x":0,"y":9,"w":1,"h":1},
+          {"id":"p42","t":"industrial_planter","x":5,"y":10,"w":2,"h":1},
+          {"id":"p43","t":"plant_bookcase","x":12,"y":8,"w":2,"h":1},
+          {"id":"p44","t":"study_desk","x":14,"y":8,"w":2,"h":1},
+          {"id":"p45","t":"chair","x":15,"y":9,"w":1,"h":1},
+          {"id":"p46","t":"sidetable","x":16,"y":8,"w":1,"h":1},
+          {"id":"p47","t":"radio","x":16,"y":8,"w":1,"h":1,"block":false},
+          {"id":"p48","t":"tallplant","x":17,"y":9,"w":1,"h":1}
+        ],
+        "belts": {},
+        "edges": [],
+        "links": null
+      }
+    }
+  },
+  {
+    "id": "the-glasshouse",
+    "description": "A sunny garden with citrus trees, fish tanks and a potting bench. Try Ocean.",
+    "build": {
+      "format": "starnet.build",
+      "version": 1,
+      "name": "The Glasshouse",
+      "station": {
+        "schema": "starnet.station",
+        "version": 2,
+        "_nid": 44,
+        "meta": {
+          "name": "The Glasshouse",
+          "tier": 0,
+          "spawnRoomId": "r1",
+          "trunkRoomId": "r1"
+        },
+        "rooms": {
+          "r1": {
+            "kind": "hab",
+            "name": "The Glasshouse",
+            "rects": [
+              {
+                "x1": 0,
+                "y1": 0,
+                "x2": 17,
+                "y2": 10
+              }
+            ],
+            "floorStyle": "ash",
+            "floorMat": "plank",
+            "wallStyle": "limestone",
+            "wallMat": "courses",
+            "finish": {
+              "interior": "plain"
+            },
+            "hullStyle": "limestone",
+            "hullMat": "clapboard",
+            "tier": 0,
+            "floorPaint": {},
+            "id": "r1"
+          }
+        },
+        "order": [
+          "r1"
+        ],
+        "props": [
+          {"id":"p2","t":"tallplant","x":0,"y":0,"w":1,"h":1},
+          {"id":"p3","t":"aquarium_cabinet","x":1,"y":0,"w":3,"h":1},
+          {"id":"p4","t":"plant_bookcase","x":4,"y":0,"w":2,"h":1},
+          {"id":"p5","t":"industrial_planter","x":6,"y":0,"w":2,"h":1},
+          {"id":"p6","t":"tallplant","x":8,"y":0,"w":1,"h":1},
+          {"id":"p7","t":"reading_shelf","x":9,"y":0,"w":3,"h":1},
+          {"id":"p8","t":"industrial_planter","x":12,"y":0,"w":2,"h":1},
+          {"id":"p9","t":"aquarium_cabinet","x":14,"y":0,"w":3,"h":1},
+          {"id":"p10","t":"tallplant","x":17,"y":0,"w":1,"h":1},
+          {"id":"p11","t":"citrus_planter","x":0,"y":3,"w":3,"h":2},
+          {"id":"p12","t":"tree_planter","x":4,"y":2,"w":2,"h":2},
+          {"id":"p13","t":"tree_planter","x":12,"y":2,"w":2,"h":2},
+          {"id":"p14","t":"citrus_planter","x":15,"y":3,"w":3,"h":2},
+          {"id":"p15","t":"garden_bench","x":1,"y":5,"w":2,"h":1},
+          {"id":"p16","t":"garden_bench","x":15,"y":5,"w":2,"h":1},
+          {"id":"p17","t":"rug_large","x":6,"y":2,"w":5,"h":5,"block":false},
+          {"id":"p18","t":"glasstable","x":7,"y":4,"w":3,"h":1},
+          {"id":"p19","t":"bookstack","x":8,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p20","t":"mug","x":7,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p21","t":"mug","x":9,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p22","t":"recliner_r","x":6,"y":4,"w":1,"h":1},
+          {"id":"p23","t":"recliner","x":10,"y":4,"w":1,"h":1},
+          {"id":"p24","t":"brass_floorlamp","x":6,"y":2,"w":1,"h":1,"block":false},
+          {"id":"p25","t":"brass_floorlamp","x":10,"y":2,"w":1,"h":1,"block":false},
+          {"id":"p26","t":"industrial_planter","x":8,"y":2,"w":2,"h":1},
+          {"id":"p27","t":"grow_bed","x":0,"y":7,"w":2,"h":2},
+          {"id":"p28","t":"grow_bed","x":3,"y":7,"w":2,"h":2},
+          {"id":"p29","t":"potting_bench","x":1,"y":10,"w":3,"h":1},
+          {"id":"p30","t":"watering_can","x":4,"y":10,"w":1,"h":1},
+          {"id":"p31","t":"tallplant","x":0,"y":10,"w":1,"h":1},
+          {"id":"p32","t":"rug","x":7,"y":8,"w":4,"h":3,"block":false},
+          {"id":"p33","t":"desk","x":7,"y":8,"w":3,"h":1},
+          {"id":"p34","t":"sidetable","x":10,"y":8,"w":1,"h":1},
+          {"id":"p35","t":"desklamp","x":10,"y":8,"w":1,"h":1,"block":false},
+          {"id":"p36","t":"tallplant","x":6,"y":8,"w":1,"h":1},
+          {"id":"p37","t":"tallplant","x":11,"y":8,"w":1,"h":1},
+          {"id":"p38","t":"study_desk","x":14,"y":8,"w":2,"h":1},
+          {"id":"p39","t":"chair","x":15,"y":9,"w":1,"h":1},
+          {"id":"p40","t":"plant_bookcase","x":16,"y":8,"w":2,"h":1},
+          {"id":"p41","t":"industrial_planter","x":16,"y":10,"w":2,"h":1},
+          {"id":"p42","t":"sidetable","x":13,"y":8,"w":1,"h":1},
+          {"id":"p43","t":"radio","x":13,"y":8,"w":1,"h":1,"block":false}
+        ],
+        "belts": {},
+        "edges": [],
+        "links": null
+      }
+    }
+  },
+  {
+    "id": "night-shift",
+    "description": "A brick lounge with billiards, a jukebox and a coffee bar. Try Night City.",
+    "build": {
+      "format": "starnet.build",
+      "version": 1,
+      "name": "Night Shift",
+      "station": {
+        "schema": "starnet.station",
+        "version": 2,
+        "_nid": 51,
+        "meta": {
+          "name": "Night Shift",
+          "tier": 0,
+          "spawnRoomId": "r1",
+          "trunkRoomId": "r1"
+        },
+        "rooms": {
+          "r1": {
+            "kind": "hab",
+            "name": "Night Shift",
+            "rects": [
+              {
+                "x1": 0,
+                "y1": 0,
+                "x2": 17,
+                "y2": 10
+              }
+            ],
+            "floorStyle": "walnut",
+            "floorMat": "parquet",
+            "wallStyle": "plum",
+            "wallMat": "acoustic",
+            "finish": {
+              "interior": "plain"
+            },
+            "hullStyle": "copper",
+            "hullMat": "brick",
+            "tier": 0,
+            "floorPaint": {},
+            "id": "r1"
+          }
+        },
+        "order": [
+          "r1"
+        ],
+        "props": [
+          {"id":"p2","t":"desk","x":8,"y":9,"w":3,"h":1},
+          {"id":"p3","t":"tallplant","x":7,"y":9,"w":1,"h":1},
+          {"id":"p4","t":"industrial_planter","x":10,"y":10,"w":2,"h":1},
+          {"id":"p5","t":"rug_large","x":6,"y":1,"w":5,"h":5,"block":false},
+          {"id":"p6","t":"plant_bookcase","x":0,"y":0,"w":2,"h":1},
+          {"id":"p7","t":"guitar","x":2,"y":0,"w":1,"h":1},
+          {"id":"p8","t":"record_shelf","x":3,"y":0,"w":2,"h":1},
+          {"id":"p9","t":"industrial_planter","x":5,"y":0,"w":2,"h":1},
+          {"id":"p10","t":"industrial_planter","x":11,"y":0,"w":2,"h":1},
+          {"id":"p11","t":"filing_low","x":7,"y":0,"w":3,"h":1},
+          {"id":"p12","t":"tallplant","x":10,"y":0,"w":1,"h":1},
+          {"id":"p13","t":"arcade_racer","x":14,"y":0,"w":1,"h":1},
+          {"id":"p14","t":"arcade_rocket","x":15,"y":0,"w":1,"h":1},
+          {"id":"p15","t":"pinball","x":16,"y":0,"w":1,"h":2},
+          {"id":"p16","t":"quarters_vending","x":17,"y":0,"w":1,"h":2},
+          {"id":"p17","t":"couch","x":6,"y":2,"w":5,"h":1},
+          {"id":"p18","t":"sidetable","x":11,"y":2,"w":1,"h":1},
+          {"id":"p19","t":"desklamp","x":11,"y":2,"w":1,"h":1,"block":false},
+          {"id":"p20","t":"longtable","x":7,"y":4,"w":3,"h":1},
+          {"id":"p21","t":"mug","x":7,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p22","t":"mug","x":9,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p23","t":"bookstack","x":8,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p24","t":"recliner_r","x":6,"y":4,"w":1,"h":1},
+          {"id":"p25","t":"recliner","x":10,"y":4,"w":1,"h":1},
+          {"id":"p26","t":"quarters_pooltable","x":1,"y":3,"w":4,"h":2},
+          {"id":"p27","t":"cue_rack","x":0,"y":3,"w":1,"h":1},
+          {"id":"p28","t":"industrial_bench","x":1,"y":6,"w":3,"h":1},
+          {"id":"p29","t":"sidetable","x":4,"y":6,"w":1,"h":1},
+          {"id":"p30","t":"mug","x":4,"y":6,"w":1,"h":1,"block":false},
+          {"id":"p31","t":"coffee_counter","x":14,"y":3,"w":3,"h":1},
+          {"id":"p32","t":"bar","x":13,"y":5,"w":4,"h":1},
+          {"id":"p33","t":"stool","x":13,"y":6,"w":1,"h":1},
+          {"id":"p34","t":"stool","x":15,"y":6,"w":1,"h":1},
+          {"id":"p35","t":"quarters_minifridge","x":17,"y":5,"w":1,"h":1},
+          {"id":"p36","t":"tallplant","x":17,"y":3,"w":1,"h":1},
+          {"id":"p37","t":"tallplant","x":13,"y":0,"w":1,"h":1},
+          {"id":"p38","t":"speaker","x":0,"y":8,"w":1,"h":1},
+          {"id":"p39","t":"speaker","x":4,"y":8,"w":1,"h":1},
+          {"id":"p40","t":"tv","x":1,"y":8,"w":3,"h":1},
+          {"id":"p41","t":"grand_jukebox","x":5,"y":8,"w":1,"h":1},
+          {"id":"p42","t":"beanbag","x":1,"y":10,"w":1,"h":1},
+          {"id":"p43","t":"beanbag","x":3,"y":10,"w":1,"h":1},
+          {"id":"p44","t":"rug","x":1,"y":8,"w":4,"h":3,"block":false},
+          {"id":"p45","t":"booth","x":13,"y":8,"w":1,"h":2,"r":3},
+          {"id":"p46","t":"booth","x":15,"y":8,"w":1,"h":2,"r":1},
+          {"id":"p47","t":"loungetable","x":14,"y":8,"w":1,"h":2,"r":3},
+          {"id":"p48","t":"mug","x":14,"y":9,"w":1,"h":1,"block":false},
+          {"id":"p49","t":"industrial_planter","x":16,"y":10,"w":2,"h":1},
+          {"id":"p50","t":"brass_floorlamp","x":12,"y":8,"w":1,"h":1,"block":false}
+        ],
+        "belts": {},
+        "edges": [],
+        "links": null
+      }
+    }
+  },
+  {
+    "id": "lunar-survey",
+    "description": "A thermal shell around a working flight deck. Try The Moon.",
+    "build": {
+      "format": "starnet.build",
+      "version": 1,
+      "name": "Lunar Survey",
+      "station": {
+        "schema": "starnet.station",
+        "version": 2,
+        "_nid": 53,
+        "meta": {
+          "name": "Lunar Survey",
+          "tier": 0,
+          "spawnRoomId": "r1",
+          "trunkRoomId": "r1"
+        },
+        "rooms": {
+          "r1": {
+            "kind": "hab",
+            "name": "Lunar Survey",
+            "rects": [
+              {
+                "x1": 0,
+                "y1": 0,
+                "x2": 17,
+                "y2": 10
+              }
+            ],
+            "floorStyle": "hull",
+            "floorMat": "flightdeck",
+            "wallStyle": "bone",
+            "wallMat": "pressure",
+            "finish": {
+              "interior": "helm"
+            },
+            "hullStyle": null,
+            "hullMat": "thermal",
+            "tier": 0,
+            "floorPaint": {},
+            "id": "r1"
+          }
+        },
+        "order": [
+          "r1"
+        ],
+        "props": [
+          {"id":"p2","t":"helm_viewport","x":5,"y":0,"w":8,"h":1,"block":false},
+          {"id":"p3","t":"attitude_panel","x":2,"y":0,"w":2,"h":1,"block":false},
+          {"id":"p4","t":"nav_relay","x":14,"y":0,"w":2,"h":1,"block":false},
+          {"id":"p5","t":"floor_grille","x":8,"y":6,"w":3,"h":1,"block":false},
+          {"id":"p6","t":"industrial_floorvent","x":3,"y":10,"w":2,"h":1,"block":false},
+          {"id":"p7","t":"industrial_floorvent","x":13,"y":10,"w":2,"h":1,"block":false},
+          {"id":"p8","t":"floor_grate","x":5,"y":4,"w":1,"h":2,"block":false},
+          {"id":"p9","t":"floor_grate","x":13,"y":4,"w":1,"h":2,"block":false},
+          {"id":"p10","t":"deck_light","x":6,"y":8,"w":1,"h":1,"block":false},
+          {"id":"p11","t":"deck_light","x":11,"y":8,"w":1,"h":1,"block":false},
+          {"id":"p12","t":"deck_light","x":6,"y":10,"w":1,"h":1,"block":false},
+          {"id":"p13","t":"deck_light","x":11,"y":10,"w":1,"h":1,"block":false},
+          {"id":"p14","t":"cable_tray","x":1,"y":5,"w":4,"h":1,"block":false},
+          {"id":"p15","t":"cable_tray","x":14,"y":5,"w":4,"h":1,"block":false},
+          {"id":"p16","t":"deck_light","x":8,"y":3,"w":1,"h":1,"block":false},
+          {"id":"p17","t":"deck_light","x":10,"y":3,"w":1,"h":1,"block":false},
+          {"id":"p18","t":"floor_grille","x":8,"y":9,"w":3,"h":1,"block":false},
+          {"id":"p19","t":"server_cab_w","x":0,"y":0,"w":1,"h":1},
+          {"id":"p20","t":"transceiver_rack","x":1,"y":0,"w":1,"h":1},
+          {"id":"p21","t":"antenna_amp","x":2,"y":0,"w":2,"h":1},
+          {"id":"p22","t":"inertial_gyro","x":4,"y":0,"w":2,"h":1},
+          {"id":"p23","t":"helm_console","x":6,"y":0,"w":3,"h":1},
+          {"id":"p24","t":"copilot_console","x":9,"y":0,"w":3,"h":1},
+          {"id":"p25","t":"inertial_gyro","x":12,"y":0,"w":2,"h":1},
+          {"id":"p26","t":"antenna_amp","x":14,"y":0,"w":2,"h":1},
+          {"id":"p27","t":"transceiver_rack","x":16,"y":0,"w":1,"h":1},
+          {"id":"p28","t":"server_cab_e","x":17,"y":0,"w":1,"h":1},
+          {"id":"p29","t":"patch_rack","x":0,"y":2,"w":1,"h":1},
+          {"id":"p30","t":"duty_console_w","x":1,"y":2,"w":3,"h":2},
+          {"id":"p31","t":"podchair","x":4,"y":3,"w":1,"h":1,"r":1},
+          {"id":"p32","t":"duty_console_e","x":14,"y":2,"w":3,"h":2},
+          {"id":"p33","t":"transceiver_rack","x":17,"y":2,"w":1,"h":1},
+          {"id":"p34","t":"podchair","x":13,"y":3,"w":1,"h":1,"r":3},
+          {"id":"p35","t":"telemetry_console_w","x":0,"y":5,"w":2,"h":3},
+          {"id":"p36","t":"chair","x":2,"y":6,"w":1,"h":1,"r":1},
+          {"id":"p37","t":"telemetry_console_e","x":16,"y":5,"w":2,"h":3},
+          {"id":"p38","t":"chair","x":15,"y":6,"w":1,"h":1,"r":3},
+          {"id":"p39","t":"pilot_station","x":6,"y":3,"w":2,"h":2},
+          {"id":"p40","t":"holo_table","x":8,"y":4,"w":3,"h":2},
+          {"id":"p41","t":"pilot_station","x":11,"y":3,"w":2,"h":2},
+          {"id":"p42","t":"podchair","x":6,"y":6,"w":1,"h":1,"r":3},
+          {"id":"p43","t":"podchair","x":12,"y":6,"w":1,"h":1,"r":1},
+          {"id":"p44","t":"desk","x":3,"y":6,"w":1,"h":3,"r":3},
+          {"id":"p45","t":"desk","x":14,"y":6,"w":1,"h":3,"r":1},
+          {"id":"p46","t":"flight_recorder","x":0,"y":9,"w":2,"h":1},
+          {"id":"p47","t":"flight_recorder","x":16,"y":9,"w":2,"h":1},
+          {"id":"p48","t":"sidetable","x":5,"y":9,"w":1,"h":1},
+          {"id":"p49","t":"radio","x":5,"y":9,"w":1,"h":1,"block":false},
+          {"id":"p50","t":"sidetable","x":12,"y":9,"w":1,"h":1},
+          {"id":"p51","t":"desklamp","x":12,"y":9,"w":1,"h":1,"block":false},
+          {"id":"p52","t":"floor_guide","x":4,"y":2,"w":10,"h":6,"block":false}
+        ],
+        "belts": {},
+        "edges": [],
+        "links": null
+      }
+    }
+  },
+  {
+    "id": "orion",
+    "description": "A star chart between two duty stations. Try Andromeda.",
+    "build": {
+      "format": "starnet.build",
+      "version": 1,
+      "name": "Orion",
+      "station": {
+        "schema": "starnet.station",
+        "version": 2,
+        "_nid": 40,
+        "meta": {
+          "name": "Orion",
+          "tier": 0,
+          "spawnRoomId": "r1",
+          "trunkRoomId": "r1"
+        },
+        "rooms": {
+          "r1": {
+            "kind": "hab",
+            "name": "Orion",
+            "rects": [
+              {
+                "x1": 0,
+                "y1": 0,
+                "x2": 17,
+                "y2": 10
+              }
+            ],
+            "floorStyle": "hull",
+            "floorMat": "flightdeck",
+            "wallStyle": null,
+            "wallMat": "bulkhead",
+            "finish": {
+              "interior": "home"
+            },
+            "hullStyle": "hull",
+            "hullMat": null,
+            "tier": 0,
+            "floorPaint": {},
+            "id": "r1"
+          }
+        },
+        "order": [
+          "r1"
+        ],
+        "props": [
+          {"id":"p2","t":"small_viewport","x":1,"y":0,"w":2,"h":1,"block":false},
+          {"id":"p3","t":"small_viewport","x":13,"y":0,"w":2,"h":1,"block":false},
+          {"id":"p4","t":"deck_light","x":6,"y":2,"w":1,"h":1,"block":false},
+          {"id":"p5","t":"deck_light","x":11,"y":2,"w":1,"h":1,"block":false},
+          {"id":"p6","t":"deck_light","x":6,"y":9,"w":1,"h":1,"block":false},
+          {"id":"p7","t":"deck_light","x":11,"y":9,"w":1,"h":1,"block":false},
+          {"id":"p8","t":"floor_grille","x":8,"y":9,"w":3,"h":1,"block":false},
+          {"id":"p9","t":"floor_grate","x":5,"y":4,"w":1,"h":2,"block":false},
+          {"id":"p10","t":"floor_grate","x":12,"y":4,"w":1,"h":2,"block":false},
+          {"id":"p11","t":"industrial_floorvent","x":3,"y":10,"w":2,"h":1,"block":false},
+          {"id":"p12","t":"industrial_floorvent","x":13,"y":10,"w":2,"h":1,"block":false},
+          {"id":"p13","t":"floor_guide","x":5,"y":2,"w":8,"h":6,"block":false},
+          {"id":"p14","t":"server_cab_w","x":0,"y":0,"w":1,"h":1},
+          {"id":"p15","t":"server_cab_e","x":17,"y":0,"w":1,"h":1},
+          {"id":"p16","t":"transceiver_rack","x":1,"y":0,"w":1,"h":1},
+          {"id":"p17","t":"transceiver_rack","x":16,"y":0,"w":1,"h":1},
+          {"id":"p18","t":"industrial_drawerbank","x":2,"y":0,"w":3,"h":1},
+          {"id":"p19","t":"industrial_drawerbank","x":13,"y":0,"w":3,"h":1},
+          {"id":"p20","t":"industrial_planter","x":5,"y":0,"w":2,"h":1},
+          {"id":"p21","t":"industrial_planter","x":11,"y":0,"w":2,"h":1},
+          {"id":"p22","t":"duty_console_w","x":0,"y":3,"w":3,"h":2},
+          {"id":"p23","t":"duty_console_e","x":15,"y":3,"w":3,"h":2},
+          {"id":"p24","t":"podchair","x":3,"y":4,"w":1,"h":1,"r":1},
+          {"id":"p25","t":"podchair","x":14,"y":4,"w":1,"h":1,"r":3},
+          {"id":"p26","t":"starmap_table","x":7,"y":4,"w":3,"h":2},
+          {"id":"p27","t":"podchair","x":6,"y":5,"w":1,"h":1,"r":3},
+          {"id":"p28","t":"podchair","x":10,"y":5,"w":1,"h":1,"r":1},
+          {"id":"p29","t":"desk","x":1,"y":8,"w":3,"h":1},
+          {"id":"p30","t":"desk","x":14,"y":8,"w":3,"h":1},
+          {"id":"p31","t":"tallplant","x":0,"y":9,"w":1,"h":1},
+          {"id":"p32","t":"tallplant","x":17,"y":9,"w":1,"h":1},
+          {"id":"p33","t":"sidetable","x":13,"y":8,"w":1,"h":1},
+          {"id":"p34","t":"radio","x":13,"y":8,"w":1,"h":1,"block":false},
+          {"id":"p35","t":"industrial_toolcaddy","x":4,"y":8,"w":1,"h":1,"block":false},
+          {"id":"p36","t":"industrial_partition","x":6,"y":7,"w":3,"h":1},
+          {"id":"p37","t":"industrial_partition","x":9,"y":7,"w":3,"h":1},
+          {"id":"p38","t":"equipment_case","x":0,"y":6,"w":2,"h":1},
+          {"id":"p39","t":"equipment_case","x":16,"y":6,"w":2,"h":1}
+        ],
+        "belts": {},
+        "edges": [],
+        "links": null
+      }
+    }
+  },
+  {
+    "id": "the-annex",
+    "description": "A timber cabin linked to an alloy observatory. Try Forest to see both side by side.",
+    "build": {
+      "format": "starnet.build",
+      "version": 1,
+      "name": "The Annex",
+      "station": {
+        "schema": "starnet.station",
+        "version": 2,
+        "_nid": 102,
+        "meta": {
+          "name": "The Annex",
+          "tier": 0,
+          "spawnRoomId": "r1",
+          "trunkRoomId": "r1"
+        },
+        "rooms": {
+          "r1": {
+            "kind": "hab",
+            "name": "The Annex",
+            "rects": [
+              {
+                "x1": 0,
+                "y1": 0,
+                "x2": 17,
+                "y2": 10
+              }
+            ],
+            "floorStyle": "oak",
+            "floorMat": "plank",
+            "wallStyle": "honey",
+            "wallMat": "wainscot",
+            "finish": {
+              "interior": "plain"
+            },
+            "hullStyle": "honey",
+            "hullMat": "timber",
+            "tier": 0,
+            "floorPaint": {},
+            "id": "r1"
+          },
+          "r2": {
+            "kind": "bridge",
+            "name": "Observatory",
+            "rects": [
+              {
+                "x1": 24,
+                "y1": 3,
+                "x2": 41,
+                "y2": 13
+              }
+            ],
+            "floorStyle": "hull",
+            "floorMat": "flightdeck",
+            "wallStyle": "bone",
+            "wallMat": "pressure",
+            "finish": {
+              "interior": "helm"
+            },
+            "hullStyle": "ash",
+            "hullMat": "monocoque",
+            "tier": 0,
+            "floorPaint": {},
+            "id": "r2"
+          },
+          "r3": {
+            "kind": "corridor",
+            "name": "CORRIDOR-101",
+            "rects": [
+              {
+                "x1": 18,
+                "y1": 6,
+                "x2": 23,
+                "y2": 7
+              }
+            ],
+            "floorStyle": "corridor",
+            "floorMat": null,
+            "wallStyle": null,
+            "wallMat": null,
+            "hullStyle": null,
+            "hullMat": null,
+            "tier": 0,
+            "floorPaint": {},
+            "id": "r3"
+          }
+        },
+        "order": [
+          "r1",
+          "r2",
+          "r3"
+        ],
+        "props": [
+          {"id":"p4","t":"plant_bookcase","x":0,"y":0,"w":2,"h":1},
+          {"id":"p5","t":"bookshelf","x":2,"y":0,"w":2,"h":1},
+          {"id":"p6","t":"wall_sconce","x":4,"y":0,"w":1,"h":1,"block":false},
+          {"id":"p7","t":"guitar","x":3,"y":1,"w":1,"h":1},
+          {"id":"p8","t":"record_shelf","x":5,"y":0,"w":2,"h":1},
+          {"id":"p9","t":"tallplant","x":7,"y":0,"w":1,"h":1},
+          {"id":"p10","t":"wood_stove","x":8,"y":0,"w":2,"h":1},
+          {"id":"p11","t":"wall_sconce","x":10,"y":0,"w":1,"h":1,"block":false},
+          {"id":"p12","t":"industrial_planter","x":11,"y":0,"w":2,"h":1},
+          {"id":"p13","t":"plant_bookcase","x":13,"y":0,"w":2,"h":1},
+          {"id":"p14","t":"bookshelf","x":15,"y":0,"w":2,"h":1},
+          {"id":"p15","t":"tallplant","x":17,"y":0,"w":1,"h":1},
+          {"id":"p16","t":"rug_large","x":6,"y":2,"w":5,"h":5,"block":false},
+          {"id":"p17","t":"couch","x":6,"y":2,"w":5,"h":1},
+          {"id":"p18","t":"sidetable","x":11,"y":2,"w":1,"h":1},
+          {"id":"p19","t":"desklamp","x":11,"y":2,"w":1,"h":1,"block":false},
+          {"id":"p20","t":"longtable","x":7,"y":4,"w":3,"h":1},
+          {"id":"p21","t":"mug","x":7,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p22","t":"bookstack","x":8,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p23","t":"mug","x":9,"y":4,"w":1,"h":1,"block":false},
+          {"id":"p24","t":"recliner_r","x":6,"y":4,"w":1,"h":1},
+          {"id":"p25","t":"recliner","x":10,"y":4,"w":1,"h":1},
+          {"id":"p26","t":"brass_floorlamp","x":5,"y":2,"w":1,"h":1,"block":false},
+          {"id":"p27","t":"rug","x":0,"y":3,"w":4,"h":3,"block":false},
+          {"id":"p28","t":"bunk","x":0,"y":3,"w":2,"h":2},
+          {"id":"p29","t":"sidetable","x":2,"y":3,"w":1,"h":1},
+          {"id":"p30","t":"desklamp","x":2,"y":3,"w":1,"h":1,"block":false},
+          {"id":"p31","t":"blanket_chest","x":0,"y":5,"w":1,"h":1},
+          {"id":"p32","t":"tallplant","x":3,"y":3,"w":1,"h":1},
+          {"id":"p33","t":"coffee_counter","x":14,"y":3,"w":3,"h":1},
+          {"id":"p34","t":"quarters_minifridge","x":17,"y":3,"w":1,"h":1},
+          {"id":"p35","t":"booth","x":14,"y":5,"w":1,"h":2,"r":3},
+          {"id":"p36","t":"booth","x":16,"y":5,"w":1,"h":2,"r":1},
+          {"id":"p37","t":"loungetable","x":15,"y":5,"w":1,"h":2,"r":3},
+          {"id":"p38","t":"mug","x":15,"y":6,"w":1,"h":1,"block":false},
+          {"id":"p39","t":"rug","x":1,"y":8,"w":4,"h":3,"block":false},
+          {"id":"p40","t":"desk","x":1,"y":8,"w":3,"h":1},
+          {"id":"p41","t":"sidetable","x":4,"y":8,"w":1,"h":1},
+          {"id":"p42","t":"desklamp","x":4,"y":8,"w":1,"h":1,"block":false},
+          {"id":"p43","t":"tallplant","x":0,"y":9,"w":1,"h":1},
+          {"id":"p44","t":"industrial_planter","x":5,"y":10,"w":2,"h":1},
+          {"id":"p45","t":"plant_bookcase","x":12,"y":8,"w":2,"h":1},
+          {"id":"p46","t":"study_desk","x":14,"y":8,"w":2,"h":1},
+          {"id":"p47","t":"chair","x":15,"y":9,"w":1,"h":1},
+          {"id":"p48","t":"sidetable","x":16,"y":8,"w":1,"h":1},
+          {"id":"p49","t":"radio","x":16,"y":8,"w":1,"h":1,"block":false},
+          {"id":"p50","t":"tallplant","x":17,"y":9,"w":1,"h":1},
+          {"id":"p51","t":"helm_viewport","x":29,"y":3,"w":8,"h":1,"block":false},
+          {"id":"p52","t":"attitude_panel","x":26,"y":3,"w":2,"h":1,"block":false},
+          {"id":"p53","t":"nav_relay","x":38,"y":3,"w":2,"h":1,"block":false},
+          {"id":"p54","t":"floor_grille","x":32,"y":9,"w":3,"h":1,"block":false},
+          {"id":"p55","t":"industrial_floorvent","x":27,"y":13,"w":2,"h":1,"block":false},
+          {"id":"p56","t":"industrial_floorvent","x":37,"y":13,"w":2,"h":1,"block":false},
+          {"id":"p57","t":"floor_grate","x":29,"y":7,"w":1,"h":2,"block":false},
+          {"id":"p58","t":"floor_grate","x":37,"y":7,"w":1,"h":2,"block":false},
+          {"id":"p59","t":"deck_light","x":30,"y":11,"w":1,"h":1,"block":false},
+          {"id":"p60","t":"deck_light","x":35,"y":11,"w":1,"h":1,"block":false},
+          {"id":"p61","t":"deck_light","x":30,"y":13,"w":1,"h":1,"block":false},
+          {"id":"p62","t":"deck_light","x":35,"y":13,"w":1,"h":1,"block":false},
+          {"id":"p63","t":"cable_tray","x":25,"y":8,"w":4,"h":1,"block":false},
+          {"id":"p64","t":"cable_tray","x":38,"y":8,"w":4,"h":1,"block":false},
+          {"id":"p65","t":"deck_light","x":32,"y":6,"w":1,"h":1,"block":false},
+          {"id":"p66","t":"deck_light","x":34,"y":6,"w":1,"h":1,"block":false},
+          {"id":"p67","t":"floor_grille","x":32,"y":12,"w":3,"h":1,"block":false},
+          {"id":"p68","t":"server_cab_w","x":24,"y":3,"w":1,"h":1},
+          {"id":"p69","t":"transceiver_rack","x":25,"y":3,"w":1,"h":1},
+          {"id":"p70","t":"antenna_amp","x":26,"y":3,"w":2,"h":1},
+          {"id":"p71","t":"inertial_gyro","x":28,"y":3,"w":2,"h":1},
+          {"id":"p72","t":"helm_console","x":30,"y":3,"w":3,"h":1},
+          {"id":"p73","t":"copilot_console","x":33,"y":3,"w":3,"h":1},
+          {"id":"p74","t":"inertial_gyro","x":36,"y":3,"w":2,"h":1},
+          {"id":"p75","t":"antenna_amp","x":38,"y":3,"w":2,"h":1},
+          {"id":"p76","t":"transceiver_rack","x":40,"y":3,"w":1,"h":1},
+          {"id":"p77","t":"server_cab_e","x":41,"y":3,"w":1,"h":1},
+          {"id":"p78","t":"patch_rack","x":24,"y":5,"w":1,"h":1},
+          {"id":"p79","t":"duty_console_w","x":25,"y":5,"w":3,"h":2},
+          {"id":"p80","t":"podchair","x":28,"y":6,"w":1,"h":1,"r":1},
+          {"id":"p81","t":"duty_console_e","x":38,"y":5,"w":3,"h":2},
+          {"id":"p82","t":"transceiver_rack","x":41,"y":5,"w":1,"h":1},
+          {"id":"p83","t":"podchair","x":37,"y":6,"w":1,"h":1,"r":3},
+          {"id":"p84","t":"telemetry_console_w","x":24,"y":8,"w":2,"h":3},
+          {"id":"p85","t":"chair","x":26,"y":9,"w":1,"h":1,"r":1},
+          {"id":"p86","t":"telemetry_console_e","x":40,"y":8,"w":2,"h":3},
+          {"id":"p87","t":"chair","x":39,"y":9,"w":1,"h":1,"r":3},
+          {"id":"p88","t":"pilot_station","x":30,"y":6,"w":2,"h":2},
+          {"id":"p89","t":"holo_table","x":32,"y":7,"w":3,"h":2},
+          {"id":"p90","t":"pilot_station","x":35,"y":6,"w":2,"h":2},
+          {"id":"p91","t":"podchair","x":30,"y":9,"w":1,"h":1,"r":3},
+          {"id":"p92","t":"podchair","x":36,"y":9,"w":1,"h":1,"r":1},
+          {"id":"p93","t":"desk","x":27,"y":9,"w":1,"h":3,"r":3},
+          {"id":"p94","t":"desk","x":38,"y":9,"w":1,"h":3,"r":1},
+          {"id":"p95","t":"flight_recorder","x":24,"y":12,"w":2,"h":1},
+          {"id":"p96","t":"flight_recorder","x":40,"y":12,"w":2,"h":1},
+          {"id":"p97","t":"sidetable","x":29,"y":12,"w":1,"h":1},
+          {"id":"p98","t":"radio","x":29,"y":12,"w":1,"h":1,"block":false},
+          {"id":"p99","t":"sidetable","x":36,"y":12,"w":1,"h":1},
+          {"id":"p100","t":"desklamp","x":36,"y":12,"w":1,"h":1,"block":false},
+          {"id":"p101","t":"floor_guide","x":28,"y":5,"w":10,"h":6,"block":false}
+        ],
+        "belts": {},
+        "edges": [],
+        "links": null
+      }
+    }
+  }
+]

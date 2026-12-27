@@ -35,6 +35,10 @@ const HALT_JOB = 'SAMPLE JOB: hang here until E-STOP, request two.';
 /* Hang only an EXACT job turn. Intake/quest analysis quotes recent jobs in its prompt: matching "hang here"
    anywhere parked those unrelated requests too, so hung.size could claim the next sample was admitted before its
    HTTP request reached the host. Each hanging request has its own admission and socket-close receipt. */
+const LEFT = 'SAMPLE JOB: independent research on prints.';
+const RIGHT = 'SAMPLE JOB: independent design proposal.';
+const RIGHT_STOP = 'SAMPLE JOB: stop after reopening the window.';
+const RIGHT_HALT = 'SAMPLE JOB: stand down the design studio.';
 function startMockOpenRouter(script) {
   const requests = [], hung = new Set(), jobs = new Map(), waiters = new Map();
   function decide(body) {
@@ -60,6 +64,10 @@ function startMockOpenRouter(script) {
           res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
           if (turn.hang) {
             const job = { requestId: requests.length, task: turn.job, arrivedAt: Date.now(), closedAt: null };
+            job.deliver = text => {
+              res.write('data: ' + JSON.stringify({ choices:[{delta:{content:text}, finish_reason:'stop'}], usage:{prompt_tokens:4,completion_tokens:3,total_tokens:7} }) + '\n\n');
+              res.end('data: [DONE]\n\n');
+            };
             jobs.set(turn.job, job); hung.add(res);
             res.on('close', () => { job.closedAt = Date.now(); hung.delete(res); });
             for (const resolve of waiters.get(turn.job) || []) resolve(job);
@@ -151,6 +159,7 @@ const GEO = {
 
 (async () => {
   const mock = await startMockOpenRouter([
+    ...[LEFT,RIGHT,RIGHT_STOP,RIGHT_HALT].map(job => ({job,hang:true})),
     { job: STOP_JOB, hang: true }, { job: HALT_JOB, hang: true }, // only these entry-dock calls never answer
     { when: 'stage one findings', text: 'final sample answer' },
     { when: 'sample job', text: 'stage one findings' }
@@ -232,13 +241,60 @@ const GEO = {
     A.ok(starts.some(p => p.agentId === 'research-agent' && /^sample-/.test(String(p.streamId || ''))),
       'a sample run\'s agent.run.start carries its sample-… streamId: ' + JSON.stringify(starts.map(p => [p.agentId, p.streamId])).slice(0, 300));
 
+    // A second independent crew may work while the first line is waiting. An
+    // additional line sharing only the second operator must still be refused.
+    const multi=structuredClone(GEO), requests='/api/routing/sample', stops=requests+'/stop';
+    for(const [y,id,agentId] of [[8,'k','design-agent'],[16,'q','writer-agent']]) {
+      multi.props.push({id,t:'intake',x:0,y,w:1,h:1},{id:id+'b',t:'bay',x:4,y,w:1,h:1,agentId},{id:id+'o',t:'outbox',x:7,y,w:1,h:1});
+      for(const x of [1,2,3,5,6]) multi.belts.push(belt(x,y,'E'));
+    }
+    const lines=Pipeline.lineComponents(multi);
+    const other=id=>lines.find(l=>l.intakes.includes(id)).key;
+    const design=other('k'), shared=other('q');
+    const saved=await publishFloor(fetchApi(B,headers),floorOf(multi,{equip:['computer','workbench']}),{label:'independent workflows'});
+    A.ok(Pipeline.ok(saved.plan),'three valid workflows');
+    const manual=(line,text)=>({line,text,requestId:require('node:crypto').randomUUID()});
+    const one=manual(line,LEFT),two=manual(design,RIGHT);
+    const early=manual(line,'SAMPLE JOB: do not run');
+    A.eq((await call(stops,{requestId:early.requestId})).status,409,'no invented running job for an early stop');
+    A.ok((await call(requests,early)).j.stopped,'a stop arriving before its own dispatch prevents spend');
+    const a=call(requests,one);
+    if(!await mock.waitForJob(LEFT)) throw Error('first request never started');
+    const b=call(requests,two), second=await mock.waitForJob(RIGHT);
+    if(!second) throw Error('parallel request never started');
+    const active=async()=> (await fetch(B+requests,{headers}).then(r=>r.json())).running;
+    const pair=await active();
+    A.eq(pair.length,2,'independent lines both live');
+    A.ok(pair[0].streamId!==pair[1].streamId && pair[0].jobId!==pair[1].jobId,'distinct job and stream identities');
+    A.eq((await call(requests,manual(line,'SAMPLE JOB: duplicate'))).status,409,'same line is busy');
+    A.eq((await call(requests,manual(shared,'SAMPLE JOB: conflict'))).status,409,'a downstream operator is already reserved');
+    A.eq((await call(stops,{})).status,409,'old clients cannot stop a random named job');
+    A.eq((await call(stops,{requestId:one.requestId,jobId:pair[1].jobId})).status,409,'mismatched addresses cannot stop either job');
+    A.eq((await call(stops,{requestId:one.requestId})).status,200,'addressed stop accepted');
+    const done=await a;
+    A.ok(done.j.stopped && done.j.jobId===pair[0].jobId,'only the correct job stops');
+    A.ok((await active()).length===1 && !second.closedAt,'second socket stays live');
+    second.deliver('Only the design studio result.');
+    const otherDone=await b;
+    A.ok(otherDone.j.ok && otherDone.j.jobId===pair[1].jobId && otherDone.j.delivered.agentId==='design-agent' && otherDone.j.replies.join('').includes('Only the design studio result.'),'the other workflow delivers its own result');
+    A.eq((await call(requests,two)).status,409,'an already accepted request cannot spend twice');
+    const third=call(requests,manual(design,RIGHT_STOP));
+    if(!await mock.waitForJob(RIGHT_STOP)) throw Error('reopened request never started');
+    A.eq((await call(stops,{requestId:two.requestId})).status,409,'a stale stop cannot touch the next run on the same line');
+    const reopened=(await active())[0];
+    A.eq((await call(stops,{jobId:reopened.jobId,line:design})).status,200,'a fresh page can stop the precise running job');
+    A.ok((await third).j.stopped,'the selected run stopped');
+
     /* ---- 6. an E-STOP mid-job: the record says stopped (not "did not finish cleanly — send it again"), no notice as output ---- */
-    const riding2 = call('/api/routing/sample', { line, text: HALT_JOB });
+    const riding2 = call(requests,manual(line,HALT_JOB));
     const secondRequest = await mock.waitForJob(HALT_JOB);
     A.ok(!!secondRequest && secondRequest.closedAt == null && secondRequest.requestId !== firstRequest.requestId,
       'fixture: the E-STOP target has a distinct hanging provider request: ' + JSON.stringify(secondRequest));
     if (!secondRequest) throw new Error('the E-STOP sample never reached its provider');
+    const riding3 = call(requests,manual(design,RIGHT_HALT));
+    if(!await mock.waitForJob(RIGHT_HALT)) throw Error('second E-STOP target never started');
     const halt = await call('/api/halt');
+    A.ok((await riding3).j.stopped,'E-STOP includes every independent hub');
     A.eq(halt.status, 200, 'E-STOP is accepted');
     A.ok(halt.j.halted >= 1, 'E-STOP reports aborting the admitted sample run: ' + JSON.stringify(halt.j));
     const settled2 = await Promise.race([riding2, sleep(15000).then(() => null)]);

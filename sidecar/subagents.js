@@ -169,7 +169,8 @@
         artifacts: Array.isArray(r.artifacts) ? r.artifacts.slice(-40) : [],
         steerHistory: Array.isArray(r.steerHistory) ? r.steerHistory.slice(-40) : [],
         attempts: r.attempts || 0, startedAt: r.startedAt || 0, updatedAt: r.updatedAt || 0,
-        completedAt: r.completedAt || 0, canInterrupt: !!controllers.get(r.id), canResume: !!r.canResume,
+        completedAt: r.completedAt || 0, canInterrupt: !!controllers.get(r.id), canResume: !!r.canResume && !r.outside,
+        ...(r.resumedFrom ? { resumedFrom: r.resumedFrom } : {}),   // additive, only on a resumed generation: 'checkpoint' | 'start'
         working: r.status === 'running' && !!controllers.get(r.id) && r.confirmedAt > 0,
         events: Array.isArray(r.events) ? r.events.slice(-50) : []
       };
@@ -204,12 +205,15 @@
       // Keep that confirmation outside the bounded event tail: a long worker can legitimately
       // produce more than 80 watched events before a reconnect asks which runs are still live.
       let confirmedAt = r.confirmedAt || 0;
+      // Kept outside the tail for the same reason: this generation was handed to an outside agent (agy/steps.js). Its run says
+      // so before that agent gets the work, so a restart at any later moment still finds it here, and resume() refuses.
+      let outside = r.outside === true;
       const eventRunId = payload && payload.runId ? String(payload.runId) : '';
       if (eventRunId && eventRunId === r.runId) {
-        if (name === 'agent.run.start') confirmedAt = at;
+        if (name === 'agent.run.start') { confirmedAt = at; if (payload.outside === true) outside = true; }
         else if (name === 'agent.run.end') confirmedAt = 0;
       }
-      records[i] = Object.assign({}, r, { events: events, confirmedAt: confirmedAt, updatedAt: at });
+      records[i] = Object.assign({}, r, { events: events, confirmedAt: confirmedAt, updatedAt: at }, outside ? { outside: true } : {});
       if (scheduleSave && !IMMEDIATE_EVENTS.has(name)) {
         dirtyCoalesced = true;
         if (!cancelScheduledSave) {
@@ -342,7 +346,8 @@
         finalization: null
       };
       const i = oldIndex;
-      if (i >= 0) records[i] = Object.assign({}, records[i], rec);
+      // a new generation never carries the previous one's resumedFrom (it reports its own when it settles; review 12-09)
+      if (i >= 0) { records[i] = Object.assign({}, records[i], rec); if (records[i].resumedFrom) delete records[i].resumedFrom; }
       else records.push(rec);
       save();
       publishTask(rec, 'running');
@@ -414,6 +419,8 @@
           completedAt: now(),
           canResume: status !== 'done'
         };
+        // a resumed generation says whether it continued from its checkpoint or restarted from the brief (orchestration resumeRunnerFor)
+        if (result && (result.resumedFrom === 'checkpoint' || result.resumedFrom === 'start')) fields.resumedFrom = result.resumedFrom;
         fields.finalization = { id: rec.runId + ':final', state: 'pending', destination: destinationOf(rec),
           result: fields.result, usd: fields.usd, committedAt: now() };
         const done = patch(rec.id, fields, true);
@@ -451,11 +458,19 @@
       if (expected !== rec.generation) return { ok: false, error: 'subagent generation changed', currentGeneration: rec.generation };
       const control = controllers.get(id);
       if (!control || control.generation !== rec.generation || rec.status !== 'running') return { ok: false, error: 'subagent generation is not running', currentGeneration: rec.generation };
-      const note = String(text == null ? '' : text).trim().slice(0, 4000);
+      if (rec.outside) return { ok: false, outside: true, error: 'This worker is an outside agent, and it reads nothing while it works. Wait for its result, then give it a new task' };
+      const note = String(text == null ? '' : text).trim();
+      if (note.length > 4000) return { ok: false, error: 'Direction exceeds 4,000 characters. Shorten it and try again.' };
       if (!note) return { ok: false, error: 'steering text is required' };
       const at = now();
       const row = { generation: rec.generation, text: note, queuedAt: at, status: 'pending', origin: origin === 'commander' ? 'commander' : 'lead' };
-      const history = (Array.isArray(rec.steerHistory) ? rec.steerHistory : []).concat([row]).slice(-40);
+      const history = (rec.steerHistory || []).slice();
+      if (history.length >= 40) {
+        const old = history.findIndex(x => x.status !== 'pending' || x.generation !== rec.generation);
+        if (old < 0) return { ok: false, error: 'All 40 directions are still pending. Wait for the next step.' };
+        history.splice(old, 1);
+      }
+      history.push(row);
       patch(id, { steerHistory: history }, true);
       return { ok: true, id: id, generation: rec.generation, queuedAt: at };
     }
@@ -596,21 +611,29 @@
       return out;
     }
 
+    // does a worker generation own this run id? (index.js runRecoveryIsWorkerRun: the one-owner rule for the recovery listing)
+    function ownsRun(runId) { const id = String(runId || ''); return !!id && records.some(r => r && r.runId === id); }
+
     function resume(id, runner, meta) {
       id = safeId(id, 'subagent id');
       const rec = get(id);
       if (!rec) return { ok: false, error: 'no such subagent' };
       if (controllers.get(id)) return { ok: false, error: 'subagent is already running' };
       if (rec.status === 'done') return { ok: false, error: 'subagent already completed' };
+      // an outside agent acts with its own tools: starting it again is the whole job a second time, never a continuation
+      if (rec.outside) return { ok: false, outside: true, error: 'This worker ran on an outside agent, so it cannot be resumed: that would hand over the whole job again.' };
       // The new generation follows the run that resumed it (meta.parentRunId), never the run that started the old one.
       const parentRunId = meta && meta.parentRunId ? String(meta.parentRunId) : '';
-      const started = start(Object.assign({}, rec, { id: rec.id, runId: newId(), attempts: rec.attempts || 0, startedAt: rec.startedAt || now(), parentRunId: parentRunId }), runner);
+      // the run this generation follows: its journal is where a resume can continue from (orchestration resumeRunnerFor)
+      const resumedFromRunId = String(rec.runId || '');
+      const started = start(Object.assign({}, rec, { id: rec.id, runId: newId(), attempts: rec.attempts || 0, startedAt: rec.startedAt || now(), parentRunId: parentRunId }),
+        function (h) { return runner(Object.assign({}, h, { resumedFromRunId: resumedFromRunId })); });
       return { ok: true, record: started };
     }
 
     load();
     reconcileFinalizations();
-    return { list: list, get: get, forget: forget, activeRuns: activeRuns, start: start, steer: steer, interrupt: interrupt, interruptAll: interruptAll, resume: resume, flush: flush,
+    return { list: list, get: get, forget: forget, activeRuns: activeRuns, start: start, steer: steer, interrupt: interrupt, interruptAll: interruptAll, resume: resume, ownsRun: ownsRun, flush: flush,
       reconcileFinalizations: reconcileFinalizations, cancelChildren: cancelChildren, checkStalls: checkStalls,
       stallPolicy: function () { return { stallMs: stallMs, inToolStallMs: inToolStallMs }; },
       _internals: { records: function () { return records; }, controllers: controllers, load: load, save: save, appendEvent: appendEvent, publishFinalization: publishFinalization, drainSteer: drainSteer } };

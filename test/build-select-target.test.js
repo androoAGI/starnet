@@ -1,7 +1,9 @@
 /* test/build-select-target.test.js — SELECT MOVES refine (10-11): ONE GESTURE, THE TARGET DECIDES.
+   (2026-12-21, Andrew: a drag must never "assume you are trying to connect belts, even if the user wants to simply move the prop" — so an
+   UNSELECTED machine moves too, and only a drop right ON another machine belts; a belt under the piece no longer counts as a target.)
    The review's trap: clicking a machine (to crew it in its Workflow panel) leaves it selected, and the next drag — meant to lay a
    belt — MOVED it instead. The fix makes the obvious gesture work: a SELECTED lone conveyor machine dragged onto ANOTHER conveyor
-   machine (or a belt the hand would merge into) is THE HAND's belt / SEND TO — the same plan, ghost and commit as an unselected
+   machine is THE HAND's belt / SEND TO — the same plan, ghost and commit as an unselected
    drag — and over open floor it stays a MOVE. Shift held = a move, always; furniture and groups never belt.
    Driven for real: build.js's own onMove / onUp / upCommit / the hand's planner and commits run in a VM against a live WorldModel
    (the drag object is the one onDown makes for a press on a piece), so the modes, the plans and the floor after the release are the
@@ -19,10 +21,10 @@ const between = (start, end) => {
   return src.slice(i, j);
 };
 const line1 = re => { const m = src.match(re); if (!m) throw new Error('build.js line moved: ' + re); return m[0] + '\n'; };
-const CODE = line1(/const CONNECT_TYPES = [^\n]+/) + line1(/const JUNCTION_TAG_TYPES = [^\n]+/) + line1(/const CLICK_SLOP = [^\n]+/)
+const CODE = line1(/const isDisplay = [^\n]+/) + line1(/const CONNECT_TYPES = [^\n]+/) + line1(/const JUNCTION_TAG_TYPES = [^\n]+/) + line1(/const CLICK_SLOP = [^\n]+/)
   + line1(/const isWorkflowType = [^\n]+/) + line1(/const propRect = [^\n]+/)
   + between('function onMove(ev) {', 'function onCancel()')                         // onMove · onUp · upCommit
-  + between('function commitPropMove(d, ev) {', 'function commitPaint(d, ev) {')
+  + between('function moveDelta(d,p) {', 'function commitPaint(d, ev) {')
   + between('const HAND_PLAN_MODES', '// R mid-drag: the corner turns')             // beltSource · selectedDragAims · handPlan · planHandGesture
   + between('const pathRects = path =>', '/* PICK WHAT GOES HERE')                 // commitHandGesture
   + between('function beltsLeftBehind(', 'function ghostInfo()')                    // beltsLeftBehind · moveMsg
@@ -42,6 +44,7 @@ function rig() {
   const B3 = add('bay', 40, 13), B5 = add('bay', 52, 13), SP = add('splitter', 60, 13), CH = s.addProp({ t: 'chair', x: 36, y: 16, w: 1, h: 1 }).id;
   const said = [];
   const ctx = {
+    DisplayProp: require('../frontend/app/displayprop.js'), BeltDrag: require('../frontend/app/beltdrag.js'),
     station: s, geoVer: 1, flipPref: false, drag: null, dragPid: null, lastClient: { x: 0, y: 0 },
     tool: 'select', hand: null, touchArm: null, dropPick: null, selectedPropId: null, groupIds: [], selectedRoomId: null,
     hoverHandle: -1, hoverPropId: null, hoverRoomId: null, hoverTile: null, panX: 0, panY: 0,
@@ -54,7 +57,7 @@ function rig() {
     flashTip: (ev, msg, ok) => said.push((ok ? 'OK ' : 'NO ') + msg),
     feedback: (res, ev, okMsg) => said.push(res && res.ok ? 'OK ' + okMsg : 'NO ' + ((res && (res.msg || res.error)) || 'refused')),
     openDropPick: () => said.push('PICK'), onInspect() {}, toggleInSelection() {}, openBeltCard() {}, commitGroupMove() {},
-    clickEmptyFloor() {}, commitBox() {}, commitRoomResize() {}, commitDraw() {}, commitMove() {}, commitPropStamp() {}, commitBeltRun() {}, commitPaint() {}, commitReclaim() {}
+    clickEmptyFloor() {}, commitBox() {}, commitRoomResize() {}, commitDraw() {}, commitMove() {}, commitPropStamp() {}, clickBelt() {}, commitPaint() {}, commitReclaim() {}
   };
   vm.createContext(ctx);
   vm.runInContext(CODE, ctx);
@@ -100,7 +103,7 @@ function drag(R, id, tiles, o) {
   const R1 = rig(), R2 = rig();
   R1.ctx.selectedPropId = R1.B3;
   const sel = drag(R1, R1.B3, [[45, 13], [52, 13]], { hold: true }), un = drag(R2, R2.B3, [[45, 13], [52, 13]], { hold: true });
-  A.eq(un.modes, ['handbelt', 'handbelt'], 'an UNSELECTED BAY is the hand the moment it moves (unchanged)');
+  A.eq(un.modes, ['propmove', 'handbelt'], 'an UNSELECTED BAY moves over open floor too, and is the hand only over the next BAY');
   A.eq(JSON.stringify(sel.plans[1]), JSON.stringify(un.plans[1]), 'over the BAY the selected drag shows exactly the unselected drag\'s plan');
 }
 /* 3. over open floor it stays a MOVE — and its belts ride along */
@@ -130,10 +133,10 @@ function drag(R, id, tiles, o) {
   const g = drag(R, R.CH, [[38, 16], [40, 13]], { hold: true });
   A.eq(g.modes, ['propmove', 'propmove'], 'a selected chair dragged onto a BAY is a move (red), never a belt');
   ctx.groupIds = [R.B3, R.B5];
-  A.eq(ctx.selectedDragAims({ propId: R.B3 }, { tx: 40, ty: 24 }, false), false, 'a member of a selected group: the group moves (groupmove), never the hand');
+  A.eq(ctx.selectedDragAims({ propId: R.B3, start: { tx: 40, ty: 13 } }, { tx: 40, ty: 24 }, false), false, 'a member of a selected group: the group moves (groupmove), never the hand');
   ctx.groupIds = [];
-  A.eq(ctx.selectedDragAims({ propId: R.B3 }, { tx: 40, ty: 24 }, false), true, '…the same machine alone over another BAY: the hand');
-  A.eq(ctx.selectedDragAims({ propId: R.B3 }, { tx: 41, ty: 14 }, false), false, 'over its own footprint: still the move');
+  A.eq(ctx.selectedDragAims({ propId: R.B3, start: { tx: 40, ty: 13 } }, { tx: 40, ty: 24 }, false), true, '…the same machine alone over another BAY: the hand');
+  A.eq(ctx.selectedDragAims({ propId: R.B3, start: { tx: 40, ty: 13 } }, { tx: 41, ty: 14 }, false), false, 'over its own footprint: still the move');
 }
 /* 6. OUTBOX → another line's INBOX = SEND TO, selected or not; and the loop is refused in the SEND TO verdict's own words */
 {
@@ -154,26 +157,28 @@ function drag(R, id, tiles, o) {
   A.eq(pos(s, R.O), at, '…the OUTBOX did not move');
   A.ok(/^NO A LOOP/.test(R.said[R.said.length - 1]), 'the floor says why, in the same words');
 }
-/* 7. a belt the hand would MERGE into counts as a target; a junction's move onto a line stays its own move */
+/* 7. a belt is not a target for a dragged PIECE (merging is the BELT tool's); a junction's move onto a line stays its own move */
 {
   const R = rig(), { s, ctx } = R;
   const l = (s.links() || []).find(x => x.from.prop === R.B1 && x.to.prop === R.B2), mid = l.path[Math.floor(l.path.length / 2)];
   ctx.selectedPropId = R.B3;
   ctx.geoVer++;
   const pv = ctx.handPlan({ mode: 'handbelt', propId: R.B3, moved: true, cur: { tx: mid.x, ty: mid.y } });
-  A.ok(pv && pv.ok && pv.kind === 'merge', 'rig: the hand would merge B3 into the line\'s belt at ' + mid.x + ',' + mid.y);
+  A.ok(pv && pv.ok && pv.kind === 'merge', 'the BELT tool would merge B3 into the line\'s belt at ' + mid.x + ',' + mid.y);
+  const before = links(s);
   const g = drag(R, R.B3, [[45, 10], [mid.x, mid.y]]);
-  A.eq(g.modes, ['propmove', 'handbelt'], 'the selected BAY over a belt it would merge into is the hand');
-  A.ok(links(s).split(' ').some(k => k.startsWith(R.B3 + '>')), 'let go: merged (B3 belts into the MERGER that landed on the belt)');
+  A.eq(g.modes, ['propmove', 'propmove'], '…but a BAY dragged across that belt is being MOVED');
+  A.eq(links(s), before, '…let go there: nobody gets a MERGER they did not ask for, and the line keeps its belts');
+  A.ok(!s.props().some(p => p.t === 'merger'), '…(no MERGER on the floor)');
   ctx.selectedPropId = R.SP;
-  A.eq(ctx.selectedDragAims({ propId: R.SP }, { tx: l.path[1].x, ty: l.path[1].y }, false), false, 'a selected SPLITTER over a belt keeps its move (a junction goes ON a line)');
+  A.eq(ctx.selectedDragAims({ propId: R.SP, start: { tx: 60, ty: 13 } }, { tx: l.path[1].x, ty: l.path[1].y }, false), false, 'a selected SPLITTER over a belt keeps its move (a junction goes ON a line)');
 }
 /* 9. NO CIRCLE BUT A LOOP'S (found live on this lane: BAY p20 onto BAY p19, which feeds it, went green and laid the belt): the hand's
       ghost goes RED with the circle's words — selected or not, connect or re-route — and the release lays nothing */
 {
   const R = rig(), { s, ctx } = R;
   A.ok(s.connectBelt(R.B3, R.B5).ok, 'rig: B3 → B5');
-  const words = 'A CIRCLE — THAT BAY ALREADY HANDS WORK BACK TO THIS BAY · USE A LOOP TO SEND WORK BACK';
+  const words = 'A CIRCLE — THAT STEP ALREADY HANDS WORK BACK TO THIS STEP · USE A LOOP TO SEND WORK BACK';
   for (const sel of [false, true]) {
     ctx.selectedPropId = sel ? R.B5 : null;
     const before = links(s), at = pos(s, R.B5), tag = sel ? ' (selected)' : ' (unselected)';
@@ -214,7 +219,7 @@ function drag(R, id, tiles, o) {
 /* 8. the source wiring: one line in onMove, the old "deselect first" teaching gone */
 {
   const mv = between('function onMove(ev) {', 'function onUp(ev) {');
-  A.ok(/if \(drag\.sel && !drag\.add && \(drag\.mode === 'propmove' \|\| drag\.mode === 'handbelt'\)\) drag\.mode = selectedDragAims\(drag, w, ev\.shiftKey\) \? 'handbelt' : 'propmove';/.test(mv)
+  A.ok(/if \(!drag\.as && !drag\.add && \(drag\.mode === 'propmove' \|\| drag\.mode === 'handbelt'\)\) drag\.mode = selectedDragAims\(drag, w, ev\.shiftKey\) \? 'handbelt' : 'propmove';/.test(mv)
     && mv.indexOf('selectedDragAims(drag') > mv.indexOf("if(drag.mode==='selectpress'&&drag.moved&&slipped)") && mv.indexOf('selectedDragAims(drag') < mv.indexOf("cv.style.cursor = 'move'"),
     'the target is asked on every move, after the press becomes a drag and before the cursor is said');
   const all = src + fs.readFileSync(require.resolve('../frontend/app/tutorial.js'), 'utf8') + fs.readFileSync(require.resolve('../frontend/app/workflowpanel.js'), 'utf8');
@@ -279,7 +284,11 @@ function drag(R, id, tiles, o) {
   A.ok(g.plans[1] && g.plans[1].ok === false, 'rig: let go on a red verdict (a circle)');
   A.eq(ctx.flipPref, false, 'a refused release consumes the flip (the next drag started flipped)');
   ctx.flipPref = true;
-  drag(R, R.B3, [[46, 16], [40, 13]]);   // out over the floor and back onto the machine it left: let go where it started
+  // the BELT tool: out over the floor and back onto the machine it left, let go where it started
+  ctx.drag = { mode: 'beltaim', as: 'handbelt', propId: R.B3, start: { tx: 40, ty: 13 }, cur: { tx: 40, ty: 13 }, moved: false, cx: 4000, cy: 1300 };
+  for (const [x, y] of [[46, 16], [40, 13]]) ctx.onMove({ tx: x, ty: y, clientX: x * 100, clientY: y * 100, shiftKey: false });
+  A.eq(ctx.drag.mode, 'handbelt', 'rig: the BELT tool\'s drag is a belt all the way');
+  ctx.onUp({ tx: 40, ty: 13, clientX: 4000, clientY: 1300, pointerId: 1 });
   A.eq(ctx.flipPref, false, 'a drag let go where it started consumes it too');
   ctx.flipPref = true;
   ctx.drag = { mode: 'handbelt', propId: R.B3, start: { tx: 40, ty: 13 }, cur: { tx: 46, ty: 16 }, moved: true };

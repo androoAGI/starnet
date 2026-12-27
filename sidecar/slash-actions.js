@@ -66,7 +66,7 @@ function makeSlashActions(deps) {
   // panel), so a row owned by someone else is named — otherwise a positional /routine rm could delete another
   // agent's routine with nothing on screen to warn you.
   function jobLine(j, i, me) {
-    const s = scheduler(), next = SchedulerState.nextFireOf(s, j);
+    const s = scheduler(), next = SchedulerState.nextFireOf(s, j), done = SchedulerState.overSay(j), waits = j.enabled === false ? null : SchedulerState.waitOf(s, j);   // a schedule that is over says so once
     const state = j.enabled === false ? 'paused' : s.held ? 'held' : 'scheduled';
     const when = j.enabled === false ? 'paused'
       : (next ? ('next ' + next) : 'no next fire');
@@ -81,12 +81,13 @@ function makeSlashActions(deps) {
     // its own word (fl.word): 'line stopped', or 'not all allowed' for a fire that finished but was not allowed some of its actions
     const fl = RunOutcome.fireLook(j);
     const flagged = fl.tone === 'held' ? '; last held (' + fl.why.slice(0, 80) + ')' : fl.tone === 'problem' ? '; last ' + fl.word + ' (' + fl.why.slice(0, 80) + ')' : '';
-    const last = flagged ? flagged : status === 'stopped' ? '; last run stopped before it finished'
+    const again = SchedulerState.runsAgain(s, j);   // a one-time schedule the station stopped under
+    const last = again ? '; last run did not finish, it runs again from the start ' + again : flagged ? flagged : status === 'stopped' ? '; last run stopped before it finished'
       : ended ? (oc === 'asked' ? '; last run ' + ended : '; last run did not finish (' + ended + ')')
       : status ? ('; last ' + status + (j.lastError ? ' (' + String(j.lastError).slice(0, 60) + ')' : '')) : '';
     const owner = (me && j.agentId && String(j.agentId) !== String(me)) ? ' (' + j.agentId + '’s)' : '';
     return (i + 1) + '. ' + (j.name || '(unnamed)') + owner + ' — ' + (j.scheduleDisplay || 'no schedule')
-      + ' [' + state + ', ' + when + ']' + last;
+      + ' [' + (done || state + ', ' + (waits ? waits.say : when)) + ']' + last;
   }
 
   /* ---------------- /routine ---------------- */
@@ -95,17 +96,17 @@ function makeSlashActions(deps) {
   // healthy, and never fire. Every routine readout that could be misread as "this will run" carries this.
   function armedNote() {
     const s = scheduler();
-    if (s.halted) return " Routines are STOPPED by the Commander's E-STOP, so nothing will fire — /cron on to resume them.";
-    if (s.degraded) return ' Scheduler storage needs recovery; no routine fire is promised until it is recovered.';
+    if (s.halted) return " Schedules are STOPPED by the Commander's E-STOP, so nothing will fire — /cron on to resume them.";
+    if (s.degraded) return ' Scheduler storage needs recovery; no scheduled run is promised until it is recovered.';
     if (typeof cron.armed !== 'function') return '';
     if (cron.armed()) return '';
     // the Commander turned scheduling OFF (org wire AUTO-P16-1): a save keeps it off — said as their choice, never as a fault
     if (typeof cron.offByChoice === 'function' && cron.offByChoice()) return ' Scheduling is off (you turned it off), so nothing will fire — /cron on to turn it on.';
-    return ' Routines are NOT armed right now, so nothing will fire — /cron on to arm them.';
+    return ' Schedules are NOT armed right now, so nothing will fire — /cron on to arm them.';
   }
 
   async function routineAction(args, ctx) {
-    if (!cron || typeof cron.jobs !== 'function') return fail('Routines are not available on this station.');
+    if (!cron || typeof cron.jobs !== 'function') return fail('Schedules are not available on this station.');
     const { verb, rest } = splitVerb(args);
     const all = (cron.jobs() || []).filter(Boolean);
     // The routine belongs to the agent this workstream is talking to — same rule /away uses. Without this every
@@ -114,13 +115,13 @@ function makeSlashActions(deps) {
     const me = String((ctx && ctx.agentId) || 'agent');
 
     if (!verb || verb === 'list') {
-      if (!all.length) return say('No routines yet. /routine add <schedule> | <task> — e.g. /routine add every 30m | check the build.' + armedNote());
+      if (!all.length) return say('No schedules yet. /routine add <schedule> | <task> — e.g. /routine add every 30m | check the build.' + armedNote());
       const shown = all.slice(0, MAX_LIST);
       const lines = shown.map((j, i) => jobLine(j, i, me));
-      if (all.length > shown.length) lines.push('… and ' + (all.length - shown.length) + ' more (see the ROUTINES panel).');
+      if (all.length > shown.length) lines.push('… and ' + (all.length - shown.length) + ' more (see WORK › AUTOMATIONS › SCHEDULES).');
       const note = armedNote();
       if (note) lines.push(note.trim());
-      return card('Routines (' + all.length + ')', lines);
+      return card('Schedules (' + all.length + ')', lines);
     }
 
     if (verb === 'preview') {
@@ -155,9 +156,9 @@ function makeSlashActions(deps) {
       }
       const schedule = rest.slice(0, bar).trim();
       const task = rest.slice(bar + 1).trim();
-      if (!schedule) return fail('That routine has no schedule — /routine add <schedule> | <task>.');
-      if (!task) return fail('That routine has no task — say what it should do after the pipe.');
-      if (typeof cron.create !== 'function') return fail('Creating routines is not wired on this station.');
+      if (!schedule) return fail('Say when it should run — /routine add <schedule> | <task>.');
+      if (!task) return fail('That schedule has no task — say what it should do after the pipe.');
+      if (typeof cron.create !== 'function') return fail('Creating schedules is not wired on this station.');
       /* WHERE ITS RESULTS GO (bug 3b958e41). Typed in a messaging chat, the routine reports back to THAT chat — the
          same default the routine.create tool takes from the run's deliveryOrigin, so the two doors make one kind of
          routine. Typed on the desktop there is no origin and the spec is exactly what it always was. */
@@ -170,14 +171,14 @@ function makeSlashActions(deps) {
         // The mint ledger's decline is STICKY and has no un-decline API, so "you deleted this before" is a dead
         // end unless we name the way out. Names normalize to lowercase-alphanumeric (mint-ledger normName), so a
         // slightly different wording genuinely mints — say that rather than leaving the user stuck.
-        if (r && r.declined) return fail('You deleted a routine by that name before, so the station will not re-create it. Give this one a slightly different name.');
-        return fail(String((r && r.error) || 'The station refused that routine.'));
+        if (r && r.declined) return fail('You deleted a schedule by that name before, so the station will not re-create it. Give this one a slightly different name.');
+        return fail(String((r && r.error) || 'The station refused that schedule.'));
       }
       if (r.duplicate) {
         const j = r.job || {};
         // armedNote here too: this reply NAMES a routine, and the atlas promise is that any reply naming a
         // routine which cannot fire says so. The duplicate branch used to be the one that stayed silent.
-        return say('A routine named "' + (j.name || task.slice(0, 60)) + '" already exists (' + (j.scheduleDisplay || 'no schedule') + ') — not creating a second one.' + armedNote());
+        return say('A schedule named "' + (j.name || task.slice(0, 60)) + '" already exists (' + (j.scheduleDisplay || 'no time set') + ') — not creating a second one.' + armedNote());
       }
       const j = r.job || {};
       // Render the first fire in LOCAL wall-clock via the same preview path the panel uses. j.nextRunAt is a raw
@@ -191,7 +192,7 @@ function makeSlashActions(deps) {
       }
       // ONE ARM RULE (org wire AUTO-P16-1): the host's save turned a never-set switch on — said as it happened
       const nowOn = !!(r.scheduler && r.scheduler.armedNow);
-      return say('Routine created: "' + (j.name || task.slice(0, 60)) + '" — ' + (j.scheduleDisplay || schedule)
+      return say('Schedule created: "' + (j.name || task.slice(0, 60)) + '" — ' + (j.scheduleDisplay || schedule)
         + first + '.' + (j.deliver === 'origin' ? toChat : '') + (nowOn ? ' Scheduling is now on.' : '') + armedNote());
     }
 
@@ -199,14 +200,15 @@ function makeSlashActions(deps) {
     // its response object; a chat-side copy would have to duplicate the whole run/lease/markRun path. The
     // ROUTINES panel already carries Run Now, so the capability HAS a door — it just isn't this one.
     if (verb === 'run') {
-      return fail('Run-now lives in the ROUTINES panel (it streams the run live). /routine list to find it there.');
+      return fail('Run-now lives in WORK › AUTOMATIONS › SCHEDULES (it streams the run live). /routine list to find it there.');
     }
 
     if (verb === 'pause' || verb === 'resume') {
       const j = pickFrom(all, rest);
-      if (!j) return fail(rest ? ('No routine ' + rest + ' — /routine list to see them.') : ('Usage: /routine ' + verb + ' <number>'));
-      if (typeof cron.setEnabled !== 'function') return fail('Editing routines is not wired on this station.');
+      if (!j) return fail(rest ? ('No schedule ' + rest + ' — /routine list to see them.') : ('Usage: /routine ' + verb + ' <number>'));
+      if (typeof cron.setEnabled !== 'function') return fail('Editing schedules is not wired on this station.');
       const want = verb === 'resume';
+      if (SchedulerState.doneOf(j)) return fail('Could not ' + verb + ' "' + (j.name || j.id) + '": ' + SchedulerState.DONE_SAY + '.');
       const r = await cron.setEnabled(j.id, want);
       if (!r || r.ok === false) return fail('Could not ' + verb + ' "' + (j.name || j.id) + '": ' + String((r && r.error) || 'the write failed') + '.');
       const nj = r.job || {};
@@ -215,19 +217,20 @@ function makeSlashActions(deps) {
       // A resume only re-arms if the schedule still has a future fire. resumeJob leaves nextRunAt null for an
       // expired one-shot, so "is now scheduled" would assert a run that can never happen — /routine list would
       // immediately contradict it with "no next fire".
-      if (!nj.nextRunAt) return say('"' + nm + '" is un-paused, but its schedule has no future fire left, so it will not run. Delete it, or make a new routine with a fresh schedule.');
-      const next = SchedulerState.nextFireOf(scheduler(), nj);
+      if (!nj.nextRunAt) return say('"' + nm + '" is un-paused, but it has no future run left, so it will not run. Delete it, or make a new schedule.');
+      const next = SchedulerState.nextFireOf(scheduler(), nj), waits = SchedulerState.waitOf(scheduler(), nj);
+      if (waits) return say('"' + nm + '" is un-paused, but ' + waits.why + '.' + armedNote());
       if (!next) return say('"' + nm + '" is un-paused.' + armedNote());
       return say('"' + nm + '" is now scheduled — next fire ' + next + '.' + armedNote());
     }
 
     if (verb === 'rm' || verb === 'remove' || verb === 'delete') {
       const j = pickFrom(all, rest);
-      if (!j) return fail(rest ? ('No routine ' + rest + ' — /routine list to see them.') : 'Usage: /routine rm <number>');
-      if (typeof cron.remove !== 'function') return fail('Deleting routines is not wired on this station.');
+      if (!j) return fail(rest ? ('No schedule ' + rest + ' — /routine list to see them.') : 'Usage: /routine rm <number>');
+      if (typeof cron.remove !== 'function') return fail('Deleting schedules is not wired on this station.');
       const r = await cron.remove(j.id);
       if (!r || r.ok === false) return fail('Could not delete "' + (j.name || j.id) + '": ' + String((r && r.error) || 'the write failed') + '.');
-      return say('Deleted routine "' + (j.name || j.id) + '".');
+      return say('Deleted schedule "' + (j.name || j.id) + '".');
     }
 
     return fail('Unknown: /routine ' + verb + '. Try list, add, preview, pause, resume, rm.');
@@ -236,9 +239,10 @@ function makeSlashActions(deps) {
   /* ---------------- /away ---------------- */
 
   // Everything the away workshop does is gated on a per-agent grant. A queued idea with the grant OFF will sit
-  // there forever, so the grant state rides every reply that could otherwise read as "this will get built".
+  // there forever, so the grant state rides every reply that could otherwise read as "this will get built". With the
+  // grant ON the shift is a schedule like any other: what still stops it is scheduling itself (armedNote).
   function grantNote(granted) {
-    return granted ? '' : ' "Build while away" is OFF for this agent, so nothing will be built yet — /away on to turn it on.';
+    return granted ? armedNote() : ' Away jobs are OFF for this agent, so nothing will be built yet — /away on turns them on.';
   }
 
   // runWorkshopShift reports machine reason codes ('no-capability', 'empty-backlog'). Printing those raw at a
@@ -246,15 +250,15 @@ function makeSlashActions(deps) {
   // unrecognized code still passes through verbatim rather than being swallowed or guessed at.
   const SHIFT_REASONS = {
     'no-capability': 'this agent has no model credential it can build with yet — add a key in SETTINGS → AI & MODELS',
-    'empty-backlog': 'there is nothing queued to build — /away <what to build> adds one',
-    'not-granted': '"build while away" is off for this agent — /away on to turn it on',
+    'empty-backlog': 'there is no away job to do — /away <what to build> adds one',
+    'not-granted': 'away jobs are off for this agent — /away on turns them on',
     'bad-agent': 'that agent id is not one of your station agents',
     // these two come back with fired:TRUE — the shift ran and produced nothing usable. See awayAction.
     'run-failed': 'the build run itself failed',
     'no-manifest': 'the run finished but produced no valid deliverable',
     'stopped': 'the build was stopped before it finished',   // a stop is no failed build (review r7)
     // fired:false — a saved floor that cannot be proved right now HOLDS the shift before it claims anything (not a failed build, nothing parked)
-    'routing-held': 'the saved floor cannot be proved right now, so nothing was tried and the queue is untouched'
+    'routing-held': 'the saved floor cannot be proved right now, so nothing was tried and the list is unchanged'
   };
   function shiftReason(code) {
     const c = String(code || '').trim();
@@ -262,7 +266,7 @@ function makeSlashActions(deps) {
   }
 
   async function awayAction(args, ctx) {
-    if (!workshop || typeof workshop.state !== 'function') return fail('The away workshop is not available on this station.');
+    if (!workshop || typeof workshop.state !== 'function') return fail('Away jobs are not available on this station.');
     const agentId = String((ctx && ctx.agentId) || 'agent');
     const raw = String(args || '').trim();
     const low = raw.toLowerCase();
@@ -272,7 +276,7 @@ function makeSlashActions(deps) {
 
     if (!raw || (isReserved && (low === 'list' || low === 'status'))) {
       const st = await workshop.state(agentId);
-      if (!st || st.ok === false) return fail('Could not read the away workshop: ' + String((st && st.error) || 'no answer') + '.');
+      if (!st || st.ok === false) return fail('Could not read the away jobs: ' + String((st && st.error) || 'no answer') + '.');
       const items = (st.backlog || []).slice(0, MAX_LIST);
       // A built item waits in the LIBRARY under NEEDS A DECISION (KEEP IT / DISCARD; deliverableRows' status 'pending'), never in
       // TO REVIEW: that is the rating list for away runs and workflow jobs, with no keep/discard (org P12 wiring, 10-14).
@@ -282,48 +286,48 @@ function makeSlashActions(deps) {
       const ready = Array.isArray(st.pendingIds) ? st.pendingIds.map(String) : null;
       const isReady = (it) => it && it.builtRunId && (ready ? ready.indexOf(String(it.builtRunId)) !== -1 : false);
       const lines = items.map((it, i) => (i + 1) + '. ' + String((it && (it.title || it.detail)) || '(untitled)').slice(0, 120)
-        + (isReady(it) ? '  [built — waiting in DELIVERABLES › NEEDS A DECISION]'
+        + (isReady(it) ? '  [built — waiting in WORK › RESULTS › FILES & REVIEWS › NEEDS A DECISION]'
           : (it && it.builtRunId ? '  [was built, but its files are gone]' : '')));
-      if (!items.length) lines.push('(nothing queued — /away <what to build> adds one)');
+      if (!items.length) lines.push('(no jobs yet — /away <what to build> adds one)');
       if ((st.backlog || []).length > items.length) lines.push('… and ' + ((st.backlog || []).length - items.length) + ' more.');
-      if (st.pending) lines.push('' + st.pending + ' finished build' + (st.pending === 1 ? '' : 's') + ' waiting for your KEEP IT or DISCARD — open MY WORK › DELIVERABLES (NEEDS A DECISION).');
-      lines.push('Build while away: ' + (st.granted ? 'ON' : 'OFF') + '.');
-      return card('Away workshop — ' + (st.backlog || []).length + ' queued', lines);
+      if (st.pending) lines.push('' + st.pending + ' finished build' + (st.pending === 1 ? '' : 's') + ' waiting for your KEEP IT or DISCARD — open WORK › RESULTS › FILES & REVIEWS (NEEDS A DECISION).');
+      lines.push('Away jobs: ' + (st.granted ? 'ON.' + grantNote(true) : 'OFF.'));
+      return card('Away jobs — ' + (st.backlog || []).length + ' on the list', lines);
     }
 
     if (isReserved && (low === 'on' || low === 'off')) {
       const want = low === 'on';
-      if (typeof workshop.grant !== 'function') return fail('The away grant is not wired on this station.');
+      if (typeof workshop.grant !== 'function') return fail('Away jobs cannot be switched on this station.');
       const r = await workshop.grant(agentId, want);
-      if (!r || r.ok === false) return fail('Could not turn "build while away" ' + (want ? 'on' : 'off') + ': ' + String((r && r.error) || 'the write failed') + '.');
+      if (!r || r.ok === false) return fail('Could not turn away jobs ' + (want ? 'on' : 'off') + ': ' + String((r && r.error) || 'the write failed') + '.');
       return say(want
-        ? '"Build while away" is ON — this agent will work its queue on its next away shift while the station is up.'
-        : '"Build while away" is OFF — the queue is kept, but nothing new will be built.');
+        ? 'Away jobs are ON — this agent works through its list while the station is running.' + grantNote(true)
+        : 'Away jobs are OFF — the list is kept, but nothing new will be built.');
     }
 
     if (isReserved && low === 'now') {
-      if (typeof workshop.shiftNow !== 'function') return fail('Firing an away shift is not wired on this station.');
+      if (typeof workshop.shiftNow !== 'function') return fail('Away jobs cannot be started by hand on this station.');
       const r = await workshop.shiftNow(agentId);
-      if (!r || r.ok === false) return fail('Could not run an away shift: ' + String((r && r.error) || 'the station refused it') + '.');
-      if (r.fired === false) return say('No away shift ran — ' + shiftReason(r.reason) + '.');
+      if (!r || r.ok === false) return fail('Could not start an away job: ' + String((r && r.error) || 'the station refused it') + '.');
+      if (r.fired === false) return say('No away job was started — ' + shiftReason(r.reason) + '.');
       // A shift that RAN but produced no valid manifest still returns fired:true (reason 'run-failed' /
       // 'no-manifest'). Reporting that as "finished work waits in OUTBOX" would be a flat lie: nothing landed,
       // and the item may have been PARKED, which means it will never be retried unless it is re-queued.
       // a shift someone STOPPED (review r7) failed nothing: its item stays queued, uncounted
-      if (r.reason === 'stopped') return say('The away shift was stopped before it finished — that item stays queued for the next shift.');
+      if (r.reason === 'stopped') return say('The away job was stopped before it finished — it stays on the list for next time.');
       if (r.reason && r.reason !== 'built') {
-        return fail('An away shift ran but produced nothing usable — ' + shiftReason(r.reason)
-          + (r.parked ? '. That item is now parked and will NOT be retried — /away <the same idea> to queue it again.' : '.'));
+        return fail('An away job ran but produced nothing usable — ' + shiftReason(r.reason)
+          + (r.parked ? '. That job is now parked and will NOT be retried — /away <the same idea> adds it again.' : '.'));
       }
       const title = (r.manifest && r.manifest.title) ? String(r.manifest.title).slice(0, 80) : '';
-      return say('Away shift built' + (title ? ' "' + title + '"' : ' a deliverable') + '. It waits in MY WORK › DELIVERABLES (NEEDS A DECISION) for KEEP IT or DISCARD.');
+      return say('Away job done' + (title ? ': "' + title + '"' : '') + '. It waits in WORK › RESULTS › FILES & REVIEWS (NEEDS A DECISION) for KEEP IT or DISCARD.');
     }
 
     // Anything else is the thing to build.
-    if (typeof workshop.queue !== 'function') return fail('Queueing away builds is not wired on this station.');
+    if (typeof workshop.queue !== 'function') return fail('Away jobs cannot be added on this station.');
     const r = await workshop.queue(agentId, raw);
-    if (!r || r.ok === false) return fail('Could not queue that: ' + String((r && r.error) || 'the station refused it') + '.');
-    return say('Queued for the away workshop: "' + raw.slice(0, 80) + '".' + grantNote(r.granted !== false));
+    if (!r || r.ok === false) return fail('Could not add that: ' + String((r && r.error) || 'the station refused it') + '.');
+    return say('Added to the away jobs: "' + raw.slice(0, 80) + '".' + grantNote(r.granted !== false));
   }
 
   /* ---------------- /tools ----------------
@@ -345,14 +349,14 @@ function makeSlashActions(deps) {
     const lines = [];
     for (const r of live) lines.push('✓ ' + r.label + ' — ' + (r.tools || []).join(', ') + (r.consentGated ? '  (asks before acting)' : ''));
     // A family whose prop IS placed but whose switch is OFF is the case the old readout got flatly wrong.
-    for (const r of off) lines.push('✗ ' + r.label + ' — switched OFF in TOOLSETS, so these will not be offered');
+    for (const r of off) lines.push('✗ ' + r.label + ' — switched OFF in CONNECT › ABILITIES › TOOLS, so these will not be offered');
     if (unplaced.length) lines.push('Locked until placed: ' + unplaced.map(r => r.label + (r.object ? ' (' + r.object + ')' : '')).join(', ') + '.');
     // JUKEBOX is a TWO-step unlock: the prop grants the tools, but they are inert until Spotify's OAuth exists.
     const juke = live.find(r => r.id === 'jukebox');
     if (juke && typeof tools.spotifyConnected === 'function') {
       let connected = null;
       try { connected = await tools.spotifyConnected(); } catch (_) { connected = null; }
-      if (connected === false) lines.push('Spotify is not connected — the JUKEBOX tools are listed but inert until you connect it in TOOLSETS.');
+      if (connected === false) lines.push('Spotify is not connected — the JUKEBOX tools are listed but inert until you connect it in CONNECT › ABILITIES › TOOLS.');
     }
     // "compute" is the gate to spend a model turn at all, not a callable tool — say so rather than listing it.
     lines.push('Every agent can also think and reply (the compute grant); that is not a callable tool.');
@@ -399,7 +403,7 @@ function makeSlashActions(deps) {
     if (cut) lines.push(plural(cut) + ' stopped mid-answer before the provider reported usage — the dollars above are at least what was spent.');
     // The point of moving this server-side: say WHOSE numbers these are, so the figure is not read as
     // "what I watched happen in this window".
-    lines.push('From the station ledger — includes routines, away shifts and messaging runs, not just this window.');
+    lines.push('From the station ledger — includes schedules, away jobs and messaging runs, not just this window.');
     return card('Spend', lines);
   }
 

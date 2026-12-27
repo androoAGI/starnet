@@ -2,7 +2,7 @@
 
    Two rails of compact instruments live in the chrome's DEAD SPACE — the empty middle of
    #topbar (between the logo anchor and the instrument cluster) and of #bottombar (between
-   the dock groups and #term-strip/.bb-right). The world canvas is NEVER a widget surface:
+   the dock groups and .bb-right). The world canvas is NEVER a widget surface:
    widgets belong to the chrome, like the STATION/SPEND wells they sit beside.
 
    TRUTHFUL TELEMETRY — every widget in the Phase-1 catalog is a read-only projection of
@@ -50,6 +50,7 @@ const Widgets = (() => {
   const queueMap = new Map(); // queueId -> latest depth (event-driven)
   let queueSeen = false;      // stays honest: "—" until the first queue.status arrives
   const feed = new Map();     // slug -> agent-fed record (each /api/widgets poll rebuilds it whole)
+  let feedRead = false;       // the station answered at least once: only then is a missing record really missing
   let tickerStep = 0;         // shared ticker phase — every list widget cycles in step
   let stopCron = null;        // subscription ownership; QuerySpine owns the one cron poll timer
   let insightsRequest = null, feedRequest = null;
@@ -209,11 +210,11 @@ const Widgets = (() => {
     },
     active: { stats: true, lbl: 'ACTIVE COMMS', tip: 'Confirmed running conversations in COMMS. Connecting requests are shown separately; background jobs are not included.', paint: () => commsReadout(false) },
     approvals: { lbl: 'NEEDS YOU', action: 'Review waiting conversation', tip: 'Conversations waiting for your approval or answer. Use the arrow to open the first waiting conversation.', paint: () => ({ ...commsReadout(true), tone: typeof Channels !== 'undefined' && Channels.pendingIds().length ? 'warn' : null }) },
-    next: { lbl: 'NEXT ROUTINE', action: 'Open scheduled routines', tip: 'The next enabled routine on the scheduler. Use the arrow to view or change your schedule. A due time does not mean the job has started.', paint: () => nextRoutine(cron, Date.now()) },
+    next: { lbl: 'NEXT SCHEDULE', action: 'Open schedules', tip: 'The next run of a schedule that is switched on. Use the arrow to view or change your schedules. A due time does not mean the job has started.', paint: () => nextRoutine(cron, Date.now()) },
     runs24: {
       stats: true,
       lbl: 'RUNS · 24H',
-      tip: 'Runs across the whole station in the last 24h — folded from the real run history (/api/insights), ticking live on each run end.',
+      tip: 'Runs across the whole station in the last 24h, the station\'s own small jobs (titles, summaries) included. Ticks live on each run end.',
       paint() {
         if (!insights) return { val: null, sub: '' };
         const f = foldRuns(insights);
@@ -232,8 +233,8 @@ const Widgets = (() => {
     },
     cron: {
       stats: true,
-      lbl: 'ROUTINES',
-      tip: 'Scheduled routines on the sidecar (/api/cron) — count + whether the scheduler is armed. The value pulses when a routine fires.',
+      lbl: 'SCHEDULES',
+      tip: 'How many jobs are scheduled, and whether the schedule is on. It pulses when one runs.',
       paint() {
         if (!cron) return { val: null, sub: '' };
         const n = Array.isArray(cron.jobs) ? cron.jobs.length : 0;
@@ -288,18 +289,18 @@ const Widgets = (() => {
     if (!FEED_RE.test(id)) return null;
     const slug = id.slice(5);
     return {
-      lbl: (feed.get(slug) || {}).label || slug.toUpperCase(),
+      lbl: (feed.get(slug) || {}).label || (!/^w-[0-9a-f]{20}$/.test(slug) ? slug.toUpperCase() : feedRead ? 'Widget not found' : 'Loading…'),   // a widget made here has a number for a slug: no name
       fed: true,
       configured: !!feed.get(slug)?.config,
       action: feed.get(slug)?.config ? 'View ' + feed.get(slug).label : null,
       tip: 'Agent-fed readout "' + slug + '" — an agent publishes this via widget.set. The station only asserts WHO reported it and WHEN (the name · age line), never that the figure itself is true.',
       paint() {
         const rec = feed.get(slug);
-        if (!rec) return { val: null, sub: 'no signal', prov: null };
+        if (!rec) return { val: null, sub: '', prov: feedRead ? null : 'reading…' };   // the words stand once, under the name
         const status = feedStatus(rec);
         const prov = rec.config ? rec.config.source.label + ' · ' + (rec.updatedAt ? agentNameOf(rec.agentId) + ' · ' + fmtAge(Date.now(), rec.updatedAt) + (status.startsWith('updated') ? '' : ' · ' + status) : status)
           : agentNameOf(rec.agentId) + ' · ' + fmtAge(Date.now(), rec.updatedAt);
-        if (!rec.updatedAt && rec.config) return { val: null, sub: 'no reading yet', prov };
+        if (!rec.updatedAt && rec.config) return { val: null, sub: '', prov };
         if (rec.list.length) return { tick: rec.list[tickerStep % rec.list.length], prov: prov, tone: rec.tone };
         return { val: rec.value, sub: rec.sub || '', prov: prov, tone: rec.tone, series: rec.spark || undefined, prog: rec.progress };
       }
@@ -419,7 +420,7 @@ const Widgets = (() => {
       const sourceUnavailable = rec?.config && rec.sourceState && !['up', 'cached', 'configured', 'available'].includes(rec.sourceState);
       const stale = pollFail.feed || linkDownNow() || !!rec?.error || !!sourceUnavailable;
       el.setAttribute('data-stale', stale ? '1' : '0');
-      srct.textContent = (p.prov || 'no signal') + (pollFail.feed || linkDownNow() ? ' · offline' : '');
+      srct.textContent = (pollFail.feed || linkDownNow() ? 'offline · ' : '') + (p.prov || 'no signal');   // first, so a long line never cuts it off
     }
     // E3: STATIC widgets carry a hardcoded 'live' source tag. When the source goes stale (poll failure
     // or SSE drop) flip it to 'stale' and dim the value — but ONLY when a real latched value is showing.
@@ -518,6 +519,8 @@ const Widgets = (() => {
     input.placeholder = key === 'apps' ? 'Find a connected app…' : 'Search widgets…';
     for (const b of popEl.querySelectorAll('[data-widget-tab]')) b.setAttribute('aria-pressed', String(b.dataset.widgetTab === key));
     libraryCards();
+    // the pressed key went with the old list (a preset, ← Back): the keyboard stays in the box, so Escape still closes it
+    if (popEl && !popEl.contains(document.activeElement)) input.focus();
   }
   function studioBody(mode) {
     studioEpoch++; popMode = mode;
@@ -909,7 +912,7 @@ const Widgets = (() => {
         const oldCatalog = catalogSignature();
         feed.clear();
         for (const raw of st.widgets) { const rec = sanitizeFeedRecord(raw); if (rec) feed.set(rec.slug, rec); }
-        pollFail.feed = false;
+        pollFail.feed = false; feedRead = true;
         if (oldCatalog !== catalogSignature()) { render(); libraryCards(); }
         paintAll();   // repaints values AND provenance ages
       })
@@ -983,7 +986,7 @@ const Widgets = (() => {
            _staleFor: staleFor, _pollFail: pollFail, _setInsights: (v) => { insights = v; },
            _setFeed: (recs) => { feed.clear(); for (const raw of (recs || [])) { const rec = sanitizeFeedRecord(raw); if (rec) feed.set(rec.slug, rec); } },
            _sparkSvg: sparkSvg, _cronStateLabel: cronStateLabel, _nextRoutine: nextRoutine,
-           _commsReadout: commsReadout, _openWidget: openWidget };
+           _commsReadout: commsReadout, _openWidget: openWidget, _makeWidget: makeWidget };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { Widgets };

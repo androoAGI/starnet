@@ -22,38 +22,39 @@
     // load-bearing (the wire source-guard pins e.g. id="sl-bot-token" type="password") — never reorder those.
     const CHANNEL_CATALOG = [
       { id: 'telegram', title: 'TELEGRAM', pre: 'tg', accent: '#37aee2',
-        tagline: 'DM your agent from Telegram.',
-        verb: 'polling',
+        tagline: 'Private messages',
+        start: 'Send <code>/newbot</code> to <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> in Telegram. Name your bot and copy its token.',
         steps: [
           '<b>Create your bot in Telegram.</b><br>Search for <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a>, open the chat, and send <code>/newbot</code>. Follow its replies to choose a name and an available username ending in <code>bot</code>.',
           '<b>Connect it to StarNet.</b><br>BotFather sends you a bot token (a long code). Copy it into <b>Bot token</b> below, then click <b>CONNECT</b>.',
           '<b>Pair and start chatting.</b><br>StarNet shows a <code>/pair</code> message with a code. Copy the whole message and send it to <b>your new bot</b> in Telegram. Once pairing is confirmed, you can chat with your agent.'
         ],
-        note: 'Your token is saved on this machine and never displayed.',
+        note: 'Your token is saved locally. Keep it private.',
         fieldsHtml: '<label class="ch-lbl" for="tg-token">BOT TOKEN <span class="dim">— from @BotFather</span></label>' +
           '<input id="tg-token" type="password" class="key-input" placeholder="123456789:ABCdef..." autocomplete="off" spellcheck="false">',
         read: (b) => ({ token: (b.querySelector('#tg-token').value || '').trim() }),
         clear: (b) => { b.querySelector('#tg-token').value = ''; },
         emptyMsg: 'paste your @BotFather token first',
-        okMsg: '✓ connected — Telegram is accepting owner DMs',
+        okMsg: '✓ connected — message your bot on Telegram',
         // multi-bot: each additional bot is a SEPARATE Telegram contact hard-bound to one agent. The list paints
         // exclusively from the status payload's bots[] (truthful per-instance transport state); the add flow is
         // token + agent — the sidecar validates the token with getMe before anything persists.
         extraHtml:
-          '<div class="ch-bots" id="tg-owner">' +
-            '<div class="ch-bots-head">Pair your Telegram account <span class="dim" id="tg-owner-state">not paired</span></div>' +
-            '<p class="ch-note">Pairing tells your bot which Telegram account is yours. Send the /pair message to your new bot, not to BotFather. The pairing code expires after 10 minutes.</p>' +
-            '<div class="set-save"><button class="bb xs" id="tg-owner-pair">PAIR OWNER</button> <button class="bb xs danger" id="tg-owner-revoke" style="display:none">REVOKE OWNER</button></div>' +
+          '<div class="ch-bots ch-stage" data-step="3" id="tg-owner">' +
+            '<div class="ch-stage-head">PAIR ACCOUNT <span class="ch-owner-state" id="tg-owner-state">checking…</span></div>' +
+            '<p class="ch-note">Send <code>/pair</code> and the code to your new bot in a private chat. Expires in 10 minutes.</p>' +
+            '<p class="ch-pair-code"></p>' +
+            '<div class="set-save"><button class="bb xs" id="tg-owner-pair" style="display:none">PAIR OWNER</button> <button class="bb xs danger" id="tg-owner-revoke" style="display:none">REVOKE OWNER</button></div>' +
           '</div>' +
           '<div class="ch-bots" id="tg-bots">' +
-            '<div class="ch-bots-head">Agent bots <span class="dim">A separate Telegram contact per agent</span></div>' +
+            '<div class="ch-bots-head">AGENT BOTS <span class="dim">Optional · one bot per agent</span></div>' +
             '<div id="tg-bots-list"></div>' +
             '<details class="ch-setup" id="tg-bot-addbox"><summary>ADD A BOT</summary>' +
-              '<ol class="ch-steps">' +
+              '<details class="ch-help"><summary>How to add another bot</summary><ol class="ch-steps">' +
                 '<li><b>Create another bot.</b><br>In Telegram, message <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> with <code>/newbot</code>. Choose a name and an available username ending in <code>bot</code>, then copy the token it sends back.</li>' +
                 '<li><b>Choose its agent.</b><br>Paste the token below, choose which agent should reply, and click <b>ADD AGENT BOT</b>.</li>' +
                 '<li><b>Pair and chat.</b><br>Send the full <code>/pair</code> message StarNet shows you to that new bot in Telegram. Once pairing is confirmed, message it whenever you want to talk to that agent.</li>' +
-              '</ol>' +
+              '</ol></details>' +
               '<label class="ch-lbl" for="tg-bot-token">BOT TOKEN <span class="dim">— from @BotFather</span></label>' +
               '<input id="tg-bot-token" type="password" class="key-input" placeholder="123456789:ABCdef..." autocomplete="off" spellcheck="false">' +
               '<label class="ch-lbl" for="tg-bot-agent">Agent that replies</label>' +
@@ -65,15 +66,16 @@
 
       { id: 'discord', title: 'DISCORD', pre: 'dc', accent: '#7c83f5',
         // HONESTY: server/channel messages need a chat allowlist no production path supplies yet — DMs only today.
-        tagline: 'DM your Discord bot to talk to your agent. Server channels are not supported yet.',
-        verb: 'receiving',
+        tagline: 'DM your Discord bot to talk to your agent. DMs only.',
+        start: 'Create a bot in the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a>. Copy its token and invite it to a shared server.',
+        pair: 'Send the code in a direct message to your bot. Server channels are ignored.',
         steps: [
-          'Open the <b>Discord Developer Portal</b> → <b>New Application</b> → <b>Bot</b> → <b>Reset Token</b> → copy the token.',
+          'Open the <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> → <b>New Application</b> → <b>Bot</b> → <b>Reset Token</b> → copy the token.',
           'Invite the bot to a server you are in (OAuth2 → URL Generator → tick <code>bot</code> → open the link). Discord only lets you DM a bot you share a server with. No intents need turning on.',
           'Paste the token below and connect.',
           '<b>Pair your account.</b> Open a <b>direct message</b> with the bot (click it in the server member list → Message) and send the <code>pair</code> message StarNet shows, exactly as shown. Messages in server channels are ignored. Until you pair, the bot refuses every message.'
         ],
-        note: 'Your token is saved on this machine and never displayed.',
+        note: 'Your token is saved locally. Keep it private.',
         fieldsHtml: '<label class="ch-lbl" for="dc-token">BOT TOKEN <span class="dim">— from the Discord Developer Portal</span></label>' +
           '<input id="dc-token" type="password" class="key-input" placeholder="MTE...Bot token" autocomplete="off" spellcheck="false">',
         read: (b) => ({ token: (b.querySelector('#dc-token').value || '').trim() }),
@@ -85,16 +87,17 @@
       { id: 'slack', title: 'SLACK', pre: 'sl', accent: '#b98ec8',
         // HONESTY: channel messages need a chat allowlist no production path supplies yet — DMs only today.
         // audit finding 5: Slack appears in BOTH panels — say which direction THIS one is.
-        tagline: 'DM your Slack app to talk to your agent. Channel conversations are not supported yet. To let your agent use Slack as a tool, open ABILITIES.',
-        verb: 'receiving',
+        tagline: 'DMs only · For Slack tools, open Abilities.',
+        start: 'Create a <a href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer">Slack app</a> in Socket Mode. Copy the bot and app-level tokens.',
+        pair: 'DM your bot the pair message without a slash.',
         steps: [
-          'Open <b>api.slack.com/apps</b> → <b>Create New App</b> → From scratch.',
+          'Open <a href="https://api.slack.com/apps" target="_blank" rel="noopener noreferrer">api.slack.com/apps</a> → <b>Create New App</b> → From scratch.',
           'Enable <b>Socket Mode</b> (Settings → Socket Mode) and create an <b>app-level token</b> with <code>connections:write</code> (starts <code>xapp-</code>).',
           'Under <b>OAuth &amp; Permissions</b> add bot scopes <code>chat:write</code>, <code>im:history</code>, <code>channels:history</code> → <b>Install to Workspace</b> → copy the <b>bot token</b> (starts <code>xoxb-</code>).',
           'Under <b>Event Subscriptions</b> subscribe the bot to <code>message.im</code>.',
           '<b>Pair your account.</b> StarNet shows a <code>pair</code> message with a one-time code. Send it to the bot from YOUR account, without a slash (Slack reserves <code>/</code>). Until you do, the bot refuses every message.'
         ],
-        note: 'Both tokens are saved on this machine and never displayed.',
+        note: 'Both tokens are saved locally. Keep them private.',
         fieldsHtml: '<label class="ch-lbl" for="sl-bot-token">BOT TOKEN <span class="dim">— xoxb-…, from OAuth &amp; Permissions</span></label>' +
           '<input id="sl-bot-token" type="password" class="key-input" placeholder="xoxb-..." autocomplete="off" spellcheck="false">' +
           '<label class="ch-lbl" for="sl-app-token">APP-LEVEL TOKEN <span class="dim">— xapp-…, from Socket Mode</span></label>' +
@@ -109,15 +112,16 @@
         okMsg: '✓ connected — DM your Slack app' },
 
       { id: 'matrix', title: 'MATRIX', pre: 'mx', accent: '#5bd18d',
-        tagline: 'Reach your agent from any Matrix client (Element or another) on any homeserver.',
-        verb: 'syncing',
+        tagline: 'Matrix rooms · Only your account can give commands.',
+        start: 'Create a separate account for your agent. Copy its homeserver URL and access token.',
+        pair: 'Invite the agent to a private room. Accept as the agent, then send the pair message as yourself.',
         steps: [
-          'Create a Matrix account for the agent (e.g. on <b>matrix.org</b> or your homeserver).',
+          'Create a Matrix account for the agent (e.g. on <a href="https://matrix.org" target="_blank" rel="noopener noreferrer">matrix.org</a> or your homeserver).',
           'Get an <b>access token</b> for that account (Element: Settings → Help &amp; About → Advanced → Access Token).',
           'Enter the homeserver URL + token below and connect, then invite the agent\'s account to a room from YOUR account and accept the invite once from any client.',
           '<b>Pair your account.</b> StarNet shows a <code>pair</code> message with a one-time code. Send it in that room from YOUR account, exactly as shown. Until you do, the bot refuses every message.'
         ],
-        note: 'Owner-locked: only the account that sends the one-time pair code can reach the agent — anyone else in a room is ignored.',
+        note: 'Only the account that sends the one-time pair code can reach the agent. Anyone else in a room is ignored.',
         fieldsHtml: '<label class="ch-lbl" for="mx-endpoint">HOMESERVER URL <span class="dim">— e.g. https://matrix.org</span></label>' +
           '<input id="mx-endpoint" type="text" class="key-input" placeholder="https://matrix.org" autocomplete="off" spellcheck="false">' +
           '<label class="ch-lbl" for="mx-token">ACCESS TOKEN <span class="dim">— for the agent\'s Matrix account</span></label>' +
@@ -130,8 +134,9 @@
         okMsg: '✓ connected — message the agent\'s Matrix account' },
 
       { id: 'signal', title: 'SIGNAL', pre: 'sg', accent: '#6aa0ff', advanced: true,
-        tagline: 'Message your agent on Signal through a self-hosted signal-cli bridge.',
-        verb: 'receiving',
+        tagline: 'Use a local signal-cli bridge. Keep it bound to localhost.',
+        start: 'Start the bridge, then link it in Signal under Settings → Linked devices.',
+        pair: 'Send the pair message in Note to Self or to the spare number on your bridge.',
         steps: [
           'Start the bridge with Docker: <code>docker run -d --name signal-api -p 127.0.0.1:8080:8080 -v signal-api:/home/.local/share/signal-cli -e MODE=native bbernhard/signal-cli-rest-api</code>. Keep <code>MODE=native</code> (or <code>normal</code>); <code>json-rpc</code> mode cannot be polled.',
           'Link it to your own Signal: open <code>http://127.0.0.1:8080/v1/qrcodelink?device_name=starnet</code> and scan it from Signal → Settings → Linked devices. No second number needed. (A spare number registered on the bridge works too.)',
@@ -174,59 +179,59 @@
     };
     const overviewHtml =
       (typeof Tutorial !== 'undefined' && Tutorial.platformGuideHTML ? Tutorial.platformGuideHTML('messaging') : '') +
-      '<div class="ch-intro"><h3>Chat with your agents anywhere</h3>' +
-        '<p>Connect a messaging app to the same agents, memory, tools, and workspace you use here.</p></div>' +
-      '<div class="ch-sum"><div class="ch-bots-head">Choose an app <span class="dim">Setup instructions included</span></div>' +
+      '<div class="ch-sum"><div class="ch-bots-head">CHOOSE AN APP</div>' +
         CHANNEL_CATALOG.map(c =>
           '<button type="button" class="ch-sum-row" data-ch="' + c.id + '">' +
             channelLogo(c.id) + '<span class="ch-sum-copy"><span class="ch-sum-t">' + c.title + '</span>' +
               '<span class="ch-sum-help">' + platformHints[c.id] + '</span></span>' +
-            '<span class="ch-state st-off" id="' + c.pre + '-sum">checking…</span><span class="ch-sum-arrow" aria-hidden="true">›</span>' +
+            '<span class="ch-state st-off" id="' + c.pre + '-sum">checking…</span><span class="ch-sum-arrow ez-chev" aria-hidden="true"></span>' +
           '</button>').join('') +
       '</div>' +
       // YOUR PHONE (Andrew 12-07: "Remote should show up in channels that would be pretty convenient for users who arent aware
       // of the remote"): the phone remote is one more way to reach your agents, so it is listed with the others. It is a DOOR to
       // SETTINGS › REMOTE, where pairing lives; never a second copy of the pairing controls, and it claims no state of its own.
-      '<div class="ch-sum ch-sum-phone"><div class="ch-bots-head">Or use your phone <span class="dim">No bot to set up</span></div>' +
+      '<div class="ch-sum ch-sum-phone"><div class="ch-bots-head">PHONE <span class="dim">No bot required</span></div>' +
         '<button type="button" class="ch-sum-row" id="ch-remote-door">' +
           '<span class="ch-logo ch-logo-line" aria-hidden="true">' + (typeof RailIcons !== 'undefined' && RailIcons.svg ? RailIcons.svg('phone') : '') + '</span>' +
-          '<span class="ch-sum-copy"><span class="ch-sum-t">StarNet Remote</span><span class="ch-sum-help">Pair your phone and run this station from anywhere</span></span>' +
-          '<span class="ch-sum-arrow" aria-hidden="true">›</span>' +
+          '<span class="ch-sum-copy"><span class="ch-sum-t">StarNet Remote</span><span class="ch-sum-help">Control this station from your phone</span></span>' +
+          '<span class="ch-sum-arrow ez-chev" aria-hidden="true"></span>' +
         '</button></div>' +
       '<div class="ch-preferences"><label class="set-row ch-optin"><span class="ch-optin-copy">' +
         '<span class="ch-optin-t">Send completed-work updates</span>' +
-        '<span class="ch-optin-d dim">When autonomous work produces a result, notify me on every connected channel.</span></span>' +
+        '<span class="ch-optin-d dim">Notify every connected channel when autonomous work finishes.</span></span>' +
         '<input type="checkbox" id="ch-notify"></label><div id="ch-notify-msg" class="msg"></div></div>' +
-      '<p class="ch-headless"><b>Keep StarNet running.</b> You can close this window. Messages sent while the station app is fully off are not processed; you receive an "I was offline" note instead.</p>';
+      '<p class="ch-headless"><b>Keep StarNet running.</b> You can close this window. Messages sent while the app is off get an offline reply instead of running.</p>';
     function cardHtml(c) {
       return '<div class="ch-card" id="ch-card-' + c.id + '" style="--accent:' + c.accent + '">' +
           '<div class="ch-head">' +
-            '<div class="ch-id">' +
-              (c.advanced ? '<span class="ch-adv">SELF-HOSTED BRIDGE</span>' : '') +
-              '<span class="ch-answers" id="' + c.pre + '-answers"></span>' +
-            '</div>' +
-            '<span class="ch-state" id="' + c.pre + '-status">checking…</span>' +
+            '<span class="ch-tagline">' + c.tagline + '</span>' +
+            '<span class="ch-state" id="' + c.pre + '-status" role="status">checking…</span>' +
           '</div>' +
-          '<p class="set-about ch-tagline">' + c.tagline + '</p>' +
-          // OPEN by default: the steps are the whole point of a card nobody has set up yet, and a folded
-          // <details> hides them at exactly the moment they are needed. paintCard folds it once this
-          // platform is actually configured (and never again after the Commander toggles it by hand).
-          '<details class="ch-setup" open data-autofold="1"><summary>SETUP GUIDE</summary>' +
-            '<ol class="ch-steps"><li>' + c.steps.join('</li><li>') + '</li></ol>' +
-            (c.note ? '<p class="ch-note">' + c.note + '</p>' : '') +
-          '</details>' +
-          '<section class="ch-connection"><h3 class="ch-section-title">Connection details</h3>' + c.fieldsHtml +
+          '<div class="ch-answers" id="' + c.pre + '-answers"></div>' +
+          // Keep the first step visible on a cold card. The full walkthrough is there on demand.
+          '<div class="ch-stage" data-step="1">' +
+            '<details class="ch-setup" open data-autofold="1"><summary>SETUP GUIDE</summary>' +
+              '<p class="ch-start">' + c.start + '</p>' +
+              '<details class="ch-help"><summary>Detailed instructions</summary>' +
+                '<ol class="ch-steps"><li>' + c.steps.join('</li><li>') + '</li></ol>' +
+              '</details>' +
+            '</details>' +
+          '</div>' +
+          '<section class="ch-connection ch-stage" data-step="2">' +
+            '<div class="ch-stage-head">CONNECT</div>' + c.fieldsHtml +
           '<div class="set-save">' +
             '<button class="bb sm" id="' + c.pre + '-connect">⏼ CONNECT</button> ' +
             '<button class="bb sm danger" id="' + c.pre + '-disconnect" style="display:none">⏏ DISCONNECT</button> ' +
-            '<button class="bb xs danger" id="' + c.pre + '-forget" style="display:none" title="' + (c.id === 'signal' ? 'removes the saved bridge URL and Signal number from this machine' : 'permanently deletes the saved token from this machine (record + OS keychain) — you’d have to set it up again') + '">' + (c.id === 'signal' ? '✕ REMOVE CONFIGURATION' : '⌫ FORGET') + '</button>' +
+            '<button class="bb xs danger" id="' + c.pre + '-forget" style="display:none" data-tip="' + (c.id === 'signal' ? 'removes the saved bridge URL and Signal number from this machine' : 'permanently deletes the saved token from this machine (record + OS keychain) — you’d have to set it up again') + '">' + (c.id === 'signal' ? '✕ REMOVE CONFIGURATION' : '⌫ FORGET') + '</button>' +
           '</div>' +
-          '<div id="' + c.pre + '-msg" class="msg"></div>' +
+          '<div id="' + c.pre + '-msg" class="msg" role="status"></div>' +
+          (c.note ? '<p class="ch-note">' + c.note + '</p>' : '') +
           '</section>' + (c.extraHtml || '') +
           (c.id === 'telegram' ? '' :
-            '<div class="ch-bots" id="' + c.pre + '-owner">' +
-              '<div class="ch-bots-head">Pair your account <span class="dim" id="' + c.pre + '-owner-state">not paired</span></div>' +
-              '<p class="ch-note">Pairing tells the bot which account is yours; every other sender is ignored. The code expires after 10 minutes.</p>' +
+            '<div class="ch-bots ch-stage" data-step="3" id="' + c.pre + '-owner">' +
+              '<div class="ch-stage-head">PAIR ACCOUNT <span class="ch-owner-state" id="' + c.pre + '-owner-state">checking…</span></div>' +
+              '<p class="ch-note">' + c.pair + ' Only the paired account can send commands. Code expires in 10 minutes.</p>' +
+              '<p class="ch-pair-code"></p>' +
               '<div class="set-save"><button class="bb xs" id="' + c.pre + '-owner-pair" style="display:none">PAIR OWNER</button></div>' +
             '</div>') +
         '</div>';
@@ -260,19 +265,45 @@
 
     // per-card mutable UI state kept out of the DOM: are we mid-connect (finalize the msg from the PROVEN status,
     // not the POST), and the saved placeholders (restored when a card goes back to un-configured).
-    const configuredById = {};
+    const configuredById = {}, statusById = {};
     const pendingConnect = {};
-    // A pairing code is returned exactly once. Keep its instruction outside the repainting DOM so a later
+    // A pairing code is returned exactly once. Keep the message to send outside the repainting DOM so a later
     // channel.connect event cannot replace it with a generic success line (the live-reported lost-code bug).
     const pairingInstruction = {};
     const savedPlaceholder = {};
-    // Signal has no bot account on the recommended linked-device path: the pair message goes in Note to Self
-    const signalPair = code => 'To activate DMs, send this exact message in Note to Self (bridge linked to your number) or to the bridge\'s spare number: pair ' + code + ' (expires in 10 minutes).';
-    function pairInstruction(c, code) {
-      if (c.id === 'signal') return signalPair(code);
-      return c.id === 'telegram'
-        ? 'Telegram poller starting. To activate DMs, send this exact message to your bot: /pair ' + code + ' (expires in 10 minutes).'
-        : 'To activate DMs, send this exact message to your ' + c.title + ' bot from your own account: pair ' + code + ' (expires in 10 minutes).';
+    const pairCommand = (c, code) => (c.id === 'telegram' ? '/pair ' : 'pair ') + code;
+    // the person's own No is no error (accessslider.js says it the same way): what happened, and the key that asks again
+    const cancelled = key => 'Cancelled. Press ' + key + ' again when you are ready.';
+    // the message to send, exactly, with the copy key a sign-in code has (windows/connectors.js CONNECT GITHUB)
+    function showCode(el, cmd) {
+      const code = document.createElement('code'), copy = document.createElement('button');
+      code.textContent = cmd;
+      copy.type = 'button'; copy.className = 'bb xs'; copy.textContent = 'COPY CODE';
+      copy.addEventListener('click', () => { U.copyText(cmd).then(ok => { copy.textContent = ok ? 'COPIED' : 'SELECT THE CODE'; }); });
+      el.append(code, ' ', copy);
+    }
+    const asksToPair = el => !!el && /in step 3\.$/.test(el.textContent);   // the message under CONNECT that sends to STEP 3
+    // STEP 3 holds the code while it can be used; a paired account has nothing left to send
+    function paintPair(c, ownerLocked) {
+      const step = body.querySelector('#' + c.pre + '-owner');
+      if (!step) return;
+      const line = step.querySelector('.ch-pair-code'), cmd = pairingInstruction[c.id] || '';
+      step.querySelector('.ch-note').hidden = !!ownerLocked;
+      if ((line.dataset.code || '') === cmd) return;
+      line.dataset.code = cmd; line.textContent = '';
+      if (cmd) showCode(line, cmd);
+    }
+    // connected: CONNECT has nothing to do until something new is typed (a connected service has no CONNECT either)
+    function paintConnect(c) {
+      const cBtn = body.querySelector('#' + c.pre + '-connect'), st = statusById[c.id];
+      if (!cBtn) return;
+      const conn = !!(st && st.connected), inFlight = !conn && !!st && (st.state === 'connecting' || st.state === 'reconnecting');
+      const inputs = [...body.querySelectorAll('#ch-card-' + c.id + ' .ch-connection input')];
+      const idle = conn && !inputs.some(i => i.value.trim() && i.value.trim() !== st.endpoint && i.value.trim() !== st.account);
+      if (idle && document.activeElement === cBtn && inputs[0]) inputs[0].focus({ preventScroll: true });   // the keyboard stays in the window
+      cBtn.style.display = idle ? 'none' : '';
+      cBtn.disabled = inFlight;
+      cBtn.textContent = inFlight ? '◐ CONNECTING…' : conn ? '⏼ RECONNECT' : configuredById[c.id] ? '⏵ RESUME' : '⏼ CONNECT';
     }
 
     // status-line colour by state as a CLASS (never inline el.style.color — truthful-telemetry palette lives in css).
@@ -315,9 +346,9 @@
         const deliveryDown = !!(bItem.delivery && bItem.delivery.state === 'down');
         const runBlocked = bItem.runReady === false;
         state.className = 'ch-state ' + ((deliveryDown || runBlocked) ? 'st-err' : pairingBlocked ? 'st-wait' : stateClass(bItem.connected, inFlight, bItem.state, bItem.configured));
-        state.textContent = runBlocked ? ('✕ replies blocked · ' + (bItem.runDetail || 'agent model unavailable')) : deliveryDown ? '✕ replies blocked · polling' : pairingBlocked ? '◐ polling · pair owner' : acceptingDms ? '● connected' : inFlight ? '◐ connecting…'
+        state.textContent = runBlocked ? ('✕ replies blocked · ' + (bItem.runDetail || 'agent model unavailable')) : deliveryDown ? '✕ replies blocked · polling' : pairingBlocked ? '◐ not paired yet' : acceptingDms ? '● connected' : inFlight ? '◐ connecting…'
           : bItem.state === 'error' ? ('✕ ' + (bItem.detail || 'error')) : (bItem.enabled === false ? '○ off' : '○ offline');
-        if (bItem.ownerLocked) state.title = 'owner-locked';
+        if (bItem.ownerLocked) state.title = 'only your account can give commands';
         if (runBlocked) state.title = 'Telegram transport may be polling, but this agent cannot run: ' + (bItem.runDetail || 'provider/model unavailable');
         if (bItem.delivery && bItem.delivery.state === 'down') state.title = 'outbound delivery degraded' + (bItem.delivery.detail ? ': ' + bItem.delivery.detail : '');
         if (bItem.warning) state.textContent += ' ⚠ ' + bItem.warning;
@@ -348,10 +379,18 @@
       // Telegram has two separate truths: Bot API polling and admitted owner DMs. Polling without a paired owner
       // is real transport health, but it is not an operational channel; ordinary messages are refused by design.
       const pairingBlocked = conn && !(st && st.acceptingDms === true);
-      configuredById[c.id] = configured;
+      configuredById[c.id] = configured; statusById[c.id] = st;
+      // nothing saved and nothing running: there is no bot to pair with, whatever code is still open. Its instruction goes, the answer to
+      // FORGET or REMOVE CONFIGURATION stays
+      const gone = !!st && !configured && !conn && !inFlight;
+      if (gone && pairingInstruction[c.id]) {
+        const said = body.querySelector('#' + c.pre + '-msg');
+        if (asksToPair(said)) setMsg(said, '', 'info');
+        delete pairingInstruction[c.id];
+      }
       el.className = 'ch-state ' + (pairingBlocked ? 'st-wait' : stateClass(conn, inFlight, state, configured));
-      el.textContent = pairingBlocked ? (c.id === 'telegram' ? '◐ POLLING — DMs BLOCKED: PAIR OWNER' : '◐ ' + c.verb.toUpperCase() + ' — DMs BLOCKED: PAIR OWNER')
-        : conn ? ('● CONNECTED — ' + c.verb + (state && state !== 'up' ? ' (' + state + ')' : ''))
+      el.textContent = !st ? '○ status unavailable' : pairingBlocked ? '◐ Almost ready: pair your account (step 3)'
+        : conn ? ('● CONNECTED' + (state && state !== 'up' ? ' (' + state + ')' : ''))
         : inFlight ? ('◐ ' + (state === 'reconnecting' ? 'reconnecting' : 'connecting') + '…' + (st.detail ? ' — ' + st.detail : ''))
         : state === 'error' ? ('✕ error' + (st.detail ? ' — ' + st.detail : '') + (c.errHint || ''))
         : configured ? ('○ saved but offline — RESUME to reconnect' + (st.detail ? ' — ' + st.detail : ''))
@@ -365,7 +404,7 @@
       const sum = body.querySelector('#' + c.pre + '-sum');
       if (sum) {
         sum.className = 'ch-state ' + (pairingBlocked ? 'st-wait' : stateClass(conn, inFlight, state, configured));
-        sum.textContent = pairingBlocked ? '◐ ' + c.verb + ' — pair owner' : conn ? '● connected' : inFlight ? '◐ connecting…'
+        sum.textContent = !st ? '○ status unavailable' : pairingBlocked ? '◐ pair your account' : conn ? '● connected' : inFlight ? '◐ connecting…'
           : state === 'error' ? '✕ error' : configured ? '○ saved — offline' : '○ not connected';
       }
       // SETUP GUIDE auto-fold — keyed off `configured` (a real saved config), never off `conn`: a platform
@@ -379,40 +418,57 @@
         const summary = guide.querySelector('summary');
         if (summary) summary.addEventListener('click', () => { delete guide.dataset.autofold; });
       }
-      if (guide && guide.dataset.autofold === '1') guide.open = !configured;
-      if (c.prefill) { try { c.prefill(body, st); } catch (_) {} }
+      if (st && guide && guide.dataset.autofold === '1') guide.open = !configured;
+      if (st && c.prefill) { try { c.prefill(body, st); } catch (_) {} }
       const card = body.querySelector('#ch-card-' + c.id);
-      if (card) card.classList.toggle('on', conn && !pairingBlocked);
+      if (card) {
+        card.classList.toggle('on', conn && !pairingBlocked);
+        // Highlight the next action, never an inferred success. Saved and offline still needs CONNECT.
+        if (!st) delete card.dataset.next;
+        else card.dataset.next = !configured && !conn && !inFlight ? '1' : !conn ? '2' : pairingBlocked ? '3' : '';
+      }
 
       // ANSWERS AS / owner-locked truth line (only once a config exists — never claim an identity for a cold card).
       const ans = body.querySelector('#' + c.pre + '-answers');
       if (ans) {
-        const nm = (st && st.agentName || '').trim();
+        const nm = String(st && st.agentName || '').trim();
         const bits = [];
         if ((conn || configured) && nm) bits.push((pairingBlocked ? 'WILL ANSWER AS: ' : 'ANSWERS AS: ') + nm);
-        if (st && st.ownerLocked) bits.push('owner-locked ✓');
+        if (st && st.ownerLocked) bits.push('only your account can give commands ✓');
         if (c.id === 'telegram' && st && st.delivery && st.delivery.state === 'down') bits.push('OUTBOUND DEGRADED: ' + (st.delivery.detail || 'send failed'));
         ans.textContent = bits.join('  ·  ');
         ans.style.display = bits.length ? '' : 'none';
       }
 
       // buttons follow state: DISCONNECT/FORGET only when there is something to act on; CONNECT relabels to RESUME
-      // when saved-but-offline, and disables to a neutral "connecting…" while a round-trip is in flight.
-      const cBtn = body.querySelector('#' + c.pre + '-connect');
+      // when saved-but-offline, disables to a neutral "connecting…" while a round-trip is in flight, and leaves when connected.
+      paintConnect(c);
       const dBtn = body.querySelector('#' + c.pre + '-disconnect');
       const fBtn = body.querySelector('#' + c.pre + '-forget');
-      if (cBtn) {
-        cBtn.disabled = inFlight;
-        cBtn.textContent = inFlight ? '◐ CONNECTING…' : (configured && !conn ? '⏵ RESUME' : '⏼ CONNECT');
-      }
       if (dBtn) { dBtn.style.display = (conn || configured) ? '' : 'none'; if (!(conn || configured)) disarm(c.pre + '-disconnect', dBtn, '⏏ DISCONNECT'); }
       if (fBtn) { fBtn.style.display = configured ? '' : 'none'; if (!configured) disarm(c.pre + '-forget', fBtn, c.id === 'signal' ? '✕ REMOVE CONFIGURATION' : '⌫ FORGET'); }
 
       // saved-but-offline: swap the password placeholder to a non-echoing hint (never render the secret).
-      body.querySelectorAll('#ch-card-' + c.id + ' input[type=password]').forEach(inp => {
+      body.querySelectorAll('#ch-card-' + c.id + ' .ch-connection input[type=password]').forEach(inp => {
         if (savedPlaceholder[inp.id] == null) savedPlaceholder[inp.id] = inp.getAttribute('placeholder') || '';
         inp.placeholder = (configured && !inp.value) ? '•••• saved — paste to replace' : savedPlaceholder[inp.id];
       });
+
+      // A failed status read cannot confirm or expire a one-time pairing code.
+      // Leave draft fields, pending requests and pairing instructions intact.
+      if (!st) {
+        const owner = body.querySelector('#' + c.pre + '-owner-state');
+        if (owner) owner.textContent = 'status unavailable';
+        const pair = body.querySelector('#' + c.pre + '-owner-pair');
+        if (pair) { pair.style.display = 'none'; pair.disabled = true; }
+        if (c.id === 'telegram') {
+          const revoke = body.querySelector('#tg-owner-revoke');
+          if (revoke) { revoke.style.display = 'none'; disarm('tg-owner-revoke', revoke, 'REVOKE OWNER'); }
+          paintTelegramBots([]);
+        }
+        if (card) card.querySelectorAll('.msg.ok').forEach(msg => setMsg(msg, '', 'info'));
+        return;
+      }
 
       if (c.id === 'telegram') {
         try { paintTelegramBots(st && st.bots); } catch (_) {}
@@ -420,18 +476,18 @@
         const pairBtn = body.querySelector('#tg-owner-pair');
         const revokeBtn = body.querySelector('#tg-owner-revoke');
         const ownerLocked = !!(st && st.ownerLocked);
-        const pairingActive = !!(st && st.ownerPairingActive);
-        if (ownerState) ownerState.textContent = ownerLocked ? 'owner paired'
-          : pairingActive ? 'pairing code active - awaiting /pair' : 'not paired';
+        const pairingActive = !gone && !!(st && st.ownerPairingActive);
+        if (ownerState) ownerState.textContent = ownerLocked ? 'paired'
+          : pairingActive ? 'waiting for your message' : 'not paired';
         if (pairBtn) { pairBtn.style.display = configured && !ownerLocked ? '' : 'none'; pairBtn.disabled = !configured; }
         if (revokeBtn) { revokeBtn.style.display = ownerLocked ? '' : 'none'; if (!ownerLocked) disarm('tg-owner-revoke', revokeBtn, 'REVOKE OWNER'); }
         const msgEl = body.querySelector('#tg-msg');
-        if (ownerLocked && pairingInstruction.telegram) {
+        if (ownerLocked && (pairingInstruction.telegram || asksToPair(msgEl))) {
           delete pairingInstruction.telegram;
-          setMsg(msgEl, '✓ owner paired — Telegram is connected and accepting DMs', 'ok');
+          setMsg(msgEl, conn && st.acceptingDms === true ? c.okMsg : 'Paired. Waiting for Telegram to connect.', 'ok');
         } else if (!ownerLocked && !pairingActive && pairingInstruction.telegram) {
           delete pairingInstruction.telegram;
-          setMsg(msgEl, 'pairing code expired — click PAIR OWNER for a fresh one', 'info');
+          setMsg(msgEl, 'The pairing code expired. Press PAIR OWNER for a new one.', 'info');
         }
       }
 
@@ -439,20 +495,21 @@
         const ownerState = body.querySelector('#' + c.pre + '-owner-state');
         const pairBtn = body.querySelector('#' + c.pre + '-owner-pair');
         const ownerLocked = !!(st && st.ownerLocked);
-        const pairingActive = !!(st && st.ownerPairingActive);
-        if (ownerState) ownerState.textContent = ownerLocked ? 'owner paired' : pairingActive ? 'pairing code active - awaiting pair message' : 'not paired';
+        const pairingActive = !gone && !!(st && st.ownerPairingActive);
+        if (ownerState) ownerState.textContent = ownerLocked ? 'paired' : pairingActive ? 'waiting for your message' : 'not paired';
         if (pairBtn) { pairBtn.style.display = configured && !ownerLocked ? '' : 'none'; pairBtn.disabled = !configured; }
         const oMsg = body.querySelector('#' + c.pre + '-msg');
-        if (ownerLocked && pairingInstruction[c.id]) { delete pairingInstruction[c.id]; setMsg(oMsg, '✓ owner paired — ' + c.title + ' is connected and accepting DMs', 'ok'); }
-        else if (!ownerLocked && !pairingActive && pairingInstruction[c.id]) { delete pairingInstruction[c.id]; setMsg(oMsg, 'pairing code expired — click PAIR OWNER for a fresh one', 'info'); }
+        if (ownerLocked && (pairingInstruction[c.id] || asksToPair(oMsg))) { delete pairingInstruction[c.id]; setMsg(oMsg, conn && st.acceptingDms === true ? c.okMsg : 'Paired. Waiting for ' + c.title + ' to connect.', 'ok'); }
+        else if (!ownerLocked && !pairingActive && pairingInstruction[c.id]) { delete pairingInstruction[c.id]; setMsg(oMsg, 'The pairing code expired. Press PAIR OWNER for a new one.', 'info'); }
       }
+      paintPair(c, st.ownerLocked);
 
       // finalize a pending connect's MESSAGE from the proven status (not the optimistic POST body).
       if (pendingConnect[c.id]) {
         const msgEl = body.querySelector('#' + c.pre + '-msg');
         if (conn) {
           if (!(st && st.acceptingDms === true)) {
-            setMsg(msgEl, pairingInstruction[c.id] || (c.id === 'telegram' ? 'Telegram is polling, but DMs stay blocked until you click PAIR OWNER and send the /pair command.' : c.title + ' is connected, but DMs stay blocked until you click PAIR OWNER and send the pair message.'), 'info');
+            setMsg(msgEl, pairingInstruction[c.id] ? 'Connected. Now pair your account in step 3.' : 'Connected. To pair your account, press PAIR OWNER in step 3.', 'info');
           } else setMsg(msgEl, c.okMsg, 'ok');
           delete pendingConnect[c.id];
           // first-steps: only ticked on the PROVEN round-trip (this branch), never on the optimistic POST.
@@ -465,36 +522,43 @@
 
     // ---- armed-confirm helper: a danger action needs a second click within 2s (no accidental token loss) ----
     const armTimers = {};
-    function disarm(id, btn, label) { if (armTimers[id]) { clearTimeout(armTimers[id]); delete armTimers[id]; } if (btn) { btn.classList.remove('armed'); btn.textContent = label; } }
+    function disarm(id, btn, label) { if (armTimers[id]) { clearTimeout(armTimers[id]); delete armTimers[id]; } if (btn) { btn.dataset.armed = ''; btn.classList.remove('armed'); btn.textContent = label; } }
     function armed(id, btn, label, confirmLabel, run) {
       if (btn.dataset.armed === '1') { disarm(id, btn, label); btn.dataset.armed = ''; run(); return; }
+      disarm(id);   // the rows are redrawn: an earlier button's timer would stop this one's, and it stayed on SURE? for good
       btn.dataset.armed = '1'; btn.classList.add('armed'); btn.textContent = confirmLabel;
       armTimers[id] = setTimeout(() => { btn.dataset.armed = ''; disarm(id, btn, label); }, 2000);
     }
 
-    let zeroChannelHintShown = false;
+    let zeroChannelHintShown = false, statusRead = 0;
     async function refreshAll() {
+      const read = ++statusRead;
+      let all = null;
       try {
         const r = await fetch('/api/channels/status');
-        const all = await r.json();
-        let notifyOn = false, anyConnected = false;
-        for (const c of CHANNEL_CATALOG) { const st = all[c.id]; if (st) { paintCard(c, st); notifyOn = notifyOn || !!st.notifyAutonomous; anyConnected = anyConnected || !!st.connected; } }
-        const nb = body.querySelector('#ch-notify'); if (nb) nb.checked = notifyOn;
-        // notify is on but nothing is connected → it can never fire; say so honestly (don't imply pings will arrive).
-        const nMsg = body.querySelector('#ch-notify-msg');
-        if (notifyOn && !anyConnected) { setMsg(nMsg, 'no channel connected yet — connect one below so these pings have somewhere to go', 'info'); zeroChannelHintShown = true; }
-        else if (zeroChannelHintShown) { setMsg(nMsg, '', 'info'); zeroChannelHintShown = false; }
-      } catch (_) {
-        for (const c of CHANNEL_CATALOG) {
-          const el = body.querySelector('#' + c.pre + '-status');
-          if (el) { el.className = 'ch-state st-off'; el.textContent = '○ sidecar offline'; }
-          const dot = body.querySelector('#' + c.pre + '-dot');
-          if (dot) dot.className = 'ch-rail-dot st-off';
-          const sum = body.querySelector('#' + c.pre + '-sum');
-          if (sum) { sum.className = 'ch-state st-off'; sum.textContent = '○ sidecar offline'; }
-          configuredById[c.id] = false;
+        if (r.ok) all = await r.json();
+      } catch (_) { /* No verified status for this poll. */ }
+      // An older poll must not restore a green card after a newer read failed.
+      if (read !== statusRead) return;
+      let complete = true, notifyOn = false, anyConnected = false;
+      for (const c of CHANNEL_CATALOG) {
+        const st = all && all[c.id];
+        if (!st || typeof st.connected !== 'boolean' || typeof st.configured !== 'boolean') {
+          complete = false;
+          paintCard(c, null);
+          continue;
         }
+        paintCard(c, st);
+        notifyOn = notifyOn || !!st.notifyAutonomous;
+        anyConnected = anyConnected || st.connected;
       }
+      const nb = body.querySelector('#ch-notify');
+      if (nb) { nb.disabled = !complete; if (complete) nb.checked = notifyOn; }
+      const nMsg = body.querySelector('#ch-notify-msg');
+      if (!complete || (notifyOn && !anyConnected)) {
+        setMsg(nMsg, complete ? 'Connect an app to receive updates.' : 'Channel status unavailable. Retrying…', 'info');
+        zeroChannelHintShown = true;
+      } else if (zeroChannelHintShown) { setMsg(nMsg, '', 'info'); zeroChannelHintShown = false; }
     }
     buildMessaging._refresh = refreshAll;
     // live transport health: channel.connect (up/down/error) is emitted + SSE-broadcast by every hub — one
@@ -560,7 +624,7 @@
           msgEl.appendChild(document.createTextNode(' ')); msgEl.appendChild(link);
           return;
         }
-        const ident = agentIdentity();
+        const ident = agentIdentity(), pressed = body.querySelector('#' + c.pre + '-connect').textContent.replace(/^\S+ /, '');
         pendingConnect[c.id] = true;
         setMsg(msgEl, 'connecting… — watch the status above for the verified result', 'info');
         try {
@@ -579,20 +643,21 @@
           if (vals.account != null) payload.account = vals.account;
           const r = await Harness.api.post('/api/channels/' + c.id + '/connect', payload);
           const j = r.j || {};
-          if (!r.ok || j.error) { delete pendingConnect[c.id]; setMsg(msgEl, '✕ ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); sfx('bad'); }
+          if (r.declined) { delete pendingConnect[c.id]; setMsg(msgEl, cancelled(pressed), 'info'); }
+          else if (!r.ok || j.error) { delete pendingConnect[c.id]; setMsg(msgEl, '✕ ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); sfx('bad'); }
           else {
             // DERIVE the outcome line from the status refresh (paintCard finalizes pendingConnect), NOT from this
             // POST — the sidecar only reports 'connecting' until the transport actually proves the round-trip.
             if (j.pairingCode) {
-              pairingInstruction[c.id] = pairInstruction(c, j.pairingCode);
-              setMsg(msgEl, pairingInstruction[c.id], 'info');
+              pairingInstruction[c.id] = pairCommand(c, j.pairingCode); paintPair(c);
+              setMsg(msgEl, 'Connecting… Now pair your account in step 3.', 'info');
             } else if (j.pairingRequired) {
               setMsg(msgEl, c.title + ' is starting, but DMs are blocked: ' + (j.pairingError || 'click PAIR OWNER to issue a pairing command.'), 'info');
             } else if (localFallback) setMsg(msgEl, 'connecting… (token saved locally, not the OS keychain)', 'info');
             sfx('click');
             try { c.clear(body); } catch (_) {}
           }
-        } catch (e) { delete pendingConnect[c.id]; setMsg(msgEl, '✕ ' + noAnswerText(e, 'failed to reach the sidecar'), ''); sfx('bad'); }
+        } catch (e) { delete pendingConnect[c.id]; setMsg(msgEl, '✕ ' + noAnswerText(e, 'the station did not answer'), ''); sfx('bad'); }
         refreshAll();
       });
       // DISCONNECT — armed (2s) so a stray click can't drop a live channel; never fires on a never-connected card
@@ -655,13 +720,14 @@
               if (!kcCleared) where.push('the OS keychain');
               setMsg(msgEl, '⚠ forget incomplete — could not prove the token left ' + where.join(' or ') + '; try again', ''); sfx('bad');
             }
-          } catch (_) { setMsg(msgEl, '✕ could not reach the sidecar', ''); }
+          } catch (_) { setMsg(msgEl, '✕ the station did not answer', ''); }
           refreshAll();
         });
       });
-      // Enter in any of the card's inputs = CONNECT
-      body.querySelectorAll('#ch-card-' + c.id + ' input.key-input').forEach(inp => {
-        inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); body.querySelector('#' + c.pre + '-connect').click(); } });
+      // A separate agent bot must never submit the main channel form.
+      body.querySelectorAll('#ch-card-' + c.id + ' .ch-connection input.key-input').forEach(inp => {
+        inp.addEventListener('keydown', ev => { const key = body.querySelector('#' + c.pre + '-connect'); if (ev.key === 'Enter') { ev.preventDefault(); if (key.style.display !== 'none') key.click(); } });
+        inp.addEventListener('input', () => paintConnect(c));
       });
     }
 
@@ -675,11 +741,12 @@
         try {
           const r = await Harness.api.post('/api/channels/' + c.id + '/owner/pair', {});
           const j = r.j || {};
+          if (r.declined) { setMsg(msgEl, cancelled('PAIR OWNER'), 'info'); return; }
           if (!r.ok || j.error || !j.code) { setMsg(msgEl, 'could not issue a pairing code: ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); sfx('bad'); return; }
-          pairingInstruction[c.id] = c.id === 'signal' ? signalPair(j.code) : 'DM your ' + c.title + ' bot from your own account: pair ' + j.code + ' (code expires in 10 minutes).';
-          setMsg(msgEl, pairingInstruction[c.id], 'info');
+          pairingInstruction[c.id] = pairCommand(c, j.code); paintPair(c);
+          setMsg(msgEl, '', 'info');
           sfx('click'); refreshAll();
-        } catch (_) { setMsg(msgEl, 'could not reach the sidecar', ''); sfx('bad'); }
+        } catch (_) { setMsg(msgEl, 'the station did not answer', ''); sfx('bad'); }
       });
     }
 
@@ -693,11 +760,12 @@
         try {
           const r = await Harness.api.post('/api/channels/telegram/owner/pair', {});
           const j = r.j || {};
+          if (r.declined) { setMsg(msgEl, cancelled('PAIR OWNER'), 'info'); return; }
           if (!r.ok || j.error || !j.code) { setMsg(msgEl, 'could not issue a pairing code: ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); sfx('bad'); return; }
-          pairingInstruction.telegram = 'In Telegram, DM this bot: /pair ' + j.code + ' (code expires in 10 minutes).';
-          setMsg(msgEl, pairingInstruction.telegram, 'info');
+          pairingInstruction.telegram = '/pair ' + j.code; paintPair(CHANNEL_CATALOG[0]);
+          setMsg(msgEl, '', 'info');
           sfx('click'); refreshAll();
-        } catch (_) { setMsg(msgEl, 'could not reach the sidecar', ''); sfx('bad'); }
+        } catch (_) { setMsg(msgEl, 'the station did not answer', ''); sfx('bad'); }
       });
       revokeBtn.addEventListener('click', () => armed('tg-owner-revoke', revokeBtn, 'REVOKE OWNER', 'CONFIRM REVOKE', async () => {
         try {
@@ -705,7 +773,7 @@
           const j = r.j || {};
           if (!r.ok || j.error) { setMsg(msgEl, 'could not revoke owner: ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); sfx('bad'); }
           else { setMsg(msgEl, 'owner revoked locally - issue a new pairing code before Telegram can run the agent again', 'info'); sfx('click'); }
-        } catch (_) { setMsg(msgEl, 'could not reach the sidecar', ''); sfx('bad'); }
+        } catch (_) { setMsg(msgEl, 'the station did not answer', ''); sfx('bad'); }
         refreshAll();
       }));
     })();
@@ -755,7 +823,8 @@
             system: (ag && ag.systemPrompt) || '', agentName: (ag && ag.name) || ''
           });
           const j = r.j || {};
-          if (!r.ok || j.error) { sfx('bad'); setMsg(msgEl, '✕ ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); }
+          if (r.declined) setMsg(msgEl, cancelled('ADD AGENT BOT'), 'info');
+          else if (!r.ok || j.error) { sfx('bad'); setMsg(msgEl, '✕ ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); }
           else {
             let localFallback = false;
             if (j.botId && typeof Harness !== 'undefined' && Harness.storeChannelToken) {
@@ -767,14 +836,15 @@
             // Surface that command NOW, in the same response that proved the token, instead of telling the user
             // to wait for a green row that cannot become green before pairing.
             if (j.pairingCode) {
-              setMsg(msgEl, '✓ @' + (j.username || 'bot') + (j.rebound ? ' re-bound' : ' added') + ' — ' + (j.providerVerified ? 'agent model verified; ' : '') + 'finish setup now: DM that bot /pair ' + j.pairingCode + ' (expires in 10 minutes).' + (localFallback ? ' Token saved locally, not the OS keychain.' : ''), 'info');
+              setMsg(msgEl, '✓ @' + (j.username || 'bot') + (j.rebound ? ' re-bound' : ' added') + ' — ' + (j.providerVerified ? 'agent model verified; ' : '') + 'finish setup now: send this to that bot within 10 minutes.' + (localFallback ? ' Token saved locally, not the OS keychain.' : '') + ' ', 'info');
+              showCode(msgEl, '/pair ' + j.pairingCode);
             } else if (j.pairingRequired) {
               setMsg(msgEl, '◐ @' + (j.username || 'bot') + ' is polling, but DMs are blocked: ' + (j.pairingError || 'click its PAIR button to issue the owner command.') + (localFallback ? ' Token saved locally, not the OS keychain.' : ''), 'info');
             } else {
               setMsg(msgEl, '✓ @' + (j.username || 'bot') + (j.rebound ? ' re-bound' : ' added') + ' — connecting as the paired owner' + (localFallback ? ' (token saved locally, not the OS keychain)' : ''), 'ok');
             }
           }
-        } catch (e) { sfx('bad'); setMsg(msgEl, '✕ ' + noAnswerText(e, 'failed to reach the sidecar'), ''); }
+        } catch (e) { sfx('bad'); setMsg(msgEl, '✕ ' + noAnswerText(e, 'the station did not answer'), ''); }
         refreshAll();
       });
       // row actions by delegation (rows re-render on every status paint)
@@ -787,7 +857,7 @@
           try { const r = await Harness.api.post(path, payload || {}); const j = r.j || {};
             if (!r.ok || j.error) { sfx('bad'); setMsg(msgEl, '✕ ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); }
             else { sfx('click'); if (okText) setMsg(msgEl, okText, 'info'); } }
-          catch (_) { sfx('bad'); setMsg(msgEl, '✕ could not reach the sidecar', ''); }
+          catch (_) { sfx('bad'); setMsg(msgEl, '✕ the station did not answer', ''); }
           refreshAll();
         };
         if (act === 'resume') doPost('/api/channels/telegram/bots/' + botId + '/connect', {}, null);
@@ -795,9 +865,10 @@
           try {
             const r = await Harness.api.post('/api/channels/telegram/bots/' + botId + '/owner/pair', {});
             const j = r.j || {};
-            if (!r.ok || j.error || !j.code) { sfx('bad'); setMsg(msgEl, 'could not issue pairing code: ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); }
-            else { sfx('click'); setMsg(msgEl, 'DM that bot: /pair ' + j.code + ' (expires in 10 minutes).', 'info'); }
-          } catch (_) { sfx('bad'); setMsg(msgEl, 'could not reach the sidecar', ''); }
+            if (r.declined) setMsg(msgEl, cancelled('PAIR'), 'info');
+            else if (!r.ok || j.error || !j.code) { sfx('bad'); setMsg(msgEl, 'could not issue pairing code: ' + (r.ok ? (j.error || 'the station did not confirm it') : Harness.api.why(r)), ''); }
+            else { sfx('click'); setMsg(msgEl, 'Send this to that bot within 10 minutes: ', 'info'); showCode(msgEl, '/pair ' + j.code); }
+          } catch (_) { sfx('bad'); setMsg(msgEl, 'the station did not answer', ''); }
           refreshAll();
         })();
         else if (act === 'revokeOwner') armed('tg-bot-owner-' + botId, b, 'UNPAIR', 'CONFIRM UNPAIR', () =>
@@ -816,7 +887,7 @@
               if (kcCleared) { sfx('click'); setMsg(msgEl, 'bot forgotten — its stored token was purged', 'info'); }
               else { sfx('bad'); setMsg(msgEl, '⚠ bot record removed, but the OS keychain token could not be deleted; try FORGET again after re-adding it', ''); }
             }
-          } catch (_) { sfx('bad'); setMsg(msgEl, '✕ could not reach the sidecar', ''); }
+          } catch (_) { sfx('bad'); setMsg(msgEl, '✕ the station did not answer', ''); }
           refreshAll();
         });
       });
@@ -831,7 +902,7 @@
         // a refusal is an answer: say the station's reason, never "the sidecar didn't answer"
         if (!r.ok) { notifyBox.checked = !notifyBox.checked; setMsg(notifyMsg, '✕ couldn\'t save that — ' + Harness.api.why(r), ''); return; }
         sfx('click'); refreshAll();   // refresh so the zero-channel hint appears/clears from PROVEN status
-      } catch (_) { notifyBox.checked = !notifyBox.checked; setMsg(notifyMsg, '✕ couldn\'t save that — the sidecar didn\'t answer', ''); }
+      } catch (_) { notifyBox.checked = !notifyBox.checked; setMsg(notifyMsg, '✕ couldn\'t save that — the station didn\'t answer', ''); }
     });
 
     refreshAll();

@@ -105,26 +105,32 @@ const WorkshopStore = (() => {
   //     the grant — it succeeds even with the grant OFF (the item just sits there, never built). That silent
   //     dead-end is the real bug the audit half-saw ("fails quietly"); it doesn't fail, it succeeds-and-stalls.
   //   • The BUILD is a per-agent WORKSHOP SHIFT: a recurring cron routine (~every 6h) that the "build while away"
-  //     GRANT arms (handleWorkshopGrant → armWorkshopShift, which also arms the scheduler). It fires on that
+  //     GRANT arms (handleWorkshopGrant → armWorkshopShift). With scheduling on it fires on that
   //     cadence while the STATION IS RUNNING — it is NOT gated on the app being closed. So the honest condition is
   //     "grant on + station running", NOT "app closed". The return DIGEST (returnstore.js heartbeat) is the part
   //     that's about the app being closed — a different subsystem the audit conflated with the build.
   // The confirm copy therefore states the grant + recurring-shift truth, and never the false "runs while closed".
   function queueConfirmLine(name) {
     const who = String(name || 'it').trim() || 'it';
-    return 'Queued for the away workshop — ' + who + ' will build this in its private sandbox on its next away shift '
-      + '(recurring, roughly every 6 hours while the station is up). The result arrives as a new session in your rail — '
-      + 'see the build list (and a “build now” button) on the agent’s dossier › CONFIG.';
+    return 'Added to the away jobs of ' + who + '. It looks at the list about every 6 hours while the station is running and builds in its '
+      + 'private sandbox; the result arrives as a new session in CREW. The list is in CREW › AGENTS › AWAY WORK.';
   }
 
-  // read the agent's live "build while away" grant (GET /api/workshop/backlog returns { granted }). Fail-open to
-  // null (unknown) so a render site degrades to neutral copy rather than asserting a grant state it couldn't read.
-  async function grantOf(agentId) {
+  // read the agent's live "build while away" grant, and why no shift can fire now (GET /api/workshop/backlog: granted, shiftsPaused).
+  // Fail-open to null (unknown) so a render site degrades to neutral copy rather than asserting a state it couldn't read.
+  const grantOf = async agentId => { const away = await awayOf(agentId); return away && away.granted; };
+  // THE PAGE'S NOTE OF THE GRANT FOLLOWS THE STATION. The station also gives it by itself (the autonomy dial at a building level gives it to the
+  // Overseer, "/away on" in COMMS), and the crew page, the away card and the quests read the agent's note: every answer that names it sets it.
+  const noteOf = agentId => (deps.agents ? deps.agents() : []).find(a => a && a.id === (agentId || 'agent')) || null;
+  function follow(agentId, on) { const a = noteOf(agentId); if (a && typeof on === 'boolean') a.workshop = on; }
+  async function awayOf(agentId) {
+    const a = noteOf(agentId), was = a && a.workshop;
     try {
       const r = await fetch('/api/workshop/backlog?agent=' + encodeURIComponent(agentId || 'agent'), { cache: 'no-store' });
       if (!r.ok) return null;
       const j = await r.json().catch(() => null);
-      return j && typeof j.granted === 'boolean' ? j.granted : null;
+      if (j && a && a.workshop === was) follow(agentId, j.granted);   // a switch the person moved meanwhile is newer than this answer
+      return j && typeof j.granted === 'boolean' ? { granted: j.granted, paused: j.shiftsPaused || '' } : null;
     } catch (_) { return null; }
   }
 
@@ -156,12 +162,15 @@ const WorkshopStore = (() => {
         // GRANT PROBE (item #2): the queue succeeded, but the item only ever BUILDS if the away grant is on. If it's
         // OFF, say so with a way to fix it — never let it stall silently. `granted:null` (couldn't read) → no warn,
         // rather than a maybe-wrong claim.
-        const granted = await grantOf(aid);
-        if (granted === false) {
+        const away = await awayOf(aid);
+        if (away && away.granted === false) {
           const who = String((item && item.name) || aid || 'this agent');   // display name if the caller passed one, else the id
           return { ok: true, reason: j.reason, agentId: aid, needsGrant: true,
-            warn: 'saved to the build list — but “build while away” is OFF for ' + who + ', so it won’t be built yet. turn it on to let the away shift build it.' };
+            warn: 'added to the away jobs — but they are OFF for ' + who + ', so it won’t be built yet. Turn them on in CREW › AGENTS › AWAY WORK.' };
         }
+        // the grant is on, but the shift is a schedule and none can fire (away builds never turn scheduling back on)
+        if (away && away.paused) return { ok: true, agentId: aid, warn: 'added to the away jobs — but scheduling is '
+          + (away.paused === 'halted' ? 'stopped (E-STOP)' : 'OFF') + ', so it won’t be built yet. Press TURN SCHEDULING ON in WORK › AUTOMATIONS › SCHEDULES.' };
         return { ok: true, reason: j.reason, agentId: aid };
       }
       if (r.ok && j && j.ok === false) return { ok: false, error: j.message || 'already handled' };
@@ -175,7 +184,7 @@ const WorkshopStore = (() => {
     try {
       const r = await fetch('/api/workshop/grant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agentId: agentId || 'agent', on: true }) });
       const j = await r.json().catch(() => null);
-      if (r.ok && j && j.ok) return { ok: true };
+      if (r.ok && j && j.ok) { follow(agentId, true); return { ok: true }; }
       return { ok: false, error: (j && (j.error || j.message)) || 'could not enable it' };
     } catch (_) { return { ok: false, error: 'could not reach the station' }; }
   }
@@ -190,6 +199,7 @@ const WorkshopStore = (() => {
     if (state.seen.indexOf(runId) === -1) { state.seen.push(runId); if (state.seen.length > 200) state.seen = state.seen.slice(-200); }
     save();
     const body = { agentId: agentId || 'agent', runId: runId, decision: decision };
+    deciding.add(String(runId));   // its own card says the outcome, from the station's answer
     if (decision === 'keep' && destPath) body.destPath = destPath;   // absent → the sidecar lands it in the default deliverables folder (or applies a patch deliverable to a branch)
     try {
       const r = await fetch('/api/workshop/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -208,6 +218,21 @@ const WorkshopStore = (() => {
       }
       return { ok: false, error: (j && j.error) || 'could not save your decision' };
     } catch (_) { return { ok: false, error: 'decision failed to reach the station' }; }
+    finally { deciding.delete(String(runId)); }
+  }
+
+  /* DECIDED ANYWHERE, DECIDED HERE (0.17.0, by hand): kept in Files & reviews, the build's card in the chat beside it still offered DISCARD,
+     and that wrote off files that were there. The open card follows the station's word, whoever pressed. */
+  const deciding = new Set(), decidedRuns = new Set();
+  function onDecided(p) {
+    const runId = String((p && p.runId) || '');
+    if (!runId || (p.decision !== 'keep' && p.decision !== 'discard')) return;
+    decidedRuns.add(runId);
+    if (deciding.has(runId) || typeof document === 'undefined') return;
+    const card = Array.from(document.querySelectorAll('.workshop-return')).find(c => c.getAttribute('data-wsrun') === runId);
+    if (!card || !card.decided) return;
+    if (p.decision === 'discard') card.decided('Discarded — this idea won’t be rebuilt or re-proposed.', true);
+    else card.decided(p.branch ? 'Applied — committed on branch ' + p.branch + (p.root ? ' in ' + p.root : '') + '.' : 'Kept — files saved to ' + (p.destPath || 'your StarNet deliverables folder') + '.', false, p.destPath || '');
   }
 
   /* IMPLEMENT-AS-BUILD (2026-08-14) — POST /api/workshop/implement and run what a PLAN deliverable describes.
@@ -220,7 +245,8 @@ const WorkshopStore = (() => {
     const body = { agentId: agentId || 'agent', runId: String(runId) };
     // what the Commander typed on the card — WHICH part of the plan to build. Rides into the build prompt, not
     // the chat stream (see chat.js: on a buildable card the box is a build steer, not a message).
-    if (note != null && String(note).trim()) body.note = String(note).trim().slice(0, 2000);
+    if (String(note || '').trim().length > 2000) return { fired: false, reason: 'instruction-too-long' };
+    if (note != null && String(note).trim()) body.note = String(note).trim();
     if (typeof Harness === 'undefined' || !Harness.streamPost) return { fired: false, reason: 'unreachable' };
     let result = null;
     const r = await Harness.streamPost('/api/workshop/implement', body, { onEvent: (name, payload) => {
@@ -296,7 +322,7 @@ const WorkshopStore = (() => {
   const introLine = (m) => 'Built while you were away: “' + String((m && m.title) || 'a deliverable') + '”.'
     + (String((m && m.summary) || '').trim() ? ' ' + String(m.summary).trim() : '');
   const RESOLUTION_LINE = {
-    kept: 'Kept — its files were implemented or saved. Find it in the DELIVERABLES library.',
+    kept: 'Kept — its files were implemented or saved. Find it in WORK › RESULTS › FILES & REVIEWS.',
     discarded: 'Discarded — its files were removed and it won’t be rebuilt.',
     failed: 'This build failed — it never produced anything to review.',
     gone: 'Nothing left to review — this build is no longer waiting on a decision, and its files are gone from the agent’s workshop.'
@@ -364,7 +390,11 @@ const WorkshopStore = (() => {
   // the builds whose session exists after the pass (a deleted session stays deleted: ensureSession answers null)
   function ensureSessions(list) {
     batchDepth++;
-    try { return (list || []).filter(m => ensureSession(m) != null); }
+    try {
+      const live = (list || []).filter(m => ensureSession(m) != null);
+      if (live.length && briefingOwnsReturn() && Briefing.chatsReady) Briefing.chatsReady();
+      return live;
+    }
     finally { if (--batchDepth === 0 && batchOwed) { batchOwed = false; railAndSave(); } }
   }
 
@@ -390,7 +420,9 @@ const WorkshopStore = (() => {
     const runId = String(m.runId);
     if (state.seen.indexOf(runId) === -1) { state.seen.push(runId); if (state.seen.length > 200) state.seen = state.seen.slice(-200); save(); }
     const aid = m.agentId || 'agent';
+    decidedRuns.delete(runId);   // the station lists it as waiting (again, after an undone keep)
     Chat.workshopReturn(m, {
+      decided: () => decidedRuns.has(runId),                     // a card that had to wait for its turn is not drawn after the decision
       sessionId: sessionIdOf(runId),                             // the card belongs to THIS session only
       readFile: readFile,
       desktopDefault: desktopDefault(),
@@ -593,14 +625,16 @@ const WorkshopStore = (() => {
   // init({ enabled, desktopDefault }) — called from enterGame. enabled:false (the awakening) skips the beat.
   function init(opts) {
     opts = opts || {};
-    deps = { desktopDefault: opts.desktopDefault, agentIds: opts.agentIds };
+    deps = { desktopDefault: opts.desktopDefault, agentIds: opts.agentIds, agents: opts.agents };
     state = hydrate(load());
     enabled = opts.enabled !== false;
     if (!wired && typeof U !== 'undefined' && U.bus) {
       wired = true;
       U.bus.on('workshop.built', p => { try { onBuilt(p); } catch (_) {} });
+      U.bus.on('workshop.grant', p => { if (p) follow(p.agentId, p.on); });   // the station's own word for a change made anywhere
+      U.bus.on('workshop.decided', p => { try { onDecided(p); } catch (_) {} });
     }
-    if (opts.enabled !== false) setTimeout(() => { maybePresent().catch(() => {}); }, ATTACH_DELAY_MS);
+    if (opts.enabled !== false) setTimeout(() => { if (deps.agents) agentIds().forEach(awayOf); maybePresent().catch(() => {}); }, ATTACH_DELAY_MS);
   }
 
   // S2/new-hero: a fresh Commander inherits no prior "later" list.
@@ -608,7 +642,7 @@ const WorkshopStore = (() => {
 
   // pendingAll(): every agent's undecided builds, unfiltered (NEEDS YOU lists each one, org P01); pendingAllOk(): whether
   // that last read was answered by the station (an unreachable station is not "nothing to decide")
-  return { init, queue, decide, implement, discardIfPending, readFile, runUrl, openFile, desktopDefault, fetchPending, pendingAll: fetchRaw, pendingAllOk: () => lastRawOk, presentOnReturn, presentFor, ensureSession, sessionIdOf, sessionTitleOf, sessionLine, reset, queueConfirmLine, grantOf, openGrant, onBuilt, _hydrate: hydrate, _pfDelays: pfDelays, _maybePresent: maybePresent };
+  return { init, queue, decide, implement, discardIfPending, readFile, runUrl, openFile, desktopDefault, fetchPending, pendingAll: fetchRaw, pendingAllOk: () => lastRawOk, presentOnReturn, presentFor, ensureSession, sessionIdOf, sessionTitleOf, sessionLine, reset, queueConfirmLine, grantOf, follow, openGrant, onBuilt, _hydrate: hydrate, _pfDelays: pfDelays, _maybePresent: maybePresent };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { WorkshopStore };

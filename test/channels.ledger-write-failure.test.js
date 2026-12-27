@@ -155,10 +155,11 @@ const answersTo = (p, words) => p.sends.filter(s => s.text.replace(/^⌛[^\n]*\n
     const bag = objectProps(callRegion(readSidecarSource(), 'const channelStore = makeChannelStore({', '});'));
     const prop = (k) => (bag.find(x => x.key === k) || {}).expr || '';
     A.eq(prop('writeDurable'), 'writeFileDurable', '(d) every ledger write index.js makes goes through the update freeze');
-    A.eq(prop('holding'), '() => updateHolding()', '(d) index.js hands the store the update barrier');
+    // the outbox's own hold: the hard barrier only, so a graceful drain (update-preparation.js) never holds a live run's replies
+    A.eq(prop('holding'), '() => updateOutboxHeld()', '(d) index.js hands the store the update barrier');
     const disk = memDisk();
     let down = true, hold = false;
-    const holding = prop('holding') ? new Function('updateHolding', 'return (' + prop('holding') + ');')(() => hold) : undefined;   // eslint-disable-line no-new-func
+    const holding = prop('holding') ? new Function('updateOutboxHeld', 'return (' + prop('holding') + ');')(() => hold) : undefined;   // eslint-disable-line no-new-func
     const p = boot(disk, { sendFails: () => down, holding: holding });
     await p.hub.onInbound(msg(4242, 20, 'the late one')).catch(() => {});
     hold = true; down = false;                 // the update barrier is up; the transport is back

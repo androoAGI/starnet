@@ -58,7 +58,7 @@ function bootStation() {
     XDG_DATA_HOME: join(home, 'xdg'), HERMES_HOME: join(home, 'hermes'), CODEX_HOME: join(home, 'home', '.codex'),
     CLAUDE_CONFIG_DIR: join(home, 'home', '.claude'), TEMP: join(home, 'tmp'), TMP: join(home, 'tmp'),
     SKYNET_DEFAULT_MODEL: 'anthropic/claude-sonnet-4.6', SKYNET_OPENROUTER_KEY: 'sk-or-window-leaks-placeholder' });
-  side = spawn(process.execPath, [join(repo, 'sidecar/index.js')], { cwd: repo, stdio: 'ignore', env, windowsHide: true });
+  side = spawn(process.execPath, ['--require', fileURLToPath(new URL('../lib/loopback-only.cjs', import.meta.url)), join(repo, 'sidecar/index.js')], { cwd: repo, stdio: 'ignore', env, windowsHide: true });
   console.log('sidecar pid', side.pid, 'port', port, 'workspace', scratch);
 }
 

@@ -18,6 +18,7 @@
      resumeJob(jobs, id, { now })                -> jobs'           // enable + re-anchor nextRunAt at now
      claimOnceFire(jobs, id, { now })            -> jobs'           // G4.5: stamp a one-shot fire-claim (advance-before-run analog)
      renewOnceHeartbeat(jobs, id, { now })       -> jobs'           // NS-0: bump a one-shot's liveness heartbeat while in flight
+     noteOutsideStart(jobs, id, runId)           -> jobs'           // the one-shot in flight handed its work to an outside agent: never re-fired
      markRun(jobs, id, result, { now, ... })     -> jobs'           // record an outcome (+ transient backoff; clears the fire-claim)
      markHeld(jobs, id, hold, { now })           -> jobs'           // a held fire's receipt: lastHold { at, binding, say } (ops-1115 T1)
      removeJob(jobs, id)                         -> jobs'           // delete
@@ -29,11 +30,12 @@
    A CronJob (see cron.js for schedule shapes):
      { id, name, prompt, schedule, scheduleDisplay, agentId, model, provider, deliver, enabled,
        state:'scheduled'|'paused'|'completed'|'error'|'stopped' (a one-shot someone stopped), repeat:{times,completed},
-       createdAt, nextRunAt, lastRunAt, lastRunId, lastStatus ('ok'|'error'|'stopped'), lastError, lastReason, retryCount,
+       createdAt, nextRunAt, plannedAt, lastRunAt, lastRunId, lastStatus ('ok'|'error'|'stopped'), lastError, lastReason, retryCount,
        lastOutcome, lastFailureCode,                                  // TYPED OUTCOMES: the last run's outcome code (markRun)
        lastFire,                                                      // the last FIRE's receipt { runId, outcome, failureCode, reason } (lastFireOf)
        fireReceipts,                                                  // the receipts of recent fires that did not succeed, newest last (firesOf / fireOf)
        lastRefused,                                                   // the last fire's calls a gate refused or withheld { runId, count, tools } (markRun); absent = none
+       lastRetryHeld,                                                 // the last fire was owed a retry and got none: it had started calls a retry would repeat { runId, tools } (markRun); absent = none
        fireClaim, lastFireAttemptAt, heartbeatAt,                      // G4.5 claim + NS-0 in-flight liveness heartbeat
        skills, script, workdir, contextFrom,                          // record-the-field, defer-the-consumer
        meta }                                                         // ADDITIVE provenance bag (e.g. {recipeId}); null when absent
@@ -93,7 +95,7 @@
   }
   function assertPublicationEnvelope(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-    if (owns(raw, 'version') && raw.version !== ENVELOPE_VERSION) throw publicationError('The saved routine store version is unknown');
+    if (owns(raw, 'version') && raw.version !== ENVELOPE_VERSION) throw publicationError('The saved schedules file has an unknown version');
     if (!Array.isArray(raw.jobs)) return; // preserve the unrelated legacy envelope policy
     try {
       for (const job of raw.jobs) {
@@ -114,11 +116,11 @@
           if (rows.length && (!['pending', 'delivered'].includes(f.state) || (f.deliveryContext || job).attachToSession !== true ||
               !Array.isArray(f.deliveredTargets) || rows.some(r => !f.deliveredTargets.includes(r.target)) ||
               (Array.isArray(f.givenUpTargets) && rows.some(r => f.givenUpTargets.includes(r.target))))) {
-            throw new Error('The saved publication contradicts its routine transport receipt');
+            throw new Error('The saved publication contradicts its schedule transport receipt');
           }
         }
       }
-    } catch (error) { throw publicationError('The saved routine publication metadata could not be confirmed: ' + error.message, error); }
+    } catch (error) { throw publicationError('The saved schedule publication metadata could not be confirmed: ' + error.message, error); }
   }
 
   // fields a user may edit via updateJob. `id`, timestamps, run-state and counters are NOT editable here.
@@ -260,6 +262,7 @@
       // EDITABLE, so a patch never writes it; updateJob takes it from ctx.scriptDigest when the station records a yes.
       scriptDigest: SCRIPT_DIGEST_RE.test(String(spec.scriptDigest || '')) ? String(spec.scriptDigest) : null,
       // final review #2: set by the station only, like scriptDigest (not in EDITABLE; updateJob takes ctx.grantDrive)
+      // (imagesDrive, set the same way, only when images were allowed alone: routine-access.js)
       grantDrive: GRANT_DRIVE_RE.test(String(spec.grantDrive || '')) ? String(spec.grantDrive) : null,
       scriptTimeoutMs: spec.scriptTimeoutMs != null ? Math.min(120000, Math.max(1000, parseInt(spec.scriptTimeoutMs, 10) || 30000)) : 30000,
       workdir: spec.workdir != null ? String(spec.workdir) : null,
@@ -329,16 +332,26 @@
     return jobs.concat([job]);
   }
 
+  /* THE NAME NOBODY TYPED. A schedule made in WORK is named with its first step's words and shown under its workflow's name
+     (workflow-edit.js shownNames) for as long as it has them. meta.autoName records that. A schedule made before the record was
+     kept is known by its words alone, so the record is made before those words change. */
+  const autoName = text => String(text || '').replace(/\s+/g, ' ').trim().slice(0, 64).trim();
+  function keepAutoName(job, words) {
+    if (!job || job.runsLine !== true || (job.meta && job.meta.autoName) || !autoName(words) || String(job.name || '').trim() !== autoName(words)) return job;
+    return Object.assign({}, job, { meta: Object.assign({}, job.meta, { autoName: autoName(words) }) });
+  }
+
   /* updateJob — patch the EDITABLE fields (and repeat.times). `id` is immutable: a patch.id is ignored,
      never copied. Changing the schedule re-anchors nextRunAt at `now` (unless the job is paused). */
   function updateJob(jobs, id, patch, ctx) {
     ctx = ctx || {}; patch = patch || {};
     const now = ctx.now || 0;
     return mapJob(jobs, id, (job) => {
-      const next = Object.assign({}, job);
+      const next = Object.assign({}, Object.prototype.hasOwnProperty.call(patch, 'prompt') ? keepAutoName(job, job.prompt) : job);
       for (const k of EDITABLE) if (Object.prototype.hasOwnProperty.call(patch, k)) next[k] = patch[k];
       if (Object.prototype.hasOwnProperty.call(ctx, 'scriptDigest')) next.scriptDigest = SCRIPT_DIGEST_RE.test(String(ctx.scriptDigest || '')) ? String(ctx.scriptDigest) : null;
-      if (Object.prototype.hasOwnProperty.call(ctx, 'grantDrive')) next.grantDrive = GRANT_DRIVE_RE.test(String(ctx.grantDrive || '')) ? String(ctx.grantDrive) : null;
+      if (Object.prototype.hasOwnProperty.call(ctx, 'grantDrive')) { next.grantDrive = GRANT_DRIVE_RE.test(String(ctx.grantDrive || '')) ? String(ctx.grantDrive) : null; delete next.imagesDrive; }   // a yes for everything covers images too
+      if (GRANT_DRIVE_RE.test(String(ctx.imagesDrive || ''))) next.imagesDrive = String(ctx.imagesDrive);
       if (Object.prototype.hasOwnProperty.call(patch, 'misfire')) next.misfire = normMisfire(patch.misfire);
       // dockId: a safe id or nothing (a cleared/garbage value removes the key — the job fires at the entry dock)
       if (Object.prototype.hasOwnProperty.call(patch, 'dockId')) { if (ID_RE.test(String(patch.dockId == null ? '' : patch.dockId))) next.dockId = String(patch.dockId); else delete next.dockId; }
@@ -366,17 +379,33 @@
       }
       if (Object.prototype.hasOwnProperty.call(patch, 'schedule')) {
         next.schedule = patch.schedule || null;
+        // "ONCE" WAS THE OLD SCHEDULE'S OWN LIMIT, not a number anybody chose: kept, a one-shot changed to every day ran one more time and
+        // switched itself off as "finished its repeats" (12-24). The new schedule brings its own, and nothing of it has run yet.
+        const wasOnce = !!(job.schedule && job.schedule.kind === 'once'), isOnce = !!(next.schedule && next.schedule.kind === 'once');
+        if (wasOnce || isOnce) next.repeat = { times: isOnce ? 1 : (patch.repeat && patch.repeat.times != null ? next.repeat.times : null), completed: 0 };
+        if (wasOnce && !isOnce && !next.enabled && ['completed', 'stopped', 'error'].includes(next.state)) next.state = 'paused';   // as below: it can run again
         next.scheduleDisplay = next.schedule && next.schedule.display ? next.schedule.display : '';
         // A NEW once-schedule on a SETTLED one-shot is a fresh commitment: clear the settled markers so the
         // new time genuinely arms. Without this, planTick's lastRunAt bar silently made every reschedule of
         // a completed one-shot a dead promise ("next in 3d" about a fire that could never happen). A plain
         // re-enable WITHOUT a new schedule stays refused (resumeJob's settled-one-shot guard).
         if (next.schedule && next.schedule.kind === 'once' && next.lastRunAt) {
-          next.lastRunAt = null; next.fireClaim = null; next.heartbeatAt = null;
-          if (!next.enabled && (next.state === 'completed' || next.state === 'stopped')) next.state = 'paused';   // re-armable again, honestly labeled
+          next.lastRunAt = null; next.fireClaim = null; next.heartbeatAt = null; delete next.cutOffAt;
+          if (!next.enabled && (next.state === 'completed' || next.state === 'stopped' || next.state === 'error')) next.state = 'paused';   // re-armable again, honestly labeled
         }
-        if (next.enabled) next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz);   // re-anchor at now
+        /* HOW MANY TIMES GOES WITH THE KIND OF SCHEDULE. A one-time routine moved to "every day" kept its "1 time": it ran once and switched
+           itself off. One time is 1; a repeating one runs on unless a number was chosen, which it keeps, and it starts that number afresh
+           once it is used up. A repeating one that is done after 1 run is that same old fault on a saved routine: it runs on too. */
+        if (next.schedule) {
+          const once = next.schedule.kind === 'once', was = !!job.schedule && job.schedule.kind === 'once', had = next.repeat || {};
+          const chosen = !!patch.repeat && patch.repeat.times !== undefined, old = job.repeat || {};
+          const used = old.times != null && (Number(old.completed) || 0) >= Number(old.times);
+          if (once !== was || (used && !once)) next.repeat = { times: once ? 1 : chosen || !(was || (used && Number(old.times) === 1)) ? had.times : null, completed: 0 };
+          if (used && !once && !next.enabled && ['completed', 'stopped', 'error'].includes(next.state)) next.state = 'paused';   // it can be switched on again
+        }
+        if (next.enabled) { next.nextRunAt = armAt(next.schedule, null, now, ctx && ctx.defaultTz); next.plannedAt = iso(now); }   // re-anchor at now
         next.retryAnchorAt = null;   // the OLD schedule's retry anchor must never phase-lock the new cadence
+        next.retryCount = 0;         // nor its spent retries follow it to the new date (as resumeJob)
         next.occurrenceScope = null;
       }
       if (['agentId', 'model', 'provider', 'deliver', 'origin'].some(k => Object.prototype.hasOwnProperty.call(patch, k))) {
@@ -391,6 +420,22 @@
     return mapJob(jobs, id, (job) => Object.assign({}, job, { enabled: false, state: 'paused', disabledReason: 'paused', disabledAt: null }));
   }
 
+  /* setNext — the scheduler's look (cron.planTick's `next`) writes a repeating job's next time, and when it did: plannedAt, by which a later
+     look sees that this one was made under a clock that stood ahead. When that is so (nx.clock) the rest of what the wrong clock wrote goes
+     with it: the retry anchor, and the times of the last run and the last success. Nobody knows when that run really was, only that it was
+     before now; lastRunClock says so and the page names no time. 'moved': the retry it stood in is over, so its count and scope are too. */
+  function setNext(jobs, nx, now) {
+    return mapJob(jobs, nx.jobId, (job) => {
+      const next = Object.assign({}, job, { nextRunAt: iso(nx.nextAt), plannedAt: iso(now) });
+      if (!nx.clock) return next;
+      next.retryAnchorAt = null;
+      if (nx.clock === 'moved') { next.retryCount = 0; next.occurrenceScope = null; }
+      if (Date.parse(job.lastRunAt || '') > now) { next.lastRunAt = iso(now); next.lastRunClock = 'wrong'; }
+      if (Date.parse(job.lastOkAt || '') > now) next.lastOkAt = iso(now);
+      return next;
+    });
+  }
+
   function resumeJob(jobs, id, ctx) {
     const now = (ctx && ctx.now) || 0;
     return mapJob(jobs, id, (job) => {
@@ -399,7 +444,7 @@
       // about a fire that can never happen — the exact claim the harness may never make.
       if (job.schedule && job.schedule.kind === 'once' && job.lastRunAt) return job;
       return Object.assign({}, job, {
-        enabled: true, state: 'scheduled', nextRunAt: armAt(job.schedule, null, now, ctx && ctx.defaultTz),
+        enabled: true, state: 'scheduled', nextRunAt: armAt(job.schedule, null, now, ctx && ctx.defaultTz), plannedAt: iso(now),
         // a deliberate re-enable forgives the failure streak: the counter restarts from zero and the
         // auto-disable reason is cleared (otherwise one more failure would re-pause it instantly).
         // The pre-pause retry anchor goes with it — a resumed job advances from ITS re-anchored
@@ -446,6 +491,10 @@
     });
   }
 
+  // A claim that gives way without a settlement was a run the station stopped under. It is remembered (cutOffAt: when that run began) until a
+  // run settles: the schedule still owes that run, so no page may say that it never ran (cron.js claimEndsAt).
+  function cutOff(job) { return job.fireClaim != null ? Object.assign({}, job, { cutOffAt: iso(job.fireClaim) }) : job; }
+
   /* releaseHeldOnce — the unattended hold (cost fix W3.1) held a ONE-SHOT's fire: no run started, so the fire-claim the tick
      stamped (it says "in flight") is released and the one occurrence is rechecked at retryAt, the shape a blocked or an
      unchanged one-shot takes. A trigger then makes it due at once. A recurring job is returned as it is: the tick's advance
@@ -454,7 +503,7 @@
     const retryAt = info && info.retryAt;
     return mapJob(jobs, id, (job) => {
       if (!(job.schedule && job.schedule.kind === 'once') || job.lastRunAt) return job;
-      const next = Object.assign({}, job, { fireClaim: null, heartbeatAt: null });
+      const next = Object.assign({}, info && info.dead ? cutOff(job) : job, { fireClaim: null, heartbeatAt: null });   // dead: not this tick's own claim
       if (retryAt != null) next.nextRunAt = iso(retryAt);
       // (ops-1115 T1) the hold's receipt rides this same write (info.hold, at info.now), so a held one-shot pays one write
       if (info && info.hold) { const h = holdOf(info.hold, info.now); if (!sameHold(job.lastHold, h)) next.lastHold = h; }
@@ -472,7 +521,10 @@
   function sameHold(was, h) { return !!was && typeof was === 'object' && was.binding === h.binding && was.say === h.say; }
   function markHeld(jobs, id, hold, ctx) {
     const h = holdOf(hold, ctx && ctx.now);
-    return mapJob(jobs, id, (job) => (sameHold(job.lastHold, h) ? job : Object.assign({}, job, { lastHold: h })));
+    // A hold that takes a repeating routine's retry drops that occurrence (the tick advanced past it), so the retry's own state goes with
+    // it: the next fire is a new occurrence, never a second try of this one under its idempotency scope. A one-shot keeps its one.
+    const dropped = (job) => (Number(job.retryCount) > 0 && !(job.schedule && job.schedule.kind === 'once') ? { retryCount: 0, retryAnchorAt: null, occurrenceScope: null } : null);
+    return mapJob(jobs, id, (job) => (sameHold(job.lastHold, h) ? job : Object.assign({}, job, { lastHold: h }, dropped(job))));
   }
 
   function removeJob(jobs, id) { return (jobs || []).filter(j => !(j && j.id === id)); }
@@ -489,7 +541,14 @@
     // just-claimed (or no-capability, never-launched) one-shot has not yet done. Leaving heartbeatAt null means
     // planTick falls through to the pure maxRunMs fireClaim reclaim (unchanged backoff for a non-firing one-shot);
     // once the run emits its first progress event, renewOnceHeartbeat sets a fresh heartbeat that extends liveness.
-    return mapJob(jobs, id, (job) => Object.assign({}, job, { fireClaim: now, lastFireAttemptAt: iso(now) }));
+    return mapJob(jobs, id, (job) => { const next = Object.assign({}, cutOff(job), { fireClaim: now, lastFireAttemptAt: iso(now) }); delete next.claimOutside; return next; });
+  }
+
+  /* noteOutsideStart — the claimed one-shot's work is now with an outside agent (agy/steps.js), which acts with its own tools. The claim
+     names that run from here on, written before the agent is handed anything: should the holder die, planTick answers `cut` for this
+     job, never `fire`, because a second fire would do the whole job again. Read only beside a live fireClaim, so a settled job's is inert. */
+  function noteOutsideStart(jobs, id, runId) {
+    return mapJob(jobs, id, (job) => (job.fireClaim == null || !runId ? job : Object.assign({}, job, { claimOutside: String(runId).slice(0, 100) })));
   }
 
   /* renewOnceHeartbeat — NS-0: bump a one-shot's durable liveness timestamp to `now` (the driver calls this on
@@ -531,7 +590,7 @@
     return mode.startsWith('targets:') ? [...new Set(mode.slice(8).split(',').map(t => t.trim()).filter(Boolean))] : [];
   }
   function publicationReceipts(job, f, raw) {
-    if (!historyPublication) throw new Error('The routine publication owner is unavailable');
+    if (!historyPublication) throw new Error('The schedule publication owner is unavailable');
     return historyPublication.receipts(raw, { jobId: job.id, runId: f.runId,
       agentId: (f.deliveryContext || job).agentId, targets: publicationTargets(f) });
   }
@@ -541,7 +600,7 @@
       const update = f => {
         const current = publicationReceipts(job, f, f.historyPublications);
         const proof = publicationReceipts(job, f, result.historyPublications);
-        if (f.state !== 'delivered' || !current.length) throw new Error('Only completed routine publications can be released');
+        if (f.state !== 'delivered' || !current.length) throw new Error('Only completed schedule publications can be released');
         if (!historyPublication.same(current, proof)) throw new Error('The released publication receipt changed');
         return Object.assign({}, f, { historyReleased: true });
       };
@@ -576,15 +635,15 @@
           const added = publicationReceipts(job, f, hasNext ? result.historyPublications : []);
           const byTarget = new Map(old.map(p => [p.target, p]));
           for (const proof of added) {
-            if (byTarget.has(proof.target) && !historyPublication.same(byTarget.get(proof.target), proof)) throw new Error('The routine publication receipt conflicts with its saved identity');
+            if (byTarget.has(proof.target) && !historyPublication.same(byTarget.get(proof.target), proof)) throw new Error('The schedule publication receipt conflicts with its saved identity');
             byTarget.set(proof.target, proof);
           }
           const all = publicationReceipts(job, f, [...byTarget.values()]);
           const givenUp = Array.isArray(result.givenUpTargets) ? result.givenUpTargets : f.givenUpTargets || [];
           const delivered = Array.isArray(result.deliveredTargets) ? result.deliveredTargets.slice(0, 16) : f.deliveredTargets || [];
-          if (all.some(p => !delivered.includes(p.target))) throw new Error('The routine publication has no completed transport receipt');
-          if (all.some(p => givenUp.includes(p.target))) throw new Error('A refused target cannot claim routine publication');
-          if (ok && attached && f.outcome !== 'silent' && publicationTargets(f).some(t => !byTarget.has(t))) throw new Error('The routine publication is incomplete');
+          if (all.some(p => !delivered.includes(p.target))) throw new Error('The schedule publication has no completed transport receipt');
+          if (all.some(p => givenUp.includes(p.target))) throw new Error('A refused target cannot claim schedule publication');
+          if (ok && attached && f.outcome !== 'silent' && publicationTargets(f).some(t => !byTarget.has(t))) throw new Error('The schedule publication is incomplete');
           publication = { historyPublications: all, historyReleased: f.historyReleased === true && historyPublication.same(old, all) };
         }
         return Object.assign({}, f, {
@@ -687,7 +746,7 @@
       const same = !!(job.blockedConfig && job.blockedConfig.fingerprint === fingerprint);
       const blocked = {
         fingerprint: fingerprint,
-        reason: String(info.reason || 'routine configuration is incomplete').slice(0, 1000),
+        reason: String(info.reason || 'the schedule is not set up completely').slice(0, 1000),
         since: same ? job.blockedConfig.since : iso(now),
         alertedAt: info.alerted ? (same && job.blockedConfig.alertedAt ? job.blockedConfig.alertedAt : iso(now))
           : (same ? job.blockedConfig.alertedAt || null : null)
@@ -707,7 +766,9 @@
   function clearBlockedConfig(jobs, id) {
     return mapJob(jobs, id, (job) => {
       if (!job.blockedConfig && job.state !== 'blocked_config') return job;
-      return Object.assign({}, job, { blockedConfig: null, state: job.enabled ? 'scheduled' : 'paused', lastError: null });
+      const cleared = Object.assign({}, job, { blockedConfig: null, state: job.enabled ? 'scheduled' : 'paused', lastError: null });
+      delete cleared.lastRetryHeld;   // it explained the error just cleared
+      return cleared;
     });
   }
 
@@ -787,19 +848,31 @@
   /* markInterrupted — a RECURRING routine's run whose process died between fire and settlement (advance-before-run
      already moved nextRunAt; markRun never ran). Honest abandonment: the record names THAT run instead of still
      reporting the previous occurrence's ok. Nothing is re-armed, finalized or counted toward auto-pause — the run may
-     have acted, and its review/continuation lives in run recovery. A one-shot keeps its own fire-claim reclaim (G4.5);
-     a record that already settled this run or a LATER occurrence is left exactly as it is (idempotent per boot). */
+     have acted, and its review/continuation lives in run recovery. A one-shot keeps its own fire-claim reclaim (G4.5),
+     unless the run was on an outside agent (info.closed, agy/steps.js): nothing continues that one and nothing may start it again, so
+     the one-shot it was the fire of is settled for good (RUN NOW or a new time runs it again, on the person's word). A press made before
+     its time was an extra run, and leaves it waiting. Its time is its own date, schedule.runAt (text in an old save), as in markRun: one that
+     was held or blocked past it carries a later nextRunAt, one moved while paused or finished an older one or none. nextRunAt counts where it
+     was asked for sooner than its date, retryAnchorAt between tries (a new date clears it; tries spent on the old one say nothing).
+     A record that already settled this run or a LATER occurrence is left exactly as it is (idempotent per boot). */
   function markInterrupted(jobs, id, info) {
     info = info || {};
     const runId = String(info.runId || ''), startedAt = Number(info.startedAt) || 0;
     return mapJob(jobs, id, (job) => {
-      if (!runId || !startedAt || job.lastRunId === runId || !(job.schedule && (job.schedule.kind === 'interval' || job.schedule.kind === 'cron'))) return job;
+      const kind = job.schedule && job.schedule.kind, once = info.closed === true && kind === 'once';
+      if (!runId || !startedAt || job.lastRunId === runId || !(once || kind === 'interval' || kind === 'cron')) return job;
       const last = job.lastRunAt ? Date.parse(job.lastRunAt) : NaN;
       if (isFinite(last) && last >= startedAt) return job;
+      if (once) {
+        const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= startedAt;
+        if (job.lastRunAt || !(job.retryAnchorAt || askedSooner || !(cron.onceAt(job.schedule) > startedAt))) return job;
+      }
       const receipt = { runId: runId, outcome: 'interrupted', failureCode: null, reason: 'interrupted' };
-      return Object.assign({}, job, { lastRunId: runId, lastRunAt: iso(startedAt), lastStatus: 'error', lastReason: 'interrupted',
+      const next = Object.assign({}, job, { lastRunId: runId, lastRunAt: iso(startedAt), lastStatus: 'error', lastReason: 'interrupted',
         lastOutcome: 'interrupted', lastFailureCode: null, lastFire: receipt, fireReceipts: withFireReceipt(job, receipt),
         lastError: String(info.error || 'interrupted: StarNet stopped before this run finished'), state: job.enabled === false ? job.state : 'error' });
+      if (once) Object.assign(next, { enabled: false, nextRunAt: null, state: 'error', fireClaim: null, heartbeatAt: null, retryCount: 0, retryAnchorAt: null, occurrenceScope: null });
+      return next;
     });
   }
 
@@ -847,7 +920,7 @@
          routines off within five hours of one stale receipt, and settling the receipt turned none of them back on. Such a fire
          stays a FAILURE (lastStatus and state 'error', its code kept: NEEDS YOU lists it with its way out, COUNT AS; a stop it
          would skip), leaves the streak exactly as it was, never trips the auto-pause, and the routine stays on its schedule. */
-      const spendPaused = !ok && !stopped && String(result.failureCode || '') === 'spend_history_unavailable';
+      const spendPaused = !ok && !stopped && ['spend_history_unavailable', 'spend_limits_unread'].includes(String(result.failureCode || ''));   // the second: saved limits that could not be read
       /* PAUSED WHILE IT RAN (review r7): pausing a routine writes pauseJob (enabled false, state 'paused') BEFORE its running fire is
          aborted, and the settlement then rewrote 'paused' to 'error' (or 'scheduled'), re-armed nextRunAt and — with prior failures —
          relabelled the Commander's own pause 'consecutive-failures'. deliveriesHeld read false, so the result went out at once instead
@@ -859,7 +932,41 @@
          pausedAtStart and deliveriesHeld lets it go. Only a fire the routine was paused WHILE it ran waits. */
       const askedWhilePaused = pausedByYou && result.pausedAtStart === true;
       const isOnce = !!(job.schedule && job.schedule.kind === 'once');
+      /* RUN NOW IS AN EXTRA RUN, NOT THE SCHEDULED ONE (2026-12-10). A press by hand (result.manual: handleCronRun's lease, handed on
+         by finishFire) settled exactly like the routine's own fire: a one-shot still waiting for its time was switched off with its
+         time erased (the press silently cancelled it), and a routine with a repeat limit lost one of its counted runs. A press now
+         leaves the schedule as it found it: a one-shot stays whatever it was (waiting, paused or finished) and no repeat is counted.
+         It also takes no automatic retry on those two kinds: the retry is a scheduled fire, which would use the occurrence up after
+         all; the failure is in front of the person who pressed, and the press can be made again.
+         THE ONE PRESS THAT IS THE ROUTINE'S OWN RUN (review round 1): a one-shot whose time has already come (it fell due while
+         scheduling was stopped or held, or it is waiting between retries) and has not run yet. Pressing RUN NOW on that is how a
+         person gets it done, so the press settles as its fire; leaving it armed ran its work a second time on resume. */
+      // Judged at the PRESS (result.manualAt, the press lease's start), never at this settlement: a press made five minutes before the
+      // one-shot's time whose run ends a minute after it is still an extra run. Judged at the end, a press that was stopped or
+      // failed across that instant finished the one-shot for good, unrun (review of the round 1 fix).
+      const pressedAt = Number.isFinite(result.manualAt) ? Number(result.manualAt) : now;
+      /* AND BY THE ONE-SHOT'S OWN DATE, schedule.runAt (0.17 review A6), not by nextRunAt alone: a one-shot moved while it was paused still
+         carries its old nextRunAt (ENABLE re-anchors it), and one given a new date after it finished carries none, so once the old time had
+         passed a press counted as the run and the new date never ran. The other way round, one moved to an earlier date, or held past its own
+         (releaseHeldOnce looks again later), took the press for an extra run and ran a second time. nextRunAt still counts where an armed
+         one-shot was asked for sooner than its date (triggerJob), and retryAnchorAt where it is between retries. */
+      const askedSooner = job.enabled !== false && Date.parse(job.nextRunAt || '') <= pressedAt;
+      const onceOwed = isOnce && !job.lastRunAt && (!!job.retryAnchorAt || askedSooner || !(cron.onceAt(job.schedule) > pressedAt));
+      const manual = result.manual === true && !onceOwed;
+      /* GIVEN A NEW TIME WHILE IT RAN (0.17 hold). RESCHEDULE answers "rescheduled" during the job's own run too, and that run's end then
+         finished the one-shot and wiped the new time: it never ran. result.firedFor is the date this fire was launched for (cron-driver's
+         lease; null for a job that was repeating then). Another date now is a run still owed: this one is settled and the date stands. A
+         failure takes no retry, which would use the new date up. The press below already goes by its own instant. */
+      const moved = isOnce && result.manual !== true && result.firedFor !== undefined && cron.onceAt(job.schedule) !== result.firedFor;
+      const counted = isOnce || (job.repeat && job.repeat.times != null);
+      /* NO AUTOMATIC RETRY ONCE THE RUN HAS CHANGED SOMETHING (replay-safety.js, 2026-12-10). The retry below is a new run from the
+         first turn, so it repeats whatever the failed attempt already did: the message goes out twice, the command runs twice.
+         result.changed (cron-driver: the tool calls of this fire that started and are not repeatable) holds it: the fire settles as
+         a failure that says why, counts as one, and the next scheduled occurrence runs as usual. A fire that only read (and kept
+         its own checklist) still retries exactly as before. */
+      const changed = Array.isArray(result.changed) ? result.changed.map(function (t) { return String(t == null ? '' : t).slice(0, 80); }).filter(Boolean).slice(0, 6) : [];
       const next = Object.assign({}, job);
+      delete next.cutOffAt;
       delete next.lastHold;   // a real fire ends the hold receipt (markHeld); deleted, not nulled, so a record that never held is unchanged
       next.lastRunId = result.runId != null ? String(result.runId) : job.lastRunId;
       next.lastReason = result.reason != null ? String(result.reason) : null;
@@ -893,7 +1000,13 @@
 
       // transient failure with retries left: back off, stay eligible, do NOT finalize the occurrence (a stop is no failure to retry). A RUN NOW
       // pressed on the paused routine has no retry to wait for (a paused routine never fires one): its failure settles now and is delivered.
-      if (!ok && !stopped && result.transient && !askedWhilePaused && (job.retryCount || 0) < maxRetries) {
+      const retryDue = !ok && !stopped && result.transient && !askedWhilePaused && !moved && !(manual && counted) && (job.retryCount || 0) < maxRetries;
+      if (retryDue && changed.length) {
+        const said = String(next.lastError || 'The run failed').trim();
+        next.lastError = said + (/[.!?\u2026]$/.test(said) ? ' ' : '. ') + 'Not retried automatically: this run had already started ' + changed.join(', ') + ', and a retry would do that again.';
+        next.lastRetryHeld = { runId: next.lastRunId != null ? String(next.lastRunId) : null, tools: changed };
+      } else delete next.lastRetryHeld;   // deleted, not nulled: a record that never held a retry is unchanged (as lastHold)
+      if (retryDue && !changed.length) {
         next.retryCount = (job.retryCount || 0) + 1;
         // Preserve the ANCHORED occurrence before rewinding to the backoff instant: planTick advances an
         // interval from its due instant, and anchoring on `now+backoff` phase-shifted the schedule
@@ -911,11 +1024,13 @@
 
       // terminal: finalize this occurrence.
       const releases = publicationReleases(job);
-      if (releases.some(f => f.runId === String(next.lastRunId || ''))) throw new Error('The prior routine publication is still awaiting release');
+      if (releases.some(f => f.runId === String(next.lastRunId || ''))) throw new Error('The prior schedule publication is still awaiting release');
       const pending = pendingDeliveries(job).concat(releases).filter(f => f.runId !== String(next.lastRunId || ''));
-      if (pending.length >= MAX_PENDING_DELIVERIES) throw new Error('routine delivery backlog is full; reconnect the destination');
+      if (pending.length >= MAX_PENDING_DELIVERIES) throw new Error('the delivery backlog of this schedule is full; reconnect the destination');
       next.deliveryBacklog = pending;
       next.lastUsd = Number.isFinite(Number(result.usd)) ? Number(result.usd) : 0;
+      // (additive, 0.17 sweep F10) what that amount is: 'subscription' | 'unknown' | '' (RunOutcome.billOf). No key: nobody could say
+      if (typeof result.bill === 'string') next.lastBill = result.bill; else delete next.lastBill;
       next.finalization = {
         id: String(next.lastRunId || job.id) + ':final', runId: String(next.lastRunId || ''), state: 'pending',
         outcome: ok ? (String(result.output || '').trim() === '[SILENT]' ? 'silent' : 'ok') : 'failed',
@@ -927,16 +1042,26 @@
         destination: String(job.deliver || 'local'), committedAt: iso(now), attempts: 0
       };
       if (askedWhilePaused) next.finalization.pausedAtStart = true;   // a RUN NOW pressed on the paused routine: its result goes out (header)
-      next.retryCount = 0;
-      next.retryAnchorAt = null;   // the occurrence is settled — the retry re-anchor must not outlive it
-      next.occurrenceScope = null; // ...nor its idempotency scope: the next occurrence may send again
+      if (!(manual && counted)) {   // an extra run (RUN NOW, above) settles no occurrence: a retry the routine was between keeps its count, anchor and scope
+        next.retryCount = 0;
+        next.retryAnchorAt = null;   // the occurrence is settled — the retry re-anchor must not outlive it
+        next.occurrenceScope = null; // ...nor its idempotency scope: the next occurrence may send again
+      }
       // CONSECUTIVE-FAILURE COUNTER (durable): terminal failures in a row; any ok/silent settlement resets it. A stop and a
       // spend-check pause (B1, header) leave it as it was.
       next.consecutiveFailures = ok ? 0 : (stopped || spendPaused) ? (Number(job.consecutiveFailures) || 0) : ((Number(job.consecutiveFailures) || 0) + 1);
-      next.lastRunAt = iso(now);
-      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + 1 });
+      next.lastRunAt = iso(now); delete next.lastRunClock;
+      if (ok) next.lastOkAt = next.lastRunAt;   // the newest success, kept past later failures: a failure older than it is settled (autosessions.js overtaken)
+      next.repeat = Object.assign({}, job.repeat, { completed: ((job.repeat && job.repeat.completed) || 0) + (manual || moved ? 0 : 1) });
       const exhausted = next.repeat.times != null && next.repeat.completed >= next.repeat.times;
 
+      if (isOnce && (manual || moved)) {
+        // enabled, nextRunAt and state are the one-shot's own: the press (or the run it was moved during) changed none of them (header). A one-shot's lastRunAt is the
+        // scheduler's "its own fire happened" mark (planTick, nextFireAt, resumeJob all refuse a once-job that has one), so a press on
+        // a one-shot still owed its fire is recorded as lastPressAt instead; the views show it as the last run (index.js, routine.list).
+        if (!job.lastRunAt) { next.lastRunAt = null; next.lastPressAt = iso(now); }
+        return next;
+      }
       if (isOnce || exhausted) {
         next.enabled = false;
         next.nextRunAt = null;
@@ -962,10 +1087,20 @@
         next.disabledReason = 'consecutive-failures';
         next.disabledAt = iso(now);
         next.finalization.error = String(next.finalization.error || 'The run failed.')
-          // ENABLE is on the routine's row in AUTOMATE › SCHEDULES (windows/routines.js); ROUTINES is no door any more
-          + '\n\nRoutine paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from AUTOMATE › SCHEDULES.';
+          // ENABLE is on the routine's row in WORK › AUTOMATIONS › SCHEDULES (windows/routines.js); ROUTINES is no door any more
+          + '\n\nSchedule paused after ' + next.consecutiveFailures + ' consecutive failures. Fix it, then re-enable it from WORK › AUTOMATIONS › SCHEDULES.';
       } else {
-        next.nextRunAt = armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt;  // re-arm defensively
+        // a failed extra run (RUN NOW on a repeat-limited routine) takes no retry and leaves the routine's next time where it was:
+        // re-arming from `now` moved an interval routine later by however long before its time the press was made
+        const keeps = (manual && counted) ? Date.parse(job.nextRunAt || '') : NaN;
+        // A HELD RETRY ENDS THE OCCURRENCE ON THE SCHEDULE'S OWN GRID: planTick advanced nextRunAt before the run (kept as retryAnchorAt
+        // once a retry rewound it), and re-arming from `now` moved an interval routine later by the length of the failed run.
+        // The earliest of the two that is still ahead: after several retries the anchor may already be behind (a short interval),
+        // while nextRunAt holds the instant planTick advanced to when THIS attempt fired, which is on the grid (review round 2).
+        // A spend refusal is recorded at settlement, but the planner already advanced the routine.
+        // Keep the next scheduled slot, even after a late tick or restart. Fall back if no future slot exists.
+        const ahead = (next.lastRetryHeld || spendPaused) ? [Date.parse(job.retryAnchorAt || ''), Date.parse(job.nextRunAt || '')].filter(function (t) { return t > now; }) : [];
+        next.nextRunAt = (keeps > now) ? job.nextRunAt : ahead.length ? iso(Math.min.apply(null, ahead)) : (armAt(job.schedule, next.lastRunAt, now, ctx && ctx.defaultTz) || job.nextRunAt);  // re-arm defensively
         next.state = 'error';                  // visible, but enabled stays true (a recurring routine's spend-check pause lands here: B1)
       }
       return next;
@@ -1026,6 +1161,17 @@
     return runChanged(current, patch) ? normGrants(current.unattendedGrants) : [];
   }
 
+  /* AN EDIT FROM A FORM THAT IS BEHIND (0.17.0 release hold, 12-23). The edit form sends what it showed for each field it
+     changes (`was`). When the routine says something else by now, somebody (another window, an agent) changed it after the
+     form was opened: the edit is refused with the routine as it is, so that person can look before they replace it. Fields
+     that already hold what the edit wants are fine. No `was`: nothing to compare, as before. */
+  function editBehind(current, patch, was) {
+    if (!current || !was || typeof was !== 'object') return null;
+    const val = (k, v) => Array.isArray(v) && !v.length ? '' : runValue(k, v), same = (k, a, b) => val(k, a) === val(k, b);   // no list and an empty one are the same
+    const fields = Object.keys(was).filter(k => EDITABLE.includes(k) && Object.prototype.hasOwnProperty.call(patch || {}, k) && !same(k, current[k], was[k]) && !same(k, current[k], patch[k]));
+    return fields.length ? { error: 'this schedule was changed somewhere else after this form was opened', code: 'routine_changed', fields, job: current } : null;
+  }
+
   function toEnvelope(jobs, intakeReceiptFor) {
     return { version: ENVELOPE_VERSION, jobs: (jobs || []).map(job => {
       if (typeof intakeReceiptFor !== 'function') return job;
@@ -1040,8 +1186,10 @@
     makeJob: makeJob,
     createJob: createJob,
     updateJob: updateJob,
+    autoName: autoName,
+    keepAutoName: keepAutoName,
     grantsRevokedByAgentEdit: grantsRevokedByAgentEdit,
-    grantsRevokedByEdit: grantsRevokedByEdit,
+    grantsRevokedByEdit: grantsRevokedByEdit, editBehind,
     RUN_FIELDS: RUN_FIELDS,
     pauseJob: pauseJob,
     resumeJob: resumeJob,
@@ -1050,6 +1198,7 @@
     markHeld: markHeld,
     claimOnceFire: claimOnceFire,
     renewOnceHeartbeat: renewOnceHeartbeat,
+    noteOutsideStart: noteOutsideStart,
     markRun: markRun,
     markDelivery: markDelivery,
     publicationReleases: publicationReleases,
@@ -1075,6 +1224,7 @@
     UNFIREABLE_ERROR: UNFIREABLE_ERROR,
     DEFAULT_MAX_CONSECUTIVE_FAILURES: DEFAULT_MAX_CONSECUTIVE_FAILURES,
     removeJob: removeJob,
+    setNext: setNext,
     getJob: getJob,
     loadEnvelope: loadEnvelope,
     toEnvelope: toEnvelope,

@@ -13,7 +13,8 @@
 # KILL-RELAUNCH + CLI-APP-CLOSED (process-ownership lane): a hard-killed shell must take its station with it (no orphan
 # node — #31), a relaunch runs exactly one; the INSTALLED `starnet` with the app closed starts it in the background and
 # the app quits once the terminal is gone. Both also run on a fresh macOS VM (lifecycle-macos), the process-level cases
-# only: a CI mac grants no Accessibility, so no window list.
+# only: a CI mac grants no Accessibility, so no window list. For kill-relaunch, the app's
+# own WebView must report setup and then RESUME on a disposable, keyless 33-agent profile.
 #
 # DISPATCH: Actions → g1-packaged-lifecycle → Run workflow → tag = v0.10.7 (or leave blank for the
 # latest PUBLISHED release). Output: artifact `packaged-lifecycle-<tag>` holding
@@ -241,7 +242,7 @@ jobs:
           mkdir -p dist
           gh release download "$TAG" --repo "$REPO" --pattern '*.dmg' --dir dist
           dmg=$(ls dist/*aarch64*.dmg 2>/dev/null | head -1 || true)
-          [ -n "$dmg" ] || dmg=$(ls dist/*.dmg | head -1)
+          [ -n "$dmg" ] || { echo "::error::the tag has no Apple Silicon DMG"; exit 1; }
           mnt=$(hdiutil attach -nobrowse -readonly "$dmg" | awk -F'\t' '/\/Volumes\//{print $NF}' | tail -1)
           app=$(ls -d "$mnt"/*.app | head -1)
           rm -rf "/Applications/$(basename "$app")"
@@ -292,7 +293,7 @@ jobs:
           # the requested cases a mac can run (kill-relaunch, cli-app-closed), nothing else
           mac_cases=$(printf '%s' "$CASES" | tr ',' '\n' | tr -d ' ' | grep -xE 'kill-relaunch|cli-app-closed' | paste -sd, - || true)
           [ -n "$mac_cases" ] || { echo "no process-level case requested"; exit 0; }
-          node scripts/qa/packaged-lifecycle.mjs --exe="$EXE" --install-dir="$INSTALL_DIR" --tag="$TAG" --cases="$mac_cases" --out=packaged-lifecycle-macos-receipt.json
+          node scripts/qa/packaged-lifecycle.mjs --exe="$EXE" --install-dir="$INSTALL_DIR" --tag="$TAG" --cases="$mac_cases" --mac-return --out=packaged-lifecycle-macos-receipt.json
 
       # GH #198 (opt-in): the same seal proof after the app ran (the process-level cases above launch, kill, relaunch
       # and drive it), then the bundle diff against the pre-launch snapshot names any file the app wrote into itself.

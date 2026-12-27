@@ -16,7 +16,8 @@ assert.equal(fx.screenEmission('crate','s',{}),null,'unlit materials are not scr
 assert.equal(fx.screenEmission('bridge_tacticaltable','e',{}),null,'missing angle does not invent a screen');
 const remaster={ready:{then(){}},emitter:()=>null,screenEmission(id,view,w,h,state){const p=fx.screenEmission(id,view,state);return p?{...p,x:p.x*w,y:p.y*h,screenEmission:true}:null;}};
 const context=vm.createContext({module:{exports:{}},console,U:{hash:()=>1,shade:c=>c},PropRemaster:remaster});
-vm.runInContext(fs.readFileSync(require.resolve('../frontend/app/propsprites.js'),'utf8'),context);
+const { readPropSpritesSource } = require('./helpers/frontend-source.js');
+vm.runInContext(readPropSpritesSource(),context);
 const props=context.module.exports;
 const table={t:'bridge_tacticaltable',x:5,y:6,w:7,h:4};
 assert(props.lightOf(table,false,true,{}).a>0,'unoccupied visible tactical screen reaches world-light collection');

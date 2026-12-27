@@ -25,6 +25,7 @@
                            -> string             // LIVE provider credential material when one is key-backed
      deps.providerForJob(job, ident)
                            -> string             // selected runtime provider ('openrouter' or 'codex')
+     deps.closedNote(runId) -> string               // what an outside agent's cut-off run had done, in words (agy/steps.js); '' = the plain line
      deps.wireForJob(job)  -> { model, provider, reasoningEffort, followsStation, source }
                                                  // OPTIONAL: the host's ONE {provider, model} resolution for this
                                                  //   routine (index.js cronWireFor -> sidecar/run-wire.js). When
@@ -49,6 +50,13 @@
                                                  //   asked for (cron-store triggerJob personAskedAt) is never asked:
                                                  //   its runOnce opts carry personAsked:true, so the host runs it as
                                                  //   that person's run, outside the unattended scope.
+     deps.cannotRun        -> (job, { provider, model }) -> hold | null
+                                                 // OPTIONAL: a fire the model it would run on has no tools for (an app's
+                                                 //   refresh on an outside agent, sidecar/apps.js refreshBlock). Held the same
+                                                 //   way, but asked of a person's fire too: asking does not give it the tools.
+     deps.onceHold         -> (job) -> hold | null // OPTIONAL: what keeps a due ONE-TIME schedule from starting (index.js: the spending check,
+                                                 //   spend-wait.js). It stays due, unclaimed, and is asked again each tick; { quiet: true }
+                                                 //   holds it without a note on its record.
      deps.agentExists      -> (agentId) -> bool  // OPTIONAL deleted-agent guard: false = the job's agent no longer
                                                  //   exists (durable roster miss), so the job is REMOVED instead of
                                                  //   fired — an orphaned routine must never keep spending/minting
@@ -128,6 +136,14 @@
      read, a skip). The stamps are sidecar/skillreview.js HELD_OR_REFUSED's; test/routine-refused.test.js fails on one nobody sorted. */
   const NOT_ALLOWED = /^(?:denied|capdenied|user-control-denied|code-nested-denied|withheld|hook-blocked|untrusted-content-lockout|direct-domain-local|direct-domain-target-only)$/;
   const notAllowed = r => !!(r && r.isError && NOT_ALLOWED.test(String(r.summary == null ? '' : r.summary)));
+  // …and the wider set a held retry reads (replaySafe): the host answered the call WITHOUT running it. A gate's refusal (above), a
+  // name no tool has, a spent worker budget, a busy workspace, the loop guard, a batch member the host skipped after it was
+  // announced ('skipped — terminal evidence', 'skipped — cancelled', 'skipped - cancelled': loop.js, tools/registry.js), an
+  // approval withdrawn before anyone answered ('cancelled'), a result-repair turn ('output-only'), and the two ledger answers (a
+  // recorded result replayed, an uncertain write held): none of them did anything this attempt. A schema or parse reject is
+  // stamped 'error' like a call that ran and failed, so it stays on the list.
+  const NEVER_RAN = /^(?:unknown-tool|tool-budget|workspace-busy|loop-break|skipped\b.*|cancelled|output-only|recovery-replay-blocked|idempotent-replay|held-uncertain)$/;
+  const neverRan = r => notAllowed(r) || !!(r && NEVER_RAN.test(String(r.summary == null ? '' : r.summary)));
   const MAX_REFUSED_TOOLS = 6;   // the distinct tool names a fire's record keeps (the count is of every such call)
   const iso = cron._internals.iso;   // ms(arg) -> ISO; deterministic (the lint bans only the zero-arg new Date)
   // B4 redacted-egress: the SAME structural redaction the channel tee applies, so both autonomous lanes
@@ -156,12 +172,18 @@
     const getKey = typeof d.getKey === 'function' ? d.getKey : function () { return ''; };
     const providerForJob = typeof d.providerForJob === 'function' ? d.providerForJob : function () { return 'openrouter'; };
     const wireForJob = typeof d.wireForJob === 'function' ? d.wireForJob : null;
+    const closedNote = typeof d.closedNote === 'function' ? d.closedNote : function () { return ''; };
     const hasCredential = typeof d.hasCredential === 'function' ? d.hasCredential : function (_provider, key) { return !!key; };
     // #89: the blocked-config reason is the SAME sentence Run Now and the quest refresh say (index.js injects the
     // registry-aware form); a host that injects nothing gets the same builder with only the provider id
     const credentialError = typeof d.credentialError === 'function' ? d.credentialError
-      : function (provider) { return engineCredential.credentialError({ id: provider, what: 'this scheduled routine' }); };
+      : function (provider) { return engineCredential.credentialError({ id: provider, what: 'this schedule' }); };
     const defaultModel = d.defaultModel || '';
+    /* A RETRY REPLAYS THE RUN FROM ITS FIRST TURN (replay-safety.js, 2026-12-10). replaySafe(toolName) -> true when doing that
+       call a second time cannot change anything more. Every call of a fire that STARTED and is not repeatable is kept on its
+       lease (noteLeaseEvent) and handed to markRun, which then gives the fire no automatic retry. Absent (a host that injects
+       nothing, and the host's STARNET_ROUTINE_RETRY_AFTER_CHANGES=1): nothing is recorded and every retry is as before. */
+    const replaySafe = typeof d.replaySafe === 'function' ? d.replaySafe : null;
     const identityForAgent = typeof d.identityForAgent === 'function' ? d.identityForAgent : function () { return null; };
     const agentExists = typeof d.agentExists === 'function' ? d.agentExists : null;
     // persona may be a STRING (the autonomous system prompt) or a GETTER that returns it fresh each fire
@@ -238,6 +260,7 @@
        job's own run settles but BEFORE finishFire, so the routine's recorded outcome and its session transcript
        carry the LINE's answer, not stage one's raw material. */
     const advanceChain = typeof d.advanceChain === 'function' ? d.advanceChain : null;
+    const billOf = ids => { try { return typeof d.billOf === 'function' ? d.billOf(ids) : undefined; } catch (e) { failNote('cron.bill', e); return undefined; } };   // (run ids) -> 'subscription' | 'unknown' | '' off their run rows
     const contextFor = typeof d.contextFor === 'function' ? d.contextFor : function () { return ''; };
     const deliverResult = typeof d.deliverResult === 'function' ? d.deliverResult : null;
     /* A RESULT WHOSE DELIVERY HAS STARTED (channel-delivery-ledger S4). The host's delivery ledger drives a result to the
@@ -256,6 +279,8 @@
     }
     const preflightConfig = typeof d.preflightConfig === 'function' ? d.preflightConfig : null;
     const admitUnattended = typeof d.admitUnattended === 'function' ? d.admitUnattended : null;
+    const cannotRun = typeof d.cannotRun === 'function' ? d.cannotRun : null;
+    const onceHold = typeof d.onceHold === 'function' ? d.onceHold : function () { return null; };
     const hashText = typeof d.hashText === 'function' ? d.hashText : function (s) { return String(s == null ? '' : s); };
     const blockedRetryMs = (function () { const n = parseInt(d.blockedRetryMs, 10); return Number.isFinite(n) && n > 0 ? n : 60000; })();
     // Fault-injection seam: false models a process stop after the final receipt is durable, before delivery.
@@ -445,6 +470,42 @@
         if (!lease || lease.runId !== runId) return;
         const p = payload || {};
         const lead = !p.runId || String(p.runId) === String(runId);
+        // ITS WORK IS WITH AN OUTSIDE AGENT from here on (agy/steps.js: the lead's own run or a line stage's), before that agent is handed
+        // anything. The station never starts it again: the stale sweep's reclaim is final, and a one-shot's claim says so on disk.
+        if (name === 'agent.run.start' && p.outside === true) {
+          lease.outside = true;
+          if (lease.isOnce) setJobs(cronStore.noteOutsideStart(getJobs(), jobId, String(p.runId || runId)));
+        }
+        // THE CALLS A RETRY WOULD REPEAT (replaySafe, above): the lead's and a work line hop's alike, since a
+        // retry replays the whole fire. A call the host answered without running (neverRan) is taken back when its result says so.
+        // A result closes the entry that is still OPEN for its run + call id and no other: providers reuse ids across turns
+        // (call_0 every turn), so the refused read of turn 2 must never take back the command that ran as call_0 in turn 1
+        // (review round 1). Past the cap nothing more is listed, and nothing is taken back either: the fire stays held.
+        if (replaySafe) {
+          // THE ROUTINE'S OWN SCRIPT (job.script) is a command the host runs before the first model turn, outside the tool loop: it
+          // emits no tool call, so the run host says when it STARTS (o.onCronScriptStart -> 'routine.script.start'). A retry runs
+          // it again, and a script that moves a cursor ("print what is new since last time") then tells the retry nothing is new.
+          if (name === 'routine.script.start' && !(lease.changing || []).some(function (c) { return c.id === 'cron-script'; })) {
+            if (!lease.changing) lease.changing = [];
+            lease.changing.unshift({ id: 'cron-script', run: String(runId), name: 'its pre-check script', open: false });
+          }
+          // (a delegated worker's own steps are not read here: the delegation is itself an execute-scope call of the lead's, already
+          // listed, and this driver names no worker-step event: test/summon-lines)
+          const isCall = name === 'agent.tool_call' && p.callId != null;
+          const isResult = name === 'agent.tool_result' && p.callId != null;
+          if (isCall && !replaySafe(String(p.name || ''), p.argsSummary)) {
+            if (!lease.changing) lease.changing = [];
+            if (lease.changing.length < MAX_OPEN_CALLS) lease.changing.push({ id: String(p.callId), run: String(p.runId || ''), name: String(p.name || 'unknown').slice(0, 80), open: true });
+            else lease.changingFull = true;
+          } else if (isResult && lease.changing) {
+            for (let i = lease.changing.length - 1; i >= 0; i--) {
+              const c = lease.changing[i];
+              if (!c.open || c.id !== String(p.callId) || c.run !== String(p.runId || '')) continue;
+              if (neverRan(p) && !lease.changingFull) lease.changing.splice(i, 1); else c.open = false;
+              break;
+            }
+          }
+        }
         if (name === 'agent.tool_call' && p.callId != null) {
           if (!lease.openCalls) lease.openCalls = new Set();
           if (lease.openCalls.size < MAX_OPEN_CALLS) lease.openCalls.add(String(p.callId));
@@ -498,6 +559,7 @@
           if (jobResult && jobResult.jobId) {
             // The host has durably accepted this result. Keep it in the existing retry receipt: the host item
             // is gone after success, and a later routine-write retry must neither lose nor replace its cause.
+            if (Array.isArray(jobResult.runs) && jobResult.runs.length) state.billRuns = jobResult.runs.map(r => r && r.runId).filter(Boolean);
             state.lineResult = { jobId: jobResult.jobId, outcome: jobResult.outcome, stop: jobResult.stop, error: jobResult.error };
             if (jobResult.outcome === 'stopped' && state.completionHold && state.line && state.line.blocked === state.completionHold.why) {
               // A late owned STOP/fault supersedes this acceptance hold. Keep unrelated review/partial facts.
@@ -540,9 +602,14 @@
             reason: fireReason,
             outcome: settled.outcome || undefined, failureCode: settled.failureCode || undefined,   // the run's outcome code (additive)
             error: errMsg || undefined, transient: transient, output: ok ? reply : undefined, usd: state.usd || 0,
+            bill: billOf(state.billRuns || [runId]),   // a sign-in plan's runs, or spend nobody settled: never a bare $0 (markRun)
             line: state.line || null,   // the work line's stop facts (stopped / unapproved / partial), null on a clean or no line
             refused: lease.refused || undefined,   // the lead run's calls a gate refused or withheld (noteLeaseEvent); absent on a fire with none
             pausedAtStart: lease.pausedAtStart === true,   // a RUN NOW pressed on a routine already paused (handleCronRun's lease): its result is not held
+            manual: lease.manual === true,   // a RUN NOW press (handleCronRun's lease), never the scheduled fire: it uses up no one-shot and no repeat count (markRun)
+            firedFor: lease.firedFor,   // absent on a RUN NOW lease: markRun judges a press by its own instant
+            manualAt: lease.manual === true ? lease.startedAt : undefined,   // …and WHEN it was pressed: whether a one-shot's time had come is judged at the press, not when the press's run ended
+            changed: (lease.changing && lease.changing.length) ? Array.from(new Set(lease.changing.map(function (c) { return c.name; }))).slice(0, MAX_REFUSED_TOOLS) : undefined,   // what a retry would do again (replaySafe): markRun holds the retry
             monitorHash: ok ? state.monitorHash : undefined,
             idempotencyScope: lease.scope || undefined   // kept on the record while this occurrence still has retries (GHSA-2hpj #9)
           }, { now: at, defaultTz: defaultTz, maxConsecutiveFailures: maxConsecutiveFailures });
@@ -588,13 +655,40 @@
       if (owned && lease.refused && lease.refused.count > 0) { resultPayload.refused = lease.refused.count; resultPayload.refusedTools = lease.refused.tools.slice(); }
       if ((!owned || committed) && !alreadyReported) try { emit('cron.result', resultPayload); } catch (_) {}
       if (owned && committed) noteSettled(runId);
-      const continueAfterCommit = !(owned && committed && afterFinalizationCommitted && afterFinalizationCommitted(cronStore.getJob(getJobs(), jobId)) === false);
+      // the run that just ended, as itself: the schedule's own fields are for its new date when one was given meanwhile
+      const firedNow = owned ? { jobId: jobId, runId: runId, status: ok ? 'ok' : (stopped ? 'stopped' : 'error'), once: lease.isOnce === true || lease.once === true, changed: !!(lease.changing && lease.changing.length), startedAt: lease.startedAt } : null;
+      const continueAfterCommit = !(owned && committed && afterFinalizationCommitted && afterFinalizationCommitted(cronStore.getJob(getJobs(), jobId), firedNow) === false);
       if (owned && committed && continueAfterCommit) {
         const liveJob = cronStore.getJob(getJobs(), jobId) || { id: jobId };
         Promise.resolve(deliverFinalization(liveJob))
           .catch(function (e) { warn('[cron] result delivery failed for ' + jobId + ': ' + ((e && e.message) || e)); });
       }
       if (owned) leases.delete(jobId);   // a stale-lock sweep may have reclaimed+replaced it — never delete a successor's lease
+    }
+
+    // HELD ON THE RECORD (ops-1115 T1), written once per distinct hold. `dead`: the tick gave up a one-shot's claim as a dead run's; it goes too.
+    function noteHold(job, hold, nowMs, dead) {
+      const was = (cronStore.getJob(getJobs(), job.id) || job).lastHold;
+      if (!dead && was && was.binding === hold.binding && was.say === hold.say) return;
+      try { setJobs(dead ? cronStore.releaseHeldOnce(getJobs(), job.id, { dead: true, hold: hold, now: nowMs }) : cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
+    }
+    // A ONE-SHOT WHOSE HOLDER DIED UNDER AN OUTSIDE AGENT is settled with what that agent had done, never fired again. The run history scan
+    // usually got here first (index.js syncInterruptedRunHistory); this is the case it has not, or could not read the journal. The tick asks
+    // for it, and so does a review of its workflow in WORK (workflow-edit.js), which would start the work again and need not wait for a tick.
+    function closeCut(jobs, nowMs) {
+      let out = jobs;
+      for (const c of cron.planTick(jobs.filter(j => j && j.claimOutside), nowMs, { defaultTz: defaultTz, maxRunMs: maxRunMs, heartbeatStaleMs: heartbeatStaleMs }).cut || []) {
+        if (leases.has(c.jobId)) continue;
+        let error = '';   // an unreadable journal costs the words, never the settlement
+        try { error = closedNote(c.runId); } catch (e) { failNote('cron.outside-note', e); }
+        out = cronStore.markInterrupted(out, c.jobId, { runId: c.runId, startedAt: c.claimedAt, closed: true, error: error });
+      }
+      return out;
+    }
+    // what a workflow's schedule waits for before it may run (the `hold` of contextFor's refusal), or null. Any other fault is fireJob's to say.
+    function workflowHold(job) {
+      if (job.runsLine !== true) return null;
+      try { contextFor(job, getJobs()); return null; } catch (e) { return (e && e.hold) || null; }
     }
 
     /* fireJob — launch one due job through the run host. Returns true iff a run was actually launched (false on a
@@ -623,6 +717,9 @@
         upstreamContext = String(contextFor(job, getJobs()) || '');
         if (upstreamContext) assembledPrompt = upstreamContext + '\n\n## ROUTINE DIRECTIVE\n' + assembledPrompt;
       } catch (e) {
+        // A workflow whose steps wait for a person (workflow-edit.js assertReady) is held like the unattended hold below: no run, no failure,
+        // no repeat used. A one-time one does not come this far: the tick leaves it due (applyTick, 2a).
+        if (e && e.hold) { noteHold(job, e.hold, nowMs); return false; }
         const blockedRunId = newId();
         const msg = 'context pipeline unavailable: ' + ((e && e.message) || e);
         try { setJobs(cronStore.markRun(getJobs(), job.id, { runId: blockedRunId, status: 'error', reason: 'context-error', error: msg, transient: false }, { now: nowMs, defaultTz: defaultTz })); } catch (e) { failNote('cron.markRun', e); }
@@ -658,17 +755,20 @@
         : ((job.model && String(job.model).trim()) || (ident.model && String(ident.model).trim()) || defaultModel);
       const provider = (wired ? wired.provider : providerForJob(job, ident)) || 'openrouter';
       const key = getKey(provider, job);
+      // asked first: a model that cannot do this fire is the reason whether or not it is signed in, and no failed setup
+      let unable = null;
+      if (cannotRun) try { unable = cannotRun(job, { provider: provider, model: model }) || null; } catch (e) { failNote('cron.cannotRun', e); }
       let configIssue = null;
       // a routine saved on a provider this station does not know is refused by the resolution (run-wire.js): say which
-      if (!job.noAgent && !model) configIssue = { code: 'missing-model', reason: (wired && wired.unknownProvider && wired.error) ? String(wired.error) : 'no model is configured; choose a model for this routine or its assigned agent' };
+      if (!job.noAgent && !model) configIssue = { code: 'missing-model', reason: (wired && wired.unknownProvider && wired.error) ? String(wired.error) : 'no model is configured; choose a model for this schedule or its assigned agent' };
       else if (!job.noAgent && !hasCredential(provider, key, job)) configIssue = { code: 'missing-credential', reason: String(credentialError(provider, job)) };
       if (!configIssue && preflightConfig) {
         try {
           const checked = preflightConfig(job, { provider: provider, model: model, key: key, identity: ident });
-          if (checked && checked.ok === false) configIssue = { code: String(checked.code || 'invalid-delivery'), reason: String(checked.reason || checked.error || 'routine delivery is not configured') };
+          if (checked && checked.ok === false) configIssue = { code: String(checked.code || 'invalid-delivery'), reason: String(checked.reason || checked.error || 'its delivery is not configured') };
         } catch (e) { configIssue = { code: 'config-check-error', reason: 'configuration could not be verified: ' + ((e && e.message) || e) }; }
       }
-      if (configIssue) {
+      if (configIssue && !unable) {
         const live = cronStore.getJob(getJobs(), job.id) || job;
         const fingerprint = String(hashText([configIssue.code, provider, model || '', String(job.deliver || 'local'), configIssue.reason].join('\n'))).slice(0, 200);
         const alreadyAlerted = !!(live.blockedConfig && live.blockedConfig.fingerprint === fingerprint && live.blockedConfig.alertedAt);
@@ -714,21 +814,16 @@
       // host's ledger row; the occurrence is dropped like a monitor skip (advance-before-run already moved nextRunAt). A held
       // one-shot is not in flight: the claim this tick stamped is released and it is rechecked later (a trigger makes it due
       // at once). `asked`: the fire a person asked for (applyTick read its personAskedAt) is that person's, never held.
-      if (admitUnattended && asked !== true) {
-        let held = null;
-        try { held = admitUnattended(job, { provider: provider, model: model, prompt: assembledPrompt }); } catch (e) { failNote('cron.admitUnattended', e); held = null; }
+      if (unable || (admitUnattended && asked !== true)) {
+        let held = unable;
+        if (!held) try { held = admitUnattended(job, { provider: provider, model: model, prompt: assembledPrompt }); } catch (e) { failNote('cron.admitUnattended', e); held = null; }
         if (held) {
           // HELD ON THE RECORD (ops-1115 T1): the routine's record says it was held, when and by what (job.lastHold, written once per
           // distinct hold; a one-shot's in its release write). Its last result, streaks, nextRunAt and NEEDS YOU stay as they were.
           const hold = { binding: String(held.binding || '').slice(0, 60), say: String(held.say || (typeof held.why === 'string' ? held.why : '')).slice(0, 240) };
           if (job.schedule && job.schedule.kind === 'once') {
             try { setJobs(cronStore.releaseHeldOnce(getJobs(), job.id, { retryAt: nowMs + blockedRetryMs, hold: hold, now: nowMs })); } catch (e) { failNote('cron.releaseHeldOnce', e); }
-          } else {
-            const was = (cronStore.getJob(getJobs(), job.id) || job).lastHold;
-            if (!was || was.binding !== hold.binding || was.say !== hold.say) {
-              try { setJobs(cronStore.markHeld(getJobs(), job.id, hold, { now: nowMs })); } catch (e) { failNote('cron.markHeld', e); }
-            }
-          }
+          } else noteHold(job, hold, nowMs);
           return false;
         }
       }
@@ -742,7 +837,8 @@
       const isOnce = !!(job.schedule && job.schedule.kind === 'once');
       // GHSA-2hpj #9: a retry (retryCount > 0) reuses its occurrence's idempotency scope, which markRun kept from the first fire
       const identity = routineRunIdentity(job, scheduledFor, (Number(job.retryCount) > 0 && job.occurrenceScope) ? job.occurrenceScope : null);
-      leases.set(job.id, { runId: runId, startedAt: nowMs, heartbeatAt: nowMs, ac: ac, isOnce: isOnce, scope: identity.idempotencyScope });
+      // firedFor: the one-shot's own date at the launch (null: a repeating job), so markRun can tell a date given while the run was going
+      leases.set(job.id, { runId: runId, startedAt: nowMs, heartbeatAt: nowMs, ac: ac, isOnce: isOnce, firedFor: isOnce ? cron.onceAt(job.schedule) : null, scope: identity.idempotencyScope });
       try { emit('cron.fire', { jobId: job.id, runId: runId, scheduledFor: scheduledFor }); } catch (_) {}
       // ride the routine's instruction onto the CONVEYOR as a box bound for this agent — only NOW (past the
       // capability gate, lease taken), so a crate appears on the floor iff a run is genuinely firing.
@@ -750,7 +846,7 @@
       catch (e) {
         failNote('cron.placeWorkitem', e);
         if (job.runsLine === true) {
-          finishFire(job.id, runId, { buf: '', reason: 'error', errMsg: 'the line job could not be recorded: ' + ((e && e.message) || e), usd: 0 }, null);
+          finishFire(job.id, runId, { buf: '', reason: 'error', errMsg: e && e.held === true && e.why ? String(e.why) : 'the line job could not be recorded: ' + ((e && e.message) || e), usd: 0 }, null);
           return false;
         }
       }
@@ -849,6 +945,7 @@
           preloadSkills: Array.isArray(job.skills) ? job.skills.slice() : [],
           requiredPreloads: true,
           cronScript: job.script || null,
+          onCronScriptStart: function () { noteLeaseEvent(job.id, runId, 'routine.script.start', {}); },   // the held retry counts the script once it has started (noteLeaseEvent)
           cronScriptDigest: job.scriptDigest || null,   // the bytes its grants were allowed for (index.js cronScriptDigest, review2 #3)
           cronGrantDrive: job.grantDrive || null,   // the model its grants were given for (index.js routineDriveFor, final review #2)
           scriptTimeoutMs: job.scriptTimeoutMs,
@@ -878,7 +975,8 @@
           if (!advanceChain || state.errMsg || state.reason !== 'done' || fireOutcome(state, null).errMsg || !handed.trim()) { finishFire(job.id, runId, state, null); return; }
           // hops ride the ROUTINE'S OWN stream so its session reads as one multi-stage job, and each hop renews
           // the lease — a line that outran the heartbeat would be declared a zombie and re-fired mid-work.
-          Promise.resolve(advanceChain({
+          // (inside a promise's own call: a floor that lost this workflow meanwhile refuses while the seam is still building its seed)
+          new Promise(ok => ok(advanceChain({
             // the ASSEMBLED prompt (contextFrom output + directive): hops no longer replay the stream, so a downstream stage
             // sees the routine's upstream context only if the handoff's "original request" carries it (token-burn audit 2026-10-17)
             agentId: job.agentId, dockId: job.dockId || undefined, text: handed, originalText: assembledPrompt, ask: String(job.prompt || ''),
@@ -910,14 +1008,15 @@
             onHop: function () { renewLease(job.id, runId); },
             // every event of a hop reaches the lease too (a hop running a long tool keeps its fire alive: noteLeaseEvent)
             onHopEvent: function (name, p) { noteLeaseEvent(job.id, runId, name, p); }
-          })).then(
+          }))).then(
             // the LINE's answer, its stop note when it stopped short, its spend and its stop facts — as the channel hub folds it
             function (line) { foldLineIntoFire(state, line, handed); finishFire(job.id, runId, state, null); },
             // A CHAIN FAILURE NEVER CHANGES THE ROUTINE'S OUTCOME: stage one really did run and really did
             // produce work. Same law the channel path holds — the line is never a gate on the answer.
             // It is still SAID OUT LOUD: a silently swallowed chain error is indistinguishable from a floor
             // with no downstream stage, and that is exactly how this shipped broken once already.
-            function (e) { warn('[cron] work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); finishFire(job.id, runId, state, null); }
+            // A line whose later stages the floor would not name any more ends there, with the host's words (line-runner.js cutLine).
+            function (e) { const cut = typeof d.cutLine === 'function' ? d.cutLine(e, job.id, runId, handed) : null; if (cut) foldLineIntoFire(state, cut, handed); else warn('[cron] work line failed after ' + job.agentId + ': ' + ((e && e.message) || e)); finishFire(job.id, runId, state, null); }
           );
         },
         function (e) { finishFire(job.id, runId, state, e || new Error('run rejected')); }
@@ -985,7 +1084,7 @@
           try { lease.ac.abort(); } catch (e) { failNote('cron.wallclock.abort', e); }
           finishFire(jobId, lease.runId, {
             reason: 'wall-clock-exceeded',
-            errMsg: 'run stopped: still running after ' + Math.round(maxWallMs / 60000) + ' min (the routine time limit)', transient: false
+            errMsg: 'run stopped: still running after ' + Math.round(maxWallMs / 60000) + ' min (the time limit for scheduled runs)', transient: false
           }, null);
           skips++;
           continue;
@@ -1003,9 +1102,10 @@
              markRun clears the claim/heartbeat, re-arms via the bounded backoff, and the retry ceiling turns
              a permanent hang into a terminal, visible failure. THIS settle is the run's one cron.result: the
              aborted run's late finishFire arrives unowned for the same runId and is silenced (settledRunIds). */
+          // an outside agent's work is not retried (noteLeaseEvent): what it did before it went quiet stays done
           finishFire(jobId, lease.runId, {
             reason: 'stale-lock-reclaimed',
-            errMsg: 'run reclaimed: no progress for ' + Math.round(limit / 1000) + 's', transient: true
+            errMsg: 'run reclaimed: no progress for ' + Math.round(limit / 1000) + 's' + (lease.outside ? '. It was not started again: an outside agent had the job and may already have done part of it' : ''), transient: !lease.outside
           }, null);
           try { emit('cron.skipped', { jobId: jobId, reason: 'stale-lock-reclaimed' }); } catch (_) {}
           skips++;
@@ -1065,6 +1165,15 @@
       //    one-shot fire-claim ceiling (G4.5): planTick suppresses a one-shot with a FRESH claim (in flight)
       //    and reclaims a ZOMBIE claim past this age — the SAME ceiling the lease sweep above uses.
       const plan = cron.planTick(getJobs(), nowMs, { defaultTz: defaultTz, maxRunMs: maxRunMs, heartbeatStaleMs: heartbeatStaleMs });
+      if ((plan.cut || []).length) try { const was = getJobs(), closed = closeCut(was, nowMs); if (closed !== was) setJobs(closed); } catch (e) { failNote('cron.outside-cut', e); }
+      // 2a. A ONE-TIME schedule that waits for a person (its workflow, or a charge to settle) keeps its one occurrence: it is left due, not
+      //     claimed and in nobody's slot, so the first tick after that starts it.
+      plan.fire = plan.fire.filter(function (f) {
+        const job = cronStore.getJob(getJobs(), f.jobId);
+        const hold = job && job.schedule && job.schedule.kind === 'once' && !leases.has(job.id) ? workflowHold(job) || onceHold(job) : null;
+        if (hold && !hold.quiet) noteHold(job, hold, nowMs, job.fireClaim != null);
+        return !hold;
+      });
       // Under a cap, oldest due work gets the next slot. Store order lets a recurring job
       // become due again and repeatedly overtake deferred jobs at the end of the array.
       // scheduledFor survives restart; stable ties preserve the existing order.
@@ -1116,7 +1225,7 @@
       const asked = new Set();   // W3.1: the fires this tick that a person asked for (taken below, in the advance write)
       {
         const advanceById = Object.create(null);
-        for (const nx of plan.next) { if (!deferredSet.has(nx.jobId)) advanceById[nx.jobId] = nx.nextAt; }
+        for (const nx of plan.next) { if (!deferredSet.has(nx.jobId)) advanceById[nx.jobId] = nx; }
         // which one-shots will actually fire this tick (in plan.fire, not deferred, not already leased)?
         const claimOnce = new Set();
         for (const f of plan.fire) {
@@ -1141,7 +1250,7 @@
         if (Object.keys(advanceById).length || claimOnce.size || consumeAsked.length) {
           let jobs = getJobs();
           for (const id in advanceById) {
-            jobs = jobs.map(function (j) { return (j && j.id === id) ? Object.assign({}, j, { nextRunAt: iso(advanceById[id]) }) : j; });
+            jobs = cronStore.setNext(jobs, advanceById[id], nowMs);
           }
           // stamp + persist the one-shot fire-claim through the store reducer (keeps the claim shape in one place).
           for (const id of claimOnce) { jobs = cronStore.claimOnceFire(jobs, id, { now: nowMs }); }
@@ -1219,7 +1328,7 @@
       return n;
     }
 
-    return { applyTick: applyTick, leases: leases, abortAllLeases: abortAllLeases, recoverFinalizations: recoverFinalizations, deliverFinalization: deliverFinalization, settleRun: finishFire, noteLeaseEvent: noteLeaseEvent,
+    return { applyTick: applyTick, closeCut: closeCut, leases: leases, abortAllLeases: abortAllLeases, recoverFinalizations: recoverFinalizations, deliverFinalization: deliverFinalization, settleRun: finishFire, noteLeaseEvent: noteLeaseEvent,
       _internals: { fireJob: fireJob, finishFire: finishFire, deliverFinalization: deliverFinalization } };
   }
 
@@ -1256,7 +1365,7 @@
     const ownError = state.errMsg ? { failureCode: state.failureCode || '' } : null;
     const succeeded = RunOutcome.ofEnd(state.end || null, ownError).ok;
     if (!succeeded) return false;   // an existing STOP, fault, cap or incomplete execution keeps its own cause
-    const why = "Verification required: the routine's completion checks were not proven; nothing was handed on.";
+    const why = "Verification required: the schedule's completion checks were not proven; nothing was handed on.";
     const stop = { code: 'blocked', why };
     state.completionHold = stop;
     state.lineStop = stop;

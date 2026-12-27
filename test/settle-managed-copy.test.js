@@ -16,7 +16,7 @@ const harness = (status) => {
     appendChild(c) { this.children.push(c); return c; }, setAttribute(k, v) { this.attrs[k] = String(v); }, addEventListener(k, fn) { this[k] = fn; }, focus() {} }; return n; };
   const nodes = new Map(), node = id => { if (!nodes.has(id)) nodes.set(id, mkNode(id)); return nodes.get(id); };
   const posts = [];
-  vm.runInNewContext(code + ';wireBudget(body)', { body: { querySelector: node }, Harness: { api: { get: async () => status, post: async (u, b) => { posts.push([u, b]); return { ok: true, j: status }; } } },
+  vm.runInNewContext(code + ';wireBudget(body)', { sectionsOf: () => ({}), AutonomyStore: { keepReading: (el, read) => read(true) }, U: { money: require('../frontend/js/util.js').money, bus: { on() {}, off() {} } }, body: { querySelector: node }, Harness: { api: { get: async () => status, post: async (u, b) => { posts.push([u, b]); return { ok: true, j: status }; } } },
     fmtUsd: n => '$' + n, sfx() {}, document: { createElement: mkNode, createTextNode: t => ({ textContent: String(t) }) } });
   return { node, posts };
 };
@@ -102,6 +102,14 @@ const harness = (status) => {
     assert.match(line, settle);
     assert.doesNotMatch(line, /interrupted/, 'an evaluation is never counted as an interrupted run: ' + line);
   }
+  // automatic work waits only for an item of the last 24 hours (budget.js itemIn 'day'), so the line says so only then
+  for (const [ts, waits] of [[Date.now(), true], [Date.now() - 80 * 864e5, false]]) {
+    const h = harness({ ...st, unsettled: [{ ...st.unsettled[1], ts }] }); await tick();
+    assert.equal(/automatic work waits for it too/.test(h.node('#budget-spend').textContent), waits, h.node('#budget-spend').textContent);
+  }
+  // with every limit at 0 (the way out the station itself offers) nothing waits, so nothing says so
+  const free = harness({ ...st, caps: { perRun: 1, perAgent: 0, perDay: 0, global: 0 }, unsettled: [st.unsettled[1]] }); await tick();
+  assert.doesNotMatch(free.node('#budget-spend').textContent, /automatic work/, free.node('#budget-spend').textContent);
   // d688ea20: an unreadable line of the spend record (kind 'damaged') is listed to settle, and is never called a run
   // that was interrupted, nor told its billing source is unknown (it is a damaged line, not a run with a receipt)
   const damagedLine = { runId: 'damaged-0123456789abcdef01234567', agentId: 'nova', ts: Date.now(), title: 'unreadable spend record line (run old-a)', kind: 'damaged', provider: null, model: 'deepseek/deepseek-chat', managed: null, runCapUsd: null };

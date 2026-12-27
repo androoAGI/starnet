@@ -21,9 +21,10 @@ const path = require('path');
 const vm = require('vm');
 
 const CtxGauge = require('../frontend/app/ctxgauge.js');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const SRC = path.join(__dirname, '..', 'frontend', 'app', 'harness.js');
 const source = fs.readFileSync(SRC, 'utf8');
-const chatSource = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'chat.js'), 'utf8');
+const chatSource = readFrontendFile('frontend/app/chat.js');
 
 /* ---------- slice the real bodies out of harness.js ---------- */
 
@@ -177,11 +178,6 @@ A.eq(afterReload.projected, true, 'after a reload the learned overhead is still 
 A.eq(afterReload.used, 13200 - CtxGauge.estimateMessages(CHAT_A) + CtxGauge.estimateMessages(CHAT_A),
   'and the projection reproduces the measured cost of that transcript');
 A.ok(store.size > 0, 'the calibration is actually written to storage, not just held in memory');
-
-/* 11. the web build ships the same panel — a fix in one copy is a fix half the users never get */
-const web = fs.readFileSync(path.join(__dirname, '..', 'website', 'app', 'app', 'harness.js'), 'utf8');
-A.ok(web.indexOf('let contextByKey') >= 0, 'the website mirror carries the per-conversation keying too');
-A.ok(/function contextState\(agentId, streamId, messages\)/.test(web), 'the website mirror carries the conversation-scoped read too');
 
 /* 12. The /compress status command is another reader of this state. Execute its REAL body with a
        conversation ref and prove it asks for that exact stream + message array. The 2026-08-03 merge

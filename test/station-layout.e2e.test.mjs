@@ -19,7 +19,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
-import { findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
+import { HOME_ONLY, findChrome, connectCDP, evalJS, collectDiagnostics, sleep } from '../scripts/lib/cdp.mjs';
 import { materializeSeedWorkspace, bootSeededSidecar, waitUp, waitDevReady } from '../scripts/lib/seed.mjs';
 const require = createRequire(import.meta.url);
 const { bootToken } = require('./_httpToken.js');
@@ -130,7 +130,7 @@ const appPort = await freePort(), cdpPort = await freePort();
 const base = 'http://127.0.0.1:' + appPort;
 materializeSeedWorkspace(workspace, 'test/model');
 const sidecar = bootSeededSidecar({ port: appPort, scratchDir: workspace, model: 'test/model', key: 'sk-or-v1-fake', env: Object.assign({ SKYNET_OPENROUTER_BASE: mock.base }, iso) });
-const chrome = spawn(chromePath, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
+const chrome = spawn(chromePath, ['--headless=new', ...HOME_ONLY, '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--no-proxy-server', '--hide-scrollbars', '--mute-audio',
   '--remote-debugging-port=' + cdpPort, '--window-size=1440,900', '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
 
 let cdp = null;
@@ -232,6 +232,10 @@ try {
     && heldAfter.full && heldAfter.cropped && heldAfter.sync.pending
     && heldAfter.sync.hash === heldBefore.sync.hash && heldAfter.sync.lastHash === heldBefore.sync.lastHash
     && !heldAfter.sync.inflight && heldAfter.posts === heldBefore.posts, JSON.stringify(heldAfter));
+  // The router reads the saved floor. Finish the debounced save before asking it to
+  // compare versions, while Build still holds back the new routing plan.
+  const savedEdit = await evalJS(cdp, 'CloudSave.flushForUpdate()');
+  check('the held floor is saved before the routing read', savedEdit?.ok === true, JSON.stringify(savedEdit));
   const run3 = await leadRun(base, token, 'why is step 2 not running?');
   const result3 = layoutResult(mock, run3, leadRequest(mock, run3));
   let P = null; try { P = JSON.parse(result3); } catch (_) { P = null; }
@@ -242,6 +246,37 @@ try {
     && /different version of the floor than the page last sent/.test(P.routing.note) && /newer edits/.test(P.routing.note) && !/running the floor as last sent|another open page/.test(P.routing.note), JSON.stringify(P && P.routing));
   const PL = P && (P.lines || []).find(l => l.name === 'RESEARCH DESK');
   check('and the drawn floor says what is missing', !!PL && /NEEDS AN AGENT/.test(PL.status), PL && PL.status);
+  // A short roster disguises the grid's height limit. Populate a copy of the real
+  // picker with wrapping assignments without changing the station or its routing hash.
+  const picker = await evalJS(cdp, `(async () => {
+    WorkflowPanel.select(${JSON.stringify(setup.bays[1])});
+    await document.fonts.ready;
+    const grid = document.querySelector('#wf-agents'), row = grid?.querySelector('.wf-agent.also');
+    if (!row) return { error: 'no shared assignment in the picker' };
+    const probe = grid.cloneNode(false);
+    probe.removeAttribute('id');
+    probe.style.cssText = 'position:absolute;width:440px;visibility:hidden';
+    for (let i = 0; i < 14; i++) {
+      const card = row.cloneNode(true);
+      card.querySelector('.st').textContent = i < 10 ? 'free' : i === 10
+        ? 'also on RIFT / 98 Evolution REVIEWER step' : 'also on ' + 'X'.repeat(48) + ' ENGINEER step';
+      probe.appendChild(card);
+    }
+    grid.after(probe);
+    try {
+      const text = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect(); };
+      const gaps = [];
+      let lines = 0;
+      for (const card of probe.children) {
+        const b = card.getBoundingClientRect(), name = text(card.querySelector('.nm')), status = text(card.querySelector('.st'));
+        if (status.height > name.height * 1.5) lines++;
+        gaps.push(status.top - name.bottom, name.top - b.top, b.bottom - status.bottom, b.right - status.right);
+      }
+      return { wrapped: lines, gap: Math.min(...gaps), scrolls: probe.scrollHeight > probe.clientHeight, overflow: probe.scrollWidth - probe.clientWidth };
+    } finally { probe.remove(); }
+  })()`);
+  check('crowded picker keeps multi-line assignments inside cards and below names',
+    picker?.wrapped >= 4 && picker.scrolls && picker.gap >= 1 && picker.overflow <= 1, JSON.stringify(picker));
   // The explicit run boundary can still publish while Build stays open; closing Build publishes the next edit.
   const published = await evalJS(cdp, '(async () => { await World.syncPlan(); World.rebake(); return {build:Build.isOpen(),sync:World.planStatus()}; })()');
   check('explicit plan sync still publishes a held edit', published.build && !published.sync.pending && !published.sync.inflight

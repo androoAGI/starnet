@@ -32,6 +32,7 @@
  */
 
 const fs = require('node:fs');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const path = require('node:path');
 const A = require('./_assert.js');
 
@@ -44,10 +45,13 @@ const styleCss = read('frontend', 'css', 'style.css');
 const marketCss = read('frontend', 'css', 'marketplace.css');
 
 // ---- 1. stationui publishes the reciprocal beside the zoom it applies ---------------------
-A.ok(/document\.body\.style\.zoom\s*=\s*String\(tz\s*\/\s*100\)/.test(stationui),
-  'stationui still applies TEXT SIZE as a body zoom (this gate is about that zoom)');
-A.ok(/setProperty\(\s*'--sn-unzoom'\s*,\s*String\(100\s*\/\s*tz\)\s*\)/.test(stationui),
-  'stationui publishes --sn-unzoom as the EXACT reciprocal of the applied zoom (100 / tz)');
+// 2026-12-10: the zoom is the LAYOUT's share of the percent (`lz`), not the whole of it — see section 1b.
+A.ok(/document\.body\.style\.zoom\s*=\s*String\(lz\s*\/\s*100\)/.test(stationui),
+  'stationui still applies the layout share of TEXT SIZE as a body zoom (this gate is about that zoom)');
+A.ok(/setProperty\(\s*'--sn-unzoom'\s*,\s*String\(100\s*\/\s*lz\)\s*\)/.test(stationui),
+  'stationui publishes --sn-unzoom as the EXACT reciprocal of the applied zoom (100 / lz)');
+A.ok(/const lz = typeof TextSize !== 'undefined' \? TextSize\.set\(tz\) : tz;/.test(stationui),
+  'the zoom and its reciprocal both read lz, the layout share TextSize.set resolved from tz (the whole percent without the module)');
 A.ok(/removeProperty\(\s*'--sn-unzoom'\s*\)/.test(stationui),
   'stationui removes --sn-unzoom at 100%, so the plain-desktop default leaves no inline style behind');
 // The reciprocal is only correct if it is written from the SAME resolved scale as the zoom. Both
@@ -58,6 +62,220 @@ A.ok(/const tz = resolveTextScale\(s\.textScale\);[\s\S]{0,2000}?'--sn-unzoom'/.
 // ...and `body` turns it into the multiplier every hardware length is written against.
 A.ok(/--cz:\s*var\(--sn-unzoom,\s*1\)/.test(styleCss),
   'style.css `body` binds --cz from --sn-unzoom, defaulting to 1 (= the untouched shipped look)');
+
+// ---- 1b. ABOVE 100% THE DIAL IS MOSTLY TYPE (2026-12-10, the bulky-laptop report) ---------
+// Andrew: "users just want to see the text a bit bigger, but … it oversizes certain parts. Even when on large, it
+// should apply mainly to text." A body zoom grows every padding, key, icon, portrait and row by the same percent as
+// the words: measured at 1366x768, SETTINGS showed 7 sections at LARGE and 6 at X-LARGE where STANDARD shows 9. So above 100 the layout
+// takes a minor share of the growth (as zoom) and the glyphs take the rest through font-size-adjust, which scales what
+// a font draws and no box. Guarded: the split itself, its three edges, and the three style rules that carry it.
+const textsizePath = path.join(root, 'frontend', 'app', 'textsize.js');
+const textsizeJs = read('frontend', 'app', 'textsize.js');
+// The module remembers whether the engine has font-size-adjust, so each case loads its own copy.
+const loadTextSize = (supports) => {
+  const had = Object.prototype.hasOwnProperty.call(global, 'CSS'), prev = global.CSS;
+  global.CSS = { supports: (prop) => supports && prop === 'font-size-adjust' };
+  delete require.cache[require.resolve(textsizePath)];
+  try { const api = require(textsizePath); api.split(115); return api; }
+  finally { delete require.cache[require.resolve(textsizePath)]; if (had) global.CSS = prev; else delete global.CSS; }
+};
+{
+  const on = loadTextSize(true);
+  A.ok(on.LAYOUT_SHARE > 0 && on.LAYOUT_SHARE <= 0.5, 'the layout takes a MINOR share of the growth (mainly text): ' + on.LAYOUT_SHARE);
+  A.eq(on.VT323_ASPECT, 0.4, 'font-size-adjust is written against VT323\'s measured x-height ratio');
+  for (const tz of [110, 115, 130, 145, 150]) {
+    const r = on.split(tz);
+    A.ok(r.layout > 100 && r.layout < tz, tz + '%: the layout grows, but by less than the dial (' + r.layout + ')');
+    A.ok(Math.abs(r.layout / 100 * r.type - tz / 100) < 1e-9, tz + '%: layout share x glyph share is exactly the percent on the chip');
+    A.ok((r.layout - 100) <= (tz - 100) * 0.5 + 1e-9, tz + '%: the frame takes at most half the growth');
+  }
+  // at or below 100 nothing changes: COMPACT is chosen FOR the smaller frame, and 100 leaves no trace
+  for (const tz of [90, 100]) { const r = on.split(tz); A.eq(r.layout, tz, tz + '%: the whole percent stays layout'); A.eq(r.type, 1, tz + '%: no glyph share'); }
+  // an engine without font-size-adjust keeps the whole percent as zoom (the behaviour before this change), never a smaller face
+  const off = loadTextSize(false);
+  for (const tz of [115, 145]) { const r = off.split(tz); A.eq(r.layout, tz, 'no font-size-adjust: ' + tz + '% stays a whole zoom'); A.eq(r.type, 1, 'no font-size-adjust: no glyph share'); }
+
+  // set(tz) writes the glyph share beside the zoom, on <body>, and returns the layout share stationui zooms by
+  const drive = (api, tz, seed) => {
+    const props = new Map(seed || []);
+    const had = Object.prototype.hasOwnProperty.call(global, 'document'), prev = global.document;
+    global.document = { body: { style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) } } };
+    try { return { layout: api.set(tz), props }; }
+    finally { if (had) global.document = prev; else delete global.document; }
+  };
+  const big = drive(on, 130);
+  A.eq(big.layout, 109, 'X-LARGE: the layout zooms 109%, not 130%');
+  A.ok(Math.abs(Number(big.props.get('--sn-tk')) - 130 / 109) < 1e-3, 'X-LARGE: --sn-tk is the glyph factor (' + big.props.get('--sn-tk') + ')');
+  A.ok(Math.abs(Number(big.props.get('--sn-type')) - 0.4 * 130 / 109) < 1e-3, 'X-LARGE: --sn-type is that factor times the x-height ratio (' + big.props.get('--sn-type') + ')');
+  const back = drive(on, 100, [['--sn-type', '0.4771'], ['--sn-tk', '1.1927']]);
+  A.eq(back.layout, 100, 'STANDARD: no zoom share');
+  A.ok(!back.props.has('--sn-type') && !back.props.has('--sn-tk'), 'STANDARD removes both tokens (100% leaves no inline style)');
+  const plain = drive(off, 130);
+  A.eq(plain.layout, 130, 'no font-size-adjust: set() hands the whole percent back as the zoom');
+  A.ok(!plain.props.has('--sn-type') && !plain.props.has('--sn-tk'), 'no font-size-adjust: no glyph tokens are written');
+}
+// The tokens are written on <body> beside the zoom (panel-brightness.test keeps stationui off <html>'s inline style;
+// this keeps the module off it too), and style.css reads them where they are written.
+A.ok(/st = document\.body\.style/.test(textsizeJs) && !/documentElement/.test(textsizeJs),
+  'textsize.js writes its tokens on <body>, never on <html>');
+A.ok(!/--sn-type|--sn-tk/.test(stationui), 'stationui leaves the glyph tokens to textsize.js (one writer)');
+A.ok(/(?:^|\})\s*body\s*\{\s*font-size-adjust:\s*var\(--sn-type,\s*none\)\s*!important;\s*\}/m.test(styleCss),
+  'style.css applies the glyph share on <body>, defaulting to none (= the shipped faces)');
+// The module has to exist before stationui applies the saved settings at boot, or the first paint is a whole zoom.
+{
+  const index = fs.readFileSync(path.join(root, 'frontend', 'index.html'), 'utf8');
+  const at = index.indexOf('<script src="app/textsize.js"></script>'), ui = index.indexOf('<script src="app/stationui.js"></script>');
+  A.ok(at >= 0 && ui > at, 'index.html loads app/textsize.js before app/stationui.js');
+}
+// The `font` shorthand resets font-size-adjust (every key and field), so it must be handed back to everything.
+A.ok(/\*,\s*\*::before,\s*\*::after\s*\{\s*font-size-adjust:\s*inherit\s*!important;\s*\}/.test(styleCss),
+  'every element and pseudo-element inherits the glyph share, or keys and fields (font shorthand) keep the old size');
+// ...except the cabinet: the same blocks app.css counter-zooms keep their engraved labels at the size they were cut.
+const typeOff = /([^{}]*)\{\s*font-size-adjust:\s*none\s*!important;\s*\}/.exec(styleCss);
+A.ok(typeOff, 'style.css keeps the cabinet labels out of the glyph share');
+for (const sel of ['#topbar', '#bottombar', '#logo', '#left > h3', '#chat-panel > h3', '.ws-head']) {
+  A.ok(typeOff && typeOff[1].includes(sel), sel + ' is cabinet: its labels do not grow with TEXT SIZE');
+}
+
+// A box whose WIDTH is cut to its words has to follow the glyph share, or the bigger words run off it (measured at
+// 1366x720 X-LARGE: the COMMANDER DOSSIER rail read "AGENT BRIEFIN"). textsize.js publishes the share as a plain factor.
+A.ok(/\.con-rail\s*\{[^{}]*flex:\s*0 0 calc\(190px \* var\(--sn-tk,\s*1\)\)/.test(readAppCss()),
+  'a console window\'s section rail widens with the glyph share (its labels are one line)');
+
+// ---- 1c. A LAPTOP KEEPS A SLIM FRAME ------------------------------------------------------
+// "try to maintain a minimal frame for maximum space": on a laptop-sized window the rails and gutters give room back.
+// Guarded: the rule exists, is laptop-only (never phones), and every px in it still rides the cabinet multiplier.
+const layoutCss = read('frontend', 'css', 'comms-layout.css');
+const slim = /@media \(min-width: 861px\) and \(max-height: 880px\), \(min-width: 861px\) and \(max-width: 1440px\) \{\s*body #screen-game\.active \{([^{}]*)\}/.exec(layoutCss);
+A.ok(slim, 'comms-layout.css slims the frame on a laptop-sized window, above the phone layouts');
+if (slim) {
+  for (const prop of ['grid-template-rows', 'padding', 'gap']) {
+    const m = new RegExp(prop + ':([^;]*);').exec(slim[1]);
+    A.ok(m, 'the slim frame declares ' + prop);
+    if (!m) continue;
+    const bare = (m[1].replace(/calc\(\s*\d+(?:\.\d+)?px\s*\*\s*var\(--cz\)\s*\)/g, ' ').match(/\b\d+(?:\.\d+)?px\b/g) || []).filter(v => parseFloat(v) !== 0);
+    A.eq(bare, [], 'slim frame ' + prop + ' is cabinet: every px rides --cz');
+  }
+  const rows = (/grid-template-rows:([^;]*);/.exec(slim[1]) || [, ''])[1].match(/calc\(\s*(\d+)px/g) || [];
+  const px = rows.map(r => parseInt(r.replace(/\D+/g, ''), 10));
+  A.ok(px.length === 2 && px[0] < 64 && px[1] < 44, 'the slim rails are slimmer than the desk rails (64 / 44): ' + px.join(' / '));
+  A.ok(px[0] >= 48 && px[1] >= 38, 'the slim rails still hold a 36px readout well and 34px dock keys: ' + px.join(' / '));
+}
+// The readout well is sized for the slim rail in css/laptop.css (section 1d checks it adds up to the rail): the slim-frame
+// block itself no longer touches the well, or the two files would fight over one margin.
+A.ok(!/#topbar \.tb-stats/.test(layoutCss), 'comms-layout.css leaves the readout well to laptop.css');
+
+// ---- 1d. A LAPTOP KEEPS TIGHT PANELS ------------------------------------------------------
+// Andrew's yes to "tighten the insides of the panels on laptops" (2026-12-10), then his "this STILL doesnt look
+// proportioned right ... we need to fix the proportions of elements in the UI": css/laptop.css sets the proportions of
+// the CREW rail, COMMS and every window's title bar and console rail on the SAME query the slim frame uses. Guarded: it is linked between
+// phone.css and vector.css, holds nothing outside that one query (a desk-sized window, a phone and the HUD never take
+// it), every rule opens on the station screen and keeps the HUD out, it sets places only (never a font-size, so TEXT
+// SIZE keeps the words), and it never pins a length a script writes (the composer's height, a window's size).
+const laptopCss = read('frontend', 'css', 'laptop.css');
+const sheetOrder = [...fs.readFileSync(path.join(root, 'frontend', 'index.html'), 'utf8').matchAll(/<link rel="stylesheet" href="([^"?]+)/g)].map(m => m[1]);
+const iLap = sheetOrder.indexOf('css/laptop.css');
+A.ok(iLap >= 0, 'index.html links css/laptop.css');
+A.ok(iLap > sheetOrder.indexOf('css/phone.css') && iLap < sheetOrder.indexOf('css/vector.css'), 'laptop.css loads after phone.css and before vector.css (vector stays last)');
+const LAPTOP_Q = '@media (min-width: 861px) and (max-height: 880px), (min-width: 861px) and (max-width: 1440px) {';
+const lapAt = laptopCss.indexOf(LAPTOP_Q);
+A.ok(lapAt >= 0, 'laptop.css opens on the slim frame\'s own query');
+A.ok(layoutCss.includes(LAPTOP_Q), 'the slim frame and the tight panels switch on one query');
+A.eq(laptopCss.slice(0, Math.max(0, lapAt)).trim(), '', 'laptop.css holds nothing before its query');
+A.ok(/\.term\.gd-sheet:not\(\.pw\) \.term-head \{ padding-top: 12px !important; \}/.test(laptopCss), 'a docked window\'s name and keys start below its 11px metal frame (they were cut off at the top on every laptop, 12-24)');
+A.eq((laptopCss.match(/@media/g) || []).length, 1, 'laptop.css is one query, nothing else');
+const lapBody = lapAt >= 0 ? laptopCss.slice(lapAt + LAPTOP_Q.length) : '';
+A.eq(lapBody.slice(lapBody.lastIndexOf('}') + 1).trim(), '', 'laptop.css holds nothing after its query');
+const lapRules = [...lapBody.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].trim(), decl: m[2] }));
+A.ok(lapRules.length >= 20, 'laptop.css tightens the rail, COMMS and the windows (' + lapRules.length + ' rules)');
+const LAP_OPEN = 'html:where(:not(.hud-mode)) body:not(.hud-mode) #screen-game ';
+A.eq(lapRules.filter(r => !r.sel.startsWith(LAP_OPEN)).map(r => r.sel), [], 'every laptop rule opens on the station screen and keeps the HUD out');
+A.eq(lapRules.filter(r => /font-size|font-family|letter-spacing|display\s*:|visibility|content\s*:/.test(r.decl)).map(r => r.sel), [],
+  'laptop.css sets places only: no type, nothing hidden, nothing added');
+A.eq(lapRules.filter(r => /#chat-input\b|#stage|\.term(?:[:.][^ ]*)?\s*$/.test(r.sel) && /(?:^|[\s;])(?:width|height)\s*:/.test(r.decl)).map(r => r.sel), [],
+  'laptop.css never pins a length a script writes (the composer, the station view, a window\'s own box)');
+for (const [sel, label] of [[':is(#left, #chat-panel) > h3', 'the two panel heads'], ['#left #crew .crew-row', 'the crew card'],
+  ['#left #ws-rail-search #ws-search', 'the session finder'], ['#left :is(#workstreams, #projects) .ws-row', 'the session rows'],
+  ['#chat-panel #comms-idbar', 'the COMMS identity strip'], ['#chat-panel #chat-inputrow .chat-editline', 'the composer'],
+  ['#terms .term:not(.pw) .term-head', 'a window\'s title bar'], ['#terms .term.gd-sheet:not(.pw) .term-head', 'a docked window\'s title bar'], ['#terms .term .con-rail-item:not(.con-toptab)', 'a console rail row']]) {
+  A.ok(lapRules.some(r => r.sel === LAP_OPEN + sel), 'laptop.css tightens ' + label);
+}
+// The CREW head centres its label by a line box as tall as the head: the two numbers move together.
+const headH = /height:\s*(\d+)px/.exec((lapRules.find(r => r.sel === LAP_OPEN + ':is(#left, #chat-panel) > h3') || { decl: '' }).decl);
+const headLh = /line-height:\s*(\d+)px/.exec((lapRules.find(r => r.sel === LAP_OPEN + '#left > h3') || { decl: '' }).decl);
+A.ok(headH && headLh && headH[1] === headLh[1], 'the CREW head\'s line box follows its height (the label stays centred)');
+A.ok(headH && +headH[1] >= 30 && +headH[1] < 42, 'the laptop panel head is shorter than the desk\'s 42px and still holds its 28px knobs');
+// ONE COMMS STRIP: when the panel is wide enough the identity strip rises into the head's capsule. The lift is the
+// head's own height plus its bottom margin, the two halves share the row (the head's right padding and the strip's
+// left margin add to 100%), and it rides the panel's existing size container (vector.css), never a new one.
+const mergeAt = lapBody.indexOf('@container (min-width:');
+A.ok(mergeAt >= 0, 'laptop.css merges the COMMS head and identity strip on a size query of the panel');
+const merge = mergeAt >= 0 ? [...lapBody.slice(mergeAt).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m => ({ sel: m[1].replace(/^@container[^{]*\{/, '').trim(), decl: m[2] })) : [];
+const mHead = merge.find(r => /#chat-panel > h3$/.test(r.sel)), mBar = merge.find(r => /#chat-panel #comms-idbar$/.test(r.sel));
+A.ok(mHead && mBar, 'the merge moves the head and the identity strip');
+if (mHead && mBar) {
+  const padR = /padding-right:\s*(\d+)%/.exec(mHead.decl), mar = /margin:\s*calc\(-(\d+)px \* var\(--sn-unzoom, 1\)\)\s+0\s+(\d+)(?:px)?\s+(\d+)%/.exec(mBar.decl);
+  const headMb = /margin-bottom:\s*(\d+)/.exec((lapRules.find(r => r.sel === LAP_OPEN + ':is(#left, #chat-panel) > h3') || { decl: '' }).decl);
+  A.ok(padR && mar && +padR[1] + +mar[3] === 100, 'the head and the strip share the row: ' + (padR && padR[1]) + '% + ' + (mar && mar[3]) + '%');
+  A.ok(mar && headH && headMb && +mar[1] === +headH[1] + +headMb[1], 'the strip rises by the head\'s height plus its margin, so the two line up');
+  // the head's zoom is taken off, the strip's is not: as page px it grew with the text and pushed the portrait up under the frame (12-24)
+  A.ok(headH && new RegExp('height:\\s*calc\\(' + headH[1] + 'px \\* var\\(--sn-unzoom, 1\\)\\)').test(mBar.decl), 'and it is as tall as the head at every TEXT SIZE');
+  A.ok(!/z-index/.test(mBar.decl), 'the merged strip takes no z-index (it would trap the agent menu under the transcript)');
+}
+A.ok(!/container(?:-type|-name)?\s*:/.test(laptopCss), 'laptop.css makes no container of its own');
+A.ok(/#screen-game #chat-panel \{ container: vx-comms \/ inline-size; \}/.test(read('frontend', 'css', 'vector.css')), 'the COMMS panel is a size container (vector.css): the merge reads it');
+// the name and its model line share one line, and the model line is the one that gives way
+const model = lapRules.find(r => r.sel === LAP_OPEN + '#chat-panel #comms-idbar .comms-identity .comms-agent-model');
+A.ok(model && /text-overflow:\s*ellipsis/.test(model.decl) && /min-width:\s*0/.test(model.decl), 'the model line gives way with an ellipsis beside the agent\'s name');
+// the composer is a one-line well: only its padding moves, chat.js still sizes the box to its content
+const well = lapRules.find(r => r.sel === LAP_OPEN + '#chat-panel #chat-inputrow .chat-editline #chat-input');
+A.ok(well && /^\s*padding-block:\s*\d+px\s*!important;\s*$/.test(well.decl), 'the composer\'s field gives up padding only (its height stays chat.js\'s)');
+// the top rail's two wells (Andrew 12-10: "commander level and uplink, it doesnt fit really well ... the starnet logo ...
+// they are simply too long"): one height, centred in the slim rail, the brand well cut around the mark's own axis
+const declOf = (sel) => (lapRules.find(r => r.sel === LAP_OPEN + sel) || { decl: '' }).decl;
+const num = (re, decl) => { const m = re.exec(decl); return m ? parseFloat(m[1]) : NaN; };
+const wellH = num(/(?:^|[\s;])height:\s*(\d+)px/, declOf('#topbar .tb-stats'));
+const wellM = num(/margin-block:\s*(\d+)px/, declOf('#topbar .tb-stats'));
+const slimTop = num(/grid-template-rows:\s*calc\(\s*(\d+)px/, slim ? slim[1] : '');
+A.ok(wellH >= 34 && wellH < 42, 'the laptop readout well is shorter than the desk\'s 42px and still holds two lines: ' + wellH);
+A.eq(wellH + 2 * wellM, slimTop, 'the readout well and its two margins are exactly the slim top rail');
+const brand = declOf('#topbar > #logo-anchor::before');
+A.eq(num(/(?:^|[\s;])height:\s*(\d+)px/, brand), wellH, 'the brand well is as tall as the readout well');
+A.eq(num(/top:\s*-(\d+)px/, brand) * 2, wellH, 'the brand well is centred on the mark\'s axis (top = minus half its height)');
+const over = num(/left:\s*-(\d+)px/, brand);
+A.ok(over === num(/right:\s*-(\d+)px/, brand) && over >= 8 && over < 18, 'the brand well overhangs the mark evenly and by less than the desk\'s 18px: ' + over);
+A.eq(num(/padding-left:\s*(\d+)px/, declOf('#topbar')), 18 + over, 'the top rail\'s left padding keeps the brand well 18px off the rail\'s end');
+const markH = num(/#logo \.logo-img \{\s*height:\s*(\d+)px;\s*\}/, layoutCss.slice(layoutCss.indexOf('@media (min-width: 861px) and (max-height: 880px)')));
+A.ok(markH >= 24 && markH <= wellH - 10, 'the slim rail carries a mark with air above and below it in the brand well (never under the 24px floor): ' + markH);
+const station = (declOf('#topbar #tb-station .tb-lbl') + declOf('#topbar #tb-station .tb-val')).match(/line-height:\s*(\d+)px/g) || [];
+A.ok(station.length === 2 && station.reduce((n, d) => n + parseInt(d.replace(/\D+/g, ''), 10), 0) <= wellH - 2, 'the two commander lines fit inside the well');
+const cells = num(/min-width:\s*(\d+)px/, declOf('#topbar #tb-station .tb-xp'));
+A.ok((cells + 2) % 9 === 0 && cells < 70, 'the level bar ends on a whole cell (9px pitch, 2px gap) and is shorter than the desk\'s 70px: ' + cells);
+// the dock keys (Andrew 12-10: "the bottom left buttons are also overly sized, need slight condension"): shorter than the
+// desk's 34px, their seat (5px a side, vector.css) inside the 40px rail, and the smaller LED pocket keeps the LED's own
+// centre (vector.css: 9px + 3px in from the key's end, 13px + 3px on SYSTEM) with air before the legend
+const keyDecl = declOf('#bottombar .bb-group > .bb-grp');
+const keyH = num(/(?:^|[\s;])height:\s*(\d+)px/, keyDecl);
+const slimBot = ((/grid-template-rows:([^;]*);/.exec(slim ? slim[1] : '') || [, ''])[1].match(/calc\(\s*(\d+)px/g) || []).map(r => parseInt(r.replace(/\D+/g, ''), 10))[1];
+A.ok(keyH >= 26 && keyH < 34 && keyH + 10 <= slimBot, 'a laptop dock key is shorter than the desk\'s 34px and its seat fits the slim dock rail: ' + keyH + ' / ' + slimBot);
+const keyR = num(/padding-inline:\s*\d+px\s+(\d+)px/, keyDecl);
+const pocket = declOf('#bottombar .bb-group > .bb-grp::before');
+const pR = num(/right:\s*(\d+)px/, pocket), pW = num(/(?:^|[\s;])width:\s*(\d+)px/, pocket);
+A.eq(pR + pW / 2, 12, 'the smaller LED pocket keeps the LED\'s centre (12px in from the key\'s end)');
+A.ok(keyR - (pR + pW) >= 3, 'the legend ends at least 3px before the LED pocket: ' + (keyR - (pR + pW)));
+const sysR = num(/padding-right:\s*(\d+)px/, declOf('#bottombar .bb-group[data-group="system"] > .bb-grp'));
+const sysPR = num(/right:\s*(\d+)px/, declOf('#bottombar .bb-group[data-group="system"] > .bb-grp::before'));
+A.eq(sysPR + pW / 2, 16, 'SYSTEM\'s pocket keeps its LED\'s centre (16px in)');
+A.ok(sysR - (sysPR + pW) >= 3, 'SYSTEM\'s legend ends at least 3px before its pocket: ' + (sysR - (sysPR + pW)));
+// a portrait shrinks WHOLE: vector.css draws the crew lens's sprite at a fixed scale inside the well, so a smaller width or
+// height only crops the face tighter (Andrew 12-10: "weirdly zoom ... it just gives less space within"). zoom is the one knob
+const portraits = lapRules.filter(r => /-portrait(?:\s+img)?$/.test(r.sel));
+A.ok(portraits.length >= 3, 'laptop.css sizes the crew portrait and both COMMS portraits (' + portraits.length + ')');
+A.eq(portraits.filter(r => /(?:^|[\s;])(?:max-|min-)?(?:width|height)\s*:|--pf|object-|transform/.test(r.decl) || /img$/.test(r.sel)).map(r => r.sel), [],
+  'a laptop portrait never gets a new box, a new sprite scale or an image rule of its own');
+A.eq(portraits.filter(r => !/zoom:\s*\.\d+\s*!important/.test(r.decl)).map(r => r.sel), [], 'every laptop portrait is the drawn portrait, zoomed down whole');
+A.ok(/#crew \.crew-portrait img \{[^}]*object-fit:\s*none[^}]*transform:\s*scale\(var\(--pf\)\)/.test(read('frontend', 'css', 'vector.css')),
+  'the crew lens still draws its sprite at a fixed scale (if that changes, the laptop portrait rule can be rethought)');
 
 // ---- the two screen-space glass layers ---------------------------------------------------
 // marketplace.css's own comment names body::after as its source of truth ("retune both together"),
@@ -114,7 +332,7 @@ for (const layer of LAYERS) {
 }
 
 /* ================= THE CABINET ================= */
-const appCss = read('frontend', 'css', 'app.css');
+const appCss = readAppCss().replace(/\/\*[\s\S]*?\*\//g, '');
 
 // ---- 5. every cabinet DIMENSION is written against the multiplier -------------------------
 // This is the one that keeps the station view whole: the rails, the bar heights and the frame
@@ -301,5 +519,21 @@ A.ok(!/mkEl\('div', 'mkt-scrim'\)/.test(marketJs), 'no independent viewport over
 const mkt = rulesFor(marketCss, '.mkt').join('\n');
 A.ok(/width:\s*100%/.test(mkt) && /min-height:\s*0/.test(mkt), 'the inner catalog fits its resizable parent');
 A.ok(!/\.mkt-scrim\s*::after/.test(marketCss), 'no extra scanline layer doubles the shared window glass');
+
+// A docked window on a laptop: the section rail is cut to its words (glyph-scaled, so TEXT SIZE still fits them),
+// and the dossier's five tabs give up side air to share one row. Wrapping stays allowed; nothing is cut.
+{
+  const railR = lapRules.find((r) => /\.con-rail:not\(:has\(\.con-intents\)\)\s*$/.test(r.sel));
+  A.ok(railR, 'laptop.css narrows the docked window\'s section rail');
+  const basis = railR && /flex-basis:\s*calc\((\d+)px\s*\*\s*var\(--sn-tk,\s*1\)\)\s*!important/.exec(railR.decl);
+  A.ok(basis, 'the laptop rail still rides the glyph share of TEXT SIZE (--sn-tk)');
+  const baseRail = /\.con-rail\s*\{[^}]*flex:\s*0 0 calc\((\d+)px\s*\*\s*var\(--sn-tk/.exec(readAppCss());
+  A.ok(baseRail, 'app.css keeps the desk rail width');
+  if (basis && baseRail) A.ok(+basis[1] < +baseRail[1] && +basis[1] >= 150, 'the laptop rail is narrower than the desk one, never under 150px (' + basis[1] + ' vs ' + baseRail[1] + ')');
+  A.ok(railR && !/\b(?:width|max-width|min-width)\s*:/.test(railR.decl), 'the rail sets its basis only (no width cap that could cut a label)');
+  const tabR = lapRules.find((r) => /\.term\.dossier \.con-toptabs > \.con-toptab\s*$/.test(r.sel));
+  A.ok(tabR && /padding-inline:\s*\d+px\s*!important/.test(tabR.decl), 'the dossier tabs give up side air on a laptop');
+  A.ok(tabR && !/flex-wrap|overflow|text-overflow|white-space/.test(tabR.decl), 'the dossier tabs may still wrap, never clip');
+}
 
 A.report('textsize-screen-space.test');

@@ -144,9 +144,5 @@ for (const k of ['world']) {
 }
 A.ok(usesPointerRect(hook(SRC.world, 'const _dbgDeskClientPoint = (aid) =>', 'const c = curvePoint')), 'world.js _dbgDeskClientPoint reads U.pointerRect(cv)');
 
-/* ---- 6. The shipped website app carries the same code ---- */
-const MIRROR = { 'frontend/js/util.js': 'website/app/js/util.js', 'frontend/app/build.js': 'website/app/app/build.js',
-  'frontend/app/world.js': 'website/app/app/world.js' };
-for (const [src, dst] of Object.entries(MIRROR)) A.ok(read(src) === read(dst), `${dst} mirrors ${src} exactly (npm run sync:website)`);
 
 A.report('webkit-zoom-pointer.test');

@@ -11,7 +11,8 @@
         exactly one run.ended; a revoked phone gets nothing;
      4. only a conversation the phone's thread list shows: no group chat, no archived session, no background lane, no
         run outside a conversation, no internal self-talk;
-     5. the desk page's own stream is unchanged (it still gets the run's lifecycle), and the phone thread holds the reply once. */
+     5. the desk page's own stream is unchanged (it still gets the run's lifecycle), and the phone thread holds the reply once;
+     6. an E-STOP at the desk while a phone's picture is still on its way holds that message: no agent starts, and sent again it goes. */
 'use strict';
 const A = require('./_assert.js');
 const http = require('http');
@@ -197,6 +198,25 @@ function startPushCounter() {
       A.eq(ofRun(a.events, quiet[i]).length + ofRun(a2.events, quiet[i]).length, 0, 'no frames to a phone for ' + label);
     }
     A.eq(push.hits.length, pushesBefore, 'and still no notification');
+
+    // 6. Send with a picture uploads first: a stop pressed meanwhile holds the message
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), cut = 30;
+    const picture = async (upload, between) => {
+      const part = (n, bytes, last) => a.client.call('attach', { agentId: 'forge', upload, part: n, data: bytes.toString('base64'), last, name: 'late.png', mime: 'image/png' });
+      A.eq((await part(0, png.subarray(0, cut), false)).ok, true, 'the first part of the picture arrives');
+      if (between) await between();
+      const r = await part(1, png.subarray(cut), true);
+      A.eq(r.ok, true, 'and the rest: ' + JSON.stringify(r));
+      return a.client.call('send', { agentId: 'forge', streamId: 'ws_live', text: 'look at this', attachments: [r.data.path] });
+    };
+    const starts = () => a.events.filter(e => e.type === 'run.started').length, before = starts();
+    const held = await picture('uplate1', async () => A.eq((await fx.json('POST', '/api/halt', {})).status, 200, 'E-STOP at the desk'));
+    await sleep(1500);
+    A.ok(!held.ok && /E-STOP was pressed while your picture was on its way/.test(held.error || ''), 'the phone is told nothing was sent: ' + JSON.stringify(held));
+    A.eq(starts(), before, 'and no agent started after the stop');
+    const again = await picture('uplate2');
+    A.eq(again.ok, true, 'sent again by hand it goes: ' + JSON.stringify(again));
+    await waitUntil(() => a.events.some(e => e.type === 'run.ended' && e.runId === again.data.runId), 20000, 'the run sent after the stop');
   } catch (e) {
     A.ok(false, 'threw: ' + (e && e.stack || e) + '\n--- sidecar output tail ---\n' + String(fx.output ? fx.output() : '').slice(-3000));
   } finally {

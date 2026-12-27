@@ -9,6 +9,7 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 const M = require('../frontend/app/worldmodel.js'), P = require('../frontend/app/pipeline.js'), W = require('../frontend/app/workflowline.js');
 const SB = require('../frontend/app/stationbuilder.js'), T = require('../frontend/app/stationtemplates.js'), Sprites = require('../frontend/app/propsprites.js');
 
@@ -17,6 +18,20 @@ const crew = [{ id: 'agent', name: 'NOVA' }, { id: 'rex', name: 'REX' }];
 const E = { WorldModel: M, Pipeline: P, WorkflowLine: W, crew, heroId: 'agent', StationTemplates: T, PropSprites: Sprites,
   EquipmentHelp: require('../frontend/app/equipmenthelp.js'), RoomStyles: require('../frontend/app/roomstyles.js'),
   LineLayout: require('../frontend/app/linelayout.js'), LineEdit: require('../frontend/app/lineedit.js') };
+// The builder used to delete chairs south of any assigned desk. The two
+// duty consoles accept a real side chair and leave nearby furniture alone.
+for (const t of ['duty_console_e','duty_console_w']) {
+  const st = M.create(), west = t === 'duty_console_w';
+  const desk = st.addProp({t,x:5,y:3,w:3,h:2});
+  const pod = st.addProp({t:'podchair',x:west?8:4,y:4,w:1,h:1,r:west?1:3});
+  const other = st.addProp({t:'chair',x:6,y:5,w:1,h:1});
+  const plan = SB.planEdit(st.serialize(),{refit:[{op:'agent',prop:desk.id,agent:'rex'}]},E);
+  A.ok(plan.ok && SB.apply(st,plan.plan,E).ok,'staff a duty console through the builder');
+  A.ok(st.propById(pod.id) && st.propById(other.id) && st.propById(desk.id).agentId === 'rex','both chairs survive');
+  const blocked = st.addProp({t,x:west?15:0,y:6,w:3,h:2});
+  A.eq(st.assignDesk(blocked.id,'rex').error,'NO_SEAT','reject an operator seat inside the wall');
+  A.eq(st.homeWorkstation('rex').id,desk.id,'a failed reassignment preserves the original console');
+}
 const snap = st => JSON.stringify(st.serialize());
 const isDesk = (st, p) => st.capForProp(p.t) === 'computer';
 const desksOf = (st, aid) => st.propsByAgent(aid).filter(p => isDesk(st, p)).map(p => p.id);
@@ -83,7 +98,7 @@ function station() {
 
 /* ---- 3. BUILD MODE's WHO SITS HERE chips bind through the same rule (build.js assignDesk, lifted) ---- */
 {
-  const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+  const build = readFrontendFile('frontend/app/build.js');
   const body = A.fnBody(build, 'function assignDesk(');
   A.ok(body.length > 30 && body.length < 1500, 'build.js assignDesk located (length guard)');
   const { st, free, old } = station(), before = snap(st);
@@ -97,7 +112,7 @@ function station() {
 
 /* ---- 3b. PLACE ITS DESK (a desk dropped FOR an agent) lands through the same rule (build.js addOwnedDesk, lifted) ---- */
 {
-  const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+  const build = readFrontendFile('frontend/app/build.js');
   const body = A.fnBody(build, 'function addOwnedDesk(');
   A.ok(body.length > 30 && body.length < 1500, 'build.js addOwnedDesk located (length guard)');
   // Belt insertion now precedes the owned-desk branch. Prove it cannot intercept a workstation,
@@ -132,7 +147,7 @@ function station() {
    after the save, whoever placed the desk: a WHO SITS HERE chip, PLACE ITS DESK, or the overseer's station-control op. */
 (async () => {
   const vm = require('vm');
-  const app = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'app.js'), 'utf8');
+  const app = readFrontendFile('frontend/app/app.js');
   const start = app.indexOf('  let unsubscribeStationSave = null;'), end = app.indexOf('  /* ---------- connect screen', start);
   A.ok(start > 0 && end > start, 'the production autosave watcher is found in app.js');
   const { st, free } = station();

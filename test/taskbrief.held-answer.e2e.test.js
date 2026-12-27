@@ -147,11 +147,21 @@ async function deskRun(fixture, model, o) {
       events.push(ev);
       if (ev.name === 'agent.run.start') runId = ev.payload.runId;
       if (ev.name === 'permission.prompt' && ev.payload && ev.payload.tool === 'brief.ask') {
-        if (o.live) await fixture.json('POST', '/api/consent/answer', { runId, promptId: ev.payload.promptId, answer: o.live });
+        if (o.live) {
+          const ask = { runId, promptId: ev.payload.promptId, receipt: true };
+          const refused = await fixture.json('POST', '/api/consent/answer', { ...ask, answer: 'a'.repeat(4000) + '!' });
+          A.ok(refused.status === 400 && !refused.body.ok && /4,000/.test(refused.body.error), 'the host names the limit and refuses the whole answer');
+          // a second window of the station: its list of open asks carries the question, and it answers through the same door (0.17.0)
+          const listed = (await fixture.json('GET', '/api/state/snapshot')).body.prompts.find(p => p.promptId === ask.promptId) || {};
+          A.eq([listed.streamId, listed.runId, listed.tool, JSON.parse(listed.argsSummary || '{}').question], [o.streamId, runId, 'brief.ask', JSON.parse(ev.payload.argsSummary).question], 'the snapshot carries the open question and its conversation');
+          const accepted = await fixture.json('POST', '/api/consent/answer', { ...ask, answer: o.live, via: 'window' });
+          A.ok(accepted.status === 200 && accepted.body.ok, 'the same live question accepts a corrected answer');
+        }
         else await fixture.json('POST', '/api/consent', { runId, promptId: ev.payload.promptId, decision: 'deny' });
       }
     }
   }
+  if (o.live) A.eq(events.filter(e => e.name === 'permission.response').map(e => e.payload.decision), ['once'], 'the window that asked is told it was answered');
   return {
     end: (events.filter(e => e.name === 'agent.run.end').pop() || {}).payload || {},
     reply: events.filter(e => e.name === 'agent.token' && e.payload && typeof e.payload.delta === 'string').map(e => e.payload.delta).join(''),

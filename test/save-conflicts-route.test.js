@@ -36,12 +36,13 @@ function stub(name) {
     apply() { return name; }
   });
 }
-const scope = new Proxy({}, {
+const { createRouter } = require('../sidecar/http/router.js');
+const scope = new Proxy({ createRouter }, {
   has: (t, k) => typeof k === 'string' && !(k in globalThis),
-  get: (t, k) => (k === Symbol.unscopables ? undefined : stub(String(k)))
+  get: (t, k) => (k === Symbol.unscopables ? undefined : (k in t ? t[k] : stub(String(k))))
 });
 // eslint-disable-next-line no-new-func
-const build = new Function('scope', 'with (scope) { return (function () {\n' + routesSrc + '\n' + prefixSrc + '\n' + dispatchSrc +
+const build = new Function('scope', 'with (scope) { return (function () {\n' + routesSrc + '\nconst httpRouter = createRouter({ routes: ROUTES, fallback: serveStatic });\n' + prefixSrc + '\n' + dispatchSrc +
   '\nreturn { ROUTES, dispatchRoute };\n})(); }');
 const { ROUTES, dispatchRoute } = build(scope);
 A.ok(Array.isArray(ROUTES) && ROUTES.length > 100, 'the real table evaluates (' + ROUTES.length + ' entries)');

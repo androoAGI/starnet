@@ -59,9 +59,9 @@ html body #terms .term .ez-card > button.ez-head:focus-visible { outline: 2px so
 /* ── SETTINGS › USAGE: two spend tiles, then one row per limit (its name, one short line, a dollar box) ── */
 html body .settings-console #budget-spend.bg-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
 .bg-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px 12px 9px; border: 1px solid rgba(var(--ph-rgb), .3); border-radius: 10px; background: rgba(0, 0, 0, .3); }
-.bg-stat-k { font-size: 13px; letter-spacing: 1.4px; color: var(--ph-dim); }
+.bg-stat-k { font-size: 14px; letter-spacing: 1.4px; color: var(--ph-dim); }
 .bg-stat b { font-size: 24px; line-height: 1; font-weight: normal; color: var(--ph-bright); }
-.bg-stat .dim { font-size: 13px; }
+.bg-stat .dim { font-size: 14px; }
 html body .settings-console #budget-form > .set-row.bg-row {
   display: grid; grid-template-columns: minmax(0, 1fr) 104px; align-items: center; gap: 12px;
   margin: 0; padding: 9px 0; border-top: 1px solid rgba(var(--ph-rgb), .16);
@@ -71,7 +71,7 @@ html body .settings-console #budget-form .bg-row > label { display: flex; flex-d
 .bg-name { font-size: 16px; line-height: 1.15; letter-spacing: 1.6px; color: var(--ph-bright); }
 .bg-what { font-size: 14px; line-height: 1.25; letter-spacing: .2px; color: var(--ph-dim); }
 .bg-money { position: relative; display: block; min-width: 0; }
-.bg-money::before { content: "$"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 16px; color: var(--ph-dim); pointer-events: none; }
+.bg-money::before { content: "$"; position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 16px; color: var(--text); pointer-events: none; }
 html body .settings-console #budget-form .bg-money > input.bg-cap { width: 100%; padding-left: 22px; text-align: right; }
 html body .settings-console #budget-form > .mc-acts { margin-top: 10px; }
 #budget-effective .bg-payer { margin: 12px 0 2px; font-size: 15px; letter-spacing: 1.4px; color: var(--ph-bright); }

@@ -46,7 +46,7 @@ const SAVE_NAMES = ['agent.save.json', 'agent.save.json.bak'];
 // a copied marker used to replace the live generation's erase choice (gh#101). The restored stage gets its own record.
 const SKIP_TOP = new Set(['.browser-profile', '.starnet-workspace-owner.json.generations'].concat(stationRecord.LIFECYCLE_FILES));
 const SKIP_FILES = new Set([
-  '.starnet-workspace-owner.json', 'cron.lock', 'proc-ledger.json',
+  '.starnet-workspace-owner.json', 'cron.lock', 'cron.lock.break', 'proc-ledger.json',
   '.migration-pending', '.migration-receipt.json', '.migrated'
 ]);
 

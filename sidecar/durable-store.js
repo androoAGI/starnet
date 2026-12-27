@@ -82,11 +82,13 @@ function writeJsonResilient(deps, file, value) { persist.replaceJson(deps, file,
    result durably. Returning undefined from the mutator skips the write (a no-op update). */
 function makeDurableJsonStore(deps) {
   const fs = deps.fs;
+  const fsp = deps.fsp || null;
   const pathMod = deps.path;
   const fileFor = deps.fileFor;
   if (!fs || typeof fs.readFileSync !== 'function') throw new Error('makeDurableJsonStore: an injected fs is required');
   if (typeof fileFor !== 'function') throw new Error('makeDurableJsonStore: fileFor(key)->path is required');
   const wd = (typeof deps.writeDurable === 'function') ? deps.writeDurable : writeFileDurable;
+  const wdAsync = (typeof deps.writeDurableAsync === 'function') ? deps.writeDurableAsync : (fsp ? persist.writeAtomicAsync : null);
   const mutex = deps.mutex || makeKeyedMutex();
   const onRecover = (typeof deps.onRecover === 'function') ? deps.onRecover : function () {};
   const onCorrupt = (typeof deps.onCorrupt === 'function') ? deps.onCorrupt : null;
@@ -147,6 +149,24 @@ function makeDurableJsonStore(deps) {
     finally { const k = String(key); if (writeGen.has(k)) writeGen.set(k, writeGen.get(k) + 1); }   // even a throw mid-write invalidates
   }
   function set(key, value) { write(key, value, false); }
+  async function writeAsync(key, value, seen, prior) {
+    if (!wdAsync) return write(key, value, seen, prior);
+    const file = fileFor(key);
+    if (pathMod && pathMod.dirname) {
+      if (fsp && typeof fsp.mkdir === 'function') {
+        try { await fsp.mkdir(pathMod.dirname(file), { recursive: true }); }
+        catch (e) { failNote('durable-store.mkdirAsync', e); }
+      } else if (fs.mkdirSync) {
+        try { fs.mkdirSync(pathMod.dirname(file), { recursive: true }); }
+        catch (e) { failNote('durable-store.mkdir', e); }
+      }
+    }
+    const opts = seen ? (prior ? { seen: true, prior: prior } : { seen: true }) : undefined;
+    try { await persist.replaceJsonAsync({ fs: fs, fsp: fsp, path: pathMod, writeDurableAsync: wdAsync }, file, value, opts); }
+    finally { const k = String(key); if (writeGen.has(k)) writeGen.set(k, writeGen.get(k) + 1); }
+  }
+  // prior { status: 'ok' }: the caller wrote this key last, in this process, so what is on disk need not be read and parsed again
+  function setAsync(key, value, prior) { return writeAsync(key, value, !!prior, prior); }
   /* signature(key) — ADDITIVE + OPT-IN (2026-10-19, idle-CPU pass): a cheap token that changes whenever this key's
      committed main file may have changed, so a caller can keep its last parsed read and skip the read+parse+normalize
      while the token holds. It is the bigint stat of the main file (dev, ino, size, mtimeNs, ctimeNs — a tmp+rename
@@ -190,11 +210,14 @@ function makeDurableJsonStore(deps) {
       const cur = (r.status === 'ok' || r.status === 'recovered') ? r.value : undefined;
       const next = await mutator(cur);      // mutator may be sync or async; the lock is held throughout
       const prior = r.status === 'ok' ? { status: 'ok', raw: r.raw } : (r.status === 'absent' ? { status: 'absent' } : undefined);
-      if (next !== undefined) write(key, next, true, prior);
+      if (next !== undefined) {
+        if (wdAsync) await writeAsync(key, next, true, prior);
+        else write(key, next, true, prior);
+      }
       return next;
     });
   }
-  return { get: get, set: set, update: update, readKey: readKey, signature: signature, mutex: mutex };
+  return { get: get, set: set, setAsync: setAsync, update: update, readKey: readKey, signature: signature, mutex: mutex };
 }
 
 /* ---- verifiable durable write (read-back proof + retry-once) ----

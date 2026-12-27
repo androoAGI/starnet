@@ -85,6 +85,14 @@ function fullPowerOf(facts) {
   return facts.fullPower === true || facts.unrestrictedHost === true;
 }
 
+// capLine has passed the roster check and excludes terminal (non-line)
+// routines. A channel, trigger or delegated task is not a Work/Build run.
+function workflowWebAllowed(o, capLine, isTask, trigger) {
+  return !!capLine && !!isTask && !o.internal && !o.outputOnly && !o.delegatedBy &&
+    (o.stepTest === true || o.taskSource === 'sample' ||
+      ((o.runsLine === true || !!o.lineJobId) && isRoutineTrigger(trigger)));
+}
+
 /* projectStation — the room this run resolves against: the composed office (or the bay's own room) plus every
    host-side augmentation, in runOnce's order. `sources` names, per room instanceId, the step that put that object
    there — the explanation half of "grant source"; it decides nothing. */
@@ -150,6 +158,14 @@ function roomObjects(station, agentId) {
   return (room && Array.isArray(room.objects)) ? room.objects : [];
 }
 
+// A Web dish also grants API keys, outbound messages and browser actions.
+// A workflow without that equipment gets just these public research tools.
+// Keep this private to resolution so no other subsystem sees a new room grant.
+const RESEARCH_TOOLS = new Set(['web_search', 'web_fetch', 'browser.navigate', 'browser.snapshot',
+  'browser.get_text', 'browser.wait', 'browser.find', 'browser.scroll', 'browser.back', 'browser.forward']);
+const RESEARCH_REGISTRY = { ...CAP_REGISTRY, dish: CAP_REGISTRY.dish.filter(g =>
+  g.capId === 'web' && !g.requiresConsent && RESEARCH_TOOLS.has(g.tool)) };
+
 function projectTools(agent, origin, role, facts) {
   agent = agent || {}; origin = origin || {}; role = role || {}; facts = facts || {};
   const agentId = String(agent.id || '');
@@ -165,8 +181,13 @@ function projectTools(agent, origin, role, facts) {
   const { station, sources } = projectStation(agent, origin, role, facts);
 
   // TOOLSET kill-switch: a family the Commander switched OFF in the TOOLSETS console never reaches this run.
-  let resolved = enforceSyntheticOnly(resolveTools(agentId, station, undefined, { disabledCaps: unrestricted ? new Set() : facts.disabledCaps }), realDesktopAuthority);
+  // An existing dish, execution profile or Full Access already supplies its own grant.
+  const researchRoom = origin.workflowWeb === true && isTask ? stationWithObject(station, agentId, 'dish') : station;
+  const researchOnly = researchRoom !== station;
+  let resolved = enforceSyntheticOnly(resolveTools(agentId, researchRoom, researchOnly ? RESEARCH_REGISTRY : undefined,
+    { disabledCaps: unrestricted ? new Set() : facts.disabledCaps }), realDesktopAuthority);
   const injected = {};
+  if (researchOnly) for (const g of resolved.grants) if (RESEARCH_REGISTRY.dish.includes(g)) injected[g.tool] = 'workflow-research';
   if (Array.isArray(origin.groupTools)) {
     // Host-created closures scope these tools to this exact live group turn (registered by the caller). They cannot
     // be supplied through /api/run or peer text, and never grant peer filesystem access.
@@ -333,7 +354,7 @@ function projectTools(agent, origin, role, facts) {
   const coreNames = resolved.tools.filter(n => !deferredNames.has(n) && !ddw(n));
   const advertised = isTask ? coreNames : [];
   const deferredWire = isTask ? Array.from(deferredNames) : [];
-  const projection = { station, resolved, preAuthorityTools, widgetScope, keySaveOffered, crewless, deferralOff,
+  const projection = { station, researchOnly, resolved, preAuthorityTools, widgetScope, keySaveOffered, crewless, deferralOff,
     connectorDeferral, unavailable, dormantFollowups, specialistTail, tailWords, recipeReader, leanDeferred, advertised, coreNames, deferredNames, deferredWire, pendingFacts, sources, injected };
   projection.rows = rowsOf(projection, { agentId, registry, authority: facts.authority, surface, enabledToolsets, directDomain: facts.directDomain, groupTurn: Array.isArray(origin.groupTools) });
   return projection;
@@ -399,4 +420,4 @@ function limitOf(name, tool, impact, p, ctx) {
   return 'withheld';
 }
 
-module.exports = { projectTools, projectStation, rowsOf, directDomainWithheld, consentClassOf };
+module.exports = { projectTools, projectStation, workflowWebAllowed, rowsOf, directDomainWithheld, consentClassOf };

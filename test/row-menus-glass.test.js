@@ -9,6 +9,7 @@
    grid; (3) the danger rows never fight the canonical armed skin. */
 'use strict';
 const A = require('./_assert.js');
+const { readAppCss } = require('./helpers/frontend-source.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
@@ -41,6 +42,6 @@ const item = rule('body.glass-demo:not(.hud-mode) .ws-menu-item');
 A.ok(/round\(nearest, 16px \/ var\(--sn-unzoom, 1\), 2\.5px\)/.test(item), 'labels sit on VT323\'s 2.5px device grid (15 device px at TEXT SIZE 90-100)');
 A.ok(/:not\(\.armed\):is\(:hover, :focus-visible\)/.test(pip), 'hover never paints over an armed row');
 A.ok(/\.ws-menu-item\.danger:not\(\.armed\)/.test(pip), 'the danger colour leaves the armed skin alone');
-A.ok(/\.ws-menu-glyph svg \{[^}]*stroke: currentColor/.test(read('frontend/css/app.css')), 'the base sheet strokes the icon in the text colour (HUD mode too)');
+A.ok(/\.ws-menu-glyph svg \{[^}]*stroke: currentColor/.test(readAppCss()), 'the base sheet strokes the icon in the text colour (HUD mode too)');
 
 A.report('row-menus-glass.test');

@@ -6,7 +6,8 @@
    dialogue.js plus any extra sources into one context, and answers the questions the comms-owner tests ask:
      covers(y)       → does the open panel sit over the point y (visual px)? A click there would land on the panel.
      inputUsable()   → is #chat-input on screen AND not under the panel (the gh#158 "no message box" check);
-     key(name, tgt)  → dispatch a keydown the way the browser does (document listeners first, then window).
+     key(name, tgt)  → dispatch a keydown the way the browser does (document listeners first, then window);
+     windowKey(ev)   → the same for an event you built yourself (a held key's repeat, say).
    Nothing here reads sidecar source. */
 'use strict';
 const fs = require('node:fs');
@@ -41,6 +42,7 @@ class El {
   get isConnected() { let x = this; while (x.parentNode) x = x.parentNode; return x.tagName === 'BODY'; }
   addEventListener(k, fn) { (this.listeners[k] = this.listeners[k] || []).push(fn); }
   removeEventListener(k, fn) { this.listeners[k] = (this.listeners[k] || []).filter(f => f !== fn); }
+  setCustomValidity(t) { this.validationMessage = String(t); } reportValidity() { return !this.validationMessage; }
   dispatch(k, ev) { for (const fn of (this.listeners[k] || []).slice()) fn(ev || { target: this, preventDefault() {}, stopPropagation() {} }); }
   click() { if (this.onclick) this.onclick({ target: this, preventDefault() {}, stopPropagation() {} }); this.dispatch('click'); }
   getBoundingClientRect() { const b = this.box || { top: 0, height: 0 }; return { top: b.top, bottom: b.top + b.height, height: b.height, left: 0, right: 360, width: 360 }; }
@@ -83,18 +85,14 @@ function station(opts) {
   }, opts.globals || {}));
   vm.runInContext(read('frontend/app/dialogue.js') + '\nthis.Dialogue = Dialogue;', ctx, { filename: 'dialogue.js' });
   for (const src of (opts.sources || [])) vm.runInContext(read(src), ctx, { filename: src });
-  const key = (name, target, pre) => {
-    const ev = { key: name, target: target || body, defaultPrevented: !!pre, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} };
-    for (const fn of docKeys.slice()) fn(ev);
-    for (const fn of winKeys.slice()) fn(ev);
-    return ev;
-  };
+  const windowKey = ev => { for (const fn of docKeys.slice()) fn(ev); for (const fn of winKeys.slice()) fn(ev); return ev; };
+  const key = (name, target, pre) => windowKey({ key: name, target: target || body, defaultPrevented: !!pre, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {} });
   const panel = () => all(host).find(e => e._cls.has('fnv-dialogue')) || null;
   const covers = y => { const p = panel(); if (!p) return false; const top = parseFloat(p.style.top || '0') * k, bottom = 800 - parseFloat(p.style.bottom || '0') * k; return y >= top && y < bottom; };
   const inputCentre = () => input.box.top + input.box.height / 2;
   const inputUsable = () => input.isConnected && !input.hidden && !input.disabled && !covers(inputCentre());
   const find = cls => all(host).filter(e => e._cls.has(cls));
-  return { ctx, D: ctx.Dialogue, doc, host, logEl, input, queued, row, body, key, panel, covers, inputCentre, inputUsable, find, events, all: () => all(body) };
+  return { ctx, D: ctx.Dialogue, doc, host, logEl, input, queued, row, body, key, windowKey, panel, covers, inputCentre, inputUsable, find, events, all: () => all(body) };
 }
 const settle = async () => { for (let n = 0; n < 40; n++) await new Promise(r => setImmediate(r)); };
 

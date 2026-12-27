@@ -37,10 +37,15 @@
       // reading the transcript. directiveRowId is the station-global transcript rowId; absent while the write is held (a
       // pasted key), deferred (a failed first write), or when the run writes no directive (a synthetic trigger). Ids
       // only, never text. Old payloads stay valid.
-      turnId: str, directiveRowId: int
+      turnId: str, directiveRowId: int,
+      // ADDITIVE (optional, 2026-12-21, outside agents): TRUE when the run is on an outside agent (sidecar/agy/steps.js) and its turn begins
+      // now. That agent acts with its own tools, so whoever keeps a record that could start this work again notes it before anything runs.
+      outside: bool
     }),
     'agent.reasoning': obj(['agentId', 'runId', 'on'], { agentId: str, runId: str, on: bool }),
-    'agent.token': obj(['agentId', 'runId', 'delta'], { agentId: str, runId: str, delta: str }),
+    // notice (additive): the delta is not the agent's but the station's own word about the run, and these are its words. A
+    // surface with a line for the station draws them there and leaves the delta out; any other shows the delta as it comes.
+    'agent.token': obj(['agentId', 'runId', 'delta'], { agentId: str, runId: str, delta: str, notice: str }),
     'agent.tool_call': obj(['agentId', 'runId', 'callId', 'name'], {
       agentId: str, runId: str, callId: str, name: str, argsSummary: str
     }),
@@ -78,6 +83,14 @@
       // instead of an unexplained stop. Present ONLY when reason === 'budget'; old payloads stay valid.
       budgetScope: { enum: ['run', 'agent', 'day', 'global'] },
       budgetCapUsd: num,
+      // ADDITIVE (optional, 2026-12-10, refusal-payer lane, Andrew's go): WHO PAYS for the run a $ cap stopped — 'managed'
+      // (StarNet credits) or 'metered' (the Commander's own key on budgetProvider, a provider id) — so every stop line names
+      // the payer next to the cap. Absent on a plan, a local model, or a route whose payer only a call decides.
+      budgetPayer: { enum: ['managed', 'metered'] },
+      budgetProvider: str,
+      // ADDITIVE (optional, 2026-12-11, prerun-refusals lane): an error end names the route its failing call ran on (its
+      // classifier's provider id), so an 'out of credit' refusal names whose account it was instead of 'your provider'
+      failureProvider: str,
       // ADDITIVE (optional, 2026-10-29, typed-outcomes lane, owner review requested): HOW the run ended, as ONE code every
       // surface reads (frontend/app/runoutcome.js resolves it from reason + finishReason + failureCode), and — for a
       // failed or refused run — WHY, as the classifier's or the loop's own code (rate_limit, template_refusal,
@@ -151,8 +164,11 @@
     // (stored) summary served; new = rows this fold's paid summarizer call covered. reason 'reused' is a run-start event, not
     // a fold: a stored summary replaced the part of the chat it covers, with no summarizer call (reused > 0, new = 0).
     // Old payloads stay valid; no listener has to read them.
+    // `kept` / `note` / `streamId` (additive, 2026-12-21): reason 'new_session' is an outside agent that starts afresh in a conversation
+    // and was given its newest `kept` messages, not the older ones; `note` is the sentence for the person (sidecar/agy/recap.js).
     'agent.compact': obj(['agentId', 'runId'], {
-      agentId: str, runId: str, beforeTokens: int, afterTokens: int, removed: int, reason: str, reused: int, new: int
+      agentId: str, runId: str, beforeTokens: int, afterTokens: int, removed: int, reason: str, reused: int, new: int,
+      kept: int, note: str, streamId: str
     }),
 
     // ---- memory / context (Cortex) ----
@@ -234,6 +250,8 @@
     // a workshop shift completed with a VALIDATED manifest (files proven to exist on disk). manifest is the
     // deliverable.json body (see docs/AWAY_WORKSHOP_PLAN.md §4) — carried as an opaque object so a manifest-schema
     // bump never re-freezes the bus contract. Emitted ONLY after validation; an invalid/missing manifest emits nothing.
+    // the station recorded a change of an agent's "Build while I'm away", whoever made it (a window, COMMS, a phone, the autonomy dial): every open page follows it.
+    'workshop.grant': obj(['agentId', 'on'], { agentId: str, on: bool }),
     'workshop.built': obj(['agentId', 'runId', 'manifest'], { agentId: str, runId: str, manifest: any }),
     // the Commander decided a pending deliverable: keep (copied out to destPath under normal interactive consent),
     // discard (run dir wiped + backlogId denylisted so it isn't silently retried), or later (dismissed only).
@@ -301,6 +319,8 @@
        that only the page can do — open a session, switch agent, delegate. `id` correlates the page's reply on
        POST /api/station/ack. Carries no result: this is the REQUEST half only. */
     'station.command': obj(['id', 'verb'], { id: str, verb: str, args: any }),
+    // ADDITIVE (2026-12-24): the E-STOP was pressed, from wherever. A page that holds messages for later (a file still uploading) gives them back to the person.
+    'station.halted': obj(['ts'], { ts: num }),
     // ADDITIVE (STEP-IN, 2026-09-29): a browser HANDOFF changed state — the agent paused on a login/2FA/CAPTCHA and
     // asked the Commander to take its live browser (sidecar/browser-handoff.js). State-carrying and replayable: the
     // station renders exactly this record. `id` is the handoff's OWN id (never a consent promptId). `where` is

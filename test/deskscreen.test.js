@@ -79,7 +79,7 @@ A.eq(D._argDigest(''), '', 'no args, no digest');
 // ---- the task label never guesses ----
 const t = D._taskOf({ runId: 'zz', trigger: 'schedule', task: '' });
 A.eq(t.known, false, 'a routine run with no local conversation has no known task text');
-A.ok(/scheduled routine/i.test(t.text), 'it says what started it instead');
+A.ok(/^A schedule\b/.test(t.text), 'it says what started it instead');
 
 // ---- the agent's screen: transcript rows → screens (full args before the tool runs, full result after) ----
 const rows = [
@@ -107,6 +107,18 @@ A.eq(D._parseScreens([{ role: 'tool', toolCallId: 'zz', content: 'orphan' }]).le
 A.eq(D._screenOf({ name: 'web_search', args: { query: 'otters' }, result: '1. Otters', done: true }).target, 'otters', 'web search → the query + its results');
 
 // ---- STEP-IN: a handoff is per agent and live only while waiting / taken ----
+{
+  const args = { title: 'Daily AI news', summary: 'Five research papers and two policy updates.', main: 'unverified.md', kind: 'doc' };
+  const result = 'Recorded for the Deliverables library: "Daily AI news" (doc).';
+  const note = D._screenOf({ name: 'deliverable_note', args, result, done:true });
+  A.eq([note.app, note.target, note.body], ['NOTE', 'Agent description', args.title + '\n\n' + args.summary], 'show the name and summary without the duplicated tool payload');
+  A.ok(note.detail.includes(args.main) && note.detail.includes(result), 'the original arguments and receipt remain available for inspection');
+  const bad = D._screenOf({ name: 'deliverable.note', args, done:true, isError:true, result:'Invalid title' });
+  A.eq(bad.body, 'Invalid title', 'a description cannot hide an error');
+  const pending = D._screenOf({ name:'deliverable_note', args, done:false });
+  A.eq(pending.note,'working…','a pending note never proves a file was created');
+  A.eq(D._filesTouchedOf([{name:'deliverable_note', args, done:true}]), [], 'names in agent notes do not count as touched files');
+}
 D._fold('browser.handoff', { id: 'ho_1', agentId: 'mira', runId: 'm1', state: 'waiting', reason: 'login', note: 'sign in to the bank' }, 7000);
 A.eq(D._handoffOf('mira') && D._handoffOf('mira').state, 'waiting', 'a waiting handoff shows on that agent\'s screen');
 A.eq(D._handoffOf('nova'), null, '…and never on another agent\'s');
@@ -119,4 +131,51 @@ A.eq(D._handoffOf('mira'), null, 'HAND BACK clears it');
 
 A.eq(D._deskTitle('nova'), "NOVA'S DESK", 'the window is titled by whose desk it is');
 A.eq(D._deskTitle(''), "AGENT'S DESK", '…never blank');
+
+// ---- Lane 1: truthful "where was I" strip (settled brief, files touched, step N of M, zero invented telemetry) ----
+{
+  const runSteps = [
+    { callId: 'b1', name: 'brief_proceed', args: { objective: 'Exponential retry + disabled checkout CTA' }, result: 'ok', isError: false, done: true },
+    { callId: 'w1', name: 'fs_write', args: { path: 'src/checkout/retry.ts', content: 'export const x = 1;' }, result: 'wrote', isError: false, done: true },
+    { callId: 'w2', name: 'fs_edit', args: { path: 'src/checkout/retry.ts', find: '1', replace: '2' }, result: 'edited', isError: false, done: true },
+    { callId: 'w3', name: 'fs_patch', args: { patch: '*** Begin Patch\n*** Update File: src/checkout/CheckoutCard.tsx\n*** Add File: waitlist/index.html\n*** End Patch' }, result: 'patched', isError: false, done: true },
+    { callId: 'w4', name: 'fs_write', args: { path: 'failed.ts', content: 'x' }, result: 'denied', isError: true, done: true },
+    { callId: 'w5', name: 'fs_write', args: { path: 'held.ts', content: 'x' }, result: '', isError: false, held: true, done: true },
+    { callId: 'w6', name: 'fs_write', args: { path: 'in-flight.ts', content: 'x' }, result: null, isError: false, done: false },
+  ];
+  const brief = D._briefOf(runSteps, { last: { title: 'Fallback title' } });
+  A.eq(brief.source, 'brief', 'completed brief.proceed wins over fallback title');
+  A.eq(brief.text, 'Exponential retry + disabled checkout CTA', 'settled objective extracted verbatim');
+  const fallbackBrief = D._briefOf([], { last: { title: 'Checkout Retry' } });
+  A.eq(fallbackBrief, { text: 'Checkout Retry', source: 'last' }, 'falls back to ended run title when no brief.proceed exists');
+  global.TurnKinds = require('../frontend/app/turnkinds.js');
+  A.eq(D._briefOf([], { last: { title: 'PIPELINE HANDOFF — you are stage 2 of a work line on this station.\n\nThe original request was:\nFind the most relevant AI' } }).text,
+    'Workflow step 2: Find the most relevant AI', 'a later workflow step names the step and the job, never the station\'s own framing');
+  delete global.TurnKinds;
+  A.eq(D._briefOf([], {}), { text: '', source: '' }, 'empty when nothing is proven (never guesses)');
+
+  const files = D._filesTouchedOf(runSteps);
+  A.eq(files.map(f => f.path), ['src/checkout/retry.ts', 'src/checkout/CheckoutCard.tsx', 'waitlist/index.html'], 'only completed non-errored non-held writes/edits/patches count as touched files');
+  A.eq(files[0].stepIdx, 2, 'deduplicated file carries the LATEST step index that touched it');
+  A.eq(files[2].html, true, 'HTML files are flagged for OPEN PAGE');
+
+  const hdr = D._benchHeaderHtml('WORKING · 12s', brief, files, runSteps, 3, 0.11);
+  A.ok(hdr.includes('STEP 4 OF 7'), 'header strip shows proven STEP N OF M');
+  A.ok(hdr.includes('3 FILES TOUCHED'), 'header strip shows proven files touched count');
+  A.ok(hdr.includes('Exponential retry + disabled checkout CTA'), 'header strip shows settled brief');
+  A.ok(hdr.includes('data-a="jump" data-idx="2"'), 'touched file chips jump to their latest step');
+  A.ok(!/TESTS PASS|\+\d+\s*\/\s*-\d+/i.test(hdr), 'never invents line-diff or test-pass telemetry');
+}
+
+// the form an agent files with a finished build reads as words, and a build's own folder is not part of a file's name
+{
+  const man = { v: 1, runId: '9f15642c-472a-40a0-8c64-10eaf539f5cc', title: 'Idea filter', ready: 'Run it once.', summary: 'It sorts ideas.', files: [{ path: 'a.py', bytes: 3 }], howToUse: 'python a.py', notVerified: ['the labels'] };
+  const p = 'workshop/9f15642c-472a-40a0-8c64-10eaf539f5cc/deliverable.json';
+  const sc = D._screenOf({ name: 'fs_write', args: { path: p, content: JSON.stringify(man) }, done: true });
+  A.eq([sc.target, sc.kind, sc.body], ['Finished work', 'text', 'Idea filter\n\nRun it once.\n\nIt sorts ideas.\n\nFiles: a.py\n\nHow to use it: python a.py\n\nNot checked yet:\n- the labels'], 'the finished-build form is said in words');
+  A.ok(/runId/.test(sc.detail), 'the form itself stays under Step details');
+  A.eq(D._screenOf({ name: 'fs_read', args: { path: p }, result: JSON.stringify(man), done: true }).target, 'Finished work', 'and so does the form read back');
+  A.eq(D._screenOf({ name: 'fs_write', args: { path: p, content: '{"v":' }, done: false }).kind, 'code', 'a form still being written shows as the file it is');
+}
+
 A.report();

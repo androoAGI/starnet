@@ -206,10 +206,14 @@ async function postLoop(kind, opts) {
 
   // learning-eligibility's input: the base kind of a 'done' its own error outranked is failed
   const LEARN = slice('const _learn = LearningEligibility.passes(LearningEligibility.runOutcome(', '}));') + '}));';
-  const learnRun = new Function('LearningEligibility', 'loopResult', 'asked', '_leadOc', '_truncated',
+  const learnRun = new Function('LearningEligibility', 'loopResult', 'asked', '_leadOc', '_truncated', 'ForkMarkers',
     'const result = loopResult, taskQuestionAsked = asked, signal = { aborted: false }, o = { reflect: true }, isTask = true, internal = false, quotedLearning = false, _lineHop = false;\n' +
     'const refusedAction = () => false; const execution = { toolTraceList: () => [], taintedBy: () => null };\n' + LEARN + '\nreturn _learn;');
-  const learn = (result, o) => { const g = gates(result, o); return learnRun(LE, result, !!(o && o.asked), g.leadOc, g.truncated); };
+  const learn = (result, o) => { const g = gates(result, o); return learnRun(LE, result, !!(o && o.asked), g.leadOc, g.truncated, require('../frontend/app/fork.js')); };
+  const fork = learn({ reason: 'done', text: 'FORK: Which tone? || Mysterious | Playful' });
+  A.eq(fork.kind, 'unfinished', 'a preference question is still waiting for an answer');
+  A.ok(!fork.reflection && !fork.study && !fork.threadmine, 'the offered options cannot be learned as preferences');
+  A.eq(learn({ reason: 'done', text: 'Here are three titles.' }).reflection, true, 'a finished answer still permits reflection');
   A.eq(learn({ reason: 'done' }, { lateError: LATE }).kind, 'failed', 'learning eligibility / own late error: the base kind is failed, never done');
   A.eq(learn({ reason: 'done' }, { lateError: LATE }).reflection, false, 'learning eligibility / own late error: reflection never learns from it');
   A.eq(learn({ reason: 'done', finishReason: 'length' }).kind, 'unfinished', 'learning eligibility / cut: unfinished');
@@ -296,7 +300,7 @@ async function postLoop(kind, opts) {
 
   // ================================ 5. EVERY UP-FRONT REFUSAL NAMES ITS CODE ================================
   const REFUSAL_NAMES = ['emit', 'agentId', 'runId', 'trigger', 'model', 'runStartExtra', 'o', 'e', 'scan', 'concurrencyGate', 'refusal', 'agentModelBlocker',
-    'imageBlocker', 'ref', 'saved', 'providerId', 'oauthLabel', 'signInWhere', 'RunTable'];
+    'imageBlocker', 'ref', 'saved', 'providerId', 'oauthLabel', 'signInWhere', 'RunTable', 'provider'];
   // run-table S2: each refusal is ONE refuse({...}) call through runOnceCore's own refuse() (RunTable.refuseRun over the run's chain), so
   // the site is sliced as that call, from its marker to its balanced close, and run with the declaration and the REAL sidecar/run-table.js
   const REFUSE_DECL = (CORE.match(/^\s*const refuse = \(r, startModel\) => [^\n]*$/m) || [''])[0];
@@ -322,12 +326,14 @@ async function postLoop(kind, opts) {
       scan: { error: 'blocked: the script output carried an instruction' }, concurrencyGate: { max: () => 4 }, refusal: null, agentModelBlocker: 'Model unavailable for agent chat',
       imageBlocker: 'Image task blocked: this agent has no STUDIO.', ref: 'weekly-digest', saved: null, providerId: 'grok', oauthLabel: () => 'Grok (xAI)',
       signInWhere: (pid, account) => ' · ' + pid + ' account ' + (account ? account : 1),   // a sign-in refusal names its account (index.js signInWhere)
-      RunTable: require('../sidecar/run-table.js') }, scope || {});
+      RunTable: require('../sidecar/run-table.js'), provider: {} }, scope || {});
     sc.emit = stationSink((n, p) => out.push([n, p]));
     try { new Function(...REFUSAL_NAMES, REFUSE_DECL + '\n' + call)(...REFUSAL_NAMES.map(k => sc[k])); }
     catch (err) { out.push(['threw', { message: String(err && err.message) }]); }
     return { end: ends(out, 'r-ref')[0] || null, error: errs(out, 'r-ref')[0] || null };
   }
+  // the real sentence: COMMS reads words too, and one that said "Sign in with ChatGPT" came out as an expired sign-in
+  const GPT6_NOTE = require('../sidecar/providers/registry.js').getProviderProfile('openai').reasoningModels.find(r => r.supportsTools === false).note;
   const REFUSALS = [
     ['try { checked = await executeCronScript(', {}, 'routine_script_failed', 'routine_precheck'],
     ['const scan = cronGuard.scanAssembled(', {}, 'routine_script_blocked', 'routine_precheck'],
@@ -344,6 +350,8 @@ async function postLoop(kind, opts) {
     ['try { codexToken = await ensureCodexAccessToken(); }', { e: Object.assign(new Error('Sign in with ChatGPT again'), { reloginRequired: true }) }, 'auth', 'oauth'],
     ['try { oauthToken = await ensureOAuthAccessToken(providerId); }', { e: Object.assign(new Error('grok not connected'), { reloginRequired: true }) }, 'auth', 'oauth'],
     ['if (isTask && provider.supportsTools(model) === false) {', { providerId: 'ollama' }, 'model_no_tools', 'model_unsuitable'],
+    ['if (isTask && provider.supportsTools(model) === false) {', { providerId: 'groq' }, 'model_no_tools', 'model_unsuitable'],
+    ['if (isTask && provider.supportsTools(model) === false) {', { providerId: 'openai', provider: { toolsNote: () => GPT6_NOTE } }, 'model_no_tools', 'model_unsuitable'],
     ["runJournal.checkpoint(runId, { phase: 'initial'", { e: new Error('ENOSPC: no space left on device') }, 'checkpoint_failed', 'checkpoint_failed']
   ];
   for (const [marker, scope, code, kind] of REFUSALS) {
@@ -354,6 +362,10 @@ async function postLoop(kind, opts) {
     const v = Friendly.friendlyError(r.error ? r.error.message : '', null, { engineAlive: true, code: r.error && r.error.failureCode });
     A.eq(v.kind, kind, 'refusal ' + what + ': COMMS words it as ' + kind + ' (got ' + v.kind + ': ' + String(v.userMessage).slice(0, 80) + ')');
   }
+  const noTools = scope => refusal('if (isTask && provider.supportsTools(model) === false) {', scope).error.message;
+  A.eq([noTools({ providerId: 'groq' }), noTools({ providerId: 'openai', provider: { toolsNote: () => GPT6_NOTE } })],
+    ['The model "m" does not support tool calls, so it can\'t run tasks. Pick a model that can use tools on the connect screen.', 'The model "m" does not support tool calls, so it can\'t run tasks. ' + GPT6_NOTE],
+    'refusals: a model with a known way out names it');
   A.ok(RunOutcome.isProviderCode('auth') && !RunOutcome.isProviderCode('concurrency_limit') && !RunOutcome.isProviderCode('model_no_tools'),
     'refusals: a sign-in refusal is the provider\'s (auth); a host refusal is StarNet\'s own, by name');
 

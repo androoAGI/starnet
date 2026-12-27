@@ -40,7 +40,7 @@ ok(!/\b(?:credStore|secretValues|providerRuntimeKey|engineKeys|runtimeKeys)\b/.t
 // import writes through the SAME durable stores (not a bypass)
 ok(importBody.length > 0 && importBody.length < src.length, 'P1-7: import source-lock resolves the complete function body');
 ok(/saveBudgetOverrides\(v\)/.test(importBody), 'P1-7: import persists validated budget overrides through its durable store before publishing them');
-ok(/saveAgentRoster\(\)/.test(importBody), 'P1-7: import persists roster through its durable store');
+ok(/browser\.roster = sec\.roster/.test(importBody) && !/applied\.push\('roster'\)/.test(importBody), 'P1-7: import hands the crew to the page, whose crew it is, and claims none of it (behaviour: station-import-crew)');
 ok(/persistConnectorState\(nextState\.configs, nextState\.oauth\)/.test(importBody), 'P1-7: import transactionally persists connector config and OAuth state');
 ok(sidecarFunctionSource('handleConfigReset').includes('unknown or non-resettable section'), 'P1-7: the complete reset owner rejects an unknown section');
 

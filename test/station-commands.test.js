@@ -143,23 +143,23 @@ async function call(env, verb, args) {
   A.eq(env.page.loaded.length, 0, 'a session that is NOT open is not force-rendered');
 }
 
-// ---- a result names a session the way the rail does: an untitled non-General session is a "New session", never "General" ----
+// ---- a result names a session the way the rail does: an untitled non-General session is a "New chat", never "General" ----
 // (rc walk 2026-10-13: the rail read "General" twice; the station results kept saying "General" for a fresh untitled session,
-// so the lead could report work "in General" that the rail filed under "New session")
+// so the lead could report work "in General" that the rail filed under "New chat")
 {
   const env = boot();
   const blank = env.W.startSession({ reuseActive: false });
   A.eq(blank.title, null, 'a + NEW session starts untitled');
   const dlv = await call(env, 'station.deliver', { streamId: blank.id, agentId: 'researcher', runId: 'untitled-1', prompt: 'look into X', text: 'X, done.' });
-  A.eq(dlv.ok && dlv.result.session, 'New session', 'a delivery into an untitled session names it "New session": ' + JSON.stringify(dlv.result));
+  A.eq(dlv.ok && dlv.result.session, 'New chat', 'a delivery into an untitled session names it "New chat": ' + JSON.stringify(dlv.result));
   const again = await call(env, 'station.deliver', { streamId: blank.id, agentId: 'researcher', runId: 'untitled-1', text: 'X, done.' });
-  A.eq(again.result.reason === 'already delivered' && again.result.session, 'New session', '…and so does the already-delivered answer');
+  A.eq(again.result.reason === 'already delivered' && again.result.session, 'New chat', '…and so does the already-delivered answer');
   const start = await call(env, 'station.dispatch_start', { streamId: blank.id, runId: 'untitled-2' });
-  A.eq(start.ok && start.result.session, 'New session', 'dispatch start names it the same');
+  A.eq(start.ok && start.result.session, 'New chat', 'dispatch start names it the same');
   const end = await call(env, 'station.dispatch_end', { streamId: blank.id, runId: 'untitled-2' });
-  A.eq(end.ok && end.result.session, 'New session', 'dispatch end names it the same');
+  A.eq(end.ok && end.result.session, 'New chat', 'dispatch end names it the same');
   const read = await call(env, 'station.read_session', { session: blank.id });
-  A.eq(read.ok && read.result.title, 'New session', 'reading it by id names it the same');
+  A.eq(read.ok && read.result.title, 'New chat', 'reading it by id names it the same');
   const home = await call(env, 'station.deliver', { streamId: env.W.generalId(), agentId: 'researcher', runId: 'home-1', text: 'Y, done.' });
   A.eq(home.result.session, 'General', 'the General home is still "General"');
   const listed = (await call(env, 'station.sessions', {})).result.sessions.find(s => s.id === blank.id);
@@ -351,6 +351,29 @@ for (const text of ['', 'Older partial work.']) {
   A.eq(worker.lastRunOk, null, 'a live unconfirmed success flag stays unknown');
 }
 
+// Task identity includes the tail, even when its compact chat label is identical.
+{
+  const env = boot({ agents: () => [{ id:'builder', name:'BUILDER' }] });
+  const prefix = 'a'.repeat(80);
+  const one = await call(env, 'station.new_task', {title:prefix+' first'});
+  const two = await call(env, 'station.new_task', {title:prefix+' second'});
+  A.ok(one.ok && two.ok && one.result.id !== two.result.id, 'equal display labels do not merge distinct instructions');
+  const edit = await call(env,'station.manage_task',{task:two.result.id, action:'rename',title:prefix+' revised'});
+  A.ok(edit.ok && edit.result.changed, 'a suffix-only edit is a real change');
+  const repeat = await call(env,'station.manage_task',{task:two.result.id, action:'rename',title:prefix+' revised'});
+  A.eq(repeat.result.changed, false, 'a repeated suffix edit is unchanged');
+  const prior = env.W.get(one.result.id);
+  const agent = prior.agentId;
+  prior.history.push({role:'user',content:prior.taskText});
+  const renamed = await call(env,'station.manage_task',{task:prior.id,action:'rename',title:'Renamed task'});
+  A.ok(renamed.ok, 'a started task gets a new display name');
+  const active = await call(env,'station.manage_task',{task:'Renamed',action:'move',lane:'active'});
+  A.ok(active.ok, 'a started task is found using its current name');
+  const fresh = await call(env,'station.new_task',{title:prefix+' first',agentId:'builder'});
+  A.ok(fresh.ok && fresh.result.created && fresh.result.id !== prior.id, 'reusing the original instruction cannot reassign an old conversation');
+  A.eq([prior.title, prior.agentId], ['Renamed task',agent], 'previous assignment and title remain intact');
+  A.eq(env.W.get(two.result.id).taskText, prefix+' revised','a suffix edit survives');
+}
 // ---- task board verbs: canonical kind:'task' Workstreams, durable read-back, and semantic idempotency ----
 {
   const env = boot({ agents: () => [{ id: 'builder', name: 'BUILDER' }] });

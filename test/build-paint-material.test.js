@@ -16,8 +16,9 @@ const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const build = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'app', 'build.js'), 'utf8');
+const build = readFrontendFile('frontend/app/build.js');
 const between = (a, b) => { const i = build.indexOf(a), j = build.indexOf(b, i + 1); A.ok(i >= 0 && j > i, 'found ' + a); return build.slice(i, j); };
 
 /* ---------- 1. a jitter is not a brush stroke ---------- */

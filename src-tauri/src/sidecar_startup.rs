@@ -129,9 +129,51 @@ pub(crate) fn stop_timed_out(slot: &Mutex<Option<OwnedSidecar>>, pid: u32) -> io
     Ok(Leftovers::default())
 }
 
+/// The signal that ended the station, where there are signals (macOS, Linux). Windows only ever has an exit code.
+pub(crate) fn signal_of(status: &std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        std::os::unix::process::ExitStatusExt::signal(status)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = status;
+        None
+    }
+}
+
+/// How the station ended, for startup.log and the guardian's status (aa34ac80: a Mac's station vanished mid run and the log
+/// said "code None"). The number only: a 9 can be memory pressure or a person, and this cannot tell which.
+pub(crate) fn exit_words(code: Option<i32>, signal: Option<i32>) -> String {
+    match (code, signal) {
+        (_, Some(signal)) => format!("ended by signal {signal}"),
+        (Some(code), None) => format!("code {code}"),
+        (None, None) => "no exit code".to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_signal_is_named_by_its_number_and_a_code_by_its_code() {
+        assert_eq!(exit_words(None, Some(9)), "ended by signal 9");
+        assert_eq!(exit_words(None, Some(15)), "ended by signal 15");
+        assert_eq!(exit_words(Some(1), None), "code 1");
+        assert_eq!(exit_words(Some(-1073741819), None), "code -1073741819");
+        assert_eq!(exit_words(None, None), "no exit code");
+    }
+
+    /// The real thing on a Mac or Linux: a child ended by SIGKILL has no code, and its signal is 9.
+    #[cfg(unix)]
+    #[test]
+    fn a_killed_child_says_its_signal() {
+        let mut child = Command::new("sleep").arg("30").spawn().expect("sleep starts");
+        child.kill().expect("killed");
+        let status = child.wait().expect("waited");
+        assert_eq!(exit_words(status.code(), signal_of(&status)), "ended by signal 9");
+    }
 
     fn sleeping_child() -> Command {
         #[cfg(windows)]

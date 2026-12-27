@@ -9,6 +9,7 @@
      · the sidecar logs a key-free line for a failed validate/probe and for every refused API call (once per cause)
      · Settings shows the probe's reason under NOT VERIFIED / CHECK FAILED. */
 'use strict';
+const { readTauriSource } = require('./helpers/tauri-source.js');
 const { readSidecarSource, functionSourceIn } = require('./helpers/source');
 const A = require('./_assert.js');
 const fs = require('fs');
@@ -84,7 +85,7 @@ A.ok(/const candidate = cleanKey\(key\);/.test(harness), 'validateAndSetKey stor
   const sCheck = vpair.indexOf('engineCredential.keyCharProblem(key)'), sAdapter = vpair.indexOf('selectProvider(');
   A.ok(sCheck > 0 && sAdapter > sCheck, 'verifyProviderPair refuses it before any adapter is built');
   // the desktop store (src-tauri main.rs) refuses it before the keychain is touched
-  const rs = read('src-tauri', 'src', 'main.rs');
+  const rs = readTauriSource();
   const store = A.fnBody(rs, 'fn harness_store_provider_key(');
   A.ok(store.indexOf('key_char_refusal') > 0 && store.indexOf('key_char_refusal') < store.indexOf('set_password('), 'the keychain store refuses it before it writes');
   const storePool = A.fnBody(rs, 'fn harness_store_provider_key_pool(');
@@ -94,7 +95,7 @@ A.ok(/const candidate = cleanKey\(key\);/.test(harness), 'validateAndSetKey stor
   const storeOld = A.fnBody(rs, 'fn harness_store_key(');
   A.ok(storeOld.indexOf('key_char_refusal(') > 0 && storeOld.indexOf('key_char_refusal(') < storeOld.indexOf('set_password('), 'the OpenRouter fallback store refuses it too');
   const setKey = harness.slice(harness.indexOf('const setKey = (k, provider) =>'), harness.indexOf('const setKey = (k, provider) =>') + 1600);
-  A.ok(/if \(p === 'openrouter'\) return invoke\('harness_store_key'/.test(setKey), 'the page fallback this guard covers still exists (drop this pair together if it goes)');
+  A.ok(/p === 'openrouter' \? 'harness_store_key' : ''\)/.test(setKey), 'the page fallback this guard covers still exists (drop this pair together if it goes)');
 }
 
 // ---- server-side diagnosis: key-free, rate-limited ----
@@ -143,7 +144,7 @@ A.ok(sidecar.includes("return refuseAtGate(req, res, 'forbidden token');"), 'a s
 A.ok(/if \(apiRefusalsSeen\.has\(sig\) \|\| apiRefusalsSeen\.size >= 64\) return;/.test(sidecar), 'refusal notes are once per cause and bounded');
 
 // ---- Settings shows the reason ----
-A.ok(/const statWhy = [^\n]*health && !health\.credentialVerified\n[^\n]*health\.error \? String\(health\.error\)/.test(stationui), 'the provider card derives a reason line from the probe');
+A.ok(/const statWhy = [^\n]*health && !health\.credentialVerified\n[^\n]*health\.error \? String\(h\.keyCheckLine && !health\.refused \? h\.keyCheckLine\(health\.error\) : health\.error\)/.test(stationui), 'the provider card derives a reason line from the probe; a refusal by the station itself keeps its own words');
 // org P03: an empty probe error still prints what the probe saw — never a bare NOT VERIFIED / CHECK FAILED
 A.ok(/health\.reachable \? 'the provider answered but did not confirm this key' : 'the check got no answer from the provider'/.test(stationui), 'an empty probe error prints a fallback reason');
 A.ok(/<span class="prov-stat-t">' \+ stat \+ statWhy \+ [^\n]*'<\/span><\/span>'/.test(stationui), 'the reason renders inside the card status, right under the verdict it explains');

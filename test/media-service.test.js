@@ -298,8 +298,8 @@ async function invokeTts(overrides, body) {
     assert.deepEqual(calls.map(c => c.url), [
       'https://mistral.invalid/v1/audio/transcriptions',
       'https://together.invalid/v1/audio/transcriptions',
-      'https://gemini.invalid/v1beta/models/gemini-3.1-flash-lite-preview:generateContent',
-      'https://gemini.invalid/v1beta/models/gemini-2.5-flash:generateContent'
+      'https://gemini.invalid/v1beta/models/gemini-3.1-flash-lite:generateContent',
+      'https://gemini.invalid/v1beta/models/gemini-3.5-flash-lite:generateContent'
     ], 'a failed local engine falls through Mistral, Together, then each Gemini model');
     assert.equal(calls[0].init.headers.Authorization, 'Bearer mistral-key');
     assert.ok(calls[0].init.body.includes(Buffer.from('voxtral-mini-latest')), 'Mistral is asked for Voxtral');

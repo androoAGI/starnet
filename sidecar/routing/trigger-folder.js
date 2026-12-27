@@ -7,65 +7,95 @@
 
    DEDUPE is by name+mtime+size (triggers.fileKey), recorded in a durable per-trigger `seen` map the host
    persists, so a restart never refires an old file and a CHANGED file (new mtime/size) fires once more.
-   ARMING baselines the folder: every file already there when a trigger is created/enabled/re-pointed is
-   recorded as seen (stamped with the arming time — trigger-runner create/update) and never fires — only files that
+   ARMING baselines the folder: every file already there when a trigger is created/enabled/re-pointed, or when its
+   conditions change, is recorded as seen (stamped with the arming time — trigger-runner create/update) and never fires — only files that
    land AFTER arming do.
+   When not every one of them could be recorded (more than `armEntries`, or one the system would not describe), the rule goes by the
+   dates of what it has no record of: neither written nor created since the arming is old and starts nothing (`oldBefore`, 12-23).
 
    Injected fs/path/clock only (determinism law). The host owns the timer, the seen-store and admission.
 
-   makeFolderWatcher({ fsp, pathMod, settleMs?, maxEntries?, readCap? })
-     baseline(dir)                         -> Promise<{ ok, keys[], error? }>
-     scan(dir, seen, pending, nowMs)       -> Promise<{ ok, ready:[{name, abs, size, mtimeMs, key}], pending, error? }>
+   makeFolderWatcher({ fsp, pathMod, settleMs?, maxEntries?, armEntries?, readCap? })
+     baseline(dir, nowMs)                  -> Promise<{ ok, keys[], oldBefore, error? }>   oldBefore: nowMs when keys are not all of them, else 0
+     leftOut(dir, seen)                    -> Promise<{ ok, keys[], at, leftAt, oldBefore, names[] }>   the old files a rule of before 0.17 has no record of
+     scan(dir, seen, pending, nowMs, oldBefore, leftAt) -> Promise<{ ok, ready:[{name, abs, size, mtimeMs, key}], pending, over, names[], error? }>
+       names: everything in the folder, also past the look (what the record of fired files must not forget: trigger-runner.js saveSeen)
+       over: the words for a folder with more files than one look reads, or with old files that start nothing (null when there is nothing to say)
      readItem(abs, name)                   -> Promise<{ ok, binary, content, truncated, error? }> */
 'use strict';
 const T = require('./triggers.js');
 const { note: failNote } = require('../failopen.js');
 
+const overWords = n => 'this folder has more than ' + n + ' files, so new ones can be missed. Move finished files out of it, or choose another folder.';
+/* A file MOVED in keeps both its dates, and some systems give a copy no date of its own either: those cannot be told from the old ones, so
+   the rule says it. Shown while such a file is in view; true on every system. */
+const oldWords = n => 'ome files here are older than this rule\'s record and start no job. An old file you add now can be left alone too. To run one, save it again. To record them all, leave at most ' + n + ' files here and press PAUSE, then RESUME.';
+const OVER_RE = /^(?:this folder has more than \d+ files|some files here are (?:from before|older than) this rule)/;
 function makeFolderWatcher(deps) {
   const d = deps || {};
   const fsp = d.fsp, P = d.pathMod;
   if (!fsp || !P) throw new Error('trigger-folder: fsp and pathMod are required');
   const settleMs = (typeof d.settleMs === 'number' && d.settleMs >= 0) ? d.settleMs : 2000;
   const maxEntries = (typeof d.maxEntries === 'number' && d.maxEntries > 0) ? d.maxEntries : 500;
+  // arming looks further than a poll does: it is done once, and a file it does not record would start as new when room is made
+  const armEntries = Math.max(maxEntries, d.armEntries > 0 ? d.armEntries : T.SEEN_MAX / 2);
   const readCap = (typeof d.readCap === 'number' && d.readCap > 0) ? d.readCap : T.CONTENT_CAP;
 
-  async function listFiles(dir) {
+  async function listFiles(dir, limit) {
     const entries = await fsp.readdir(dir, { withFileTypes: true });
-    const out = [];
+    const out = []; out.names = entries.map(e => e.name);
     for (const e of entries) {
-      if (out.length >= maxEntries) break;
       if (!e.isFile() || T.isIgnoredName(e.name)) continue;
+      if (out.length >= limit) { out.over = overWords(limit); break; }
       const abs = P.join(dir, e.name);
       let st = null;
-      try { st = await fsp.stat(abs); } catch (_) { st = null; }   // vanished between readdir and stat: not a file any more
-      if (st && st.isFile()) out.push({ name: e.name, abs, size: st.size, mtimeMs: st.mtimeMs });
+      try { st = await fsp.stat(abs); } catch (e) { st = null; if (!(e && e.code === 'ENOENT')) out.unread = true; }   // ENOENT: vanished between readdir and stat, not a file any more
+      if (st && st.isFile()) out.push({ name: e.name, abs, size: st.size, mtimeMs: st.mtimeMs, bornMs: st.birthtimeMs || 0, changedMs: st.ctimeMs > 0 ? st.ctimeMs : Infinity });
     }
     return out;
   }
 
-  async function baseline(dir) {
-    try { const files = await listFiles(dir); return { ok: true, keys: files.map(f => T.fileKey(f.name, f)) }; }
-    catch (e) { return { ok: false, keys: [], error: (e && e.code === 'ENOENT') ? 'the folder no longer exists: ' + dir : ('cannot read the folder: ' + ((e && e.message) || e)) }; }
+  async function baseline(dir, nowMs) {
+    try { const files = await listFiles(dir, armEntries); return { ok: true, keys: files.map(f => T.fileKey(f.name, f)), oldBefore: files.over || files.unread ? nowMs || 0 : 0 }; }
+    catch (e) { return { ok: false, keys: [], oldBefore: 0, error: (e && e.code === 'ENOENT') ? 'the folder no longer exists: ' + dir : ('cannot read the folder: ' + ((e && e.message) || e)) }; }
+  }
+
+  /* AN ARMING BEFORE 0.17 RECORDED ONLY THE FILES OF ONE LOOK, and the rest would each start a job once room is made: what the over note
+     asks for. Such an arming left `maxEntries` files under one stamp, the moment it was made. Past the look, a file is old when it was
+     neither written nor created (a copy is) after that moment; nobody saw it land, and the note says those can be missed. Inside the
+     look, only when nothing at all happened to it since: a move changes changedMs, so a file moved in still starts.
+     A RECORD THAT IS FULL has lost keys as well: 0.16 dropped the oldest, also of files still in the folder. All it lost was stamped
+     before the oldest it still has, so that is the moment to go by, and what is written down now goes one before it: it is older. A file that
+     was waiting for its turn looks just the same, so the rule says that these start no job, and how to run one (leftAt, their stamp). */
+  async function leftOut(dir, seen) {
+    const same = new Map(), stamps = Object.values(seen || {}), full = stamps.length >= T.SEEN_MAX; let at = full ? stamps.reduce((a, b) => Math.min(a, b)) : 0;
+    for (const stamp of stamps) { const n = (same.get(stamp) || 0) + 1; same.set(stamp, n); if (n >= maxEntries && stamp > at) at = stamp; }
+    if (!at) return { ok: true, keys: [], at, oldBefore: 0 };
+    let files;
+    try { files = await listFiles(dir, armEntries); } catch (e) { void e; return { ok: false, keys: [], at, oldBefore: 0 }; }   // the scan that follows says why
+    const old = files.filter((f, i) => Math.max(f.mtimeMs, f.bornMs, i < maxEntries ? f.changedMs : 0) <= at).map(f => T.fileKey(f.name, f)).filter(k => !Object.prototype.hasOwnProperty.call(seen, k));
+    return { ok: true, at: full ? at - 1 : at, leftAt: full && old.length ? at - 1 : 0, keys: old, oldBefore: files.over || files.unread ? at : 0, names: files.names };
   }
 
   /* scan — `seen` is a key->firedAt map (read-only here), `pending` the previous scan's name->{size,mtimeMs,since}.
      Returns the files that have SETTLED and were never seen, plus the next pending map to carry forward. */
-  async function scan(dir, seen, pending, nowMs) {
-    let files;
-    try { files = await listFiles(dir); }
+  async function scan(dir, seen, pending, nowMs, oldBefore, leftAt) {
+    let files, left = false;
+    try { files = await listFiles(dir, maxEntries); }
     catch (e) { return { ok: false, ready: [], pending: new Map(), error: (e && e.code === 'ENOENT') ? 'the folder no longer exists: ' + dir : ('cannot read the folder: ' + ((e && e.message) || e)) }; }
     const prev = pending instanceof Map ? pending : new Map();
     const next = new Map(), ready = [];
     for (const f of files) {
       const key = T.fileKey(f.name, f);
-      if (seen && Object.prototype.hasOwnProperty.call(seen, key)) continue;
+      if (seen && Object.prototype.hasOwnProperty.call(seen, key)) { if (leftAt && seen[key] === leftAt) left = true; continue; }
+      if (oldBefore && Math.max(f.mtimeMs, f.bornMs) < oldBefore) { left = true; continue; }
       const p = prev.get(f.name);
       const same = !!(p && p.size === f.size && p.mtimeMs === f.mtimeMs);
       const since = same ? p.since : nowMs;
       next.set(f.name, { size: f.size, mtimeMs: f.mtimeMs, since });
       if (same && (nowMs - since) >= settleMs && (nowMs - f.mtimeMs) >= settleMs) ready.push({ name: f.name, abs: f.abs, size: f.size, mtimeMs: f.mtimeMs, key });
     }
-    return { ok: true, ready, pending: next };
+    return { ok: true, ready, pending: next, names: files.names, over: left ? (files.over ? files.over + ' S' : 's') + oldWords(armEntries) : files.over || null };
   }
 
   async function readItem(abs, name) {
@@ -87,7 +117,7 @@ function makeFolderWatcher(deps) {
     }
   }
 
-  return { baseline, scan, readItem, settleMs };
+  return { baseline, leftOut, scan, readItem, settleMs };
 }
 
 /* makeFolderPolicy — may this folder be watched? The SAME jail the station already applies to paths a user
@@ -157,4 +187,4 @@ function makeFolderPolicy(deps) {
   return { check, inside };
 }
 
-module.exports = { makeFolderWatcher, makeFolderPolicy, lineOutputError };
+module.exports = { makeFolderWatcher, makeFolderPolicy, lineOutputError, OVER_RE };

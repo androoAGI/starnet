@@ -13,8 +13,9 @@
 const A = require('./_assert.js');
 const fs = require('fs');
 const path = require('path');
+const { readFrontendFile } = require('./helpers/frontend-source.js');
 
-const world = fs.readFileSync(path.join(__dirname, '../frontend/app/world.js'), 'utf8');
+const world = readFrontendFile('frontend/app/world.js');
 const from = world.indexOf('    if (camLock && !camAnim) {   // FOLLOW-LOCK');
 const to = world.indexOf('    /* THE BACKDROP — what the station floats in');
 A.ok(from > 0 && to > from && to - from < 4000, 'world.js carries the FOLLOW-LOCK + camLerp settle block right before THE BACKDROP');
@@ -43,7 +44,7 @@ function makeCamera(withSnap) {
     'let scale = 2.0, panX = -1500, panY = -900, camLock = null, camLerp = null, camAnim = null, body = null;',
     'const cv = { width: 1920, height: 1080 }, CAM_SETTLE_PX = SETTLE;',
     'const bodyForAgent = () => body;',
-    easeSrc, posM[0], posYM[0],
+    easeSrc, A.fnBody(world, '  function workPod(b)'), posM[0], posYM[0],
     'return {',
     '  reset(b, ts) { scale = 2.0; panX = -1500; panY = -900; body = b; camLock = { id: "a", sc: ts, source: "cine" }; },',
     '  step(dt) {', src, '  },',

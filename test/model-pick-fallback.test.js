@@ -53,7 +53,7 @@ function station(dialog) {
   const hooks = { closed: 0, refreshed: 0 };
   const ctx = vm.createContext({
     window: {}, document: { getElementById: el, querySelectorAll: () => [], baseURI: 'http://127.0.0.1:8787/' }, URL,
-    Harness: { getReasoningEffort: () => null }, ModelDock: { labels: { model: m => m.id } }
+    Harness: { getReasoningEffort: () => null }, ModelDock: { labels: { model: m => m.id }, efforts: { optionsFor: () => [], presetsFor: () => [], presetFor: () => null } }
   });
   vm.runInContext(SRC, ctx, { filename: 'frontend/app/overseer-setup.js' });
   const setup = ctx.window.OverseerSetup;
@@ -117,5 +117,35 @@ function drive(label, dialog) {
 // M4 the stylesheet
 A.ok(/#ov-model-dialog:not\(\[open\]\)\s*\{\s*display:none;/.test(CSS), 'M4: a closed picker is hidden by the stylesheet, not only by the engine');
 A.ok(/#ov-model-dialog\.ov-dialog-fallback\s*\{[^}]*position:fixed/.test(CSS), 'M4: an open fallback picker is lifted over the setup screen');
+
+// The Antigravity picker is backed only by the signed-in catalog. A provider switch restores custom IDs.
+{
+  const s = station(dialogOn(NATIVE)), msg = s.el('connect-msg'), button = s.el('ov-model-open');
+  const neon = { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' };
+  s.setup.reflectProvider('antigravity');
+  msg.textContent = s.setup.agyModelRequired;
+  s.setup.reflectModel(neon, 'antigravity', []);
+  A.ok(button.disabled && !s.el('ov-model-name').textContent.includes(neon.id), 'no stale selection or empty picker after sign-out');
+  A.ok(!!msg.textContent, 'the sign-in warning stays until a plan model is available');
+  s.setup.reflectModel(neon, 'antigravity', [neon]);
+  A.ok(!button.disabled && !msg.textContent, 'a verified model clears the stale sign-in warning and enables selection');
+  msg.textContent = 'Another wake failure';
+  s.setup.reflectModel(neon, 'antigravity', [neon]);
+  A.eq(msg.textContent, 'Another wake failure', 'refresh does not erase an unrelated failure');
+  button.onclick();
+  const app = fs.readFileSync(path.join(ROOT, 'frontend/app/app.js'), 'utf8');
+  const ctx = { el:s.el, window:{ OverseerSetup:s.setup }, pickedProvider:'antigravity', modelPopRows:[] };
+  vm.runInNewContext(A.fnBody(app,'function wireModelField(') + '\nwireModelField();',ctx);
+  const enter = () => s.el('in-model').onkeydown({ key:'Enter', preventDefault() {} });
+  s.el('in-model').value = 'no-match'; enter();
+  A.ok(s.el('ov-model-dialog').open, 'Enter cannot commit an unlisted plan model');
+  s.setup.cancelModel();
+  s.setup.reflectModel(neon, 'antigravity', []);
+  ctx.pickedProvider = 'custom';
+  s.setup.reflectProvider('custom');
+  A.ok(!button.disabled && !s.el('ov-model-custom').hidden, 'switching restores manual model entry');
+  button.onclick(); s.el('in-model').value = 'custom-model'; enter();
+  A.ok(!s.el('ov-model-dialog').open && s.el('in-model').value === 'custom-model', 'custom IDs can still be confirmed with Enter');
+}
 
 A.report('model-pick-fallback');

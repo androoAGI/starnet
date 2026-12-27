@@ -36,11 +36,11 @@
     dining_hall: { w: 10, h: 5, p: [['dinerchair', 0, 0, 3], ['mess_table', 1, 0], ['dinerchair', 4, 0, 1], ['dinerchair', 0, 1, 3], ['dinerchair', 4, 1, 1], ['dinerchair', 5, 0, 3], ['mess_table', 6, 0], ['dinerchair', 9, 0, 1], ['dinerchair', 5, 1, 3], ['dinerchair', 9, 1, 1], ['dinerchair', 0, 3, 3], ['mess_table', 1, 3], ['dinerchair', 4, 3, 1], ['dinerchair', 0, 4, 3], ['dinerchair', 4, 4, 1], ['dinerchair', 5, 3, 3], ['mess_table', 6, 3], ['dinerchair', 9, 3, 1], ['dinerchair', 5, 4, 3], ['dinerchair', 9, 4, 1]] },
     cafe_corner: { pair: true, w: 4, h: 2, p: [['dinerchair', 0, 0, 3], ['industrial_roundtable', 1, 0], ['desklamp', 1, 0], ['mug', 2, 0], ['dinerchair', 3, 0, 1], ['tallplant', 0, 1]] },
     writing_desk: { pair: true, w: 4, h: 2, p: [['slim_locker', 0, 0], ['study_desk', 1, 0], ['stool', 1, 1], ['tallplant', 3, 0]] },
-    booth_nook: { pair: true, w: 3, h: 3, p: [['booth', 0, 0], ['loungetable', 0, 1], ['mug', 1, 1], ['booth', 0, 2, 2], ['tallplant', 2, 0]] },
-    quarters_commons: { w: 7, h: 5, p: [['rug_large', 1, 0], ['dinerchair', 2, 0, 0], ['dinerchair', 4, 0, 0], ['dinertable', 2, 1], ['mug', 2, 1], ['bookstack', 3, 1], ['dinerchair', 1, 1, 3], ['dinerchair', 1, 2, 3], ['dinerchair', 5, 1, 1], ['dinerchair', 5, 2, 1], ['beanbag', 2, 4], ['beanbag', 4, 4]] },
-    booth_pair: { pair: true, w: 2, h: 3, wall: true, p: [['booth', 0, 0], ['loungetable', 0, 1], ['mug', 1, 1], ['booth', 0, 2, 2]] },
+    booth_nook: { pair: true, w: 3, h: 3, p: [['booth', 0, 0, 3], ['loungetable', 1, 0, 3], ['mug', 1, 0], ['booth', 2, 0, 1], ['tallplant', 2, 2]] },
+    quarters_commons: { w: 7, h: 5, p: [['rug_large', 1, 0], ['dinerchair', 2, 0, 0], ['dinerchair', 4, 0, 0], ['dinertable', 2, 1], ['sidetable', 3, 4], ['radio', 3, 4], ['dinerchair', 1, 1, 3], ['dinerchair', 1, 2, 3], ['dinerchair', 5, 1, 1], ['dinerchair', 5, 2, 1], ['beanbag', 2, 4], ['beanbag', 4, 4]] },
+    booth_pair: { pair: true, w: 3, h: 2, wall: true, p: [['booth', 0, 0, 3], ['loungetable', 1, 0, 3], ['mug', 1, 0], ['booth', 2, 0, 1]] },
     study_table: { w: 9, h: 5, p: [['rug_large', 2, 0], ['chair', 2, 1, 0], ['chair', 4, 1, 0], ['chair', 6, 1, 0], ['longtable', 2, 2], ['desklamp', 2, 2], ['bookstack', 3, 2], ['longtable', 5, 2], ['research_papers', 5, 2], ['desklamp', 7, 2], ['chair', 2, 3, 2], ['chair', 4, 3, 2], ['chair', 6, 3, 2]] },
-    telescope_nook: { w: 4, h: 2, p: [['telescope_r', 0, 0], ['sidetable', 2, 0], ['modelship', 2, 0], ['sidetable', 1, 1], ['bookstack', 1, 1]] },
+    telescope_nook: { w: 4, h: 2, p: [['telescope_r', 0, 0], ['loungetable', 2, 0], ['modelship', 2, 0], ['sidetable', 1, 1], ['bookstack', 1, 1]] },
     archive_table: { w: 5, h: 2, p: [['arc_microfiche', 0, 0], ['longtable', 2, 0], ['bookstack', 2, 0], ['desklamp', 4, 0], ['chair', 3, 1, 2]] },
     bunk_bay: { repeat: true, w: 8, h: 3, wall: true, p: [['bunk', 0, 0], ['sidetable', 2, 0], ['lavalamp', 2, 0], ['bunk', 3, 0], ['quarters_lockerbank', 5, 2]] },
     cryo_row: { pair: true, w: 5, h: 2, wall: true, p: [['cryopod', 0, 0], ['terrarium', 1, 0], ['cryopod', 2, 0], ['industrial_servicecab', 4, 0]] },
@@ -102,7 +102,9 @@
     /* THE DENSE STANDARD (2026-11-24, Andrew, with four reference rooms: "the new standard and only acceptable standard ... GORGEOUS
        dense stations like this"). Groups of the thirty-six pieces added for it: a med bay, a robot cell, machine rows, shelving on
        the walls, a real garden. Like every group here they are decoration: none gives a room a capability. */
-    orrery_core: { w: 6, h: 4, p: [['orrery', 2, 1], ['podchair', 3, 0, 0], ['podchair', 1, 2, 3], ['podchair', 4, 2, 1], ['podchair', 2, 3, 2]] },
+    culture_core: { w: 7, h: 3, p: [['incubator', 0, 0], ['vat', 2, 0], ['incubator', 6, 0], ['control_pedestal', 1, 2], ['control_pedestal', 5, 2], ['lowtable', 2, 2], ['microscope', 2, 2], ['vial_rack', 4, 2]] },
+    hydro_core: { w: 7, h: 4, p: [['hydro_bed', 0, 0], ['hydro_bed', 4, 0], ['brassica_bed', 0, 2], ['grow_bed', 5, 2], ['atmo_analyzer', 3, 3]] },
+    orrery_core: { w: 6, h: 4, p: [['orrery', 2, 1], ['podchair', 3, 0, 0], ['podchair', 1, 2, 3], ['podchair', 4, 2, 1], ['podchair', 2, 3, 2], ['sidetable', 0, 2], ['bookstack', 0, 2], ['sidetable', 5, 2], ['desklamp', 5, 2]] },
     med_bay: { pair: true, w: 3, h: 2, p: [['medbed', 0, 0], ['monitor_stand', 2, 0]] },
     // the reference lab's own units (2026-11-27): its desk at the front wall, and its side wall lined from the back corner down
     lab_desk: { pair: true, w: 5, h: 2, p: [['microscope_bench', 0, 0], ['desk', 2, 0]] },
@@ -120,14 +122,14 @@
     gd_col_back: { w: 2, h: 3, p: [['monstera', 0, 0], ['grow_bed', 0, 1]] },
     gd_col_mid: { w: 2, h: 2, p: [['brassica_bed', 0, 0]] },
     // (a column's first row keeps its inner tile open: the back corner piece above it is walked up to from there)
-    q_col_back: { w: 2, h: 2, p: [['crew_cot', 0, 0], ['bedside_drawer', 1, 1]] },
+    q_col_back: { w: 2, h: 2, p: [['crew_cot', 0, 0], ['sidetable', 1, 1], ['bookstack', 1, 1]] },
     q_col_mid: { w: 1, h: 2, p: [['crew_cot', 0, 0]] },
-    lg_col_back: { w: 2, h: 2, p: [['guitar', 0, 0], ['record_shelf', 0, 1]] },
+    lg_col_back: { w: 2, h: 2, p: [['record_shelf', 0, 0], ['guitar', 1, 1]] },
     lg_col_mid: { w: 2, h: 1, p: [['record_shelf', 0, 0]] },
     // (front-facing shelves only on a side wall: the oak bookcase was painted side-on and drew sheared, Andrew 12-02)
     lib_col_back: { w: 1, h: 2, p: [['archive_shelf', 0, 0], ['card_catalog_tall', 0, 1]] },
     lib_col_mid: { w: 1, h: 2, p: [['binder_shelf', 0, 0]] },
-    cafe_col_back: { w: 3, h: 3, p: [['booth', 0, 0], ['loungetable', 0, 1], ['mug', 1, 1], ['booth', 0, 2, 2]] },
+    cafe_col_back: { w: 3, h: 2, p: [['booth', 0, 0, 3], ['loungetable', 1, 0, 3], ['mug', 1, 0], ['booth', 2, 0, 1]] },
     cafe_col_mid: { w: 1, h: 2, p: [['tallplant', 0, 0], ['quarters_minifridge', 0, 1]] },
     work_col_back: { w: 2, h: 2, p: [['industrial_locker', 0, 0], ['monitor_stand', 0, 1]] },
     work_col_mid: { w: 1, h: 2, p: [['rackV', 0, 0]] },
@@ -191,7 +193,7 @@
     coffee_col: { w: 2, h: 1, p: [['trade_coffee', 0, 0]] },
     // (round 17's galley and code lab, the two of six Andrew picked, 2026-11-30)
     range_core: { w: 8, h: 2, p: [['range_island', 0, 0]] },
-    pass_corner: { pair: true, w: 5, h: 1, p: [['serving_pass', 0, 0], ['tray_rack', 4, 0]] },
+    pass_corner: { pair: true, w: 5, h: 1, p: [['serving_pass', 0, 0], ['sidetable', 4, 0], ['coffee', 4, 0]] },
     // (the spice shelf and veg bins were painted side-on and drew sheared: front-facing pieces stand in, Andrew 12-02)
     spice_col: { w: 1, h: 2, p: [['tray_rack', 0, 0], ['quarters_minifridge', 0, 1]] },
     veg_col: { w: 1, h: 2, p: [['tallplant', 0, 0], ['tray_rack', 0, 1]] },
@@ -207,7 +209,7 @@
     grow_col: { w: 2, h: 2, p: [['grow_rack_cart', 0, 0]] },
     belljar_col: { w: 2, h: 1, p: [['belljar_cart', 0, 0]] },
     scanner_core: { w: 2, h: 2, p: [['diag_scanner', 0, 0]] },
-    ward_col: { w: 3, h: 2, p: [['vitals_cart', 0, 0], ['ward_bed', 1, 0], ['iv_stand', 2, 0]] },
+    ward_col: { w: 3, h: 2, p: [['vitals_cart', 0, 0], ['ward_bed', 1, 0], ['iv_stand', 2, 0], ['sidetable', 0, 1], ['vial_rack', 0, 1]] },
     nurse_corner: { pair: true, w: 3, h: 2, p: [['nurse_desk', 0, 0]] },
     lab_desk_corner: { pair: true, w: 5, h: 2, p: [['microscope_bench', 0, 0], ['research_desk', 2, 0], ['stool', 3, 1]] },
     // (his reference medical room's side walls: a console with its monitors against the wall)
@@ -328,7 +330,9 @@
     quarters: [{ hero: ['beanbag_pit', 'rest_corner'], fill: ['cryo_row', 'bunk_bay', 'glass_bench', 'pet_corner'] },
       { hero: ['reading_pair', 'rest_corner'], fill: ['bunk_bay', 'music_corner', 'easel_corner', 'rest_corner'] }],
     garden: [{ hero: ['fountain_court', 'grove', 'koi_court'], fill: ['hydro_rows', 'plant_bed', 'reading_pair', 'potting_bench'] },
-      { back: { motif: ['monstera', 'tallplant'], fill: true, tight: true }, hero: ['plant_bed', 'grove'], fill: ['reading_pair', 'potting_bench', 'telescope_nook', 'grove', 'plant_bed'] }],
+      { back: { motif: ['monstera', 'tallplant'], fill: true, tight: true }, hero: ['plant_bed', 'grove'], fill: ['reading_pair', 'potting_bench', 'telescope_nook', 'grove', 'plant_bed'] },
+      { words: ['hydroponics', 'farm', 'nursery', 'botanical'], back: { centre: ['pump_cabinet'], over: ['waveform_panel'], sides: [['herb_rack', 'water_tanks'], ['herb_rack', 'water_tanks']], tight: true },
+        hero: ['hydro_core', 'hydro_rows'], fill: ['potting_bench', 'plant_bed'], guideIn: 1 }],
     // (his pick of round 17: the station galley, its range island under the extractor, serving passes in the front corners)
     cafe: [{ words: ['galley', 'kitchen', 'kitchens', 'cookhouse', 'chef', 'chefs', 'cooking', 'cook'], deck: { style: 'bone', mat: 'checker' }, walls: { mat: 'service' }, back: { sides: [['prep_counter', 'bread_oven'], ['crockery_cupboard', '@plate_shelf', 'rinse_sink', 'dishwasher']], tight: true }, hero: ['range_core', 'cafe_four'], fill: ['pass_corner'],
       slots: { corner: ['pass_corner', 'cafe_corner'], side: [], flank: [], column: { back: ['spice_col', 'cafe_col_back'], mid: ['veg_col', 'cafe_col_mid'] } } },
@@ -345,18 +349,25 @@
       { words: ['trading', 'trade', 'trader', 'traders', 'stock', 'stocks', 'exchange', 'broker', 'brokers', 'brokerage', 'market', 'markets', 'finance', 'financial', 'investing'], back: { centre: ['tape_printer', 'opening_bell'], over: ['exchange_board'], sides: [['quote_rack'], ['quote_rack']], tight: true }, hero: ['broker_pit', 'desk_pool'], must: { needs: ['senior_desk', 'desk'], v: ['senior_corner', 'desk_nook'] }, fill: ['coffee_corner'],
       slots: { corner: ['senior_corner', 'coffee_corner'], side: [], flank: [], column: { back: ['filing_col', 'desk_col_back'], mid: ['coffee_col', 'work_col_mid'] } } }],
     meeting: [{ back: { centre: ['whiteboard'], motif: ['plant', 'chartwall'] }, hero: ['war_table', 'huddle'], fill: ['break_bench', 'coffee_point', 'briefing_stand'] },
-      { hero: ['huddle'], fill: ['huddle', 'reading_pair', 'break_bench'] }],
+      { hero: ['huddle'], fill: ['huddle', 'reading_pair', 'break_bench'] },
+      { words: ['home'], deck: { style:'hull', mat:'spine' }, walls: { mat:'plating' },
+        back: { centre: ['small_viewport','small_viewport'], sides: [['server_cab_w','duty_console_w'],['duty_console_e','server_cab_e']], tight:true },
+        hero: ['starmap_core','huddle'], fill: ['desk_nook','break_bench','coffee_point'] }],
     // (the second lab is his reference medical room: beds under the windows, the orrery in the middle with a bed either side of it,
     // monitor consoles against the side walls, 2026-11-30)
     lab: [
       // (his painted cryo bay: two rows of long-sleep pods round the mainframe, gurneys and scanner carts down the sides, 2026-12-02)
       { words: ['cryo', 'cryogenic', 'cryogenics', 'stasis', 'hibernation', 'hypersleep', 'cryosleep'], deck: { style: 'hull', mat: 'maggrid' }, walls: { mat: 'service' }, back: { centre: ['cryo_mainframe'], sides: [['cryo_manifold', '@small_viewport'], ['cryo_manifold', '@small_viewport']], tight: true }, hero: ['cryo_bank', 'cryo_row'], must: { needs: ['vitals_console', 'nurse_desk', 'desk'], v: ['cryo_corner'] }, fill: [], corners: [], dressAs: { corner: 'scanner_cart', sides: [], pocket: [], wall: [], tops: [], pair: [] },
         slots: { corner: ['cryo_corner', 'cryo_corner2'], side: [], flank: [], column: { back: ['cryo_col'], mid: [] } } },
-      { words: ['medical', 'med', 'medbay', 'infirmary', 'hospital', 'clinic', 'surgery', 'sickbay', 'ward'], backCorner: ['pharmacy_cabinet', 'linen_cabinet'], back: { centre: ['oxygen_stand', 'vitals_tower', 'sterilizer_cabinet', 'blood_analyzer', 'oxygen_stand'], over: ['surgical_light'], tight: true }, hero: ['scanner_core', 'orrery_core'], must: { needs: ['nurse_desk', 'desk'], v: ['nurse_corner', 'lab_desk'] }, fill: ['med_bay', 'sample_station'],
+      { words: ['medical', 'med', 'medbay', 'infirmary', 'hospital', 'clinic', 'surgery', 'sickbay', 'ward'], deck: { style: 'sterile', mat: 'tile' }, walls: { mat: 'pressure' }, backCorner: ['pharmacy_cabinet', 'linen_cabinet'], back: { centre: ['oxygen_stand', 'vitals_tower', 'sterilizer_cabinet', 'blood_analyzer', 'oxygen_stand'], over: ['surgical_light'], tight: true }, hero: ['scanner_core', 'orrery_core'], must: { needs: ['nurse_desk', 'desk'], v: ['nurse_corner', 'lab_desk'] }, fill: ['med_bay', 'sample_station'],
       slots: { corner: ['nurse_corner', 'lab_desk_corner'], side: ['med_bay'], flank: [], column: { back: ['ward_col', 'med_col_back'], mid: ['lab_col_mid'] } } },
       // (his painted chemistry lab: fume hoods either side of the extraction console, the long island in the middle, 2026-11-30)
       { words: ['chemistry', 'chem', 'chemical', 'chemicals', 'chemlab', 'reagent', 'reagents'], back: { centre: ['fume_hood', 'extraction_console', 'fume_hood'], over: ['waveform_panel'], sides: [['reagent_cabinet'], ['reagent_cabinet']], tight: true }, hero: ['chem_core', 'orrery_core'], must: { needs: ['analyst_desk', 'desk'], v: ['analyst_corner', 'lab_desk'] }, fill: ['sample_station'],
-        slots: { corner: ['analyst_corner', 'lab_desk_corner'], side: [], flank: [], column: { back: ['solvent_col', 'lab_col_back'], mid: ['lab_col_mid'] } } }],
+        slots: { corner: ['analyst_corner', 'lab_desk_corner'], side: [], flank: [], column: { back: ['solvent_col', 'lab_col_back'], mid: ['lab_col_mid'] } } },
+      { words: ['observatory', 'telescope', 'astronomy'], deck: { style: 'indigo', mat: 'flightdeck' }, walls: { mat: 'viewport' }, back: { centre: ['antenna_amp', 'plotting_table', 'antenna_amp'], sides: [['radar_cabinet', 'transceiver_rack'], ['radar_cabinet', 'transceiver_rack']], tight: true },
+        hero: ['orrery_core', 'starmap_core'], fill: ['sample_station'], slots: { corner: ['micro_corner'], side: [], flank: [], column: { back: ['cm_col_back'], mid: [] } } },
+      { words: ['biology', 'biolab', 'xenobiology'], deck: { style: 'jade', mat: 'alloy' }, walls: { mat: 'service' }, back: { centre: ['assay_console'], over: ['waveform_panel'], sides: [['sample_fridge', 'specimen_shelf'], ['sample_fridge', 'specimen_shelf']], tight: true },
+        hero: ['culture_core', 'starmap_core'], fill: ['sample_station', 'specimen_row'], guideIn: 1 }],
     // (the second workshop is his reference fabrication room: the robot cell in the middle, presses and power either side)
     workshop: [
       // (his painted reactor core: the fusion core in its striped ring, breakers and shielded racks along the wall, 2026-12-02)
@@ -365,7 +376,7 @@
       // (his painted life support plant: the scrubber stack between its blowers, tanks and adsorbers under the ports, 2026-12-02)
       { words: ['life', 'lifesupport', 'oxygen', 'atmosphere', 'atmospherics', 'scrubber', 'scrubbers', 'recycling', 'environmental'], deck: { style: 'hull', mat: 'plate' }, walls: { mat: 'pipework' }, back: { sides: [['water_tanks', '@small_viewport', 'co2_rack', 'vent_cassette'], ['water_tanks', '@small_viewport', 'co2_rack', 'vent_cassette']], tight: true }, guideIn: 1, hero: ['ls_plant', 'scrubber_core'], must: { needs: ['o2_console', 'telemetry_console', 'crt_testbench', 'bench'], v: ['ls_corner'] }, fill: [], corners: [], dressAs: { corner: 'filter_locker', sides: [], pocket: [], wall: [], tops: [], pair: [] },
         slots: { corner: ['ls_corner', 'ls_corner2'], side: [], flank: [], column: { back: ['ls_col'], mid: ['ls_col_mid'] } } },
-      { words: ['fabrication', 'fab', 'fabricator', 'machining', 'machine', 'welding', 'robotics', 'manufacturing'], back: { sides: [['@socket_board', 'tool_locker_pair', 'bit_chest', 'hydraulic_press'], ['tool_carousel', 'cnc_mill', 'industrial_servicecab']], tight: true }, guideIn: 1, hero: ['weld_core', 'fab_cell', 'robot_cell'], must: { needs: ['inspect_bench', 'bench'], v: ['fab_corner', 'case_bench', 'bench_nook'] }, fill: ['power_bay', 'machine_row', 'parts_row', 'supply_cart'], slots: { corner: ['fab_corner', 'case_bench', 'bench_nook'], side: ['power_bay', 'machine_row'], flank: [], column: { back: ['stock_col', 'ws_col_back'], mid: ['ws_col_mid'] } } },
+      { words: ['fabrication', 'fab', 'fabricator', 'machining', 'machine', 'welding', 'robotics', 'manufacturing'], deck: { style: 'rust', mat: 'tread' }, walls: { mat: 'braced' }, back: { sides: [['@socket_board', 'tool_locker_pair', 'bit_chest', 'hydraulic_press'], ['tool_carousel', 'cnc_mill', 'industrial_servicecab']], tight: true }, guideIn: 1, hero: ['weld_core', 'fab_cell', 'robot_cell'], must: { needs: ['inspect_bench', 'bench'], v: ['fab_corner', 'case_bench', 'bench_nook'] }, fill: ['power_bay', 'machine_row', 'parts_row', 'supply_cart'], slots: { corner: ['fab_corner', 'case_bench', 'bench_nook'], side: ['power_bay', 'machine_row'], flank: [], column: { back: ['stock_col', 'ws_col_back'], mid: ['ws_col_mid'] } } },
       { hero: ['bench_nook', 'fab_bay'], fill: ['robot_cell', 'supply_cart', 'parts_wall', 'packing_line', 'machine_row', 'parts_row'] }],
     // (his painted server room and operations command, 2026-11-30)
     comms: [
@@ -589,6 +600,161 @@
     return best;
   }
 
+  // Each centre group can have a matching pair of islands, a front workbench
+  // and a smaller service unit. Only existing cosmetic props belong here.
+  const WORK_AREAS = {
+    holo_hero: {
+      island: { w: 2, h: 2, p: [['pilot_station', 0, 0]] },
+      bench: { w: 4, h: 2, p: [['tube_amp', 0, 0], ['watch_console', 1, 0], ['stool', 2, 1]] },
+      service: { w: 1, h: 1, p: [['patch_panel', 0, 0]] },
+    },
+    plot_table: {
+      island: { w: 3, h: 2, p: [['monitor_bank', 0, 0], ['tube_amp', 2, 0], ['stool', 0, 1]] },
+      bench: { w: 4, h: 2, p: [['handset_pedestal', 0, 0], ['watch_console', 1, 0], ['stool', 2, 1]] },
+      service: { w: 1, h: 1, p: [['receiver_cabinet', 0, 0]] },
+    },
+    tactical_core: {
+      island: { w: 3, h: 2, p: [['duty_console_w', 0, 0]] },
+      bench: { w: 4, h: 2, p: [['handset_pedestal', 0, 0], ['watch_console', 1, 0], ['operator_chair', 2, 1]] },
+      service: { w: 1, h: 1, p: [['receiver_cabinet', 0, 0]] },
+    },
+    data_core_hero: {
+      island: { w: 2, h: 1, p: [['patch_rack', 0, 0], ['cooling_tower', 1, 0]] },
+      bench: { w: 4, h: 2, p: [['service_bench', 0, 0], ['patch_rack', 2, 0], ['cooling_tower', 3, 0], ['stool', 1, 1], ['steamvent', 3, 1]] },
+      service: { w: 1, h: 1, p: [['transceiver_rack', 0, 0]] },
+    },
+    starmap_core: {
+      island: { w: 2, h: 1, p: [['microscope_bench', 0, 0]] },
+      bench: { w: 4, h: 2, p: [['wetprep_bench', 0, 0], ['stool', 1, 1]] },
+      service: { w: 2, h: 1, p: [['belljar_cart', 0, 0]] },
+    },
+    scanner_core: {
+      island: { w: 3, h: 2, p: [['vitals_cart', 0, 0], ['ward_bed', 1, 0], ['iv_stand', 2, 0]] },
+      bench: { w: 4, h: 2, p: [['dressing_counter', 0, 0], ['stool', 1, 1]] },
+      service: { w: 1, h: 1, p: [['oxygen_stand', 0, 0]] },
+    },
+    chem_core: {
+      island: { w: 3, h: 1, p: [['fume_hood', 0, 0], ['reagent_cart', 2, 0]] },
+      bench: { w: 4, h: 2, p: [['glassware_bench', 0, 0], ['eyewash', 3, 0], ['stool', 1, 1]] },
+      service: { w: 1, h: 1, p: [['reagent_cabinet', 0, 0]] },
+    },
+    cryo_bank: {
+      island: { w: 2, h: 1, p: [['cryo_pod_clear', 0, 0], ['cryo_pod_frost', 1, 0]] },
+      bench: { w: 3, h: 2, p: [['revival_gurney', 0, 0], ['iv_stand', 1, 0], ['vitals_cart', 2, 0]] },
+      service: { w: 1, h: 1, p: [['oxygen_stand', 0, 0]] },
+    },
+    weld_core: {
+      island: { w: 1, h: 2, p: [['tool_carousel', 0, 0], ['tool_cart', 0, 1]] },
+      bench: { w: 4, h: 2, p: [['weld_bench', 0, 0], ['cylinder_stand', 3, 0], ['stool', 1, 1], ['steamvent', 3, 1]] },
+      service: { w: 1, h: 1, p: [['gas_cylinders', 0, 0]] },
+    },
+    schematic_core: {
+      island: { w: 3, h: 1, p: [['pressure_tower', 0, 0], ['pump_bench', 1, 0]] },
+      bench: { w: 4, h: 2, p: [['electronics_bench', 0, 0], ['power_cabinet', 3, 0], ['operator_chair', 1, 1]] },
+      service: { w: 2, h: 1, p: [['valve_bench', 0, 0]] },
+    },
+    reactor_hero: {
+      island: { w: 1, h: 1, p: [['pressure_tower', 0, 0]] },
+      bench: { w: 4, h: 1, p: [['cooling_manifold', 0, 0], ['waveform_analyzer', 3, 0]] },
+      service: { w: 2, h: 1, p: [['coolant_pump', 0, 0]] },
+    },
+    ls_plant: {
+      island: { w: 1, h: 1, p: [['pressure_tower', 0, 0]] },
+      bench: { w: 4, h: 1, p: [['pressure_regulator', 0, 0], ['valve_bench', 2, 0]] },
+      service: { w: 1, h: 1, p: [['gas_cylinders', 0, 0]] },
+    },
+    decon_core: {
+      island: { w: 3, h: 1, p: [['eva_suit_stand', 0, 0], ['helmet_locker', 2, 0]] },
+      bench: { w: 4, h: 1, p: [['o2_rack', 0, 0], ['suit_bench', 2, 0]] },
+      service: { w: 1, h: 1, p: [['tether_reel', 0, 0]] },
+    },
+    cargo_hero: {
+      island: { w: 3, h: 1, p: [['case_pallet', 0, 0], ['grav_jack', 2, 0]] },
+      bench: { w: 3, h: 2, p: [['lashing_cabinet', 0, 0], ['trunk_pallet', 1, 0], ['pallet_jack', 1, 1]] },
+      service: { w: 2, h: 1, p: [['netted_cases', 0, 0]] },
+    },
+    packing_station: {
+      island: { w: 3, h: 1, p: [['equipment_case', 0, 0], ['tool_cart', 2, 0]] },
+      bench: { w: 3, h: 2, p: [['case_rack', 0, 0], ['pallet_jack', 0, 1]] },
+      service: { w: 2, h: 1, p: [['parts_cabinet', 0, 0]] },
+    },
+    citrus_court: {
+      island: { w: 2, h: 2, p: [['grow_tower', 0, 0], ['terrarium', 1, 0]] },
+      bench: { w: 2, h: 2, p: [['grow_bed', 0, 0]] },
+      service: { w: 2, h: 1, p: [['herb_rack', 0, 0]] },
+    },
+    range_core: {
+      island: { w: 2, h: 1, p: [['coffee', 0, 0], ['quarters_minifridge', 1, 0]] },
+      bench: { w: 3, h: 3, p: [['dinertable', 0, 0], ['dinerchair', 1, 2, 2]] },
+      service: { w: 1, h: 1, p: [['tray_rack', 0, 0]] },
+    },
+    dining_hall: {
+      island: { w: 2, h: 1, p: [['drinks_counter', 0, 0]] },
+      bench: { w: 4, h: 1, p: [['serve_counter', 0, 0]] },
+      service: { w: 1, h: 1, p: [['coffee', 0, 0]] },
+    },
+    quarters_commons: {
+      island: { w: 2, h: 2, p: [['crew_cot', 0, 0], ['bedside_drawer', 1, 0]] },
+      bench: { w: 3, h: 2, p: [['bunk', 0, 0], ['slim_locker', 2, 0]] },
+      service: { w: 1, h: 1, p: [['slim_locker', 0, 0]] },
+    },
+    sofa_set: {
+      island: { w: 3, h: 1, p: [['record_shelf', 0, 0], ['speaker', 2, 0]] },
+      bench: { w: 3, h: 2, p: [['coffee_counter', 0, 0], ['stool', 1, 1]] },
+      service: { w: 1, h: 1, p: [['holopet', 0, 0]] },
+    },
+    cozy_hearth: {
+      island: { w: 3, h: 1, p: [['reading_shelf', 0, 0]] },
+      bench: { w: 2, h: 1, p: [['blanket_chest', 0, 0], ['reading_chair', 1, 0]] },
+      service: { w: 1, h: 1, p: [['library_ladder', 0, 0]] },
+    },
+    dev_pod: {
+      island: { w: 1, h: 2, p: [['patch_panel', 0, 0], ['receiver_cabinet', 0, 1]] },
+      bench: { w: 4, h: 2, p: [['electronics_bench', 0, 0], ['tool_cart', 3, 0], ['stool', 1, 1]] },
+      service: { w: 2, h: 3, p: [['snack_bar', 0, 0]] },
+    },
+    desk_pool: {
+      island: { w: 3, h: 1, p: [['filing_low', 0, 0]] },
+      bench: { w: 4, h: 2, p: [['crew_desk', 0, 0], ['filing_tower', 3, 0], ['mesh_chair', 1, 1]] },
+      service: { w: 1, h: 1, p: [['supply_cupboard', 0, 0]] },
+    },
+    boardroom_long: {
+      island: { w: 3, h: 1, p: [['display_cabinet', 0, 0], ['lectern', 1, 0]] },
+      bench: { w: 3, h: 1, p: [['walnut_credenza', 0, 0]] },
+      service: { w: 1, h: 1, p: [['filing_tower', 0, 0]] },
+    },
+    billiard_hall: {
+      island: { w: 2, h: 2, p: [['arcade', 0, 0], ['pinball', 1, 0]] },
+      bench: { w: 2, h: 2, p: [['drinks_counter', 0, 0], ['stool', 1, 1]] },
+      service: { w: 1, h: 1, p: [['gachapon', 0, 0]] },
+    },
+    study_hall: {
+      island: { w: 2, h: 1, p: [['archive_shelf', 0, 0], ['library_ladder', 1, 0]] },
+      bench: { w: 4, h: 1, p: [['archive_desk', 0, 0]] },
+      service: { w: 2, h: 1, p: [['bookshelf', 0, 0]] },
+    },
+    lift_mat: {
+      island: { w: 2, h: 2, p: [['exercise_bike', 0, 0], ['treadmill', 1, 0]] },
+      bench: { w: 3, h: 1, p: [['rest_bench', 0, 0], ['plate_tree', 2, 0]] },
+      service: { w: 1, h: 2, p: [['punchbag', 0, 0]] },
+    },
+    orrery_core: {
+      island: { w: 2, h: 2, p: [['telescope_r', 0, 0], ['readout_pedestal', 1, 0]] },
+      bench: { w: 4, h: 2, p: [['watch_console', 0, 0], ['tube_amp', 3, 0], ['stool', 1, 1]] },
+      service: { w: 2, h: 1, p: [['inertial_gyro', 0, 0]] },
+    },
+    culture_core: {
+      island: { w: 2, h: 2, p: [['grow_tower', 0, 0], ['terrarium', 1, 0]] },
+      bench: { w: 4, h: 2, p: [['wetprep_bench', 0, 0], ['stool', 1, 1]] },
+      service: { w: 2, h: 1, p: [['belljar_cart', 0, 0]] },
+    },
+    hydro_core: {
+      island: { w: 2, h: 2, p: [['grow_tower', 0, 0], ['terrarium', 1, 0]] },
+      bench: { w: 3, h: 2, p: [['hydro_bed', 0, 0], ['stool', 1, 1]] },
+      service: { w: 2, h: 1, p: [['herb_rack', 0, 0]] },
+    }
+  };
+
   /* PAINTED TWINS (2026-11-30): where a work-room painting stands a different piece of the same size on the other side of the room,
      the mirrored unit takes that piece (the engineering room's pump bench west, its valve bench east). */
   // (the painted desks were drawn at 0.6 of their painted size on 2026-12-01 to stand at the crew's scale: a twin shrank with its pair)
@@ -599,7 +765,176 @@
     ['situation_monitor', 'traffic_monitor'], ['reagent_cart', 'eyewash'], ['server_closet', 'snack_bar'], ['dev_beanbag', 'olive_lounge_chair'], ['arch_whiteboard', 'build_board'], ['test_bench', 'build_bench']].forEach(([a, b]) => { PAIRS[a] = b; PAIRS[b] = a; });
   /* COMPOSE a room. c: { R, S, doors, occ, belts, reserve, add, blocks, twinOf, recipe, seed }. add/blocks are the dresser's own, so
      every placing rule (a desk's seat row, a doorway's lane, what stands on what) holds exactly as it does for any other piece. */
+  const CABINS = {
+    range_core: { hero: [5, 3, 8, 2], secondary: ['booth_pair', 'booth'], p: [
+      ['plate_shelf', 1, 0], ['viewport', 7, 0], ['plate_shelf', 11, 0], ['deck_light', 7, 7], ['deck_light', 10, 7],
+      ['deck_light', 6, 10], ['deck_light', 11, 10], ['spice_shelf', 0, 0], ['prep_counter', 1, 0],
+      ['bread_oven', 4, 0], ['finish_counter', 7, 0], ['rinse_sink', 10, 0], ['dishwasher', 12, 0],
+      ['crockery_cupboard', 13, 0], ['coldstore_door', 15, 0], ['hydro_herb_rack', 17, 1], ['veg_bins', 0, 4],
+      ['herb_rack', 1, 3], ['range_island', 5, 3], ['coffee_counter', 14, 3], ['quarters_vending', 17, 4],
+      ['serving_pass', 2, 5], ['tray_rack', 6, 5], ['bar', 12, 5], ['stool', 12, 6], ['stool', 14, 6],
+      ['booth', 0, 7, 3], ['loungetable', 1, 7, 3, ['mug']], ['booth', 2, 7, 1], ['monstera', 0, 10],
+      ['dinerchair', 3, 7, 3], ['industrial_roundtable', 4, 7, 0, ['mug', 'radio']], ['dinerchair', 6, 7, 1],
+      ['sidetable', 4, 9, 0, ['desklamp']], ['tray_rack', 2, 6], ['booth', 15, 8, 3], ['loungetable', 16, 8, 3, ['mug']],
+      ['booth', 17, 8, 1], ['dinerchair', 11, 8, 3], ['industrial_roundtable', 12, 8, 0, ['coffee', 'mug']],
+      ['dinerchair', 14, 8, 1], ['industrial_planter', 12, 10], ['plant', 14, 10],
+    ] },
+    quarters_commons: { hero: [6, 3, 6, 4], secondary: ['bunk_bay', 'bunk'], p: [
+      ['viewport', 6, 0], ['rug', 0, 3], ['rug', 13, 4], ['small_viewport', 15, 0], ['wall_sconce', 5, 0],
+      ['wall_sconce', 10, 0], ['floral_rug', 5, 2], ['deck_light', 6, 10], ['deck_light', 11, 10],
+      ['plant_bookcase', 0, 0], ['slim_locker', 2, 0], ['quarters_lockerbank', 3, 0], ['sidetable', 6, 0, 0, ['lavalamp']],
+      ['washstand', 7, 0], ['towel_cubby', 10, 0], ['shower_pod', 12, 0], ['shower_pod', 13, 0],
+      ['card_catalog_tall', 14, 0], ['study_desk', 15, 0], ['brass_floorlamp', 17, 0], ['bunk', 0, 2],
+      ['sidetable', 2, 2, 0, ['desklamp']], ['bunk', 3, 2], ['blanket_chest', 2, 3], ['guitar', 5, 2],
+      ['brass_floorlamp', 1, 5], ['stool', 15, 2], ['crew_cot', 13, 3], ['bedside_drawer', 14, 3],
+      ['crew_cot', 15, 3], ['book_cubby', 16, 3], ['oak_bookcase', 17, 3], ['sidetable', 14, 4, 0, ['radio']],
+      ['beanbag', 6, 3], ['podchair', 6, 4, 3], ['beanbag', 8, 3], ['monstera', 10, 3], ['longtable', 7, 4, 0, ['modelship', 'mug']],
+      ['podchair', 10, 4, 1], ['holopet', 5, 5], ['beanbag', 6, 6], ['sidetable', 7, 6, 0, ['bookstack']],
+      ['beanbag', 8, 6], ['recliner', 10, 6], ['bunk', 0, 6], ['sidetable', 2, 6, 0, ['figurine']],
+      ['bunk', 3, 6], ['bedside_drawer', 2, 7], ['industrial_planter', 0, 9], ['blanket_chest', 0, 10],
+      ['lowtable', 3, 9, 0, ['bookstack', 'desklamp', 'radio']], ['chair', 4, 10, 2], ['bunk', 13, 6],
+      ['sidetable', 15, 6, 0, ['desklamp']], ['bunk', 16, 6], ['sidetable', 15, 7, 0, ['mug']], ['tallplant', 12, 9],
+      ['writing_bureau', 13, 9], ['chair', 14, 10, 2], ['quarters_minifridge', 16, 9], ['sidetable', 17, 9, 0, ['coffee']],
+    ] },
+    sofa_set: { hero: [5, 1, 7, 6], secondary: ['pool_table', 'quarters_pooltable'], p: [
+      ['small_viewport', 2, 0], ['viewport', 9, 0], ['floral_rug', 4, 1], ['rug_large', 12, 3], ['rug', 1, 7],
+      ['deck_light', 6, 10], ['deck_light', 11, 10], ['plant_bookcase', 0, 0], ['record_shelf', 2, 0],
+      ['grand_jukebox', 4, 0], ['speaker', 5, 0], ['tv', 6, 0], ['speaker', 9, 0], ['aquarium_cabinet', 10, 0],
+      ['tallplant', 13, 0], ['arcade_racer', 14, 0], ['arcade_rocket', 15, 0], ['pinball', 16, 0],
+      ['quarters_vending', 17, 0], ['brass_floorlamp', 0, 1], ['lowtable', 2, 2, 3, ['radio', 'mug']],
+      ['recliner_r', 1, 3], ['recliner', 3, 3], ['sidetable', 5, 2, 0, ['lavalamp']], ['beanbag', 9, 2],
+      ['longtable', 6, 3, 0, ['bookstack', 'mug', 'figurine']], ['tallplant', 4, 4], ['sidetable', 10, 4, 0, ['plasmaglobe']],
+      ['couch', 5, 5], ['cue_rack', 13, 3], ['quarters_pooltable', 14, 4], ['stool', 13, 6], ['stool', 16, 6],
+      ['sidetable', 17, 6, 0, ['mug']], ['jukebox', 0, 6], ['guitar', 1, 5], ['gigs_amp', 1, 6],
+      ['record_shelf', 2, 6], ['brass_floorlamp', 11, 1], ['brass_floorlamp', 0, 8], ['beanbag', 1, 8],
+      ['loungetable', 2, 8, 0, ['desklamp', 'mug']], ['olive_lounge_chair', 4, 8], ['holopet', 5, 7],
+      ['industrial_planter', 0, 10], ['plant', 4, 10], ['quarters_minifridge', 12, 8], ['bar', 13, 8],
+      ['sidetable', 17, 8, 0, ['coffee']], ['stool', 14, 9], ['monstera', 12, 10], ['plant', 17, 10],
+    ] },
+    hydro_core: { hero: [5, 3, 8, 4], secondary: ['potting_corner', 'potting_bench'], p: [
+      ['viewport', 3, 0], ['waveform_panel', 7, 0], ['viewport', 12, 0], ['floor_grille', 9, 9],
+      ['deck_light', 11, 4], ['deck_light', 6, 4], ['deck_light', 6, 10], ['deck_light', 11, 10],
+      ['floor_grille', 7, 7], ['floor_grate', 13, 2], ['floor_grate', 3, 2], ['grow_tower', 0, 0],
+      ['herb_rack', 1, 0], ['lettuce_trough', 3, 0], ['pump_cabinet', 7, 0], ['water_tanks', 11, 0],
+      ['herb_rack', 13, 0], ['grow_tower', 15, 0], ['grow_tower', 16, 0], ['plant', 17, 0], ['tree_planter', 0, 2],
+      ['monstera', 2, 3], ['grow_tower', 4, 3], ['hydro_bed', 5, 3], ['atmo_analyzer', 8, 3], ['hydro_bed', 9, 3],
+      ['grow_tower', 12, 3], ['grow_bed', 5, 5], ['brassica_bed', 7, 5], ['grow_bed', 9, 5], ['watering_can', 3, 5],
+      ['grow_bed', 12, 6], ['citrus_planter', 14, 3], ['hydro_bed', 14, 5], ['garden_bench_w', 0, 5],
+      ['brass_floorlamp', 3, 6], ['hydro_herb_rack', 17, 4], ['grow_bed', 1, 5], ['potting_bench', 1, 8],
+      ['watering_can', 4, 8], ['chair', 2, 9, 2], ['terrarium', 5, 8], ['plant', 0, 10], ['industrial_planter', 4, 10],
+      ['glasstable', 12, 8, 0, ['microscope', 'vial_rack', 'plant']], ['plant', 12, 10], ['garden_bench_e', 17, 7],
+      ['plant', 16, 10],
+    ] },
+    weld_core: { hero: [5, 3, 8, 3], secondary: ['fab_corner', 'inspect_bench'], p: [
+      ['socket_board', 6, 0], ['pegboard', 8, 0], ['spanner_rack', 1, 0], ['hazardpad', 2, 4], ['hazardpad', 8, 4],
+      ['floor_vent_sq', 0, 7], ['cable_tray', 5, 7], ['industrial_cabletray', 10, 8], ['floor_grate', 13, 5],
+      ['cablerun', 4, 4], ['deck_light', 6, 10], ['deck_light', 11, 10], ['stock_rack', 0, 0], ['tool_locker_pair', 1, 0],
+      ['hydraulic_press', 3, 0], ['die_rack', 6, 0], ['weld_bench', 8, 0], ['cnc_mill', 11, 0], ['tool_carousel', 15, 0],
+      ['sheet_rack', 16, 0], ['gas_cylinders', 17, 1], ['cable_reel', 0, 2], ['tool_chest', 1, 3],
+      ['parts_bench', 2, 3], ['weld_robot', 6, 3], ['jig_table', 8, 3], ['robot_arm', 10, 3], ['operator_terminal', 5, 4],
+      ['control_pedestal', 12, 4], ['longtable', 8, 6, 0, ['gigs_partsbin', 'industrial_toolcaddy']],
+      ['tool_cart', 11, 6], ['pallet_jack', 3, 7], ['sidetable', 5, 6, 0, ['toolbox']], ['cylinder_stand', 0, 5],
+      ['freight_pallet', 1, 6], ['duty_console_e', 14, 3], ['longtable', 16, 5, 3, ['toolbox', 'desk_monitor']],
+      ['gas_cylinders', 17, 5], ['inspect_bench', 13, 7], ['bit_chest', 0, 9], ['inspect_bench', 1, 9],
+      ['parts_shelf', 4, 9], ['equipment_case', 12, 9], ['netted_cases', 15, 10], ['gas_cylinders', 0, 10],
+      ['tool_cart', 17, 10],
+    ] },
+    culture_core: { hero: [5, 3, 8, 4], secondary: ['micro_corner', 'microscope_desk'], p: [
+      ['waveform_panel', 3, 0], ['waveform_panel', 8, 0], ['small_viewport', 12, 0], ['floor_grille', 7, 7],
+      ['floor_vent_sq', 12, 7], ['deck_light', 6, 10], ['deck_light', 11, 10], ['floor_vent_sq', 4, 5],
+      ['floor_grate', 12, 5], ['industrial_floorvent', 11, 2], ['reagent_cabinet', 0, 0], ['specimen_shelf', 1, 0],
+      ['glassware_bench', 3, 0], ['sample_fridge', 6, 0], ['assay_console', 8, 0], ['fume_hood', 12, 0],
+      ['specimen_shelf', 14, 0], ['incubator', 16, 0], ['incubator', 17, 0], ['solvent_cabinets', 0, 3],
+      ['microscope_desk', 2, 3], ['duty_console_w', 0, 7], ['belljar_cart', 2, 6], ['loungetable', 4, 8, 0, ['research_papers']],
+      ['chair', 4, 9, 2], ['incubator', 6, 3], ['vat', 7, 3], ['incubator', 10, 3], ['control_pedestal', 5, 4],
+      ['control_pedestal', 11, 4], ['glasstable', 7, 6, 0, ['microscope', 'vial_rack', 'desk_monitor']],
+      ['reagent_cart', 6, 6], ['stool', 10, 6], ['mineral_bench', 13, 3], ['research_samplecart', 13, 4],
+      ['glasstable', 13, 6, 3, ['microscope', 'desk_monitor']], ['chem_fridge', 17, 3], ['desk', 16, 5, 1],
+      ['longtable', 12, 9, 0, ['microscope', 'research_papers']], ['stool', 14, 10], ['belljar_cart', 16, 9],
+      ['industrial_planter', 0, 10], ['reagent_cart', 11, 7],
+    ] },
+    scanner_core: { hero: [6, 3, 6, 4], secondary: ['nurse_corner', 'nurse_desk'], p: [
+      ['surgical_light', 4, 0], ['surgical_light', 9, 0], ['surgical_light', 14, 0], ['hazardpad', 8, 5],
+      ['decal_medcross', 7, 7], ['deck_light', 6, 10], ['deck_light', 11, 10], ['floor_grate', 5, 4],
+      ['floor_grate', 12, 3], ['deck_light', 3, 8], ['deck_light', 14, 8], ['pharmacy_cabinet', 0, 0],
+      ['sterilizer_cabinet', 2, 0], ['dressing_counter', 4, 0], ['oxygen_stand', 8, 0], ['vitals_tower', 9, 0],
+      ['oxygen_stand', 10, 0], ['tray_counter', 11, 0], ['blood_analyzer', 15, 0], ['linen_cabinet', 16, 0],
+      ['oxygen_stand', 0, 2], ['ward_bed', 1, 2], ['bedside_drawer', 2, 2], ['ward_bed', 3, 2], ['iv_stand', 4, 2],
+      ['vitals_cart', 0, 3], ['scanner_cart', 5, 3], ['diag_scanner', 7, 3], ['vitals_console', 9, 3],
+      ['glasstable', 6, 6, 0, ['vial_rack', 'microscope', 'desk_monitor']], ['stool', 9, 6], ['scanner_cart', 11, 6],
+      ['glasstable', 12, 2, 3, ['vial_rack', 'mug']], ['iv_stand', 13, 2], ['ward_bed', 14, 2], ['bedside_drawer', 15, 2],
+      ['ward_bed', 16, 2], ['oxygen_stand', 17, 2], ['vitals_cart', 17, 3], ['bunk', 0, 6], ['sidetable', 2, 6, 0, ['vial_rack']],
+      ['vitals_tower', 3, 6], ['water_cooler', 0, 9], ['nurse_desk', 2, 9], ['plant', 5, 9], ['medbed', 14, 6],
+      ['oxygen_stand', 16, 6], ['iv_stand', 13, 6], ['scanner_cart', 17, 6], ['duty_console_e', 13, 9],
+      ['chair', 12, 10, 3], ['towel_cubby', 16, 7], ['industrial_planter', 0, 10],
+    ] },
+    holo_hero: { hero: [5, 3, 8, 4], secondary: ['desk_nook', 'desk'], p: [
+      ['helm_viewport', 5, 0], ['attitude_panel', 2, 0], ['nav_relay', 14, 0], ['floor_grille', 8, 6],
+      ['industrial_floorvent', 3, 10], ['industrial_floorvent', 13, 10], ['floor_grate', 5, 4], ['floor_grate', 13, 4],
+      ['deck_light', 6, 8], ['deck_light', 11, 8], ['deck_light', 6, 10], ['deck_light', 11, 10],
+      ['cable_tray', 1, 5], ['cable_tray', 14, 5], ['deck_light', 8, 3], ['deck_light', 10, 3], ['floor_grille', 8, 9],
+      ['server_cab_w', 0, 0], ['transceiver_rack', 1, 0], ['antenna_amp', 2, 0], ['inertial_gyro', 4, 0],
+      ['helm_console', 6, 0], ['copilot_console', 9, 0], ['inertial_gyro', 12, 0], ['antenna_amp', 14, 0],
+      ['transceiver_rack', 16, 0], ['server_cab_e', 17, 0], ['patch_rack', 0, 2], ['duty_console_w', 1, 2],
+      ['podchair', 4, 3, 1], ['duty_console_e', 14, 2], ['transceiver_rack', 17, 2], ['podchair', 13, 3, 3],
+      ['telemetry_console_w', 0, 5], ['chair', 2, 6, 1], ['telemetry_console_e', 16, 5], ['chair', 15, 6, 3],
+      ['pilot_station', 6, 3], ['holo_table', 8, 4], ['pilot_station', 11, 3], ['podchair', 6, 6, 3],
+      ['podchair', 12, 6, 1], ['desk', 3, 6, 3], ['desk', 14, 6, 1], ['flight_recorder', 0, 9], ['flight_recorder', 16, 9],
+      ['sidetable', 5, 9, 0, ['radio']], ['sidetable', 12, 9, 0, ['desklamp']],
+    ] },
+  };
+
+  // Standard 18 × 11 rooms. Each group uses the catalog's own facings.
+  // A fifth field lists items along the host, from left to right or back to front.
+  // Other sizes, occupied rooms and doorways through a central group use the
+  // flexible composer below. Never reserve a path or invent an extra seat here.
+  function furnishCabin(c, plan) {
+    const { R, S, add, existing, belts, reserve, placed, recipe } = c;
+    if (!plan || (existing && existing.length) || R.x2 - R.x1 !== 17 || R.y2 - R.y1 !== 10) return null;
+    // Pass-through rooms must retain space on the other walls for the
+    // neighbouring hallways, including after a whole-station rearrangement.
+    if (c.doors.some(d => d.dx !== c.doors[0].dx || d.dy !== c.doors[0].dy)) return null;
+    const [hx, hy, w, h] = plan.hero;
+    const x = R.x1 + hx, y = R.y1 + hy;
+    for (let v = y; v < y + h; v++) for (let u = x; u < x + w; u++) {
+      if (reserve.has(tileKey(u, v)) || belts[tileKey(u, v)]) return null;
+    }
+    // Preserve directional furniture only where the catalog has the matched art.
+    // The classic desktop does not have a side view.
+    if (plan.p.some(([t, , , r]) => r && S.facings && !S.facings(t).includes(r))) return null;
+    const start = placed.length;
+    for (const [t, dx, dy, r, top] of plan.p) {
+      const px = R.x1 + dx, py = R.y1 + dy;
+      if (!add(t, px, py, r || 0) || !top) continue;
+      const host = placed[placed.length - 1];
+      let d = 0;
+      for (const item of top) {
+        const s = S.spec(item);
+        if (!s) continue;
+        const tx = px + ((r & 1) ? 0 : d), ty = py + ((r & 1) ? d : 0);
+        if (tx + s.w <= px + host.w && ty + s.h <= py + host.h) add(item, tx, ty, 0);
+        d += r & 1 ? s.h : s.w;
+      }
+    }
+    if (!recipe.noGuide && !plan.p.some(([t]) => /rug/.test(t))) {
+      // Floor paint goes over grates. Restore their occupancy even if the
+      // guide cannot stand here (e.g. a belt crosses its boundary).
+      const old = [];
+      for (let j = y - 1; j <= y + h; j++) for (let i = x - 1; i <= x + w; i++) {
+        const k = tileKey(i, j);
+        if (c.occ.get(k) === 'flat') { old.push(k); c.occ.delete(k); }
+      }
+      add('floor_guide', x - 1, y - 1, 0, { w: w + 2, h: h + 2 });
+      for (const k of old) c.occ.set(k, 'flat');
+    }
+    const groups = [recipe.hero[0]], [secondary, anchor] = plan.secondary;
+    if (placed.slice(start).some(p => p.t === anchor)) groups.push(secondary);
+    return { hero: { x, y, w, h }, paint: [], groups, added: placed.length - start };
+  }
+
   function compose(c) {
+    const cabin = furnishCabin(c, CABINS[c.recipe.hero && c.recipe.hero[0]]);
+    if (cabin) return cabin;
     const { R, S, doors, occ, belts, reserve, add, blocks, twinOf, recipe, seed } = c;
     const W = R.x2 - R.x1 + 1, H = R.y2 - R.y1 + 1, area = W * H, placedBefore = c.placed.length;
     const northDoors = doors.filter(d => d.dy > 0), mid = R.x1 + ((W - 1) >> 1);
@@ -764,13 +1099,19 @@
     // (a back wall the style lists piece for piece takes none: his target office's cabinets stand hard together, 2026-11-28)
     if (recipe.back && !back.sides) walkWall((back.wall || dress.wall || []).filter(t => S.spec(t)), 24, (sp, x, y) => shortOfCorners(sp, x) && standsAt(sp, x, y));
     // ---- vignettes
+    // The mirror axis and the collision test must see the same plan view
+    // that the builder will reserve. A turned booth is one tile across.
+    const oriented = (t, r) => {
+      const sp = S.spec(t);
+      return sp && (r & 1) && S.footprintAt ? Object.assign({}, sp, S.footprintAt(t, r)) : sp;
+    };
     const mirrored = v => ({ id: v.id, w: v.w, h: v.h, wall: v.wall, p: v.p.map(([t, x, y, r]) => {
-      const sp = S.spec(t); if (!sp) return [t, x, y, r];
-      const nr = r === 1 ? 3 : r === 3 ? 1 : r;
+      const sp = oriented(t, r); if (!sp) return [t, x, y, r];
+      const nr = r === 1 ? 3 : r === 3 && (!S.facings || S.facings(t).includes(1)) ? 1 : r;
       return [(PAIRS[t] && S.spec(PAIRS[t]) ? PAIRS[t] : twinOf(S, t)) || t, v.w - x - sp.w, y, nr];
     }) });
     const placeSet = (v, ax, ay) => {
-      const ps = v.p.map(([t, x, y, r]) => { const sp = S.spec(t); return sp ? { t, x: ax + x, y: ay + y, r: r || 0, sp } : null; }).filter(Boolean);
+      const ps = v.p.map(([t, x, y, r]) => { const sp = oriented(t, r); return sp ? { t, x: ax + x, y: ay + y, r: r || 0, sp } : null; }).filter(Boolean);
       if (!ps.length) return false;
       const solid = p => p.sp.blocks !== false && !p.sp.stack && p.sp.mount !== 'surface';
       // every solid piece has its floor, or the group does not stand here at all: half a group reads as a mistake
@@ -785,7 +1126,7 @@
       return n > 0;
     };
     const vs = names => (names || []).map(n => V[n]).filter(Boolean);
-    const pieces = (v, ax, ay) => v.p.map(([t, x, y]) => { const sp = S.spec(t); return sp ? { x: ax + x, y: ay + y, sp } : null; }).filter(Boolean);
+    const pieces = (v, ax, ay) => v.p.map(([t, x, y, r]) => { const sp = oriented(t, r); return sp ? { x: ax + x, y: ay + y, sp } : null; }).filter(Boolean);
     const solidPiece = p => p.sp.blocks !== false && !p.sp.stack && p.sp.mount !== 'surface' && !p.sp.flat;
     let hero = null;
     const groups = [];   // every group that stood, in order, by its VIGNETTES id: what a test (and a render sheet) reads to see variety
@@ -824,6 +1165,9 @@
       const hiY = Math.max(y0, gTop + 1), twoRows = deep && 2 * v.h + 1 <= R.y2 - 4 - hiY + 1;
       const ax = twoUp ? R.x1 + ((W - (2 * v.w + AISLE)) >> 1) : R.x1 + ((W - v.w) >> 1), ay = twoRows || narrowRun ? hiY : Math.max(y0, Math.min(gTop + 1 + Math.max(0, (gRows - v.h - 2) >> 1), y0 + Math.max(0, (span - v.h) >> 1)));
       const tries = [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0], [-2, 0], [2, 0], [-3, 0], [3, 0], [-4, 0], [4, 0], [-2, 1], [2, 1], [-2, -1], [2, -1], [-5, 0], [5, 0], [-5, 1], [5, 1]];
+      // Where the chart and a two-tile console share the only two rows,
+      // reserve a third tile at the console end so crew can reach its seat.
+      if (v.id === 'holo_nav' && northDoors.length && W - v.w === 3 && span === v.h) tries.unshift([-1, 0]);
       for (const [dx, dy] of tries) if (ax + dx >= R.x1 && ax + dx + v.w - 1 <= R.x2 && ay + dy >= top && ay + dy + v.h - 1 <= R.y2 && placeSet(v, ax + dx, ay + dy)) { hero = { x: ax + dx, y: ay + dy, w: v.w, h: v.h, v, twoUp, twoRows }; groups.push(v.id); break; }
       if (hero) break;
     }
@@ -1086,9 +1430,9 @@
     // 2026-11-30)
     const seatless = v => {
       // (only the small pieces on its front row, the stools: a bed dropped from its unit left its cart and drip stand alone)
-      const p = v.p.filter(([t, , y]) => { const sp = S.spec(t) || {}; return y + (sp.h || 1) < v.h || (sp.w || 1) * (sp.h || 1) > 1; });
+      const p = v.p.filter(([t, , y, r]) => { const sp = oriented(t, r) || {}; return y + (sp.h || 1) < v.h || (sp.w || 1) * (sp.h || 1) > 1; });
       if (!p.length || p.length === v.p.length) return null;
-      const h = p.reduce((n, [t, , y]) => Math.max(n, y + ((S.spec(t) || {}).h || 1)), 1);
+      const h = p.reduce((n, [t, , y, r]) => Math.max(n, y + ((oriented(t, r) || {}).h || 1)), 1);
       return Object.assign({}, v, { h, p });
     };
     const sideOf = (v, right) => {
@@ -1171,6 +1515,45 @@
       const one = (dress.sides || []).map(t => { const sp = S.spec(t); return sp ? { id: null, w: sp.w, h: sp.h, p: [[t, 0, 0]] } : null; }).filter(Boolean);
       fillSlot(one, side, false);
     }
+    // The standard 18 by 11 rooms have space between the corner stations
+    // and the guide. Keep this part of the design tied to the actual centre
+    // group so a small fallback never inherits a large room's machinery.
+    const stations = hero && WORK_AREAS[hero.v.id];
+    if (stations && W >= 16 && H >= 10 && !hero.run && !hero.twoUp && !hero.twoRows) {
+      const { island, bench, service } = stations;
+      const pairAt = (v, cols, rows) => {
+        // Omit the whole assembly if the catalog lacks even one component.
+        const fits = ([t, x, y]) => {
+          const sp = S.spec(t);
+          return sp && sp.tier !== 'functional' && x + sp.w <= v.w && y + sp.h <= v.h;
+        };
+        if (!v.p.every(fits)) return;
+        const right = mirrored(v);
+        if (!right.p.every(fits)) return;
+        for (const row of rows) for (const col of cols) {
+          const x = R.x1 + col, y = R.y1 + row, east = twinX(x, v.w);
+          if (col < 1 || east - x - v.w < 4 || row < 2 || y + v.h > R.y2) continue;
+          if (!pieces(v, x, y).every(p => standsAt(p.sp, p.x, p.y)) ||
+              !pieces(right, east, y).every(p => standsAt(p.sp, p.x, p.y))) continue;
+          // Maintain approach space along the two long edges of the counter.
+          let blocked = false;
+          for (const left of [x, east]) for (let i = left; i < left + v.w; i++) {
+            if (solidAt(i, y - 1) && solidAt(i, y + v.h)) blocked = true;
+          }
+          if (blocked) continue;
+          placeSet(v, x, y);
+          placeSet(right, east, y);
+          return;
+        }
+      };
+      // The benches can join a longer counter at the outside edge. The inner
+      // walk to the centre stays four tiles wide even when both benches fit.
+      const col = Math.floor(W / 2) - 2 - bench.w;
+      pairAt(bench, [col, col - 1], [H - 2 - bench.h, H - 1 - bench.h, H - 3 - bench.h]);
+      const row = hero.y - R.y1;
+      pairAt(island, [2, 1, 3], [row, 2, row - 1, row + 1, row + 2, H - 4]);
+      pairAt(service, [1, 2, 3], [H - 3 - service.h, H - 4 - service.h, 2, 3, H - 2 - service.h]);
+    }
     // a plant in each front corner
     {
       const t = (dress.corner || 'tallplant'), sp = S.spec(t);
@@ -1178,6 +1561,13 @@
       const open = x0 => { for (const [dx, dy] of [[1, 0], [2, 0], [0, -1], [1, -1], [2, -1]]) { const x = x0 === R.x1 ? R.x1 + dx : R.x2 - dx; if (solidAt(x, R.y2 + dy)) return false; } return true; };
       if (sp && sp.w === 1 && open(R.x1) && open(R.x2) && canPair({ w: 1, h: sp.h, p: [[t, 0, 0]] }, R.x1, R.y2)) { add(t, R.x1, R.y2, 0); add(t, R.x2, R.y2, 0); }
     }
+    // A shift in progress. A bench keeps its notes beside the instruments.
+    // Always use the model's real surface and rider checks, including the
+    // second tile of a loose paper spread. A laid place never takes a rider.
+    const spread = S.spec('research_papers');
+    const notes = spread && spread.stack && spread.w===2 && hero &&
+      /^(orrery_core|culture_core|chem_core|schematic_core|starmap_core|study_hall|data_core_hero|plot_table)$/.test(hero.v.id);
+    let leftNotes = false;
     const topList = (dress.tops || []).filter(t => { const sp = S.spec(t); return sp && sp.w === 1 && sp.h === 1 && (sp.stack || sp.mount === 'surface'); });
     if (topList.length) {
       // something on every table: a bare table top reads as a room nobody works in. A long table keeps one tile clear.
@@ -1188,6 +1578,11 @@
         // (a table painted laid, its glasses and pads drawn on it, takes nothing more: his target boardroom, 2026-11-28)
         const sp = S.spec(p.t); if (!sp || !sp.surface || sp.laid) continue;
         const free = []; for (let i = 0; i < p.w; i++) if (!taken.has(tileKey(p.x + i, p.y))) free.push(p.x + i);
+        if (notes && !leftNotes && free.length>=3 && free[1]===free[0]+1 &&
+            add('research_papers',free[0],p.y,0)) {
+          for (const x of free.splice(0,2)) taken.add(tileKey(x,p.y));
+          leftNotes = true;
+        }
         while (free.length > (p.w >= 3 ? 1 : 0)) { const x = free.shift(); if (add(topList[n++ % topList.length], x, p.y, 0)) taken.add(tileKey(x, p.y)); }
       }
     }

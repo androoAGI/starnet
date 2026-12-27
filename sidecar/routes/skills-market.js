@@ -19,7 +19,7 @@ function makeSkillsMarketRoutes(deps) {
   } = deps;
 
   function serveSkills(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     try {
       const u = new URL(req.url, 'http://127.0.0.1');
       const placedTypes = String(u.searchParams.get('placed') || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -115,7 +115,7 @@ function makeSkillsMarketRoutes(deps) {
   }
 
   async function handleSkillToggle(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let body; try { body = JSON.parse(await readBody(req, 1 << 16)) || {}; } catch (e) { return json(400, { error: 'bad json' }); }
     const slug = String(body.slug || '').trim();
     if (!slug) return json(400, { error: 'slug required' });
@@ -238,7 +238,7 @@ function makeSkillsMarketRoutes(deps) {
   }
 
   function serveSkillGoldens(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     let u; try { u = new URL(req.url, 'http://x'); } catch (_) { return json(400, { error: 'bad url' }); }
     const agentId = String(u.searchParams.get('agent') || 'agent');
     if (refuseBadAgentId(res, agentId)) return;
@@ -251,7 +251,7 @@ function makeSkillsMarketRoutes(deps) {
   }
 
   function serveAgentSkills(req, res) {
-    const json = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); };
+    const json = (code, obj) => respondJson(res, code, obj);
     const libState = typeof skillStore.loadState === 'function' ? skillStore.loadState() : { ok: true };
     if (!libState.ok) return json(500, { error: 'skill library failed to load', code: 'SKILLS_LOAD_FAILED', detail: libState.error });
     try {

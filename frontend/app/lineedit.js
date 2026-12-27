@@ -150,7 +150,7 @@
       let head, tail, keep = [], role = bayRole(a.role);
       if (a.around) {
         const X = nodeOf(g, a.around);
-        if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'pick a step (a BAY) to branch around');
+        if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'pick a step to branch around');
         const ins = insOf(g, X.id), outs = outsOf(g, X.id);
         if (ins.length !== 1 || outs.length !== 1) return fail('NOT_SIMPLE', 'a branch goes round a step with one way in and one way out');
         // a review loop sends work back to THIS step: a branch round it would never re-run on a revise pass and the joiner
@@ -177,7 +177,7 @@
        approves (or it has gone round `max` times), then on to B */
     addLoop(g, a, o) {
       const X = nodeOf(g, a.around);
-      if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'pick a step (a BAY) to review');
+      if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'pick a step to review');
       const outs = outsOf(g, X.id);
       if (outs.length !== 1) return fail('NOT_SIMPLE', 'a review loop goes round a step with one way out');
       if (backsAt(g, X.id).length) return fail('HAS_LOOP', 'this step already has a review loop');
@@ -212,7 +212,7 @@
        sorter's route step takes its route with it (that type of work then goes with everything else). */
     removeStep(g, a) {
       const X = nodeOf(g, a.id);
-      if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'only a step (a BAY) is removed this way');
+      if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'only a step is removed this way');
       if (backsAt(g, X.id).length) return fail('LOOP_ANCHOR', 'a review loop sends work back to this step: remove the loop first');
       const ins = insOf(g, X.id), outs = outsOf(g, X.id);
       if (ins.length !== 1 || outs.length > 1) return fail('NOT_SIMPLE', 'this step has several ways in or out: remove its branch instead');
@@ -327,7 +327,7 @@
        two steps the same size swap places on the floor */
     moveStep(g, a) {
       const X = nodeOf(g, a.id), dir = a.dir < 0 ? -1 : 1;
-      if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'pick a step (a BAY)');
+      if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'pick a step');
       const plain = n => n && n.t === 'bay' && insOf(g, n.id).length === 1 && outsOf(g, n.id).length === 1 && !backsAt(g, n.id).length;
       if (!plain(X)) return fail('NOT_SIMPLE', 'only a step with one way in and one way out moves along the line');
       const other = dir < 0 ? nodeOf(g, insOf(g, X.id)[0].from.node) : nodeOf(g, outsOf(g, X.id)[0].to.node);
@@ -360,7 +360,7 @@
     /* MAKE A LONE STEP A LINE: an INBOX feeds it and an OUTBOX takes its work */
     wrapLine(g, a, o) {
       const X = nodeOf(g, a.id);
-      if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'pick a step (a BAY)');
+      if (!X || X.t !== 'bay') return fail('NOT_A_STEP', 'pick a step');
       if (g.links.length || g.nodes.length !== 1) return fail('ON_A_LINE', 'this step is already on a line');
       const id = fresh(g);
       const I = box(g, id('i'), 'intake', o), O = box(g, id('o'), 'outbox', o);
