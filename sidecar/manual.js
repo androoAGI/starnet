@@ -126,10 +126,10 @@ const CONNECTING =
   '3. CONNECTED, by address — the Commander already knows the URL of an MCP server; they paste it directly.\n' +
   'Some platforms are reached THROUGH another connector rather than directly (their card says so and offers ' +
   'a “VIA …” jump) — Jira/Confluence remains on its verified Zapier route until StarNet proves an authenticated ' +
-  'tool call through Atlassian\'s newer direct OAuth endpoint; discovery alone is not connection proof. Google ' +
-  'Workspace connects through StarNet’s Google API connectors: Gmail, Drive, Calendar, Docs, and Sheets. ' +
-  'Users choose SIGN IN WITH GOOGLE and approve access; never tell them to create a Cloud project or paste client credentials. ' +
-  'If Google sign-in is unavailable, StarNet’s publisher must enable it for that build.\n' +
+  'tool call through Atlassian\'s newer direct OAuth endpoint; discovery alone is not connection proof. Gmail ' +
+  'connects with a Google app password: SET UP APP PASSWORD on its card lists the steps. Google Drive, Calendar, Docs and Sheets ' +
+  'take no new sign-in while their cards say “blocked by Google”; the Zapier card reaches Drive, Calendar and Sheets. ' +
+  'Walk users through those steps; never tell them to create a Cloud project or paste client credentials.\n' +
   'LOOK IT UP BEFORE YOU ANSWER. If you have the connectors.list tool, CALL IT — it is read-only, needs no ' +
   'approval, and returns the real catalog: what is already connected AND what the Commander could add but ' +
   'has not. That is the one way to answer “can you reach <platform>?” with a fact instead of a guess, so ' +
@@ -191,8 +191,8 @@ const CONCEPTS =
   '- COMMS: the chat. Messages go to the agent ON THE LINE (the open session\'s agent); a click on a crew row opens that agent\'s ' +
   'chats under it, never the dossier (options menu › Agent dossier, a right-click on the row or its sprite, or CREW › AGENTS). GROUP CHAT: "+ Add ' +
   'agents" in the COMMS bar (or @-mentioning an agent) turns a direct chat into a group; the lead ' +
-  'cannot be removed. The three keys at the top of a group chat choose who replies: Lead (the start: only the lead, unless someone ' +
-  'is @-mentioned), Discussion (everyone in turn, each seeing the replies before theirs) or Independent (everyone separately, then ' +
+  'cannot be removed. The “Who replies?” key at the top of a group chat offers the lead only (the start, unless someone is ' +
+  '@-mentioned), Everyone in order (each sees the replies before theirs) or Separate answers (everyone separately, then ' +
   'the lead compares the replies in one extra turn); the choice stays with that chat. Enter while an agent is working QUEUES the message; /steer <text> steers the live run; /stop stops it. ' +
   'You: station.control session.rename|pin|archive|delete; group.add brings crew into this chat (a one-on-one chat becomes a group ' +
   'chat when your reply ends); group.configure changes an existing group chat\'s members (its whole list), lead, title or instructions.\n' +

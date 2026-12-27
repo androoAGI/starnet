@@ -101,7 +101,7 @@ const EasyPlay = (() => {
       ['An agent is waiting on me. Where?', 'Look under each agent in CREW for requests, live work and new replies. Choose ALL ROOMS for the whole crew. The top-right bell lists all requests.', { go: 'notifications', label: 'OPEN NOTIFICATIONS' }],
       ['How do I make a job repeat by itself?', 'Open a workflow in WORK. Choose REPEAT to set a schedule or give one agent a goal. Check or pause it in WORK › AUTOMATIONS.', { go: 'workflows', label: 'OPEN WORK' }],
       ['How do I make an app?', 'Open APPS and describe what you want. If you already have an app, choose + NEW APP first.', { go: 'apps', label: 'OPEN APPS' }],
-      ['How do I connect my mail, calendar or chat apps?', 'Use CONNECT › ABILITIES › SERVICES for mail and calendars. Use CONNECT › CHANNELS to chat from another platform.', { chapter: 'CONNECT PLATFORMS', label: 'OPEN THE CONNECTION GUIDE' }]
+      ['How do I connect my mail or chat apps?', 'Use CONNECT › ABILITIES › SERVICES for mail and other services. Use CONNECT › CHANNELS to chat from another platform.', { chapter: 'CONNECT PLATFORMS', label: 'OPEN THE CONNECTION GUIDE' }]
     ] },
     { id: 'build', icon: 'cube', name: 'BUILD MODE', line: 'Rooms, equipment and conveyor lines', qa: [
       ['What is BUILD MODE for?', 'Choose BUILD to add rooms, place equipment and lay conveyor lines that pass work between agents.', { open: 'refit', label: 'ENTER BUILD MODE' }],

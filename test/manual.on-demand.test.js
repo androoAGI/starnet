@@ -77,8 +77,10 @@ const inline = M.MANUAL_SECTIONS.filter(s => s.kind !== 'reference');
 // inline part moves by 13 characters: SESSIONS sit under their agent in CREW, and APPROVAL MODE says FULL ACCESS.
 // Re-pinned 2026-12-24: RECIPES names the key as the screen does, MAKE SCHEDULE (was MAKE ROUTINE, +1). Reference only.
 // Re-pinned 2026-12-25: the TASK LIBRARY is reached from WORK, no longer under TEMPLATES (-5). Reference only.
-A.eq(full.length, 28720, 'Personal desks, optional conveyors, home workstations and normal quit');
-A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), '718779758071e0f89ffcfe5f1490187b4cdff52de3366657a886de551fd00de8',
+// Re-pinned 2026-12-26 (0.17.0 release check): CONCEPTS names the group reply choices as the screen does (Who replies? · Everyone in order · Separate
+// answers), and CONNECTING says Gmail takes an app password while Drive, Calendar, Docs and Sheets are blocked by Google (+13). Reference only.
+A.eq(full.length, 28733, 'Personal desks, optional conveyors, home workstations and normal quit');
+A.eq(crypto.createHash('sha256').update(full, 'utf8').digest('hex'), 'bfcaedba721f9bfa3262019fe7a5541463e1465bb9943bd8bface6cee85cb3e0',
   'the whole manual matches reviewed Work, Crew and Pause Automation behavior');
 
 // ---- B. the sections partition the manual ----
