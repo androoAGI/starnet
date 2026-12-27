@@ -26,7 +26,7 @@ is literal: **A room is a capability-scoped team**, **a hallway is** an authoriz
 lane, and **a placed object is a real capability grant**.
 The layout you draw *is* the workflow the agents run.
 
-Start with one agent, then place bays or summon specialists to run **more, concurrently** —
+Start with one agent, then recruit specialists or add workstations to run **more, concurrently** —
 each a **genuinely distinct, bounded agent run** with its own workspace and permissions.
 The harness performs **real model calls, real tools, real cost** rather than animating a
 simulation.
@@ -36,14 +36,15 @@ simulation.
 | | |
 | --- | --- |
 | **A crew, not a chatbot** | Create agents with distinct classes, personas, and loadouts. Run several at once — each gets its own workspace, transcript, memory, and bounded permissions. |
-| **Bring your own models** | Paste an OpenRouter key, or sign in with supported provider accounts (Anthropic, OpenAI, Google) — keys live in the OS keychain, never in the frontend. |
+| **Bring your own models** | Paste an API key (OpenRouter, OpenAI, Anthropic, Gemini and more), sign in with ChatGPT, Grok or Kimi, use your own Claude Code or Antigravity, or run a local model with Ollama. In the desktop app, keys live in the OS keychain. |
 | **Message it from anywhere** | Wire agents to Telegram, Discord, Slack, Signal, or Matrix and talk to your station away from the desk. |
-| **Night Shift** | Leave the station running and agents keep working inside an explicit, adjustable leash — every away-action is logged and reviewable. |
-| **Recipes, skills, schedules** | Launch proven multi-step recipes, grant reusable skills, and put work on cron schedules with visible output. |
+| **Autonomy, on your terms** | Agents start jobs on their own only as far as you allow in SYSTEM › SETTINGS › AUTONOMY. You set the limits and the number of jobs a day, and every away job is logged and reviewable. |
+| **Workflows and schedules** | Chain agents into a workflow, in the WORK window or as a conveyor on the station floor. Run it by hand, on a schedule, or when a message, a file, a webhook or a Gmail message arrives. |
+| **Recipes and skills** | Start ready-made jobs from the task library, and give agents reusable skills. |
 | **Asks before it guesses** | Task Briefs turn ambiguity into one concrete question with options — over any connected channel — instead of a silent wrong guess. |
-| **Finished work has a front door** | Deliverables land in the OUTBOX as real files you open, not chat scrollback you archaeology. |
+| **Finished work has a front door** | Finished work lands in WORK › RESULTS as real files you open, not somewhere up in a chat. |
 | **MCP connectors** | Attach Model Context Protocol servers and paste-a-key/OAuth connectors to extend what agents can touch. |
-| **Voice** | Push-to-talk dictation in, one consistent station voice out. |
+| **Voice** | Talk by push-to-talk or hands-free, and hear answers aloud in a voice you pick for each agent. |
 | **Real ledgers** | Spend, budgets, and run history persist on disk and are shown as-is. |
 
 ## What is real
@@ -147,9 +148,10 @@ each), `starnet flow` (workflows) and `starnet -p "<task>"` (one run, answer on 
 
 ## Coming from OpenClaw or Hermes?
 
-StarNet can import an existing agent: point it at your on-disk OpenClaw or Hermes home and it
-mints a StarNet agent from the persona, instructions, memory, and model it finds. API keys
-never transfer — you re-enter those in CONNECT › ABILITIES › CONNECTED › API KEYS.
+StarNet can import an existing agent: open CREW › RECRUIT, press IMPORT AGENT and choose your
+on-disk OpenClaw or Hermes home. It mints a StarNet agent from the persona, instructions, memory,
+and model it finds. API keys never transfer. Enter model keys again in SYSTEM › SETTINGS › AI & MODELS,
+and keys for other services in CONNECT › ABILITIES › CONNECTED › API KEYS.
 
 ## Architecture
 

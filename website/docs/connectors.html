@@ -92,9 +92,10 @@
 <p>Agents ship with a broad real-tool belt. Everything an agent can reach outside its own
 reasoning belongs to one of <b>eight capability families</b>, and every family is gated by the
 station's capability model (<a href="station.html">object = capability</a>) — you grant it by
-placing the gear, and you can revoke it the same way. <b>CONNECT &rsaquo; ABILITIES &rsaquo; TOOLS</b> lists all eight for
+placing the gear, and you can revoke it the same way. Task delegation is the exception: it comes with being the lead, not with a prop.
+<b>CONNECT &rsaquo; ABILITIES &rsaquo; TOOLS</b> lists all eight for
 the agent you pick, says what is missing, and has one switch per family for the whole crew. An agent with
-<a href="guides/crew.html#crew-access">FULL ACCESS</a> has them without the gear.</p>
+<a href="guides/crew.html#crew-access">FULL ACCESS</a> has them without the gear, and the switches do not apply to it.</p>
 <table>
 <tr><th>Family</th><th>What it grants</th></tr>
 <tr><td><b>Web &amp; browser</b></td><td>Search the web, fetch pages, and drive a real browser — navigate, read, click, type.</td></tr>
@@ -106,6 +107,15 @@ the agent you pick, says what is missing, and has one switch per family for the 
 <tr><td><b>Memory notebook</b></td><td>The agent's private memory and saved skills.</td></tr>
 <tr><td><b>Jukebox</b></td><td>Search and control your Spotify — play, pause, queue, "what's playing".</td></tr>
 </table>
+<p>The same page also shows <b>COMPUTER CONTROL</b>: whether agents may click and type in the other apps on your computer.
+It works on Windows only. An agent needs FULL ACCESS on this computer for it, or a request from your own paired Telegram chat. Press <b>OFF</b> to turn it off for every agent.</p>
+<p>The rest of <b>CONNECT &rsaquo; ABILITIES</b>:</p>
+<ul>
+  <li><b>SERVICES</b> and <b>CONNECTED</b> — other services and your API keys. See <a href="connect-a-platform.html">Connect a service</a>.</li>
+  <li><b>SKILLS</b> and <b>SKILL MARKET</b> — written know-how for agents. A skill you install from the market is switched on for every agent.
+    See <a href="skills.html">Skills &amp; schedules</a>.</li>
+  <li><b>EXTENSIONS</b> — for people who write code: run your own script when something happens in StarNet, or make a plugin.</li>
+</ul>
 
 <h2 id="browsing-that-actually-browses">Browsing that actually browses</h2>
 <p>The web family is not just a search box. An agent can run a search, fetch a page, and then
@@ -117,25 +127,31 @@ It asks to open a <b>visible browser window</b>. Press <b>Open login window</b>,
 <b>Done &mdash; I've logged in</b>. Your password goes into a real browser and never passes through the agent or the model. The
 resulting cookies live in the station's browser profile, so later runs stay signed in without
 ever having handled your credentials.</p>
+<p>An agent can also hand you the page it is on: for a sign-in, a code from your phone, a human check or a payment. StarNet tells you with a notice that starts with <b>STEP-IN</b>. Click it, press
+<b>TAKE THE WHEEL</b>, do that one step yourself, and press <b>HAND BACK</b>. The agent waits meanwhile and is never shown what you type.
+The third button, CAN'T DO IT, tells it to find another way. This works in a chat you are watching, not in unattended work.</p>
+<p><b>SYSTEM &rsaquo; SETTINGS &rsaquo; BROWSER</b> decides where the browser runs: <b>CHROME WINDOW</b>, a window on your desktop that you share with your agents,
+or <b>BUILT-IN</b>, inside StarNet. <b>SAVED SIGN-INS</b> there shows what agents may reuse and can forget it. <b>RESET STATION BROWSER</b> closes a stuck one.</p>
 
 <h2 id="mcp-connectors">MCP connectors</h2>
 <p>StarNet speaks <b>Model Context Protocol</b>. A curated connector catalog covers popular
-services with one-click setup; connectors that need auth use <b>OAuth 2.1 dynamic client
-registration</b> or a pasted key. Any third-party <b>remote http(s)</b> MCP server can be added by
-URL — your agents' reach grows with the ecosystem, not with our release schedule.</p>
+services in <b>CONNECT &rsaquo; ABILITIES &rsaquo; SERVICES</b>. Some connect with one press; the ones that need auth use <b>OAuth 2.1 dynamic client
+registration</b> (you sign in on the service's own page) or a pasted key. Any other <b>remote</b> MCP server can be added by its address under
+<b>CONNECTED</b>, in <b>Add a service by its address</b>. The address has to start with <code>https://</code>; <code>http://</code> works only
+for a server on your own computer.</p>
 <p>Local <code>stdio</code> servers (<code>npx …</code>, <code>uvx …</code>) are supported only through
 an agent-owned <b>SAFE CELL</b>. StarNet probes Docker before connecting, runs the server inside that
 isolated cell, keeps connector secrets out of process arguments, and never falls back to spawning the
 server directly on your host. If no real Safe Cell agent exists, the local-server route is unavailable
 rather than pretending the process is isolated.</p>
-<div class="callout"><b>Connecting a specific service?</b> <a href="connect-a-platform.html">CONNECT A
-PLATFORM</a> walks the whole decision end to end — which route applies, how a key is stored
+<div class="callout"><b>Connecting a specific service?</b> <a href="connect-a-platform.html">Connect a service</a> walks the whole decision end to end — which route applies, how a key is stored
 and substituted without the model ever seeing it, unattended use, and what each failure message means.</div>
 
 <h2 id="messaging-channels">Messaging channels</h2>
 <p>Connect <b>Telegram</b>, <b>Discord</b>, <b>Slack</b>, <b>Matrix</b>, or <b>Signal</b> and your
-agents can report to you — and take tasking from you — where you already are. Schedules and
-away work can deliver their results straight to a channel. Matrix talks to whatever
+agents can report to you — and take tasking from you — where you already are. A schedule you set up from inside a chat
+sends its result back to that chat. For other schedules, tick <b>Send completed-work updates</b> on the CHANNELS page
+to get a short message when there is a result. <a href="guides/channels.html">Messaging channels</a> has the steps for each app. Matrix talks to whatever
 homeserver you point it at, and Signal talks to a signal-cli bridge you run yourself; StarNet
 never picks the server for you.</p>
 <p>Outbound messages are a capability like any other: an agent can only write to a chat someone
@@ -143,15 +159,23 @@ has <b>already opened with this station</b>, never to an arbitrary address it de
 
 <h2 id="telegram-as-a-remote-control">Telegram as a remote control</h2>
 <p>Telegram goes further than notifications. From your phone you can hold a real conversation
-with one agent, switch to another with <b>/talk</b>, and start or <b>/stop</b> work. Send <b>/approvals on</b> and an agent
-that needs your permission asks you right there, with buttons. <b>/help</b> lists every command. The station is still
+with one agent, switch to another with <b>/talk</b>, and start or <b>/stop</b> work. You can send photos, files and voice notes.
+In your own paired chat, an agent that needs your permission asks you right there, with buttons. <b>/help</b> lists every command. The station is still
 doing the work locally; Telegram is just the window you're looking through.</p>
+<p>You can also use StarNet itself on your phone, without a bot: see
+<a href="guides/channels.html#starnet-remote">Or pair your phone</a>.</p>
 
 <h2 id="harness-interop">Harness interop</h2>
-<p>Already run Claude Code, or another agent harness? StarNet exposes an <b>MCP stdio bridge</b>
-and an OpenAI-style ingress endpoint, so other tools can drive StarNet capabilities — and
-StarNet agents can sit alongside the harnesses you already use instead of replacing them.
-Your station becomes shared infrastructure, not another silo.</p>
+<p>Already run Claude Code, or another agent harness? Developers can connect it to StarNet in three ways. There is no button for them in
+the app, and StarNet has to be running.</p>
+<ul>
+  <li><b>MCP bridge</b> — another agent can read your station&rsquo;s recent runs and follow what happens in it. Run <code>npm run mcp:serve</code> in a copy of StarNet's source code.</li>
+  <li><b>ACP bridge</b> — use your StarNet agents inside a code editor that speaks the Agent Client Protocol, such as Zed.
+    Run <code>npm run acp:serve</code> in a copy of the source code. <code>docs/ACP_EDITORS.md</code> there has the steps.</li>
+  <li><b>OpenAI-style API</b> — another program starts agent runs over HTTP. It stays off until you set <code>STARNET_API_KEY</code>
+    to a secret of at least 16 characters and start StarNet again. Whoever has that secret can give your agents work, so guard it like a password.
+    <code>docs/OPENAI_COMPAT.md</code> in the source code has the details.</li>
+</ul>
 
 <h2 id="local-by-default">Local by default</h2>
 <p>Every connector and channel is opt-in. On its own, a new station contacts the model provider you

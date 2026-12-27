@@ -92,11 +92,13 @@
 <p>StarNet talks to models through <b>your</b> credentials. The simplest path is an
 <a href="https://openrouter.ai" target="_blank" rel="noopener">OpenRouter</a> API key: one key,
 hundreds of models, transparent per-token pricing. Paste it once in <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b> and
-every agent can use its models.</p>
+every agent can use its models. You do not need a key if you sign in with a subscription, run a local model or use StarNet credits.</p>
 
 <h2 id="supported-providers">Supported providers</h2>
-<p><b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b> has one card per provider, in groups:</p>
+<p><b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b> has one card per provider, in groups. Click a group to open it:</p>
 <ul>
+<li><b>StarNet credits:</b> models paid from a <a href="#starnet-account">StarNet account</a>, with no API key. The group shows
+when StarNet&rsquo;s credit service is available to your station.</li>
 <li><b>Subscriptions:</b> ChatGPT (Codex), Grok, Kimi for Coding, Claude Code, and Antigravity. You sign in with the
 account you already have instead of pasting an API key. Claude Code and Antigravity use their own command-line app on
 this computer.</li>
@@ -106,14 +108,29 @@ DeepSeek, Together AI, Fireworks AI, Perplexity, and Cerebras.</li>
 OpenAI-compatible wire format.</li>
 </ul>
 <p>While you create your Overseer, the ChatGPT sign-in is inside the <b>OPENAI</b> choice.</p>
+<p>Good to know before you sign in:</p>
+<ul>
+<li><b>Kimi:</b> pick your <b>ACCOUNT REGION</b> first: global (kimi.ai) or China (kimi.com).</li>
+<li><b>Claude Code:</b> it needs a Pro, Max, Team or Enterprise plan. <b>GET CLAUDE CODE</b> opens the install page. Claude Code keeps
+the sign-in. Its own tools are switched off, and your agent uses the tools of your station.</li>
+<li><b>More than one account or key:</b> after you sign in to ChatGPT, Grok, Kimi or Claude Code, <b>ADD ACCOUNT</b> adds another one. For
+a provider with a saved key, press <b>MANAGE</b>, then <b>SPARE KEYS</b>. When the first reaches its limit, StarNet goes on with the next.</li>
+</ul>
 <div class="callout"><b>Release note:</b> these docs track current source. The stable installer linked
 from the site can lag while the next Windows and macOS builds pass signing and notarization.</div>
 
 <h2 id="starnet-account">StarNet account</h2>
 <p>If <b>START WITH STARNET</b> is offered on the first-run connection screen, select it and choose
 <b>CONNECT STARNET ACCOUNT</b>. Confirm the short code in your browser, then return to the
-app and check its connection status before continuing. To link a station later, open
-<b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b> and press <b>LINK STATION</b> on the StarNet card.</p>
+app and check its connection status before continuing.</p>
+<p>To link a station later:</p>
+<ol>
+<li>Open <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b>, open the <b>STARNET CREDITS</b> group and press <b>LINK STATION</b> on its card.
+This takes you to the <b>STORE</b> further down the same page.</li>
+<li>Press <b>LINK STATION</b> there. Your browser opens and StarNet shows a short code.</li>
+<li>Confirm the same code in the browser. StarNet notices by itself.</li>
+</ol>
+<p>Buying credits on the website does not link your station. Link it too, so your agents can use them.</p>
 
 <h2 id="antigravity">Antigravity</h2>
 <p>An agent, your Overseer included, can work through Google&rsquo;s Antigravity. It uses the Antigravity command-line app
@@ -131,7 +148,7 @@ while you create your Overseer.</li>
 <li>When it needs your permission, an approval card appears. You approve that one action or deny it. If nobody is there to
 answer, the answer is no. With <b>FULL ACCESS</b> it does not ask; an agent kept to a trusted project works only in that
 project&rsquo;s folders. When the work was started by a file, a webhook, an email, a group chat, or a message
-someone else wrote, <b>FULL ACCESS</b> does not count, so the answer is no.</li>
+someone else wrote, <b>FULL ACCESS</b> does not count: it needs your yes again, and without one the answer is no.</li>
 <li>As Overseer it can give jobs to your crew. Each crew member still uses its own model, access and costs.</li>
 <li>It reads nothing while it works. A message you send meanwhile waits and goes when that job is done.</li>
 <li>When it starts afresh in a chat, for example after a restart, it gets the recent messages of that chat once. The chat
@@ -150,9 +167,34 @@ Antigravity reports it.</p>
 <b>CREW &rsaquo; AGENTS</b>, on its <b>CONFIG</b> tab. Reasoning effort, when supported by that model, is a separate control; <b>MAX</b> is an effort
 setting, not a subscription plan. A model&rsquo;s tier badge is an editorial rating, not an account entitlement.</p>
 <p>The model picker&rsquo;s <b>STARNET SUBSCRIPTION</b> link opens the pricing page in your browser. In
-<b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b>, the <b>STORE</b> has <b>ADD CREDITS</b> and, for an existing subscription,
+<b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b>, the <b>STORE</b> of a linked station has <b>ADD CREDITS</b> and, for an existing subscription,
 <b>MANAGE PLAN</b>. Both open your browser. These account actions are separate from model selection
 and from installing app updates.</p>
+
+<h3 id="suggested-models">How models are suggested</h3>
+<p>For most providers StarNet reads the provider&rsquo;s own list of models once you are connected, and suggests the newest of each
+main line. With StarNet credits it goes by StarNet&rsquo;s own ratings first. If the list cannot be read, you see a short built-in
+list marked <b>catalog offline</b>. You can always pick another model from the list or type its exact ID. Ollama and custom
+endpoints show only the models installed there.</p>
+
+<h3 id="gpt-6-with-an-openai-api-key">GPT-6 with an OpenAI API key</h3>
+<p>With an OpenAI API key, agents can work with <b>GPT-6 Sol</b> and <b>GPT-6 Luna</b>. Their reasoning is switched off, because
+OpenAI does not allow it together with tools on that connection. <b>GPT-6 Astra</b> and the GPT-6.1, GPT-6.2 and GPT-6.3 models cannot
+use tools there at all, so StarNet does not suggest them. If you give one a task, StarNet stops before it starts and tells you why.
+A ChatGPT sign-in does not have this limit.</p>
+
+<h3 id="fallback-models">Fallback models</h3>
+<p>A fallback takes over when a model fails in the middle of a job because of an outage, a sign-in error, low credit or a rate
+limit. There is none until you choose one:</p>
+<ol>
+<li>In <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b>, open <b>FALLBACK MODELS</b>.</li>
+<li>Add up to eight models, in the order StarNet should try them.</li>
+<li>Press <b>SAVE</b>.</li>
+</ol>
+<p>These models run through OpenRouter, so save an OpenRouter key too. Agents on StarNet credits stay on StarNet credits.
+Antigravity does not use the list. A schedule you allowed to work without asking stays on the model you allowed it for.</p>
+<p>Two more cards sit beside it. <b>NEW AGENT DEFAULTS</b> sets which model new agents get, by class. <b>VOICE CHAT MODEL</b> sets the
+model for spoken replies only.</p>
 
 <h2 id="where-keys-live">Where keys live</h2>
 <p>The desktop app keeps your provider keys in your system's keychain — never in plain project

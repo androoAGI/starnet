@@ -109,12 +109,22 @@ the lighter option when you do not want to maintain a container command.</div>
 <h2 id="route-1-a-remote-mcp-server">A remote MCP server</h2>
 <p>Open <b>CONNECT &rsaquo; ABILITIES</b> (dock: <b>&#8644; CONNECT</b>).</p>
 <ul>
-  <li><b>SERVICES</b> — browse the list. The tag on each card says what it needs: <b>&#9656; no setup</b> connects at once, <b>API key</b> takes a
-    pasted token, <b>sign in</b> opens a browser sign-in, and <b>manual setup</b> needs a one-time step on the service's own site first.</li>
-  <li><b>CONNECTED</b> (Add a service by its address) — for anything not in the catalog. Give it a short id, paste the server's
-    <b>Streamable-HTTP endpoint</b> (usually ending <code>/mcp</code>), and a bearer token if it needs one.</li>
+  <li><b>SERVICES</b> — search or browse the list. The button on each card says what it needs. <b>+ ADD</b> connects at once.
+    <b>SIGN IN</b> opens the service's own sign-in page in your browser. <b>SET UP API KEY</b> takes a key or token from your account there.
+    The filters at the top show one kind at a time: <b>NO SETUP</b>, <b>API KEY</b>, <b>SIGN IN</b>, <b>MANUAL SETUP</b> or <b>YOUR SERVICES</b>.</li>
+  <li><b>CONNECTED</b> (Add a service by its address) — for anything not in the list. Give it a short id, choose <b>HTTP</b> or <b>OAUTH</b>, paste the server's
+    <b>Streamable-HTTP endpoint</b> (usually ending <code>/mcp</code>), add a bearer token if it needs one, and press <b>+ ADD &amp; CONNECT</b> (with <b>OAUTH</b> the button says <b>+ ADD &amp; SIGN IN</b>).</li>
 </ul>
-<p>Once a service says <b>&#9679; connected</b>, your agents can use its tools. An agent on a workflow uses the gear in its room,
+<p>Three that work a little differently:</p>
+<ul>
+  <li><b>Gmail</b> uses a Google app password. Press <b>SET UP APP PASSWORD</b>, type your address, turn on 2-Step Verification in your Google account,
+    create an app password there and paste its 16 letters. Mail then goes straight between your computer and Gmail.</li>
+  <li><b>GitHub</b> uses a short code. Press <b>SIGN IN WITH CODE</b>, enter the code on GitHub and come back. <b>USE PERSONAL ACCESS TOKEN</b> is there if you prefer a token.</li>
+  <li><b>Google Calendar, Docs, Drive and Sheets</b> say <b>blocked by Google</b>, because Google has not approved StarNet for new sign-ins yet. Until then the
+    <b>Zapier</b> card can reach Google Calendar, Drive and Sheets with one key.</li>
+</ul>
+<p>Once a service says <b>&#9679; connected</b> in <b>CONNECTED</b>, your agents can use its tools. Try it with something small, such as
+&ldquo;list my newest Notion pages&rdquo;. An agent on a workflow uses the gear in its room,
 so place a <b>CONNECTOR</b> there and pick the service, or give the agent
 <a href="guides/crew.html#crew-access">LET IT WORK or FULL ACCESS</a>.</p>
 <p>A local <code>stdio</code> command (<code>npx …</code>, <code>uvx …</code>) requires a named agent on the
@@ -139,10 +149,11 @@ into the agent's prompt, so it can look up the right endpoint instead of guessin
 <b>DISH</b> grants the web tools, and <code>web_request</code> is one of them. Press <b>BUILD</b> and place one in the
 agent's room. <b>CONNECT &rsaquo; ABILITIES &rarr; TOOLS</b> shows what each agent has and what is missing. An agent with <b>FULL ACCESS</b> needs no dish. (If you want the agent to use the key from a terminal instead, that is the
 <b>WORKBENCH</b> — but for calling an API you do not need it.)</p>
+<p>A workflow you run yourself or on a schedule can search and read public pages without a dish. Using a key with <code>web_request</code> still needs one.</p>
 
 <h3 id="ask-for-the-thing-you-want">3. Ask for the thing you want</h3>
 <p>&ldquo;List my Printify shops and tell me which products are unpublished.&rdquo; The agent calls the API and
-reports back. It asks you before the call, unless you gave it <b>FULL ACCESS</b>.</p>
+reports back. It asks you before the call, unless you gave it <b>FULL ACCESS</b> or answered an earlier web request with <b>Always</b>.</p>
 
 <h2 id="your-key-is-never-shown-to-the-model">Your key is never shown to the model</h2>
 <p>This is the part worth understanding, because it is unusual. In a web request the agent never receives your key. It writes
@@ -164,7 +175,8 @@ the agent has finished composing the request.</p>
 <p>The agent still never handles the value, and it is attached only to the first request — if the server
 redirects somewhere else, the credential is not carried along.</p>
 <p>The key goes to the address in the request. The approval card shows that address, so read it before you say yes. With
-<b>FULL ACCESS</b> there is no card.</p>
+<b>FULL ACCESS</b>, or after <b>Always</b>, there is usually no card. You can take an <b>Always</b> back in
+<b>SYSTEM &rsaquo; SETTINGS &rsaquo; PERMISSIONS</b>, under <b>STANDING APPROVALS</b>.</p>
 <p>A <b>terminal</b> is different. A command there can read every key that is switched on in API KEYS, as an environment variable. In
 work that runs without you, it gets only the keys you ticked for that. StarNet takes a key out of the output when it shows up
 there, but the command itself can use it or send it. Give an agent a <b>WORKBENCH</b> or <b>FULL ACCESS</b> only if you trust
@@ -186,10 +198,10 @@ else is refused. The bytes never pass through the model, and the limit is 20MB p
 
 <h2 id="letting-it-run-while-you-are-away">Letting it run while you are away</h2>
 <p>By default a key is usable only in <b>watched sessions</b> — you are at the station and approve the call.
-Schedules, away work, and channel messages cannot spend it &mdash; except your own direct message as the paired owner, which counts as watched.</p>
+Schedules, away work, and messages from your chat apps cannot spend it &mdash; except your own direct message on Telegram as the paired owner, which counts as watched.</p>
 <p>To change that for one platform, find its row in CONNECTED &rsaquo; API KEYS and tick the box that says
-<b>watched sessions only &mdash; tick to allow scheduled &amp; messaged runs</b>. It is per key, off by default, and revocable at any time — the next tool call sees the change
-immediately. Nothing else about unattended runs widens: they still cannot run shell commands (unless you let that schedule use the terminal, or the agent has FULL ACCESS), and they still
+<b>Used only while you watch. Switch on to let schedules and messages use it too.</b> It is per key, off by default, and revocable at any time — the next tool call sees the change
+immediately. A few services can't be switched on, and their row says why: Etsy's sign-in, for example, runs out after an hour. Nothing else about unattended runs widens: they still cannot run shell commands (unless you let that schedule use the terminal, or the agent has FULL ACCESS), and they still
 cannot spend any key you have not ticked.</p>
 
 <h2 id="when-it-does-not-work">When it does not work</h2>

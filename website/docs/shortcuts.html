@@ -94,12 +94,15 @@
 <div class="keys">
   <div class="keyrow"><span class="kd">Toggle fullscreen</span><span class="kk"><kbd>F11</kbd></span></div>
   <div class="keyrow"><span class="kd">HUD mode on / off</span><span class="kk"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Shift</kbd><span class="plus">+</span><kbd>H</kbd></span></div>
-  <div class="keyrow"><span class="kd">Close the open window (inside a text field, blurs the field first)</span><span class="kk"><kbd>Esc</kbd></span></div>
+  <div class="keyrow"><span class="kd">Close the open window (inside a text field, the first press only leaves the field, so a draft is not lost)</span><span class="kk"><kbd>Esc</kbd></span></div>
   <div class="keyrow"><span class="kd">Leave CINEMA camera mode</span><span class="kk"><kbd>Esc</kbd></span></div>
+  <div class="keyrow"><span class="kd">Show all rooms again after you picked one</span><span class="kk"><kbd>Esc</kbd></span></div>
   <div class="keyrow"><span class="kd">End a Live Voice conversation</span><span class="kk"><kbd>Esc</kbd></span></div>
   <div class="keyrow"><span class="kd">Advance a dialogue beat (also skips the typewriter)</span><span class="kk"><kbd>Space</kbd> / <kbd>Enter</kbd></span></div>
+  <div class="keyrow"><span class="kd">Pick a numbered answer in a dialogue</span><span class="kk"><kbd>1</kbd>&ndash;<kbd>9</kbd></span></div>
   <div class="keyrow"><span class="kd">On the first screen: hold to awaken your agent</span><span class="kk">hold <kbd>Space</kbd> / <kbd>Enter</kbd></span></div>
   <div class="keyrow"><span class="kd">Move focus between controls inside a window</span><span class="kk"><kbd>Tab</kbd> / <kbd>Shift</kbd><span class="plus">+</span><kbd>Tab</kbd></span></div>
+  <div class="keyrow"><span class="kd">Move between the tabs of a window, when a tab is selected</span><span class="kk">arrow keys</span></div>
   <div class="keyrow"><span class="kd">Text size bigger / smaller / back to AUTO</span><span class="kk"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>=</kbd> / <kbd>Ctrl</kbd><span class="plus">+</span><kbd>&minus;</kbd> / <kbd>Ctrl</kbd><span class="plus">+</span><kbd>0</kbd></span></div>
 </div>
 
@@ -107,7 +110,7 @@
 <p>These are live only while BUILD MODE is open and you are not typing in a field. Press <b>BUILD</b> on the station view to open it. When the station is tucked away, the <b>BUILD</b> key moves to the bottom bar. There is no hotkey to open BUILD MODE itself.</p>
 <div class="keys">
   <div class="keyrow"><span class="kd"><b>SELECT</b> &mdash; click to select &middot; drag any piece to move it, its belts follow</span><span class="kk"><kbd>0</kbd></span></div>
-  <div class="keyrow"><span class="kd"><b>ROOM</b> &mdash; click to place, drag to size</span><span class="kk"><kbd>1</kbd></span></div>
+  <div class="keyrow"><span class="kd"><b>DRAW ROOM</b> &mdash; drag from one corner to the opposite corner</span><span class="kk"><kbd>1</kbd></span></div>
   <div class="keyrow"><span class="kd"><b>HALLWAY</b> &mdash; click to run, drag to size</span><span class="kk"><kbd>2</kbd></span></div>
   <div class="keyrow"><span class="kd"><b>SURFACE</b> &mdash; click a room to lay this floor</span><span class="kk"><kbd>3</kbd></span></div>
   <div class="keyrow"><span class="kd"><b>DELETE</b> &mdash; click anything; drag across a belt to clear the run</span><span class="kk"><kbd>5</kbd></span></div>
@@ -116,11 +119,11 @@
   <div class="keyrow"><span class="kd"><b>COPY</b> &mdash; click a room or prop to copy it, then click to stamp copies</span><span class="kk"><kbd>8</kbd></span></div>
   <div class="keyrow"><span class="kd"><b>CONVEYOR LINES</b> &mdash; choose a ready-made line, then click clear floor to place it</span><span class="kk"><kbd>9</kbd></span></div>
 </div>
-<h3 id="conveyor-hand">Conveyors tab: the hand</h3><p>On this tab, keys <kbd>1–8</kbd> replace the ROOM–COPY keys above: WORKSTATION, INBOX, OUTBOX, SPLITTER, MERGER, JOINER, FILTER, LOOP. Press the held piece’s key again to put it down. <kbd>0</kbd> and <kbd>9</kbd> work on every tab.</p><div class="keys">
+<h3 id="conveyor-hand">Conveyors tab: the hand</h3><p>On this tab, keys <kbd>1–8</kbd> replace the DRAW ROOM–COPY keys above: WORKSTATION, INBOX, OUTBOX, SPLITTER, MERGER, JOINER, FILTER, LOOP. Press the held piece’s key again to put it down. <kbd>0</kbd>, <kbd>9</kbd> and <kbd>B</kbd> work on every tab. Press <kbd>B</kbd> again to go back to moving things.</p><div class="keys">
 <div class="keyrow"><span class="kd">Flip the corner of a belt you are dragging</span><span class="kk"><kbd>R</kbd></span></div>
 <div class="keyrow"><span class="kd">Branch a belt: a SPLITTER lands where you pressed; let go on a machine, another belt, or empty floor (then pick what goes there)</span><span class="kk">Drag a belt&rsquo;s middle</span></div>
 <div class="keyrow"><span class="kd">Reshape a placed belt through a point (<kbd>R</kbd> flips the corner)</span><span class="kk"><kbd>Ctrl</kbd> + drag a belt</span></div>
-<div class="keyrow"><span class="kd">Remove a piece or belt; drop a held piece</span><span class="kk">Right-click</span></div>
+<div class="keyrow"><span class="kd">Remove a conveyor piece or belt; drop a held piece (other props: select, then <kbd>Del</kbd>)</span><span class="kk">Right-click</span></div>
 <div class="keyrow"><span class="kd">Select a whole line</span><span class="kk">Double-click a machine</span></div>
 </div><h3 id="editing-and-camera-inside-refit">Editing and camera, inside BUILD MODE</h3>
 <div class="keys">
@@ -142,21 +145,36 @@
   <div class="keyrow"><span class="kd">Zoom</span><span class="kk">mouse wheel</span></div>
   <div class="keyrow"><span class="kd">Step back: close card &rarr; put down what you hold &rarr; cancel drag &rarr; deselect &rarr; close the Workflow panel &rarr; back to SELECT &rarr; press Esc twice to save &amp; exit BUILD MODE</span><span class="kk"><kbd>Esc</kbd></span></div>
 </div>
-<div class="callout">On a Mac, <kbd>Cmd</kbd> works wherever <kbd>Ctrl</kbd> is listed. <kbd>R</kbd> flips a belt’s corner while dragging and turns a paste ghost (<kbd>Shift+R</kbd> turns back). Drag a placed belt&rsquo;s middle to branch it; <kbd>Ctrl</kbd>+drag it to reshape it through a point between the same machines. <kbd>R</kbd> and <kbd>M</kbd> also turn and mirror supported props.</div>
+<div class="callout">On a Mac, <kbd>Cmd</kbd> works wherever <kbd>Ctrl</kbd> is listed on this page, except for HUD mode: that is <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd> there too. <kbd>R</kbd> flips a belt’s corner while dragging and turns a paste ghost (<kbd>Shift+R</kbd> turns back). Drag a placed belt&rsquo;s middle to branch it; <kbd>Ctrl</kbd>+drag it to reshape it through a point between the same machines. <kbd>R</kbd> and <kbd>M</kbd> also turn and mirror supported props.</div>
 
 <h2 id="comms-and-windows">COMMS and windows</h2>
 <div class="keys">
   <div class="keyrow"><span class="kd">Send your message / add a line</span><span class="kk"><kbd>Enter</kbd> / <kbd>Shift</kbd><span class="plus">+</span><kbd>Enter</kbd></span></div>
   <div class="keyrow"><span class="kd">Stop the reply that is running, from the message box</span><span class="kk"><kbd>Esc</kbd></span></div>
-  <div class="keyrow"><span class="kd">Bring back a message you sent, from an empty message box</span><span class="kk"><kbd>&uarr;</kbd></span></div>
+  <div class="keyrow"><span class="kd">Bring back a message you sent, from an empty message box / the next one</span><span class="kk"><kbd>&uarr;</kbd> / <kbd>&darr;</kbd></span></div>
+  <div class="keyrow"><span class="kd">Name an agent in a message. A list opens: <kbd>&uarr;</kbd><kbd>&darr;</kbd> move, <kbd>Enter</kbd> or <kbd>Tab</kbd> picks, <kbd>Esc</kbd> closes it</span><span class="kk"><kbd>@</kbd></span></div>
+  <div class="keyrow"><span class="kd">Attach a copied screenshot or file to your message</span><span class="kk"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>V</kbd></span></div>
   <div class="keyrow"><span class="kd">Browse slash commands</span><span class="kk"><kbd>/</kbd></span></div>
   <div class="keyrow"><span class="kd">Run the selected slash command</span><span class="kk"><kbd>Enter</kbd> / <kbd>Tab</kbd></span></div>
   <div class="keyrow"><span class="kd">On a question card: &ldquo;use your judgment&rdquo;. On an approval card: deny.</span><span class="kk"><kbd>Esc</kbd></span></div>
-  <div class="keyrow"><span class="kd">Close an image lightbox</span><span class="kk"><kbd>Esc</kbd></span></div>
+  <div class="keyrow"><span class="kd">Leave the interview that fills in your profile</span><span class="kk"><kbd>Esc</kbd></span></div>
+  <div class="keyrow"><span class="kd">Close an enlarged image</span><span class="kk"><kbd>Esc</kbd></span></div>
   <div class="keyrow"><span class="kd">CREW &rsaquo; RECRUIT: focus the class search</span><span class="kk"><kbd>/</kbd></span></div>
   <div class="keyrow"><span class="kd">CREW &rsaquo; RECRUIT: step back a view / close</span><span class="kk"><kbd>Esc</kbd></span></div>
-  <div class="keyrow"><span class="kd">The chat list on the left: move, jump to the ends, open</span><span class="kk"><kbd>&uarr;</kbd><kbd>&darr;</kbd> <kbd>Home</kbd><kbd>End</kbd> <kbd>Enter</kbd></span></div>
-  <div class="keyrow"><span class="kd">The menu of a chat or project in that list; on an agent, their page in CREW</span><span class="kk"><kbd>Shift</kbd><span class="plus">+</span><kbd>F10</kbd></span></div>
+  <div class="keyrow"><span class="kd">WORK: run the workflow, from its Inbox text box</span><span class="kk"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Enter</kbd></span></div>
+  <div class="keyrow"><span class="kd">APPS: build the app you described, from the description box</span><span class="kk"><kbd>Ctrl</kbd><span class="plus">+</span><kbd>Enter</kbd></span></div>
+  <div class="keyrow"><span class="kd">Station browser: leave the page and go to the address bar</span><span class="kk"><kbd>F6</kbd> or <kbd>Ctrl</kbd><span class="plus">+</span><kbd>L</kbd></span></div>
+</div>
+
+<h3 id="crew-panel">The Crew panel on the left</h3>
+<div class="keys">
+  <div class="keyrow"><span class="kd">On an agent: open their chats / fold them away</span><span class="kk"><kbd>&rarr;</kbd> / <kbd>&larr;</kbd></span></div>
+  <div class="keyrow"><span class="kd">On an agent: move them up or down in the list</span><span class="kk"><kbd>Alt</kbd><span class="plus">+</span><kbd>&uarr;</kbd> / <kbd>Alt</kbd><span class="plus">+</span><kbd>&darr;</kbd></span></div>
+  <div class="keyrow"><span class="kd">On a chat: move, jump to the ends, open</span><span class="kk"><kbd>&uarr;</kbd><kbd>&darr;</kbd> <kbd>Home</kbd><kbd>End</kbd> <kbd>Enter</kbd></span></div>
+  <div class="keyrow"><span class="kd">On a chat: back to its agent</span><span class="kk"><kbd>&larr;</kbd></span></div>
+  <div class="keyrow"><span class="kd">The menu of a chat or project; on an agent, their page in CREW</span><span class="kk"><kbd>Shift</kbd><span class="plus">+</span><kbd>F10</kbd></span></div>
+  <div class="keyrow"><span class="kd">In the search box: go to the first result / end the search</span><span class="kk"><kbd>&darr;</kbd> / <kbd>Esc</kbd></span></div>
+  <div class="keyrow"><span class="kd">On the panel&rsquo;s right edge: wider / narrower</span><span class="kk"><kbd>&rarr;</kbd> / <kbd>&larr;</kbd></span></div>
 </div>
 
 <h2 id="on-these-docs-pages">On these docs pages</h2>

@@ -87,9 +87,9 @@
 <p class="doc-sub">// what the warnings mean, and how to fix them</p>
 
 <h2 id="windows-windows-protected-your-pc">Windows: "Windows protected your PC"</h2>
-<p>The public train requires Authenticode publisher and timestamp verification, but SmartScreen
-can still flag a certificate while it builds reputation. Click <b>More info</b>, verify the
-publisher matches the release notes, and proceed only then. Stop if the publisher is unknown.</p>
+<p>The Windows installer is signed, but SmartScreen can still show this warning while the signature builds
+reputation. Click <b>More info</b> and read the publisher. It must be <b>Andrew Sims</b>, the author of StarNet: only then
+click <b>Run anyway</b>. Stop if the publisher is unknown or a different name.</p>
 
 <h2 id="macos-cannot-be-opened-is-damaged">macOS: "cannot be opened" / "is damaged"</h2>
 <p>A public release is required to carry a Developer ID signature and stapled Apple notarization
@@ -108,38 +108,115 @@ with Safari 16.4 or later.</p>
 <p>The built-in updater supports Windows and both Mac architectures. Open it with the gear at the top right:
 <b>SYSTEM &rarr; UPDATES</b>. It verifies every update against a key baked into the app. This is independent of
 Authenticode, Developer ID signing, and notarization. If an update fails, please report it.</p>
+<h3 id="updating-from-0-16-0">Updating from 0.16.0</h3>
+<p>Let your agents finish before you press <b>INSTALL UPDATE</b>. In 0.16.0, <b>WAIT FOR AGENTS</b> only closes the message: it
+does not wait. If StarNet says your changes are not saved yet, keep the window open until they are, then try again.</p>
 <h3 id="the-update-is-waiting-for-agents">The update is waiting for agents</h3>
 <p>After <b>WAIT FOR AGENTS</b>, no new work starts and the card lists what is still running. A workflow finishes every
 step first, so this can take a while. Then StarNet saves a recovery point and installs by itself. <b>CANCEL UPDATE</b>
-stops waiting. <b>INSTALL ANYWAY</b> stops the running work and installs now.</p>
-<p>New files in a folder a workflow watches, and messages from your chat apps, wait too. StarNet handles them after the restart.</p>
+stops waiting. <b>INSTALL ANYWAY</b> stops the running work and installs now. Keep StarNet open while it waits. If its
+window is reloaded, the wait ends by itself after about a minute and nothing is installed: press <b>INSTALL UPDATE</b> again.</p>
+<p>New files in a folder a workflow watches, and messages from your chat apps, wait too. StarNet handles them after the restart.
+A webhook is told to try again later.</p>
 <p>If files did not fit in the recovery point or could not be read, the card lists them: up to twelve by name, then how many
 more. They stay where they are, and the update does not touch them.</p>
 <h3 id="the-update-did-not-install">The update did not install</h3>
 <p>Press <b>DOWNLOAD LATEST MANUALLY</b>, or <b>download manually</b> at the bottom of the card, and install the new version
-over the old one. That keeps your station and settings. If the window says your last change is not saved yet, keep it open
-until it is.</p>
+over the old one. That keeps your station and settings.</p>
+<p>If the card says your latest station changes are not confirmed in the station file, StarNet stays open. Wait a moment and try
+again. A change the station file has not confirmed exists only in that window, so do not close it before it is saved.</p>
 <h3 id="schedules-are-paused-after-an-update">Schedules and goals are paused after an update</h3>
 <p>Quitting version 0.16.0 pauses your schedules and goals, and they stay paused when you then install a newer version by
-hand. Press <b>RESUME AUTOMATION</b> at the top of the window. From version 0.17.0 on, quitting does not pause them.</p>
+hand. Press <b>RESUME AUTOMATION</b> at the top of the window. From version 0.17.0 on, quitting does not pause them. If they are
+paused for another reason, see <a href="#nothing-runs-by-itself">Nothing runs by itself</a>.</p>
 <h3 id="going-back-to-an-older-version">Going back to an older version</h3>
-<p>An older version does not know everything a newer one saved. If you still want to go back, press
-<b>CREATE RECOVERY BUNDLE</b> in <b>SYSTEM &rarr; SETTINGS &rarr; APP &amp; BACKUP</b> first. Going back from 0.17.0 to 0.16.0
-does this:</p>
+<p>StarNet never offers an older version as an update. You only go back if you install the older version yourself. It does not
+know everything a newer one saved, so press <b>CREATE RECOVERY BUNDLE</b> in <b>SYSTEM &rarr; SETTINGS &rarr; APP &amp; BACKUP</b>
+first. Going back from 0.17.0 to 0.16.0 does this:</p>
 <ul>
 <li>Workflows you made in the <b>WORK</b> window do not show in 0.16.0. Their schedules keep running there and can follow
 another workflow's instructions, so turn those schedules off in <b>WORK &rarr; AUTOMATIONS &rarr; SCHEDULES</b> before you go back. The
 workflows are kept, and they are there again after you update.</li>
-<li>Gmail and chat triggers and the new displays you placed are removed. Updating again may not bring them back.</li>
+<li>The new displays you placed are removed. Gmail and chat triggers can be removed too.</li>
 <li>Folder and webhook triggers that use conditions lose them and are switched off.</li>
+<li>A schedule you gave images with <b>Allow images</b> loses that extra access until you review it in 0.16.0.</li>
 </ul>
+<p>Apart from the workflows, do not count on updating again to bring these back.</p>
+
+<h2 id="nothing-runs-by-itself">Nothing runs by itself</h2>
+<p>Look at the top of the window. If a <b>RESUME AUTOMATION</b> button is there, your automation is stopped: somebody used
+<b>Pause Automation (E-STOP)</b>, or 0.16.0 stopped it when it quit. Press the button to start your schedules, goals and
+away-work again. <b>RESUME PAUSED</b> means only part of it is stopped. <b>CHECK AUTOMATION</b> means StarNet could not read the
+state yet: press it to try again.</p>
+<p>StarNet also stays stopped when one of its own files is damaged, and says so:</p>
+<ul>
+<li><b>The saved E-STOP could not be read</b>: press the resume button at the top.</li>
+<li><b>The saved scheduling switch could not be read</b>: turn scheduling on again in
+<b>WORK &rarr; AUTOMATIONS &rarr; SCHEDULES</b>.</li>
+<li><b>Your saved spending limits could not be read</b>: set them again in <b>SYSTEM &rarr; SETTINGS &rarr; USAGE</b> and press
+<b>SAVE LIMITS</b>.</li>
+</ul>
+<p>If the button is not there, check that the schedule itself is on, and that no charge is waiting:
+see <a href="#spend-history-unavailable">Spend history unavailable</a>.</p>
+
+<h2 id="link-down">The top bar says LINK DOWN</h2>
+<p>StarNet has two parts: the window you look at, and a service on the same computer that does the work. The word beside
+<b>UPLINK</b> at the top shows whether they are connected. <b>LINK DOWN</b> means the window lost the service. It is not your
+internet connection. COMMS then says <b>station unreachable</b>.</p>
+<ol>
+<li>Wait a moment. StarNet reconnects by itself.</li>
+<li>If it stays down for more than 15 seconds and the service does not answer, the label changes to
+<b>UPLINK &middot; RESTART</b>. Click it. StarNet restarts the service, and your save is not touched.</li>
+<li>If that does not work, quit StarNet completely (tray icon, or the menu bar icon on a Mac, &rarr; <b>Quit StarNet</b>) and
+open it again. Closing the window alone may leave it running in the tray.</li>
+</ol>
+<p>While StarNet writes a recovery bundle it can show this for a short time. If you run StarNet from source, look at the
+terminal where you started it with <code>npm start</code>.</p>
+
+<h2 id="station-data-unreachable">StarNet opens with STATION DATA UNREACHABLE</h2>
+<p>StarNet could not read your saved station yet. Your save has not been deleted or changed. StarNet tries again every five
+seconds and opens your station as soon as it can.</p>
+<ul>
+<li><b>RETRY NOW</b> tries at once. <b>RESTART STATION SERVICE</b> restarts the part of StarNet that reads the file.</li>
+<li>If it does not recover, quit StarNet completely and open it again.</li>
+<li><b>COPY RECOVERY DETAILS</b> copies a report without your keys. Send it to us together with the <b>RECOVERY CODE</b> on the
+screen.</li>
+<li><b>START COMPLETELY FRESH</b> is the last step, not the first. It moves your old station to a quarantine folder and opens an
+empty one. Your StarNet account link and purchased credits stay.</li>
+</ul>
+<p>If the screen says <b>SAVE FROM A NEWER STARNET</b>, this version is older than your station. Press <b>UPDATE STARNET</b>.</p>
+
+<h2 id="starnet-does-not-start">StarNet does not start</h2>
+<p>A message that StarNet could not start its local engine names the cause when it knows one, and the log file with the
+details. Common causes are an antivirus or a company policy that blocks the Node program inside StarNet, a damaged install, or
+station files that cannot be read.</p>
+<ul>
+<li><b>Windows:</b> press <b>Retry</b>. If it comes back, install the latest version over the old one. That keeps your station.</li>
+<li><b>macOS:</b> StarNet keeps trying in the background. If the station stays unreachable, quit it, install the latest version
+over the old one and open it again.</li>
+</ul>
+
+<h2 id="spend-history-unavailable">Spend history unavailable</h2>
+<p>If a run stops before StarNet records what it cost, StarNet does not guess. <b>SYSTEM &rarr; SETTINGS &rarr; USAGE</b> then
+says <b>Spend history unavailable</b> and lists each charge it does not know. A row starts with <b>INTERRUPTED</b> (the run was cut
+off), <b>UNPRICED</b> (no price came back) or <b>DAMAGED RECORD</b> (one line of the record could not be read).</p>
+<ol>
+<li>Look up the real charge. For your own key, use your provider&rsquo;s billing page. For StarNet credits, open
+<b>SYSTEM &rarr; SETTINGS &rarr; AI &amp; MODELS</b> and look under <b>RECENT ACTIVITY</b> in the <b>STORE</b>.</li>
+<li>Type it in <b>$ charged</b> and press <b>SETTLE</b>. Or press <b>COUNT AS</b> to use the amount written on that button. That
+amount is an estimate, or only what StarNet could measure.</li>
+</ol>
+<p>Until you settle it, a spending limit you set yourself refuses paid calls, and automatic work can wait. A one-time schedule
+that waits for this runs once afterwards. The usage calendar is hidden until then too. If the page says the record could not be
+saved or read, restart StarNet.</p>
 
 <h2 id="a-job-was-interrupted">A job was interrupted</h2>
 <p>If StarNet closes, restarts or loses its connection in the middle of a job, open the same chat in COMMS:</p>
 <ul>
 <li>When it is safe, StarNet continues from the last step it saved.</li>
-<li>If an action may already have happened, StarNet stops and names it. It does not repeat it. Check the result yourself
-before you continue.</li>
+<li>If an action may already have happened, StarNet stops, names it and asks whether it happened. Check the result yourself, then
+choose <b>It happened</b>, <b>It did not happen</b> or <b>I am not sure</b>. StarNet does not repeat the action while the answer
+is not certain.</li>
 <li>If the same job is cut off again, StarNet asks first. <b>Continue</b> sends the whole chat to your model again.
 <b>Leave it</b> ends it there.</li>
 <li>An <b>Antigravity</b> job is never continued by itself, because StarNet cannot undo or replay what Antigravity did. The
@@ -149,9 +226,10 @@ and may repeat it.</li>
 
 <h2 id="a-workflow-cannot-search-the-web">A workflow cannot search the web</h2>
 <p>When you run or test a workflow, or a schedule starts it, its steps can search and read public web pages. When a file, a
-webhook, Gmail or a chat message starts it, a step cannot search the web unless there is a <b>DISH</b> in the room where its
-agent has its desk. In BUILD, click the step&rsquo;s <b>WORKSTATION</b>: the Workflow panel says when this applies and names
-the room.</p>
+webhook, Gmail, a chat message or another workflow starts it, a step cannot search the web unless there is a <b>DISH</b> in the
+room where its agent has its desk. The same goes for a job that waited for your decision, unless you started that job with
+<b>Run</b>. In BUILD, click the step&rsquo;s <b>WORKSTATION</b>: the Workflow panel says when this applies and names the
+room.</p>
 <p>An agent on <b>FULL ACCESS</b> needs no DISH, except when a group chat or someone else&rsquo;s message starts the work.
 Pages that need a sign-in, API keys and sending messages always need their own access.</p>
 
@@ -162,19 +240,35 @@ Pages that need a sign-in, API keys and sending messages always need their own a
 station, check the sign-in or key in <b>SYSTEM &rarr; SETTINGS &rarr; AI &amp; MODELS</b>.</p>
 
 <h2 id="crew-access-says-unverified">Crew Access says UNVERIFIED</h2>
-<p>StarNet could not read back what your agents are allowed to do, so it does not guess. Press <b>CHECK AGAIN</b> in
-<b>SYSTEM &rarr; SETTINGS &rarr; PERMISSIONS</b>. If it still says so, restart StarNet.</p>
+<p>StarNet could not read back what your agents are allowed to do, so it does not guess. Until it can, Full Access may still be
+on. StarNet asks again by itself, or press <b>CHECK AGAIN</b> in <b>SYSTEM &rarr; SETTINGS &rarr; PERMISSIONS</b>. If it still says
+so, restart StarNet.</p>
+
+<h2 id="an-agent-says-a-tool-is-missing">An agent says a tool is missing</h2>
+<p>Three things decide what an agent can use. Check them in this order:</p>
+<ol>
+<li><b>The ability.</b> Open <b>CONNECT &rarr; ABILITIES &rarr; TOOLS</b> and choose the agent under <b>Show abilities of</b>. If a
+tool says it needs a prop, open <b>BUILD</b> and place that prop, such as a <b>DISH</b> for the web, in the room with the
+agent&rsquo;s desk.</li>
+<li><b>The switch.</b> On the same page, each set of tools has a switch. One that is off stays off for every agent without Full
+Access, even if you place another prop.</li>
+<li><b>The service.</b> Mail, calendars and other outside services need their own sign-in or key. Look in
+<b>CONNECT &rarr; ABILITIES &rarr; CONNECTED</b>.</li>
+</ol>
+<p>Then ask the agent again. What it may do without asking you is a separate choice:
+<a href="guides/crew.html#crew-access">Crew Access</a>.</p>
 
 <h2 id="the-station-browser-will-not-load-pages">The station browser will not load pages</h2>
-<p>If every page fails, agents report proxy or connection errors, or a new browser "exits before it
-can be controlled", an earlier StarNet session may have left its browser running. Open
+<p>If every page fails, or an agent says <b>The station browser could not start: another process is holding the station
+browser&rsquo;s profile</b>, an earlier StarNet session may have left its browser running. The same is likely when an agent says
+that saved sign-ins are not available this session. Open
 <b>SYSTEM &rarr; SETTINGS &rarr; BROWSER &rarr; RESET STATION BROWSER</b>. It closes the station browser, ends any copy
 an earlier StarNet session left running on the station profile, and clears that profile's stale
 locks. It never touches your own Chrome, and your saved sign-ins are kept. Agents can do the same
 thing themselves with the <code>browser.reset</code> tool. StarNet also does this check on its own
 before it starts the station browser.</p>
-<p>If an agent is using the browser at that moment, stop the run first. If the reset reports a
-process it could not end, quit StarNet from the tray and restart your computer.</p>
+<p>If an agent is using the browser at that moment, stop that run first. If the reset says a process
+<b>could not be ended</b> and pages still fail, quit StarNet from the tray and restart your computer.</p>
 
 <h2 id="erase-everything-and-start-over">Erase everything and start over</h2>
 <p>Uninstalling removes only the program. Your station lives in a separate folder for your user
@@ -188,10 +282,26 @@ in your system keychain, and the app window's own stored data. It also turns off
 <p>It does <b>not</b> touch project folders you let agents work in, files exported to
 <code>StarNet deliverables</code>, your Downloads folder, your StarNet account and its credits (this
 computer is just unlinked from it), or the StarNet app itself. If you might want any of it back, press
-<b>CREATE RECOVERY BUNDLE</b> on the same page first. It saves your agents, rooms, chats, memories and files as one file in
-your Downloads folder, without your keys and sign-ins. <b>EXPORT STATION</b> saves only your setup.</p>
-<p>Want a clean station but keep the old one on disk? Use <b>START FRESH</b> on the recovery screen
-instead: it moves the old station to a quarantine folder rather than deleting it.</p>
+<b>CREATE RECOVERY BUNDLE</b> on the same page first: see <a href="#recovery-bundle">Save the whole station</a>.</p>
+<p>If StarNet opens with a recovery screen, <b>START FRESH</b> or <b>START COMPLETELY FRESH</b> there gives you a clean station
+without deleting the old one: it moves the old station to a quarantine folder.</p>
+
+<h2 id="recovery-bundle">Save the whole station</h2>
+<p>Open <b>SYSTEM &rarr; SETTINGS &rarr; APP &amp; BACKUP</b> and press <b>CREATE RECOVERY BUNDLE</b>. StarNet writes one file to your
+Downloads folder and reads it back to check it. It holds your agents, rooms, conversations, memories, schedules, tasks, projects
+and deliverables.</p>
+<ul>
+<li><b>Keep the file private.</b> It is not encrypted, and your conversations are in it as readable text.</li>
+<li><b>Copy it to another disk.</b> Until you do, it is on the same computer as your station.</li>
+<li>Saved keys, sign-ins and folder permissions are left out.</li>
+<li>It does not wait for agents. If one is working, StarNet says so and writes nothing. Try again when it is done.</li>
+</ul>
+<p><b>To restore it,</b> open <b>How to check or restore it</b> under that button and copy the command it shows. Quit
+StarNet completely, from the tray too, then run the command. Restore only a file you made yourself. The station it replaces is kept
+beside it, in a folder with <code>.rollback-</code> in its name. After a restore, schedules, goals, workflow triggers, connected
+services and channel bots are off, and every approval asks again. Sign in and turn on what you want.</p>
+<p><b>EXPORT STATION</b>, lower on the same page, is smaller: it saves your setup, not your conversations or files. <b>IMPORT
+STATION&hellip;</b> reads that file. It cannot read a recovery bundle.</p>
 
 <h2 id="where-starnet-keeps-your-data">Where StarNet keeps your data</h2>
 <p>Quit StarNet first (tray icon &rarr; <b>Quit StarNet</b>), or it will recreate files while you delete them. Then
@@ -219,8 +329,9 @@ remove these by hand if you cannot use ERASE EVERYTHING:</p>
   <li>Launch at login (only if you turned it on): the StarNet item in
   <code>~/Library/LaunchAgents/</code></li>
   </ul></li>
-<li><b>Running from source</b>: the <code>workspaces</code> folder you started it with (the repo's
-<code>workspaces/</code> by default, or the path in <code>SKYNET_WORKSPACES</code>).</li>
+<li><b>Running from source</b> with <code>npm start</code>: the folder in <code>STARNET_WORKSPACES</code> if you set one.
+Otherwise it is <code>%LOCALAPPDATA%\StarNet\workspaces\</code> on Windows and
+<code>~/Library/Application Support/ai.skynet.harness/workspaces/</code> on a Mac, where the app keeps its station too.</li>
 </ul>
 <p>In Finder, press <b>Cmd+Shift+G</b> and paste a <code>~/Library/...</code> path to open it. In Windows,
 paste a <code>%APPDATA%</code> path into the File Explorer address bar.</p>
@@ -242,6 +353,9 @@ network that forces one, the UI and browser sign-ins can look perfectly healthy 
 connects fail with a plain network error. There is no proxy setting yet; you need direct access to the
 provider and platform APIs. <b>COPY DIAGNOSTICS</b> (in <b>SYSTEM &rarr; SETTINGS &rarr; APP &amp; BACKUP</b>, and under a failed
 reply in COMMS) shows whether a proxy is configured on your machine.</p>
+<p>If the error says this computer does not trust the AI provider&rsquo;s security certificate, a company proxy or an antivirus is
+reading the connection. Set the environment variable <code>NODE_EXTRA_CA_CERTS</code> to that proxy&rsquo;s root certificate and
+restart StarNet, or use another provider.</p>
 
 <h2 id="live-voice-is-slow-to-start-the-first-time">Live Voice is slow to start the first time</h2>
 <p>Expected, once. Hands-free Live Voice runs on a speech engine inside the app rather than a
@@ -249,8 +363,19 @@ cloud service, so the first session downloads the open Whisper and Kokoro model 
 caches them in your user profile — the panel shows that download's progress instead of
 pretending to listen. Once cached, local listening needs no network. Speaking stays local while Kokoro
 is available; otherwise StarNet may use the keyless Microsoft Edge Read Aloud fallback for answer text.
-If the panel refuses before opening your microphone, neither the local packages nor a supported offline
-operating-system dictation fallback is available.</p>
+If the panel says <b>Local Live is unavailable in this build</b>, the speech engine is missing from your copy and
+your system has no dictation StarNet can use instead. Install the latest version over the old one.</p>
+
+<h2 id="the-microphone-does-not-work">The microphone does not work</h2>
+<ul>
+<li><b>Microphone blocked, on a Mac:</b> open <b>System Settings &rarr; Privacy &amp; Security &rarr; Microphone</b>, turn on
+StarNet, then quit StarNet and open it again.</li>
+<li><b>Microphone blocked, on Windows:</b> open the Windows privacy settings for the microphone, allow access for desktop apps,
+then try again.</li>
+<li><b>No microphone was found:</b> connect one, or choose it as the input device in your system&rsquo;s sound settings.</li>
+<li><b>The speech service can&rsquo;t be reached:</b> check your internet connection.</li>
+</ul>
+<p>When voice input stops after several failures in a row, turn the microphone on again to retry.</p>
 
 <h2 id="still-stuck">Still stuck?</h2>
 <p>Open an issue on <a href="https://github.com/androoAGI/starnet/issues" target="_blank" rel="noopener">GitHub</a> or email

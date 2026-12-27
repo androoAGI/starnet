@@ -100,23 +100,35 @@ run them again at the times you choose. Each layer is inspectable and editable �
 <p>A skill is a packaged instruction set an agent loads when the task calls for it. Agents ship
 with class-appropriate skills, and gain more as you work together. Some skills need gear, and
 <b>CONNECT › ABILITIES › SKILLS</b> shows it: <b>READY TO USE</b>, <b>NEEDS GEAR</b> or <b>TURNED OFF</b>.
-A skill that needs gear has a <b>PLACE</b> button that opens BUILD with the right piece picked. The switch on a
-skill turns it on or off for every agent.</p>
+A skill that needs gear has a <b>PLACE</b> button that opens BUILD with the right piece picked.</p>
+<p>74 skills come with StarNet, and a new station starts with 5 of them on. Open the <b>TURNED OFF</b> list to
+see the rest. The switch on a skill turns it on or off for every agent. Click a skill's name to read its
+instructions.</p>
 <p>More skills live in the <a href="../market.html">Skill Market</a>: StarNet Originals and credited community
 picks. Install one from <b>CONNECT › ABILITIES › SKILL MARKET</b> and it joins your station's skill library for the
 whole crew.</p>
+<p>Found a skill somewhere else? In SKILL MARKET, open <b>ADD FROM A LINK</b>, paste the public link to its
+<b>SKILL.md</b> and press <b>INSPECT</b>. You see where it comes from and a safety review. Unsafe skills are
+blocked. Then press <b>INSTALL SKILL</b>. It is only for the agent selected in SKILLS.</p>
+<p>Agents also write skills themselves from work they have done. They stand under <b>LEARNED SKILLS</b> on the
+SKILLS page, for the agent you pick there. You can read, edit, pin or archive each one, and choose who shares it: that agent,
+a project or the whole station. One that says <b>Waits for your OK</b> is not used until you press <b>Approve</b>.</p>
 
 <h2 id="recipes">Recipes</h2>
 <p>A recipe captures a deliverable you'll want again: its inputs, its steps, its output format.
-Find them in <b>WORK</b>: press <b>+ New workflow</b>, then <b>Templates</b> and <b>Task library</b>. Run
-one on demand, or put it on a schedule. The next time you open a recipe, its form comes back filled with your last answers, and nothing runs
-until you press the button.</p>
+Find them in <b>WORK</b>: press <b>Task library</b> at the bottom. The app calls a recipe a <b>task</b>, and 45
+are built in. Open one, fill in its short form and press <b>START SESSION</b>. Nothing runs until you press the button.</p>
+<p>Under <b>Options &amp; details</b>, <b>Reuse</b> has two more choices. <b>CUSTOMIZE A COPY</b> makes your own version.
+<b>SET UP A SCHEDULE</b> runs it again at the times you pick; that form comes back filled with your last answers.</p>
 
 <h2 id="routines">Schedules</h2>
 <p>A schedule is WHEN. It runs a task you wrote, a recipe or a whole workflow at the times you pick, in
 <b>WORK › AUTOMATIONS › SCHEDULES</b>. A scheduled run is a real run by a real agent. Nobody is
-there to say yes, so it does what the agent may do without asking, plus what you allowed for that schedule.
-<a href="guides/routines.html">Create repeatable work</a> has the steps, and
+there to say yes, so it does what the agent may do without asking, plus what you allowed for that schedule.</p>
+<p>A workflow can also start when something happens: a channel message, a new email, a file in a folder or a
+webhook call. You set that on the workflow's INBOX in BUILD.
+<a href="guides/routines.html#start-when-something-happens">Start a workflow when something happens</a> shows how.</p>
+<p><a href="guides/routines.html">Create repeatable work</a> has the steps, and
 <a href="autonomy.html">Autonomy</a> explains how unattended runs execute and report.</p>
 
 <h2 id="the-loop-closes-work-that-sharpens-itself">The loop closes: work that sharpens itself</h2>

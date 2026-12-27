@@ -87,26 +87,52 @@
 <p class="doc-sub">// your concepts map cleanly — and your existing setup keeps working</p>
 
 <p>StarNet is a different shape of harness: instead of one assistant living in your chat apps,
-it's a <b>station of many agents</b> whose floor plan defines the workflow. But almost
+it's a <b>station of many agents</b>, each at its own desk, who can pass work to each other in workflows. But almost
 everything you already know translates directly.</p>
+
+<h2 id="bring-an-agent-over">Bring an agent over</h2>
+<ol>
+<li>Open <b>CREW &rsaquo; RECRUIT</b> and press <b>&#8682; IMPORT AGENT</b>. StarNet lists the OpenClaw agents and Hermes profiles it
+finds on this computer. Click one, or press <b>PICK FOLDER…</b> and choose the agent&rsquo;s folder yourself.</li>
+<li>Check the preview. It shows the persona, what comes over and what does not. You can change the name here.</li>
+<li>Press <b>RECRUIT</b>. The agent joins your crew. StarNet only reads the old files, so your OpenClaw or Hermes stays as it was.</li>
+</ol>
+<table>
+<tr><th>In OpenClaw or Hermes</th><th>In StarNet</th></tr>
+<tr><td>Persona (<code>SOUL.md</code>)</td><td>Added to the agent&rsquo;s <code>identity.md</code>, below StarNet&rsquo;s own text</td></tr>
+<tr><td>Standing instructions (<code>AGENTS.md</code>)</td><td>The agent&rsquo;s <code>operating-manual.md</code></td></tr>
+<tr><td>About you (<code>USER.md</code>) and curated memory (<code>MEMORY.md</code>)</td><td>The agent&rsquo;s <code>context.md</code></td></tr>
+<tr><td>Model</td><td>Kept when StarNet knows the provider. Otherwise the agent uses your station&rsquo;s default model</td></tr>
+</table>
+<p>You can read and edit all of it on the agent&rsquo;s <b>CONFIG</b> tab in <b>CREW &rsaquo; AGENTS</b>. Long files are cut: the persona and
+the standing instructions after 16,000 characters each, and <code>context.md</code> after 8,000. Check the end of a long one.</p>
+<p>These do not come over: API keys and sign-ins, daily memory notes, skills, schedules, chat channels and old chats. Add model
+keys in <b>SYSTEM &rsaquo; SETTINGS &rsaquo; AI &amp; MODELS</b> and keys for other services in
+<b>CONNECT &rsaquo; ABILITIES &rsaquo; CONNECTED &rsaquo; API KEYS</b>.</p>
 
 <h2 id="concept-map">Concept map</h2>
 <table>
 <tr><th>You know it as</th><th>In StarNet</th></tr>
 <tr><td>Persona / soul file</td><td>The agent's page in <b>CREW</b> — personality, instructions, model, access and memory. What the station learns about you sits apart, in <b>CREW &rsaquo; YOU</b></td></tr>
 <tr><td>Skills</td><td><b>Skills</b> — same idea, tied to the station floor (a skill whose tool is missing says <b>NEEDS GEAR</b>)</td></tr>
-<tr><td>Cron jobs / heartbeats</td><td><b>Schedules</b> — real runs at the times you pick, readable as chats afterwards</td></tr>
-<tr><td>Chat channels</td><td><b>Channels</b> — Telegram, Discord, Slack, Matrix, and Signal (via your signal-cli bridge) connect the same way: your bot token, your server</td></tr>
+<tr><td>Cron jobs / heartbeats</td><td><b>Schedules</b> — real runs at the times you pick, readable as chats afterwards. They are in <b>WORK &rsaquo; AUTOMATIONS &rsaquo; SCHEDULES</b>, and run once you press <b>TURN SCHEDULING ON</b> there</td></tr>
+<tr><td>Chat channels</td><td><b>Channels</b> — Telegram, Discord, Slack, Matrix, and Signal (via your signal-cli bridge) connect the same way: your bot token, your server. Set them up in <b>CONNECT &rsaquo; CHANNELS</b></td></tr>
 <tr><td>One assistant, many contexts</td><td><b>Many agents, one station</b> — each with its own model, memory, desk, and tool grants, running concurrently</td></tr>
 <tr><td>Config files for permissions</td><td><b>The floor</b> — placed gear grants real tools to the agents in that room. <a href="guides/crew.html#crew-access">Crew Access</a> sets when they ask you first</td></tr>
 <tr><td>MCP servers</td><td><b>MCP connectors</b> — same protocol, curated catalog plus anything you run yourself</td></tr>
 </table>
 
 <h2 id="you-don-t-have-to-switch">You don't have to switch</h2>
-<p>StarNet exposes an <b>MCP stdio bridge</b> and an OpenAI-style <b>/v1 ingress endpoint</b>, so
-the harness you already run can drive StarNet capabilities directly. Keep your daily driver;
-give it a station to command. Interop details in
-<a href="connectors.html">Connectors &amp; interop</a>.</p>
+<p>You can keep the harness you already run and let it reach your station. Both ways are made for a station you
+<a href="getting-started.html#run-from-source">run from source</a>:</p>
+<ul>
+<li>The <b>MCP stdio bridge</b> (<code>npm run mcp:serve</code>) lets another agent read your station&rsquo;s recent runs and follow what
+happens in it live.</li>
+<li>The <b>/v1 endpoint</b> speaks the OpenAI format, so another program can start real agent runs. It is off until you set the
+<code>STARNET_API_KEY</code> environment variable to a secret of at least 16 characters and restart StarNet. Nobody is there to
+approve anything in these runs, so an action you have not allowed beforehand is refused.</li>
+</ul>
+<p>More in <a href="connectors.html#harness-interop">Connectors &amp; MCP reference</a>.</p>
 
 <h2 id="what-s-genuinely-different">What's genuinely different</h2>
 <ul>
@@ -116,10 +142,6 @@ layer is an instrument, not a costume.</li>
 remembering a config file.</li>
 <li><b>Concurrency as furniture.</b> More agents at more workstations = more genuinely parallel bounded runs.</li>
 </ul>
-
-<div class="callout"><b>Agent importer:</b> open <b>CREW &rsaquo; RECRUIT</b> and press <b>&#8682; IMPORT AGENT</b>. It looks for
-OpenClaw and Hermes on this computer, or you choose the folder yourself. Before you press <b>RECRUIT</b> it shows what comes
-over: the persona, standing instructions and curated memory. Keys never transfer, so add those again in StarNet.</div>
 
 <nav class="doc-pager" aria-label="More in Connect your tools"><a class="pg prev" href="connectors.html"><span class="pg-k">&larr; PREVIOUS</span><span class="pg-t">Connectors &amp; MCP reference</span></a><a class="pg next" href="index.html#connections"><span class="pg-k">Explore this topic &rarr;</span><span class="pg-t">Connect your tools</span></a></nav>
   </main>
