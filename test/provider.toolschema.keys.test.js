@@ -224,10 +224,15 @@ const argsOf = (evs, index) => evs.filter(e => e.type === 'tool_args' && e.index
 
   // #236. An Anthropic-only wrapper carries the whole choice. The loop, registry and stored history still
   // see the original flat arguments, including a real parameter which is itself named "arguments".
-  {
-    const schema = { type: 'object', properties: { 'account id': { type: 'string' }, arguments: {} },
+  for (const schema of [
+    { type: 'object', properties: { 'account id': { type: 'string' }, arguments: {} },
       required: ['account id'], additionalProperties: false,
-      anyOf: [{ properties: { arguments: { type: 'integer' } } }, { properties: { arguments: { type: 'string' } } }] };
+      anyOf: [{ properties: { arguments: { type: 'integer' } } }, { properties: { arguments: { type: 'string' } } }] },
+    // A property next to a local reference belongs to the branch just as much as the target's fields.
+    { type: 'object', $defs: { base: { properties: { arguments: { type: 'integer' } }, required: ['arguments'] } },
+      oneOf: [{ $ref: '#/$defs/base', properties: { 'account id': { type: 'string' } }, required: ['account id'] },
+        { required: ['other'] }] }
+  ]) {
     const wire = { arguments: { account_id: 'A-1', arguments: 2 } };
     const declared = { 'account id': 'A-1', arguments: 2 };
     const reg = makeRegistry(), ran = [], sent = [];
@@ -253,7 +258,8 @@ const argsOf = (evs, index) => evs.filter(e => e.type === 'tool_args' && e.index
       limits: { maxIters: 3, grace: false, verifyOnStop: false, toolArgsMaxChars: JSON.stringify(wire).length },
       dispatch: (c, ctx) => reg.dispatch(c, ctx), capCtx: { canRun: () => true, canUse: () => ({ ok: true }), agentId: 'a', room: 'office' }
     });
-    A.ok(sent.every(body => !body.tools[0].input_schema.anyOf), 'no root anyOf in either Anthropic request');
+    A.ok(sent.every(body => !body.tools[0].input_schema.anyOf && !body.tools[0].input_schema.oneOf),
+      'no root choice in either Anthropic request');
     A.eq(badKeys(sent[0].tools[0].input_schema), [], 'keys are sanitized inside the wrapper');
     A.eq(ran, [declared], 'the registry validated and ran the original arguments once');
     const call = messages.find(m => m.role === 'assistant' && m.tool_calls).tool_calls[0];

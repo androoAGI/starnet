@@ -457,10 +457,10 @@
     if (hit) return hit;
     const safe = toolschema.sanitizeKeys(schema);
     const normalized = toolschema.normalize(safe);
-    const wrapped = Array.isArray(normalized.anyOf);
-    const input = wrapped ? { type: 'object', properties: { arguments: toolschema.nestedChoice(schema) },
+    const choice = Array.isArray(normalized.anyOf) ? toolschema.nestedChoice(schema) : null;
+    const input = choice ? { type: 'object', properties: { arguments: choice.wire },
       required: ['arguments'], additionalProperties: false } : normalized;
-    const shape = { input, wrapped, renamed: safe !== schema };
+    const shape = { input, wrappedSchema: choice && choice.declared, renamed: safe !== schema };
     toolShapes.set(schema, shape);
     return shape;
   }
@@ -955,7 +955,7 @@
         if (!name) continue;
         const schema = def.function.parameters;
         const shape = toolShape(schema);
-        if (shape.wrapped) wrapped.set(name, schema);
+        if (shape.wrappedSchema) wrapped.set(name, shape.wrappedSchema);
         else if (shape.renamed) aliases.set(name, schema);
       }
       const raw = wireStream(req, wrapped);

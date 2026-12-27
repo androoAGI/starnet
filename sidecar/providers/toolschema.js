@@ -218,7 +218,9 @@
   const freshNames = new Map();
   function nestedChoice(schema) {
     // Inline before renaming so a required-only branch can see the aliases of the object it constrains.
-    return sanitizeNode(walk(schema, schema, 0, [], true), 0, freshNames);
+    // Use that same expansion for calls and replay: following a bare $ref would skip its siblings.
+    const declared = walk(schema, schema, 0, [], true);
+    return { declared, wire: sanitizeNode(declared, 0, freshNames) };
   }
 
   function prune(node, depth) {
