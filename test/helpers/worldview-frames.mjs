@@ -118,6 +118,11 @@ async function pixels(png) {
   return ctx.getImageData(0,0,1152,480).data;
 }
 
+// The references were recorded on Windows. This page loads no UI font, so the letters stencilled on a floor (meridian-plate.js asks for VT323,
+// then Consolas) come from whatever monospace font the computer has: on GitHub's Linux the word FABRICATION moves one 16 px square by 10.34
+// while the whole picture moves by 0.04. Windows keeps the strict limit; the limit on the whole picture is the same everywhere.
+const PATCH_LIMIT=process.platform==='win32'?7:12;
+
 async function compare(reference,png,labels) {
   const [a,b]=await Promise.all([pixels(reference),pixels(png)]);
   let total=0, worst=0, at;
@@ -131,7 +136,7 @@ async function compare(reference,png,labels) {
     if (delta>worst) { worst=delta; at=[labels[3*Math.floor(y/240)+Math.floor(x/384)],x%384,y%240]; }
   }
   const mean=total/(1152*480*3), patch=worst/(16*16*3);
-  if (mean>0.7 || patch>7) return 'mean '+mean.toFixed(2)+', largest patch '+patch.toFixed(2)+' at '+at;
+  if (mean>0.7 || patch>PATCH_LIMIT) return 'mean '+mean.toFixed(2)+', largest patch '+patch.toFixed(2)+' at '+at;
 }
 
 export async function checkWorldview(cdp) {
