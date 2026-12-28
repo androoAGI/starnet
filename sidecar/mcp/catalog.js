@@ -88,6 +88,10 @@
     { id: 'gitmcp', name: 'GitMCP', category: 'Docs & Knowledge', authType: 'none', transport: 'http',
       url: 'https://gitmcp.io/docs', official: false, homepage: 'https://gitmcp.io',
       blurb: 'Turns any GitHub project into a docs assistant the agent can query for accurate, current answers.' },
+    { id: 'health-vietnam', name: 'Health Vietnam', category: 'Docs & Knowledge', authType: 'none', transport: 'http',
+      url: 'https://healthvietnam.com/mcp', official: true, homepage: 'https://healthvietnam.com',
+      aliases: ['health', 'vietnam', 'medical', 'bmi', 'clinical calculators', 'healthcare'],
+      blurb: 'Read-only health information MCP covering WHO Asia-Pacific calculators, clinical tools, and Vietnam medical directories.' },
 
     // ── Search & Research (Exa is zero-setup; Tavily takes a key) ─────────────────────────────────────
     { id: 'exa', name: 'Exa Search', category: 'Search & Research', authType: 'none', transport: 'http',
