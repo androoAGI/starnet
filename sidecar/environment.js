@@ -5,7 +5,8 @@
    shell, Docker, SSH, or a cloud sandbox. StarNet's first parity step is the same
    seam. This module keeps the local backend behavior-compatible, and adds a
    Docker backend that runs commands in one durable, per-agent container against
-   the same workspace bind mount.
+   the same workspace bind mount, an SSH backend, and a Floo backend that runs
+   commands in one named, per-agent Floo sandbox with an explicit workspace sync.
 
    makeEnvironmentManager({ spawn, fs, pathMod, root, bg?, clock?, env?, config? })
      -> { backendId, describe, ensureReady, cleanupAgent, cleanupIdle, syncWorkspace, ensureWorkspace, workspaceRoot, getCwd,
@@ -308,7 +309,17 @@
       sftpBin: overrides.sftpBin || firstEnv(env, ['STARNET_SFTP_BIN'], 'sftp'),
       // a remote checkpoint is a FULL tar of the workspace (not a git delta like the local store's 50), so it keeps fewer
       sshCheckpointKeep: clamp(overrides.sshCheckpointKeep || firstEnv(env, ['STARNET_SSH_CHECKPOINT_KEEP'], '10'), 1, 200),
-      sshConnectTimeoutSeconds: clamp(overrides.sshConnectTimeoutSeconds || firstEnv(env, ['STARNET_SSH_CONNECT_TIMEOUT_SECONDS'], '10'), 3, 60)
+      sshConnectTimeoutSeconds: clamp(overrides.sshConnectTimeoutSeconds || firstEnv(env, ['STARNET_SSH_CONNECT_TIMEOUT_SECONDS'], '10'), 3, 60),
+      // Floo sandbox backend: the API key follows the Floo-wide FLOO_KEY pattern (the floo-sandbox
+      // SDK's own FLOO_API_KEY spelling is accepted as a fallback), and the rest mirrors the Docker
+      // backend's STARNET_<BACKEND>_* naming.
+      flooApiKey: overrides.flooApiKey || firstEnv(env, ['FLOO_KEY', 'FLOO_API_KEY'], ''),
+      flooApiUrl: overrides.flooApiUrl || firstEnv(env, ['STARNET_FLOO_API_URL', 'FLOO_API_URL'], 'https://api.getfloo.com'),
+      flooOrgId: overrides.flooOrgId || firstEnv(env, ['FLOO_ORG_ID'], ''),
+      flooApp: overrides.flooApp || firstEnv(env, ['STARNET_FLOO_APP'], 'starnet'),
+      flooDockerfile: overrides.flooDockerfile || firstEnv(env, ['STARNET_FLOO_DOCKERFILE'], 'FROM node:20-bookworm\n').replace(/\\n/g, '\n'),
+      flooWorkspace: overrides.flooWorkspace || firstEnv(env, ['STARNET_FLOO_WORKSPACE'], '/workspace'),
+      flooTimeoutSeconds: clamp(overrides.flooTimeoutSeconds || firstEnv(env, ['STARNET_FLOO_TIMEOUT_SECONDS'], '3600'), 60, 86400)
     };
   }
 
@@ -1454,6 +1465,350 @@
     };
   }
 
+  /* Floo backend: commands run in a per-agent Floo sandbox, reached over the same wire the
+     floo-sandbox SDK speaks (one POST to <api>/v1/sandbox/<call> per call, a JSON line of fields
+     followed by the call's bytes, `Authorization: Bearer <key>`, `Floo-Sandbox-Wire: 1`). Like SSH
+     there is no bind-mounted host workspace, so the local agent workspace is pushed before a
+     command and pulled back after it, non-deleting on both sides. Like Docker the sandbox is
+     deterministically named per agent and reused across commands and sidecar restarts. Background
+     jobs, checkpoints, and stdio MCP are NOT claimed: they return/report unsupported, as SSH does
+     for the capabilities it lacks. */
+  function makeFlooBackend(deps) {
+    const fs = deps.fs, P = deps.pathMod, ROOT = deps.root;
+    const clock = deps.clock || { now: function () { return Date.now(); } };
+    const cfg = deps.config || {};
+    const fetchFn = typeof deps.fetch === 'function' ? deps.fetch
+      : (typeof fetch !== 'undefined' ? fetch : null);
+    const serviceEnvFn = typeof deps.serviceEnv === 'function' ? deps.serviceEnv : null;
+    const sandboxRoot = String(cfg.flooWorkspace || '/workspace').replace(/\/+$/, '') || '/workspace';
+    const rootIdentity = stableHash(P.resolve ? P.resolve(ROOT) : ROOT);
+    const sessions = new Map();   // agent -> remembered remote cwd (POSIX, inside sandboxRoot)
+    const sandboxes = new Map();  // agent -> { sandboxId, appId }
+    const runtimeStatus = { state: cfg.flooApiKey ? 'unknown' : 'configuration-required', error: null };
+    const SYNC_MAX_FILES = 2000, SYNC_MAX_FILE_BYTES = 8 * 1024 * 1024;
+
+    function nowMs() { try { return Number(clock.now()) || 0; } catch (_) { return 0; } }
+    function sandboxName(agentId) {
+      const aid = safeAgentId(agentId || 'agent');
+      return 'starnet-' + rootIdentity + '-' + stableHash(aid) + '-' + aid.toLowerCase();
+    }
+    function workspaceRoot(agentId) {
+      return P.join(ROOT, safeAgentId(agentId || 'agent'));
+    }
+    function ensureWorkspace(agentId) {
+      const dir = workspaceRoot(agentId);
+      try { fs.mkdirSync(dir, { recursive: true }); } catch (_) {}
+      return dir;
+    }
+    function getCwd(agentId) {
+      const aid = safeAgentId(agentId || 'agent');
+      const cwd = sessions.get(aid);
+      return cwd && posixInside(cwd, sandboxRoot) ? cwd : sandboxRoot;
+    }
+    function rememberCwd(agentId, cwd) {
+      const aid = safeAgentId(agentId || 'agent');
+      if (cwd && posixInside(cwd, sandboxRoot)) sessions.set(aid, cwd);
+      return getCwd(aid);
+    }
+    function remoteCwd(agentId, localCwd) {
+      const base = workspaceRoot(agentId);
+      if (localCwd && hostInside(P, localCwd, base)) {
+        const rel = P.relative ? P.relative(base, localCwd) : '';
+        if (rel) return sandboxRoot + '/' + String(rel).split(P.sep).join('/');
+      }
+      return getCwd(agentId);
+    }
+    function serviceEnvFor(surface) {
+      if (!serviceEnvFn) return {};
+      try {
+        const raw = serviceEnvFn(surface) || {};
+        const out = {};
+        for (const k of Object.keys(raw)) {
+          if (INTERNAL_ENV_NAME_RE.test(k) || EXECUTION_HOOK_ENV_RE.test(k)) continue;
+          if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) continue;
+          if (raw[k] != null && raw[k] !== '') out[k] = String(raw[k]);
+        }
+        return out;
+      } catch (_) { return {}; }
+    }
+
+    /* One wire call. The answer is the same shape as the request: a JSON line of fields, then bytes. */
+    function flooCall(name, fields, payload) {
+      if (!cfg.flooApiKey) return Promise.reject(new Error('the Floo backend requires FLOO_KEY (a Floo API key) in the sidecar environment'));
+      if (!fetchFn) return Promise.reject(new Error('the Floo backend requires fetch (Node.js 18 or newer)'));
+      const body = Buffer.concat([Buffer.from(JSON.stringify(fields || {}) + '\n', 'utf8'), payload || Buffer.alloc(0)]);
+      const headers = {
+        'Authorization': 'Bearer ' + cfg.flooApiKey,
+        'Content-Type': 'application/octet-stream',
+        'User-Agent': 'starnet-floo-backend',
+        'Floo-Sandbox-Wire': '1'
+      };
+      if (cfg.flooOrgId) headers['X-Floo-Org-Id'] = String(cfg.flooOrgId);
+      const url = String(cfg.flooApiUrl || 'https://api.getfloo.com').replace(/\/+$/, '') + '/v1/sandbox/' + name;
+      return Promise.resolve(fetchFn(url, { method: 'POST', headers: headers, body: body })).then(function (res) {
+        return res.arrayBuffer();
+      }).then(function (buf) {
+        const data = Buffer.from(buf);
+        const nl = data.indexOf(10);
+        let answer = null;
+        try { answer = JSON.parse(data.slice(0, nl < 0 ? data.length : nl).toString('utf8')); } catch (_) {}
+        if (!answer || typeof answer !== 'object') throw new Error('the Floo sandbox service answer made no sense');
+        if (answer.error) {
+          const err = answer.error || {};
+          throw new Error('Floo sandbox ' + name + ' failed: ' + String(err.message || err.raised || 'unknown error'));
+        }
+        return { fields: answer, data: nl < 0 ? Buffer.alloc(0) : data.slice(nl + 1) };
+      });
+    }
+    function callFor(agentId, name, fields, payload) {
+      const row = sandboxes.get(safeAgentId(agentId || 'agent'));
+      if (!row || !row.sandboxId) return Promise.reject(new Error('no Floo sandbox for this agent yet'));
+      return flooCall(name, Object.assign({}, fields || {}, { sandbox_id: row.sandboxId }), payload);
+    }
+
+    function ensureSandbox(agentId) {
+      const aid = safeAgentId(agentId || 'agent');
+      const row = sandboxes.get(aid);
+      if (row && row.sandboxId) {
+        // Probe before reuse, as Docker inspects its container: a finished sandbox is replaced.
+        return flooCall('wait', { sandbox_id: row.sandboxId, seconds: 0 }).then(function (r) {
+          if (r.fields && r.fields.exit_code == null) { runtimeStatus.state = 'ready'; runtimeStatus.error = null; return row; }
+          sandboxes.delete(aid);
+          return createSandbox(aid);
+        }, function (e) { runtimeStatus.state = 'unavailable'; runtimeStatus.error = String((e && e.message) || e).slice(0, 300); throw e; });
+      }
+      return createSandbox(aid);
+    }
+    function createSandbox(aid) {
+      let appId = null;
+      return flooCall('app', { name: String(cfg.flooApp || 'starnet'), create_if_missing: true }).then(function (r) {
+        appId = r.fields.app_id;
+        // A running sandbox of this name is this agent's sandbox from an earlier sidecar life.
+        return flooCall('named', { app_id: appId, name: sandboxName(aid) }).then(function (n) {
+          return n.fields.sandbox_id;
+        }, function () { return null; });
+      }).then(function (existing) {
+        if (existing) return existing;
+        const dockerfile = String(cfg.flooDockerfile || 'FROM node:20-bookworm\n');
+        // An image is asked for until it is built; the first build can take minutes, no one call waits.
+        const build = function (tries) {
+          return flooCall('image', { dockerfile: dockerfile, seconds: 20 }).then(function (r) {
+            if (r.fields.built) return null;
+            if (tries <= 0) throw new Error('the Floo sandbox image did not finish building in time');
+            return build(tries - 1);
+          });
+        };
+        return build(60).then(function () {
+          return flooCall('create', { app_id: appId, timeout: Number(cfg.flooTimeoutSeconds) || 3600, name: sandboxName(aid), dockerfile: dockerfile })
+            .then(function (r) { return r.fields.sandbox_id; });
+        });
+      }).then(function (sandboxId) {
+        const row = { sandboxId: String(sandboxId), appId: appId };
+        sandboxes.set(aid, row);
+        runtimeStatus.state = 'ready'; runtimeStatus.error = null;
+        return flooCall('mkdir', { sandbox_id: row.sandboxId, path: sandboxRoot, parents: true })
+          .then(function () { return row; }, function () { return row; });
+      }).catch(function (e) {
+        runtimeStatus.state = 'unavailable'; runtimeStatus.error = String((e && e.message) || e).slice(0, 300);
+        throw e;
+      });
+    }
+    function ensureReady(agentId) {
+      const aid = safeAgentId(agentId || 'agent');
+      ensureWorkspace(aid);
+      return ensureSandbox(aid).then(function (row) { return { ok: true, backend: 'floo', agentId: aid, sandboxId: row.sandboxId }; });
+    }
+
+    /* Non-deleting overlay sync, the SSH contract: push the local tree, pull the remote tree back.
+       `.git` never travels, and oversize or over-count files are counted as skipped, never hidden. */
+    function walkLocal(dir, rel, out) {
+      let entries = [];
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return out; }
+      for (const entry of entries) {
+        if (!entry || entry.name === '.git') continue;
+        const childRel = rel ? rel + '/' + entry.name : entry.name;
+        const childPath = P.join(dir, entry.name);
+        if (entry.isDirectory && entry.isDirectory()) walkLocal(childPath, childRel, out);
+        else if (entry.isFile && entry.isFile()) out.push({ rel: childRel, path: childPath });
+        if (out.length > SYNC_MAX_FILES) return out;
+      }
+      return out;
+    }
+    function syncPush(aid) {
+      const base = ensureWorkspace(aid);
+      const files = walkLocal(base, '', []);
+      let pushed = 0, skipped = 0;
+      let chain = Promise.resolve(null);
+      for (const f of files.slice(0, SYNC_MAX_FILES)) {
+        chain = chain.then(function () {
+          let data = null;
+          try { const st = fs.statSync(f.path); if (st && st.size > SYNC_MAX_FILE_BYTES) { skipped++; return null; } data = fs.readFileSync(f.path); } catch (_) { skipped++; return null; }
+          return callFor(aid, 'write', { path: sandboxRoot + '/' + f.rel, mode: null }, Buffer.isBuffer(data) ? data : Buffer.from(data || ''))
+            .then(function () { pushed++; }, function () { skipped++; });
+        });
+      }
+      if (files.length > SYNC_MAX_FILES) skipped += files.length - SYNC_MAX_FILES;
+      return chain.then(function () { return { pushed: pushed, skipped: skipped }; });
+    }
+    function syncPullDir(aid, remoteDir, localDir, acc) {
+      return callFor(aid, 'children', { path: remoteDir }).then(function (r) {
+        const children = (r.fields && r.fields.children) || {};
+        let chain = Promise.resolve(null);
+        for (const name of Object.keys(children)) {
+          if (name === '.git' || acc.count > SYNC_MAX_FILES) continue;
+          const entry = children[name] || {};
+          const remotePath = remoteDir + '/' + name;
+          const localPath = P.join(localDir, name);
+          chain = chain.then(function () {
+            if (entry.is_dir) {
+              try { fs.mkdirSync(localPath, { recursive: true }); } catch (_) {}
+              return syncPullDir(aid, remotePath, localPath, acc);
+            }
+            return callFor(aid, 'read', { path: remotePath }).then(function (f) {
+              if (f.data.length > SYNC_MAX_FILE_BYTES) { acc.skipped++; return null; }
+              try { fs.mkdirSync(P.dirname(localPath), { recursive: true }); fs.writeFileSync(localPath, f.data); acc.count++; } catch (_) { acc.skipped++; }
+              return null;
+            }, function () { acc.skipped++; return null; });
+          });
+        }
+        return chain;
+      }, function () { return null; });
+    }
+    function syncPull(aid) {
+      const acc = { count: 0, skipped: 0 };
+      return syncPullDir(aid, sandboxRoot, ensureWorkspace(aid), acc).then(function () { return { pulled: acc.count, skipped: acc.skipped }; });
+    }
+    function syncWorkspace(agentId) {
+      const aid = safeAgentId(agentId || 'agent');
+      return ensureSandbox(aid).then(function () { return syncPush(aid); }).then(function (push) {
+        return syncPull(aid).then(function (pull) {
+          return { ok: true, needed: true, backend: 'floo', agentId: aid, pushed: push.pushed, pulled: pull.pulled, skipped: push.skipped + pull.skipped };
+        });
+      });
+    }
+
+    /* Decode one run/output answer's chunks ([fd, size] pairs over the answer's bytes) into the
+       runProcess result shape: one merged, bounded output string plus a full capture. */
+    function chunkCollector(maxBytes) {
+      const full = makeFullCapture(undefined);
+      let out = '', total = 0, truncated = false;
+      return {
+        add: function (fields, data) {
+          let start = 0;
+          const chunks = Array.isArray(fields.chunks) ? fields.chunks : [];
+          for (const chunk of chunks) {
+            if (!Array.isArray(chunk)) continue;
+            const size = Number(chunk[1]) || 0;
+            const text = data.slice(start, start + size).toString('utf8');
+            start += size;
+            full.push(text);
+            if (total >= maxBytes) { truncated = true; continue; }
+            let s = text;
+            if (total + s.length > maxBytes) { s = s.slice(0, maxBytes - total); truncated = true; }
+            out += s; total += s.length;
+          }
+          return chunks.length;
+        },
+        result: function () { return { out: out, fullOut: full.value(), fullOutElided: full.elided(), truncated: truncated }; }
+      };
+    }
+    function execute(opts) {
+      opts = opts || {};
+      const aid = safeAgentId(opts.agentId || 'agent');
+      const maxBytes = opts.maxBytes || 64000;
+      const timeoutMs = clamp(opts.timeoutMs, 1000, opts.maxTimeoutMs || 600000);
+      const t0 = Date.now();
+      const collected = chunkCollector(maxBytes);
+      let processId = null, timedOut = false, aborted = false;
+      const killRemote = function () {
+        if (!processId) return Promise.resolve(null);
+        return callFor(aid, 'kill', { process_id: processId }).then(function () { return null; }, function () { return null; });
+      };
+      return ensureSandbox(aid).then(function () { return syncPush(aid); }).then(function () {
+        return callFor(aid, 'run', {
+          args: ['sh', '-lc', String(opts.cmd || '')],
+          workdir: remoteCwd(aid, opts.cwd),
+          env: serviceEnvFor(opts.surface),
+          timeout: Math.ceil(timeoutMs / 1000)
+        });
+      }).then(function (started) {
+        processId = started.fields.process_id;
+        let taken = collected.add(started.fields, started.data);
+        let last = started.fields;
+        const poll = function () {
+          if (last.ended) return Promise.resolve(last);
+          if (opts.signal && opts.signal.aborted) { aborted = true; return killRemote().then(function () { return last; }); }
+          if (Date.now() - t0 > timeoutMs) { timedOut = true; return killRemote().then(function () { return last; }); }
+          return callFor(aid, 'output', { process_id: processId, after: taken, seconds: 20 }).then(function (r) {
+            taken = (typeof r.fields.after === 'number' ? r.fields.after : taken) + collected.add(r.fields, r.data);
+            last = r.fields;
+            return poll();
+          });
+        };
+        return poll().then(function (finalFields) {
+          return syncPull(aid).then(function () { return finalFields; }, function () { return finalFields; });
+        }).then(function (finalFields) {
+          const got = collected.result();
+          const code = typeof finalFields.returncode === 'number' ? finalFields.returncode : null;
+          return {
+            exitCode: (!timedOut && !aborted && code != null) ? code : -1,
+            out: got.out, fullOut: got.fullOut, fullOutElided: got.fullOutElided,
+            ms: Math.max(0, Date.now() - t0), truncated: got.truncated, timedOut: timedOut, aborted: aborted
+          };
+        });
+      });
+    }
+
+    function describe(agentId) {
+      let aid = null, row = null;
+      try { if (agentId) { aid = safeAgentId(agentId); row = sandboxes.get(aid) || null; } } catch (_) {}
+      return {
+        backend: 'floo', workspace: sandboxRoot, hostWorkspace: false, background: false,
+        availability: { state: runtimeStatus.state, checked: runtimeStatus.state !== 'unknown' && runtimeStatus.state !== 'configuration-required', error: runtimeStatus.error },
+        remote: { configured: !!cfg.flooApiKey, apiUrl: String(cfg.flooApiUrl || 'https://api.getfloo.com'), app: String(cfg.flooApp || 'starnet'), sandboxId: row ? row.sandboxId : null, sandboxName: aid ? sandboxName(aid) : null },
+        persistence: { restartReuse: true, sandbox: 'per-agent named', cwd: true },
+        safeCell: {
+          default: false, hostileCodeSandbox: true,
+          controls: ['per-agent named sandbox', 'remote workspace clamp', 'push before command', 'pull after command', 'foreground timeout/abort kill', 'API key kept in the sidecar, never in argv']
+        }
+      };
+    }
+    function cleanupAgent(agentId) {
+      const aid = safeAgentId(agentId || 'agent');
+      const row = sandboxes.get(aid);
+      sandboxes.delete(aid); sessions.delete(aid);
+      if (!row || !row.sandboxId) return Promise.resolve({ ok: true, removed: false, backend: 'floo', agentId: aid });
+      return flooCall('terminate', { sandbox_id: row.sandboxId }).then(function (r) {
+        return { ok: true, removed: true, backend: 'floo', agentId: aid, exitCode: r.fields.exit_code != null ? r.fields.exit_code : null };
+      }, function (e) { return { ok: false, removed: false, backend: 'floo', agentId: aid, error: String((e && e.message) || e).slice(0, 300) }; });
+    }
+    const noBackground = function () { return Promise.resolve({ ok: false, error: 'background processes are not available for the Floo backend' }); };
+
+    return {
+      id: 'floo',
+      supports: { shell: true, background: false, hostWorkspace: false, workspaceSync: true, checkpoints: false, hostileCodeSandbox: true, persistentSession: true, stdioMcp: false },
+      describe: describe,
+      ensureReady: ensureReady,
+      cleanupAgent: cleanupAgent,
+      syncWorkspace: syncWorkspace,
+      invalidateAgent: function (agentId) { const aid = safeAgentId(agentId || 'agent'); sandboxes.delete(aid); sessions.delete(aid); return { ok: true }; },
+      workspaceRoot: workspaceRoot,
+      ensureWorkspace: ensureWorkspace,
+      getCwd: getCwd,
+      rememberCwd: rememberCwd,
+      execute: execute,
+      startBackground: noBackground,
+      statusBackground: function (agentId, bgId) { return bgId ? null : []; },
+      readBackground: noBackground,
+      writeBackground: noBackground,
+      closeBackgroundStdin: noBackground,
+      killBackground: noBackground,
+      killAllBackground: function () { return 0; },
+      spawnStdio: function () { throw new Error('mcp stdio is not available through the Floo backend'); },
+      _internals: { flooCall: flooCall, sandboxName: sandboxName, sandboxes: sandboxes }
+    };
+  }
+
   function makeEnvironmentManager(deps) {
     deps = deps || {};
     const spawn = deps.spawn, fs = deps.fs, P = deps.pathMod, ROOT = deps.root;
@@ -1463,7 +1818,8 @@
     if (config.backend === 'local') backend = makeLocalBackend(Object.assign({}, deps, { config: config }));
     else if (config.backend === 'docker') backend = makeDockerBackend(Object.assign({}, deps, { config: config }));
     else if (config.backend === 'ssh') backend = makeSshBackend(Object.assign({}, deps, { config: config }));
-    else throw new Error('unknown execution backend "' + config.backend + '" (expected local, docker, or ssh)');
+    else if (config.backend === 'floo') backend = makeFlooBackend(Object.assign({}, deps, { config: config }));
+    else throw new Error('unknown execution backend "' + config.backend + '" (expected local, docker, ssh, or floo)');
 
     return {
       backendId: backend.id,

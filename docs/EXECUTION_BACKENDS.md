@@ -77,6 +77,52 @@ deletes either side. Remote background/interactive PTY sessions and remote check
 and are reported as such; the checkpoint host consults the backend capability flag instead of snapshotting the
 wrong local tree.
 
+### `floo`
+
+Selected by the boot default (`STARNET_EXEC_BACKEND=floo`). Each agent gets one deterministically named
+Floo sandbox, created under the `starnet` Floo app (override with `STARNET_FLOO_APP`) from
+`STARNET_FLOO_DOCKERFILE` (default `FROM node:20-bookworm`, the Docker backend's default image in
+Dockerfile form). StarNet looks the name up and reuses the running sandbox across commands and sidecar
+restarts; it builds the image and creates the sandbox on first use when no running sandbox of that name
+exists. The sidecar talks to Floo over the same wire the floo-sandbox SDK speaks: one POST per call to
+`https://api.getfloo.com/v1/sandbox/<call>` with `Authorization: Bearer $FLOO_KEY` (the SDK's
+`FLOO_API_KEY` spelling is also accepted) and the `Floo-Sandbox-Wire: 1` header. The key stays in the
+sidecar and never appears in a sandbox command line.
+
+```powershell
+$env:STARNET_EXEC_BACKEND = "floo"
+$env:FLOO_KEY = "<your Floo API key>"
+node sidecar/index.js
+```
+
+Floo has no bind-mounted host workspace, so, like SSH, StarNet performs an explicit non-deleting overlay
+sync around each command:
+
+1. push the local `<WORKSPACES>/<agentId>` tree into the sandbox workspace (`/workspace` by default,
+   `STARNET_FLOO_WORKSPACE`);
+2. run the command through sandbox `sh -lc`, with the run's service-key environment passed in the run
+   call itself rather than in any command line;
+3. pull the sandbox workspace back into the local agent workspace, even when the command exits non-zero.
+
+Sync never deletes either side, skips `.git`, and counts (never hides) files it skips for size or count
+limits. Sandbox cwd is remembered per agent and clamped inside the sandbox workspace. A foreground
+timeout or abort kills the remote process through the wire `kill` call and reports `timedOut`/`aborted`
+with exit code `-1`, as the local backend does. `cleanupAgent(agentId)` terminates the agent's sandbox
+explicitly; an untouched sandbox ends on its own lifetime (`STARNET_FLOO_TIMEOUT_SECONDS`, default
+`3600`).
+
+Floo execution currently supports:
+
+- `shell.exec`
+- `verify.run`
+- shared `fs.*` workspace persistence via the push/pull sync above
+- per-agent named sandbox reuse across commands and sidecar restarts
+- an explicit readiness probe (`wait` with `seconds: 0`) before a cached sandbox is reused
+
+Remote background sessions, checkpoints, and local stdio MCP through the Floo backend are currently
+unsupported and are reported as such, the same honesty rule the SSH backend follows for its unsupported
+capabilities.
+
 ## Runtime Status
 
 The sidecar exposes the station default and per-agent routing at:
@@ -149,7 +195,7 @@ POST /api/subagents/interrupt
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `STARNET_EXEC_BACKEND` | `local` | `local`, `docker`, or `ssh` |
+| `STARNET_EXEC_BACKEND` | `local` | `local`, `docker`, `ssh`, or `floo` |
 | `STARNET_DOCKER_BIN` | `docker` | Docker-compatible executable |
 | `STARNET_DOCKER_IMAGE` | `node:20-bookworm` | Image used for sandboxed commands |
 | `STARNET_DOCKER_WORKSPACE` | `/workspace` | Container mount point |
@@ -162,6 +208,12 @@ POST /api/subagents/interrupt
 | `STARNET_SSH_BIN` | `ssh` | OpenSSH-compatible client executable |
 | `STARNET_SCP_BIN` | `scp` | OpenSSH-compatible copy executable used for non-deleting workspace overlays |
 | `STARNET_SSH_CONNECT_TIMEOUT_SECONDS` | `10` | Bounded SSH connection/probe timeout |
+| `FLOO_KEY` | empty | Floo API key for the `floo` backend (`FLOO_API_KEY` also accepted) |
+| `STARNET_FLOO_API_URL` | `https://api.getfloo.com` | Floo API base URL (`FLOO_API_URL` also accepted) |
+| `STARNET_FLOO_APP` | `starnet` | Floo app the per-agent sandboxes are created under |
+| `STARNET_FLOO_DOCKERFILE` | `FROM node:20-bookworm` | Dockerfile text the sandbox image is built from (`\n` escapes allowed) |
+| `STARNET_FLOO_WORKSPACE` | `/workspace` | Sandbox mount point the workspace sync targets |
+| `STARNET_FLOO_TIMEOUT_SECONDS` | `3600` | Sandbox lifetime in seconds (60 to 86400) |
 
 Legacy `SKYNET_EXEC_BACKEND`, `SKYNET_DOCKER_BIN`, and `SKYNET_DOCKER_IMAGE` are also accepted where applicable.
 
@@ -169,6 +221,6 @@ Legacy `SKYNET_EXEC_BACKEND`, `SKYNET_DOCKER_BIN`, and `SKYNET_DOCKER_IMAGE` are
 
 the reference harness's production shape includes a richer environment manager with SSH, Modal, Singularity,
 Daytona, idle cleanup, and file synchronization for non-bind-mounted backends. StarNet now has the shared
-environment seam, durable Docker reuse/background execution, stop-only idle cleanup, SSH routing, explicit
-push/pull synchronization, and checkpoint capability flags. Future adapters can implement the same contract;
+environment seam, durable Docker reuse/background execution, stop-only idle cleanup, SSH routing, a Floo
+cloud-sandbox backend reusing the same push/pull synchronization, and checkpoint capability flags. Future adapters can implement the same contract;
 remote background-session resumption and delta/conflict-aware sync remain intentionally unclaimed.
